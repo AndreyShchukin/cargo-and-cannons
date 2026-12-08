@@ -9,6 +9,7 @@ import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { useMapView } from './useMapView.ts'
 import { voyagePath } from './voyagePath.ts'
 import { MapAmbience } from './MapAmbience.tsx'
+import { Cartouche, CompassRose, Graticule, RhumbLines, ScaleBar } from './MapDecor.tsx'
 import { MAP_INK } from './palette.ts'
 import { ShipMarker } from './ShipMarker.tsx'
 import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './StatesLayer.tsx'
@@ -69,6 +70,8 @@ export const SeaMap = ({
       >
         <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
         <image href={basemapUrl} width={MAP_WIDTH} height={MAP_HEIGHT} preserveAspectRatio="none" />
+        <Graticule />
+        <RhumbLines />
         <StatesLayer />
         <MapAmbience />
         <path
@@ -78,6 +81,9 @@ export const SeaMap = ({
           strokeWidth="0.7"
           strokeLinejoin="round"
         />
+        <CompassRose />
+        <ScaleBar />
+        <Cartouche />
         <NatureLabels />
         <StateLabels />
         <CapitalMarkers />
@@ -116,11 +122,7 @@ export const SeaMap = ({
             onHover={onHoverPort}
           />
         ))}
-        <ShipMarker
-          at={ship.at}
-          heading={ship.heading}
-          onClick={onShipClick}
-        />
+        <ShipMarker at={ship.at} heading={ship.heading} onClick={onShipClick} />
         <MapFrame />
       </svg>
       <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} canReset={isZoomed} />

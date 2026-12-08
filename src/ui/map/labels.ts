@@ -2,6 +2,7 @@ import type { GeoPoint } from '../../data/map.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import { CAPITALS, STATE_IDS, STATES, type Capital, type StateId } from '../../data/states.ts'
+import { CARTOUCHE, COMPASS, SCALE_BAR } from './decor.ts'
 import { project, type MapPoint } from './projection.ts'
 
 /**
@@ -234,8 +235,28 @@ const markBox = (id: string, { x, y }: MapPoint, radius: number): Box => ({
   bottom: y + radius,
 })
 
-/** Every label, coat of arms, port and capital mark, as boxes. */
+/** The compass rose (with its point letters), scale bar and title panel. */
+const decorBoxes = (): Box[] => [
+  markBox('decor-compass', COMPASS.centre, COMPASS.radius + 10),
+  {
+    id: 'decor-scale',
+    left: SCALE_BAR.origin.x - 4,
+    right: SCALE_BAR.origin.x + SCALE_BAR.length + 4,
+    top: SCALE_BAR.origin.y - 8,
+    bottom: SCALE_BAR.origin.y + 13,
+  },
+  {
+    id: 'decor-cartouche',
+    left: CARTOUCHE.centre.x - CARTOUCHE.width / 2,
+    right: CARTOUCHE.centre.x + CARTOUCHE.width / 2,
+    top: CARTOUCHE.centre.y - CARTOUCHE.height / 2,
+    bottom: CARTOUCHE.centre.y + CARTOUCHE.height / 2,
+  },
+]
+
+/** Every label, coat of arms, port and capital mark and ornament, as boxes. */
 export const labelBoxes = (): Box[] => [
+  ...decorBoxes(),
   ...allLabels().map(labelBox),
   ...STATE_IDS.map((stateId) => {
     const { arms, armsSize } = stateMark(stateId)
