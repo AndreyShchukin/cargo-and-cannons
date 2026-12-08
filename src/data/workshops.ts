@@ -37,9 +37,9 @@ export const WORKSHOPS = {
     portId: 'madeira',
     input: 'sugar',
     output: 'rum',
-    inputPerOutput: 2,
+    inputPerOutput: 1,
     outputPerDay: 10,
-    price: 1500,
+    price: 2000,
   },
 } as const satisfies Record<WorkshopId, Workshop>
 
