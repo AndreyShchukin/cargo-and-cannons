@@ -3,7 +3,7 @@ import type { PortId } from '../../data/ports.ts'
 import { planVoyage, type GameState } from '../../state/game.ts'
 import type { Notice, SailingVoyage } from '../useGame.ts'
 import { SailingMap } from './SailingMap.tsx'
-import { dockedShip } from './dock.ts'
+import { dockedShip, voyagePath } from './voyagePath.ts'
 import { SeaMap } from './SeaMap.tsx'
 import { VoyagePanel } from './VoyagePanel.tsx'
 
@@ -41,8 +41,8 @@ export const MapScreen = ({
       <SeaMap
         currentPortId={game.portId}
         selectedPortId={selectedPortId}
-        route={voyage?.route}
-        ship={dockedShip(game.portId)}
+        path={voyage && voyagePath(voyage.route, voyage.from, voyage.to)}
+        ship={{ ...dockedShip(game.portId), rocking: true }}
         onSelectPort={setSelectedPortId}
       />
       <aside className="flex flex-col gap-6">

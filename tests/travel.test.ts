@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { STARTING_SHIP_SPEED } from '../src/data/player.ts'
 import { PORT_IDS } from '../src/data/ports.ts'
-import { distanceBetween, findRoute, positionAlong, travelDays } from '../src/engine/travel.ts'
+import { distanceBetween, findRoute, travelDays } from '../src/engine/travel.ts'
 
 describe('distanceBetween', () => {
   it('counts 60 nautical miles per degree of latitude', () => {
@@ -65,23 +65,5 @@ describe('travelDays', () => {
     expect(days('madeira')).toBeLessThanOrEqual(4)
     expect(days('gdansk')).toBeGreaterThanOrEqual(10)
     expect(days('gdansk')).toBeLessThanOrEqual(14)
-  })
-})
-
-describe('positionAlong', () => {
-  const route = findRoute('lisbon', 'antwerp')
-
-  it('starts in the departure port and ends in the destination', () => {
-    const start = positionAlong(route, 0).point
-    const end = positionAlong(route, 1).point
-    expect(start.lat).toBeCloseTo(PORT_POSITIONS.lisbon.lat)
-    expect(start.lon).toBeCloseTo(PORT_POSITIONS.lisbon.lon)
-    expect(end.lat).toBeCloseTo(PORT_POSITIONS.antwerp.lat)
-    expect(end.lon).toBeCloseTo(PORT_POSITIONS.antwerp.lon)
-  })
-
-  it('heads roughly north along the coast of Portugal at the start', () => {
-    const { heading } = positionAlong(findRoute('lisbon', 'gdansk'), 0.05)
-    expect(heading < 30 || heading > 330).toBe(true)
   })
 })

@@ -2,8 +2,8 @@ import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
-import type { Route } from '../../engine/travel.ts'
 import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
+import { MapAmbience } from './MapAmbience.tsx'
 import { MAP_INK } from './palette.ts'
 import { ShipMarker } from './ShipMarker.tsx'
 
@@ -22,18 +22,18 @@ const LABEL_SIDE = {
 type SeaMapProps = {
   currentPortId: PortId
   selectedPortId: PortId | undefined
-  route: Route | undefined
-  ship: { at: MapPoint; heading: number }
+  path: readonly MapPoint[] | undefined
+  /** `rocking` lets the ship sway on its own (in port); at sea the caller animates it. */
+  ship: { at: MapPoint; heading: number; rocking?: boolean }
   onSelectPort: (portId: PortId) => void
 }
 
-const routePoints = (route: Route): string =>
-  route.points
-    .map(project)
+const pathPoints = (path: readonly MapPoint[]): string =>
+  path
     .map(({ x, y }) => `${x},${y}`)
     .join(' ')
 
-export const SeaMap = ({ currentPortId, selectedPortId, route, ship, onSelectPort }: SeaMapProps) => (
+export const SeaMap = ({ currentPortId, selectedPortId, path, ship, onSelectPort }: SeaMapProps) => (
   <svg
     viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
     className="h-auto w-full rounded-sm shadow-lg shadow-black/40"
@@ -43,6 +43,7 @@ export const SeaMap = ({ currentPortId, selectedPortId, route, ship, onSelectPor
   >
     <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
     <image href={basemapUrl} width={MAP_WIDTH} height={MAP_HEIGHT} preserveAspectRatio="none" />
+    <MapAmbience />
     <path
       d={COASTLINE_PATH}
       fill="none"
@@ -50,13 +51,14 @@ export const SeaMap = ({ currentPortId, selectedPortId, route, ship, onSelectPor
       strokeWidth="0.7"
       strokeLinejoin="round"
     />
-    {route && (
+    {path && (
       <polyline
-        points={routePoints(route)}
+        points={pathPoints(path)}
         fill="none"
         stroke={MAP_INK.red}
         strokeWidth="1.6"
         strokeDasharray="5 4"
+        className="map-route-flow"
         strokeLinejoin="round"
       />
     )}
@@ -69,7 +71,7 @@ export const SeaMap = ({ currentPortId, selectedPortId, route, ship, onSelectPor
         onSelect={onSelectPort}
       />
     ))}
-    <ShipMarker at={ship.at} heading={ship.heading} />
+    <ShipMarker at={ship.at} heading={ship.heading} rocking={ship.rocking ?? false} />
     <MapFrame />
   </svg>
 )
@@ -97,6 +99,17 @@ const PortMarker = ({ portId, isCurrent, isSelected, onSelect }: PortMarkerProps
       }}
     >
       <circle cx={x} cy={y} r="14" fill="transparent" />
+      {isCurrent && (
+        <circle
+          className="map-port-pulse"
+          cx={x}
+          cy={y}
+          r="5"
+          fill="none"
+          stroke={MAP_INK.gold}
+          strokeWidth="1.5"
+        />
+      )}
       <circle
         cx={x}
         cy={y}

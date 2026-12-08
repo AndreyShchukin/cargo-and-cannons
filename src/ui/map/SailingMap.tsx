@@ -1,8 +1,6 @@
 import type { PortId } from '../../data/ports.ts'
-import { positionAlong } from '../../engine/travel.ts'
 import type { SailingVoyage } from '../useGame.ts'
-import { mapHeading, project } from './projection.ts'
-import { DOCK_OFFSET } from './dock.ts'
+import { pointAlong, voyagePath } from './voyagePath.ts'
 import { SeaMap } from './SeaMap.tsx'
 import { useVoyageAnimation } from './useVoyageAnimation.ts'
 import { VoyageOverlay } from './VoyageOverlay.tsx'
@@ -21,16 +19,9 @@ const noSelection = (_portId: PortId) => {}
 /** The map while the ship is at sea: it follows the route and the days tick. */
 export const SailingMap = ({ voyage, onArrive }: SailingMapProps) => {
   const { progress, elapsed, skip } = useVoyageAnimation(voyage.days, onArrive)
-  const { point, leg } = positionAlong(voyage.route, progress)
+  const path = voyagePath(voyage.route, voyage.from, voyage.to)
+  const { at, heading } = pointAlong(path, progress)
   const rocking = Math.sin((elapsed / ROCK_PERIOD_MS) * 2 * Math.PI) * ROCK_ANGLE
-  const heading = mapHeading(project(leg[0]), project(leg[1])) + rocking
-  const from = DOCK_OFFSET[voyage.from]
-  const to = DOCK_OFFSET[voyage.to]
-  const onRoute = project(point)
-  const at = {
-    x: onRoute.x + from.x + (to.x - from.x) * progress,
-    y: onRoute.y + from.y + (to.y - from.y) * progress,
-  }
   const dayAtSea = Math.min(voyage.days, Math.floor(progress * voyage.days) + 1)
 
   return (
@@ -38,8 +29,8 @@ export const SailingMap = ({ voyage, onArrive }: SailingMapProps) => {
       <SeaMap
         currentPortId={voyage.from}
         selectedPortId={voyage.to}
-        route={voyage.route}
-        ship={{ at, heading }}
+        path={path}
+        ship={{ at, heading: heading + rocking }}
         onSelectPort={noSelection}
       />
       <VoyageOverlay voyage={voyage} dayAtSea={dayAtSea} onSkip={skip} />
