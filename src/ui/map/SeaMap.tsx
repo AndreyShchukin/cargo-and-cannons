@@ -1,13 +1,13 @@
+import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import type { Route } from '../../engine/travel.ts'
 import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
+import { MAP_INK } from './palette.ts'
 import { ShipMarker } from './ShipMarker.tsx'
 
-const SEA_COLOR = '#17324d'
-const LAND_COLOR = '#7d6f4f'
-const COAST_COLOR = '#a8956a'
+const MAP_FONT = "Georgia, 'Times New Roman', serif"
 
 /** Where each port's name sits relative to its marker, so labels don't overlap the coast. */
 const LABEL_SIDE = {
@@ -36,17 +36,25 @@ const routePoints = (route: Route): string =>
 export const SeaMap = ({ currentPortId, selectedPortId, route, ship, onSelectPort }: SeaMapProps) => (
   <svg
     viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
-    className="h-auto w-full rounded border border-slate-700"
+    className="h-auto w-full rounded-sm shadow-lg shadow-black/40"
     role="img"
     aria-label="Карта морів Європи"
+    fontFamily={MAP_FONT}
   >
-    <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={SEA_COLOR} />
-    <path d={COASTLINE_PATH} fill={LAND_COLOR} stroke={COAST_COLOR} strokeWidth="0.6" />
+    <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
+    <image href={basemapUrl} width={MAP_WIDTH} height={MAP_HEIGHT} preserveAspectRatio="none" />
+    <path
+      d={COASTLINE_PATH}
+      fill="none"
+      stroke={MAP_INK.brown}
+      strokeWidth="0.7"
+      strokeLinejoin="round"
+    />
     {route && (
       <polyline
         points={routePoints(route)}
         fill="none"
-        stroke="#fcd34d"
+        stroke={MAP_INK.red}
         strokeWidth="1.6"
         strokeDasharray="5 4"
         strokeLinejoin="round"
@@ -62,6 +70,7 @@ export const SeaMap = ({ currentPortId, selectedPortId, route, ship, onSelectPor
       />
     ))}
     <ShipMarker at={ship.at} heading={ship.heading} />
+    <MapFrame />
   </svg>
 )
 
@@ -92,8 +101,8 @@ const PortMarker = ({ portId, isCurrent, isSelected, onSelect }: PortMarkerProps
         cx={x}
         cy={y}
         r={isSelected ? 6 : 4.5}
-        fill={isCurrent ? '#fbbf24' : '#f5ecd7'}
-        stroke={isSelected ? '#fcd34d' : '#1e293b'}
+        fill={isCurrent ? MAP_INK.gold : MAP_INK.paper}
+        stroke={isSelected ? MAP_INK.red : MAP_INK.brown}
         strokeWidth={isSelected ? 2.5 : 1.5}
       />
       <text
@@ -102,8 +111,8 @@ const PortMarker = ({ portId, isCurrent, isSelected, onSelect }: PortMarkerProps
         textAnchor={isLeft ? 'end' : 'start'}
         fontSize="13"
         fontWeight={isSelected || isCurrent ? 700 : 500}
-        fill="#f8fafc"
-        stroke={SEA_COLOR}
+        fill={MAP_INK.brown}
+        stroke={MAP_INK.paper}
         strokeWidth="3"
         paintOrder="stroke"
       >
@@ -112,3 +121,11 @@ const PortMarker = ({ portId, isCurrent, isSelected, onSelect }: PortMarkerProps
     </g>
   )
 }
+
+/** Double ink border, as on a printed sheet. */
+const MapFrame = () => (
+  <g fill="none" stroke={MAP_INK.brown} pointerEvents="none">
+    <rect x="3" y="3" width={MAP_WIDTH - 6} height={MAP_HEIGHT - 6} strokeWidth="2" />
+    <rect x="8" y="8" width={MAP_WIDTH - 16} height={MAP_HEIGHT - 16} strokeWidth="0.6" />
+  </g>
+)
