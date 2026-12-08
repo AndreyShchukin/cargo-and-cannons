@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
-import type { PortId } from '../data/ports.ts'
+import { PORTS, type PortId } from '../data/ports.ts'
 import type { TradeError } from '../engine/trade.ts'
 import {
   advanceDay,
@@ -11,7 +11,7 @@ import {
   type GameState,
   type TradeOutcome,
 } from '../state/game.ts'
-import { formatAmount, formatDucats, formatSignedDucats } from './format.ts'
+import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 
 export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string }
 
@@ -66,11 +66,17 @@ export const useGame = () => {
     setNotice(undefined)
   }
 
-  const goToPort = (portId: PortId) => {
+  /** Sets sail and arrives at once; returns whether the ship left. */
+  const sail = (portId: PortId): boolean => {
     const outcome = sailTo(game, portId)
-    if (outcome.ok) setGame(outcome.state)
-    setNotice(undefined)
+    if (!outcome.ok) return false
+    setGame(outcome.state)
+    setNotice({
+      tone: 'info',
+      text: `Прибули: ${PORTS[portId].name}. ${formatDays(outcome.voyage.days)} у морі.`,
+    })
+    return true
   }
 
-  return { game, notice, buy, sell, nextDay, goToPort }
+  return { game, notice, buy, sell, nextDay, sail }
 }
