@@ -8,10 +8,21 @@ import {
   advanceDay,
   buyGoods,
   createGame,
-  moveToPort,
+  planVoyage,
+  sailTo,
   sellGoods,
+  type GameState,
+  type SailOutcome,
   type TradeOutcome,
 } from '../src/state/game.ts'
+import type { PortId } from '../src/data/ports.ts'
+
+const expectSailed = (outcome: SailOutcome) => {
+  if (!outcome.ok) throw new Error(`sail failed: ${outcome.error}`)
+  return outcome
+}
+
+const sailed = (state: GameState, to: PortId): GameState => expectSailed(sailTo(state, to)).state
 
 const expectOk = (outcome: TradeOutcome) => {
   if (!outcome.ok) throw new Error(`trade failed: ${outcome.error}`)
@@ -36,7 +47,7 @@ describe('createGame', () => {
 
 describe('buyGoods and sellGoods', () => {
   it('trade in the current port', () => {
-    const game = moveToPort(createGame(1), 'gdansk')
+    const game = sailed(createGame(1), 'gdansk')
     const expected = quoteBuy(game.market, 'gdansk', 'grain', 10)
     const bought = expectOk(buyGoods(game, 'grain', 10))
     expect(bought.total).toBe(expected)
@@ -46,7 +57,7 @@ describe('buyGoods and sellGoods', () => {
 
   it('carry goods to another port and sell them there', () => {
     const bought = expectOk(buyGoods(createGame(1), 'wine', 10))
-    const sold = expectOk(sellGoods(moveToPort(bought.state, 'gdansk'), 'wine', 10))
+    const sold = expectOk(sellGoods(sailed(bought.state, 'gdansk'), 'wine', 10))
     expect(sold.profit).toBeGreaterThan(0)
     expect(sold.state.player.cargo.wine.quantity).toBe(0)
   })
@@ -70,5 +81,40 @@ describe('advanceDay', () => {
       advanceDay(advanceDay(expectOk(buyGoods(createGame(seed), 'wine', 30)).state))
     expect(run(9)).toEqual(run(9))
     expect(run(9)).not.toEqual(run(10))
+  })
+})
+
+describe('sailTo', () => {
+  it('takes the planned number of days and arrives in the destination', () => {
+    const game = createGame(3)
+    const { days } = planVoyage(game, 'madeira')
+    const { state, voyage } = expectSailed(sailTo(game, 'madeira'))
+    expect(voyage.days).toBe(days)
+    expect(state.day).toBe(game.day + days)
+    expect(state.portId).toBe('madeira')
+  })
+
+  it('lets markets recover while the ship is at sea', () => {
+    const bought = expectOk(buyGoods(createGame(1), 'wine', 30)).state
+    const there = sailed(bought, 'antwerp')
+    expect(there.market.lisbon.wine).toBeGreaterThan(bought.market.lisbon.wine)
+  })
+
+  it('remembers the market of the port it left, as it was on departure', () => {
+    const bought = expectOk(buyGoods(createGame(1), 'wine', 30)).state
+    const there = sailed(bought, 'antwerp')
+    expect(there.seenMarkets.lisbon).toEqual({ day: 1, stocks: bought.market.lisbon })
+    expect(there.seenMarkets.antwerp).toBeUndefined()
+  })
+
+  it('refreshes the memory on every departure', () => {
+    const back = sailed(sailed(createGame(1), 'antwerp'), 'lisbon')
+    const again = sailed(back, 'antwerp')
+    expect(again.seenMarkets.lisbon?.day).toBe(back.day)
+    expect(again.seenMarkets.antwerp?.day).toBeLessThan(back.day)
+  })
+
+  it('refuses to sail to the port it is in', () => {
+    expect(sailTo(createGame(1), 'lisbon')).toEqual({ ok: false, error: 'already-in-port' })
   })
 })

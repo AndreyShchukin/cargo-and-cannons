@@ -6,7 +6,7 @@ import {
   advanceDay,
   buyGoods,
   createGame,
-  moveToPort,
+  sailTo,
   sellGoods,
   type GameState,
   type TradeOutcome,
@@ -67,7 +67,8 @@ export const useGame = () => {
   }
 
   const goToPort = (portId: PortId) => {
-    setGame((current) => moveToPort(current, portId))
+    const outcome = sailTo(game, portId)
+    if (outcome.ok) setGame(outcome.state)
     setNotice(undefined)
   }
 
