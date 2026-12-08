@@ -50,19 +50,40 @@ export type TradeResult =
     }
   | { ok: false; error: TradeError }
 
-const EMPTY_LOT: CargoLot = { quantity: 0, averageCost: 0 }
+export const EMPTY_LOT: CargoLot = { quantity: 0, averageCost: 0 }
 
-export const createPlayer = (): Player => {
-  const entries = GOOD_IDS.map((goodId) => [goodId, EMPTY_LOT] as const)
+/** Adds units bought (or made) for `totalCost` in all, keeping the average cost per unit. */
+export const addToLot = (lot: CargoLot, quantity: number, totalCost: number): CargoLot => {
+  const newQuantity = lot.quantity + quantity
+  if (newQuantity === 0) return EMPTY_LOT
   return {
-    gold: STARTING_GOLD,
-    holdCapacity: STARTING_HOLD_CAPACITY,
-    cargo: Object.fromEntries(entries) as Cargo,
+    quantity: newQuantity,
+    averageCost: (lot.averageCost * lot.quantity + totalCost) / newQuantity,
   }
 }
 
-export const cargoLoad = (player: Player): number =>
-  GOOD_IDS.reduce((sum, goodId) => sum + player.cargo[goodId].quantity, 0)
+/** Takes units out of a lot; the rest keeps its average cost. */
+export const removeFromLot = (lot: CargoLot, quantity: number): CargoLot => {
+  const remaining = lot.quantity - quantity
+  return remaining === 0 ? EMPTY_LOT : { ...lot, quantity: remaining }
+}
+
+export const emptyCargo = (): Cargo => {
+  const entries = GOOD_IDS.map((goodId) => [goodId, EMPTY_LOT] as const)
+  return Object.fromEntries(entries) as Cargo
+}
+
+export const createPlayer = (): Player => ({
+  gold: STARTING_GOLD,
+  holdCapacity: STARTING_HOLD_CAPACITY,
+  cargo: emptyCargo(),
+})
+
+/** Units in a set of lots, all goods counted alike. */
+export const totalUnits = (cargo: Cargo): number =>
+  GOOD_IDS.reduce((sum, goodId) => sum + cargo[goodId].quantity, 0)
+
+export const cargoLoad = (player: Player): number => totalUnits(player.cargo)
 
 export const freeHoldSpace = (player: Player): number => player.holdCapacity - cargoLoad(player)
 
@@ -86,7 +107,8 @@ export const quoteSell = (
   quantity: number,
 ): number => Math.floor(sellRevenue(goodId, market[portId][goodId], quantity) * (1 - TRADE_SPREAD))
 
-const isValidQuantity = (quantity: number): boolean => Number.isInteger(quantity) && quantity > 0
+export const isValidQuantity = (quantity: number): boolean =>
+  Number.isInteger(quantity) && quantity > 0
 
 /** Largest lot the player can buy right now, limited by gold, hold space and stock. */
 export const maxBuyable = (
@@ -123,12 +145,7 @@ export const buy = (order: TradeOrder): TradeResult => {
   const error = buyError(order, total)
   if (error) return { ok: false, error }
 
-  const lot = player.cargo[goodId]
-  const newQuantity = lot.quantity + quantity
-  const newLot: CargoLot = {
-    quantity: newQuantity,
-    averageCost: (lot.averageCost * lot.quantity + total) / newQuantity,
-  }
+  const newLot = addToLot(player.cargo[goodId], quantity, total)
   return {
     ok: true,
     total,
@@ -145,8 +162,7 @@ export const sell = (order: TradeOrder): TradeResult => {
   if (quantity > lot.quantity) return { ok: false, error: 'not-enough-cargo' }
 
   const total = quoteSell(market, portId, goodId, quantity)
-  const remaining = lot.quantity - quantity
-  const newLot: CargoLot = remaining === 0 ? EMPTY_LOT : { ...lot, quantity: remaining }
+  const newLot = removeFromLot(lot, quantity)
   return {
     ok: true,
     total,
