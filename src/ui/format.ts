@@ -1,0 +1,31 @@
+import { CURRENCY_FORMS } from '../data/player.ts'
+
+const pluralRules = new Intl.PluralRules('uk-UA')
+
+/** «1 дукат», «3 дукати», «25 дукатів». */
+const currencyName = (value: number): string =>
+  CURRENCY_FORMS[pluralRules.select(Math.abs(Math.round(value)))]
+
+const amountFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })
+const priceFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 })
+const percentFormat = new Intl.NumberFormat('uk-UA', {
+  style: 'percent',
+  maximumFractionDigits: 0,
+  signDisplay: 'exceptZero',
+})
+const signedFormat = new Intl.NumberFormat('uk-UA', {
+  maximumFractionDigits: 0,
+  signDisplay: 'exceptZero',
+})
+
+export const formatAmount = (value: number): string => amountFormat.format(value)
+
+export const formatPrice = (value: number): string => priceFormat.format(value)
+
+export const formatDucats = (value: number): string =>
+  `${amountFormat.format(value)} ${currencyName(value)}`
+
+export const formatSignedDucats = (value: number): string =>
+  `${signedFormat.format(value)} ${currencyName(value)}`
+
+export const formatPercent = (ratio: number): string => percentFormat.format(ratio)

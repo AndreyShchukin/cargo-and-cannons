@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createRng, randomInt } from '../src/engine/rng.ts'
+import { createRng, randomInt, withRng } from '../src/engine/rng.ts'
 
 const take = (seed: number, count: number) => {
   const rng = createRng(seed)
@@ -31,5 +31,13 @@ describe('randomInt', () => {
       expect(value).toBeGreaterThanOrEqual(5)
       expect(value).toBeLessThanOrEqual(10)
     }
+  })
+})
+
+describe('withRng', () => {
+  it('continues the same sequence as createRng from the stored state', () => {
+    const [first, state] = withRng(42, (rng) => [rng(), rng()])
+    const [second] = withRng(state, (rng) => [rng(), rng()])
+    expect([...first, ...second]).toEqual(take(42, 4))
   })
 })
