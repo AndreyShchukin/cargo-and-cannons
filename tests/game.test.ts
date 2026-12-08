@@ -7,6 +7,11 @@ import {
   STARTING_PORT,
   advanceDay,
   buyGoods,
+  buyWorkshopHere,
+  passDay,
+  storeGoodsHere,
+  takeGoodsHere,
+  type EstateOutcome,
   createGame,
   planVoyage,
   sailTo,
@@ -16,6 +21,8 @@ import {
   type TradeOutcome,
 } from '../src/state/game.ts'
 import type { PortId } from '../src/data/ports.ts'
+import { WORKSHOPS } from '../src/data/workshops.ts'
+import { createEstate } from '../src/engine/production.ts'
 
 const expectSailed = (outcome: SailOutcome) => {
   if (!outcome.ok) throw new Error(`sail failed: ${outcome.error}`)
@@ -116,5 +123,61 @@ describe('sailTo', () => {
 
   it('refuses to sail to the port it is in', () => {
     expect(sailTo(createGame(1), 'lisbon')).toEqual({ ok: false, error: 'already-in-port' })
+  })
+})
+
+describe('workshops in the game', () => {
+  const expectDone = <E>(outcome: EstateOutcome<E>): GameState => {
+    if (!outcome.ok) throw new Error(`failed: ${String(outcome.error)}`)
+    return outcome.state
+  }
+
+  /** A rich player in Gdansk who owns the distillery and has 100 grain in the hold. */
+  const distilleryOwner = (): GameState => {
+    const inGdansk = { ...sailed(createGame(5), 'gdansk') }
+    const rich = { ...inGdansk, player: { ...inGdansk.player, gold: 10_000 } }
+    const owner = expectDone(buyWorkshopHere(rich, 'distillery'))
+    return expectOk(buyGoods(owner, 'grain', 100)).state
+  }
+
+  it('starts with no workshops', () => {
+    expect(createGame(1).estate).toEqual(createEstate())
+  })
+
+  it('buys a workshop only in its own port', () => {
+    const rich = { ...createGame(1), player: { ...createGame(1).player, gold: 10_000 } }
+    expect(buyWorkshopHere(rich, 'distillery')).toEqual({ ok: false, error: 'wrong-port' })
+    const owner = distilleryOwner()
+    expect(owner.estate.workshops).toEqual(['distillery'])
+    expect(owner.player.gold).toBeLessThan(10_000 - WORKSHOPS.distillery.price)
+  })
+
+  it('produces every day the player waits in port', () => {
+    const stocked = expectDone(storeGoodsHere(distilleryOwner(), 'grain', 100))
+    const { state, made } = passDay(stocked)
+    expect(made).toEqual({ distillery: 10 })
+    expect(state.estate.warehouses.gdansk?.brandy.quantity).toBe(10)
+    const loaded = expectDone(takeGoodsHere(state, 'brandy', 10))
+    expect(loaded.player.cargo.brandy.quantity).toBe(10)
+  })
+
+  it('keeps producing while the ship is away and reports the total on arrival', () => {
+    const stocked = expectDone(storeGoodsHere(distilleryOwner(), 'grain', 100))
+    const { state, made, voyage } = expectSailed(sailTo(stocked, 'lisbon'))
+    const expected = Math.min(50, voyage.days * WORKSHOPS.distillery.outputPerDay)
+    expect(made).toEqual({ distillery: expected })
+    expect(state.estate.warehouses.gdansk?.brandy.quantity).toBe(expected)
+  })
+
+  it('moves goods only where the player has a warehouse', () => {
+    const owner = distilleryOwner()
+    const inLisbon = sailed(owner, 'lisbon')
+    expect(storeGoodsHere(inLisbon, 'grain', 1)).toEqual({ ok: false, error: 'no-warehouse' })
+  })
+
+  it('survives a JSON round trip with workshops', () => {
+    const stocked = expectDone(storeGoodsHere(distilleryOwner(), 'grain', 100))
+    const state = advanceDay(stocked)
+    expect(JSON.parse(JSON.stringify(state))).toEqual(state)
   })
 })
