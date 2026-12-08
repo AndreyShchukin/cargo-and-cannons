@@ -6,6 +6,8 @@ import { SailingMap } from './SailingMap.tsx'
 import { dockedShip, voyagePath } from './voyagePath.ts'
 import { SeaMap } from './SeaMap.tsx'
 import { VoyagePanel } from './VoyagePanel.tsx'
+import { HoldCard } from './HoldCard.tsx'
+import { PortTooltip } from './PortTooltip.tsx'
 
 type MapScreenProps = {
   game: GameState
@@ -26,6 +28,8 @@ export const MapScreen = ({
   onEnterPort,
 }: MapScreenProps) => {
   const [selectedPortId, setSelectedPortId] = useState<PortId | undefined>(undefined)
+  const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
+  const [isHoldOpen, setHoldOpen] = useState(false)
   if (sailing) {
     return (
       <section className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -35,15 +39,24 @@ export const MapScreen = ({
   }
   const voyage =
     selectedPortId && selectedPortId !== game.portId ? planVoyage(game, selectedPortId) : undefined
+  /** Hovering previews a route until a port is chosen. */
+  const previewPortId = selectedPortId ?? hoveredPortId
+  const shownVoyage =
+    voyage ??
+    (previewPortId && previewPortId !== game.portId ? planVoyage(game, previewPortId) : undefined)
 
   return (
     <section className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <SeaMap
         currentPortId={game.portId}
         selectedPortId={selectedPortId}
-        path={voyage && voyagePath(voyage.route)}
-        ship={{ ...dockedShip(game.portId), rocking: true }}
+        path={shownVoyage && voyagePath(shownVoyage.route)}
+        ship={dockedShip(game.portId)}
         onSelectPort={setSelectedPortId}
+        hoveredPortId={hoveredPortId}
+        onHoverPort={setHoveredPortId}
+        renderTooltip={(portId) => <PortTooltip game={game} portId={portId} />}
+        onShipClick={() => setHoldOpen((open) => !open)}
       />
       <aside className="flex flex-col gap-6">
         {arrivalNotice && (
@@ -58,6 +71,7 @@ export const MapScreen = ({
             </button>
           </div>
         )}
+        {isHoldOpen && <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />}
         <VoyagePanel game={game} voyage={voyage} selectedPortId={selectedPortId} onSail={onSail} />
       </aside>
     </section>

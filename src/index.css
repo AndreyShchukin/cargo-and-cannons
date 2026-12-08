@@ -16,8 +16,8 @@
 }
 
 @keyframes map-ship-rock {
-  0%, 100% { transform: rotate(-4deg); }
-  50% { transform: rotate(4deg); }
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
 }
 
 @keyframes map-port-pulse {

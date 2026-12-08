@@ -4,16 +4,17 @@ import type { Route } from '../../engine/travel.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
 
 /**
- * Which way a ship in harbour faces, in degrees clockwise from up: out to
- * open water, and roughly upright so it stays clear of the port's name.
+ * Which way a ship in harbour faces, in degrees clockwise from north:
+ * west (270) or east (90), with its stern towards the port's name so the
+ * hull never covers it.
  */
-const SEAWARD_HEADING = {
-  lisbon: 200,
-  antwerp: 330,
-  genoa: 180,
-  gdansk: 0,
-  madeira: 0,
-  alexandria: 0,
+const HARBOUR_HEADING = {
+  lisbon: 270,
+  antwerp: 270,
+  genoa: 270,
+  gdansk: 270,
+  madeira: 270,
+  alexandria: 90,
 } as const satisfies Record<PortId, number>
 
 /** Rounds of corner cutting; each one halves how sharp the turns are. */
@@ -105,8 +106,10 @@ export const pointAlong = (
   return { at: first, heading: 0 }
 }
 
-/** A ship in harbour lies on the port itself, bow to the open sea. */
-export const dockedShip = (portId: PortId): { at: MapPoint; heading: number } => ({
-  at: portPoint(portId),
-  heading: SEAWARD_HEADING[portId],
-})
+/** A ship in harbour lies on the port itself, level, stern towards the port's name. */
+export const dockedShip = (portId: PortId): { at: MapPoint; heading: number } => {
+  const port = portPoint(portId)
+  const heading = HARBOUR_HEADING[portId]
+  const nudge = heading === 270 ? -3 : 3
+  return { at: { x: port.x + nudge, y: port.y }, heading }
+}

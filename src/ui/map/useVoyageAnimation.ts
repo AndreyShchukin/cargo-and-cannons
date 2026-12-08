@@ -16,11 +16,10 @@ const prefersReducedMotion = (): boolean =>
 
 /**
  * Runs a voyage animation for `days` and calls `onArrive` once at the end.
- * Returns eased progress (0–1), elapsed time for small effects like rocking,
- * and `skip` to arrive at once.
+ * Returns eased progress (0–1) and `skip` to arrive at once.
  */
 export const useVoyageAnimation = (days: number, onArrive: () => void) => {
-  const [frame, setFrame] = useState({ progress: 0, elapsed: 0 })
+  const [progress, setProgress] = useState(0)
   const arriveRef = useRef(onArrive)
   const skippedRef = useRef(false)
   const arrivedRef = useRef(false)
@@ -46,7 +45,7 @@ export const useVoyageAnimation = (days: number, onArrive: () => void) => {
       start ??= now
       const elapsed = now - start
       const linear = skippedRef.current ? 1 : Math.min(1, elapsed / duration)
-      setFrame({ progress: easeInOut(linear), elapsed })
+      setProgress(easeInOut(linear))
       if (linear < 1) handle = requestAnimationFrame(tick)
       else arrive()
     }
@@ -58,5 +57,5 @@ export const useVoyageAnimation = (days: number, onArrive: () => void) => {
     skippedRef.current = true
   }
 
-  return { ...frame, skip }
+  return { progress, skip }
 }
