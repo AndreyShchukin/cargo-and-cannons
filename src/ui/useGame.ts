@@ -10,6 +10,7 @@ import {
   sellGoods,
   type GameState,
   type TradeOutcome,
+  type Voyage,
 } from '../state/game.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 
@@ -37,9 +38,13 @@ const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: num
 
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
 
+/** A voyage being shown on the map; the world only changes when it ends. */
+export type SailingVoyage = Voyage & { arrival: GameState }
+
 export const useGame = () => {
   const [game, setGame] = useState<GameState>(() => createGame(randomSeed()))
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
+  const [sailing, setSailing] = useState<SailingVoyage | undefined>(undefined)
 
   const applyTrade = (
     outcome: TradeOutcome,
@@ -66,17 +71,24 @@ export const useGame = () => {
     setNotice(undefined)
   }
 
-  /** Sets sail and arrives at once; returns whether the ship left. */
-  const sail = (portId: PortId): boolean => {
+  /** Sets sail; the ship is at sea until `arrive` is called. */
+  const sail = (portId: PortId) => {
+    if (sailing) return
     const outcome = sailTo(game, portId)
-    if (!outcome.ok) return false
-    setGame(outcome.state)
-    setNotice({
-      tone: 'info',
-      text: `Прибули: ${PORTS[portId].name}. ${formatDays(outcome.voyage.days)} у морі.`,
-    })
-    return true
+    if (!outcome.ok) return
+    setSailing({ ...outcome.voyage, arrival: outcome.state })
+    setNotice(undefined)
   }
 
-  return { game, notice, buy, sell, nextDay, sail }
+  const arrive = () => {
+    if (!sailing) return
+    setGame(sailing.arrival)
+    setSailing(undefined)
+    setNotice({
+      tone: 'info',
+      text: `Прибули: ${PORTS[sailing.to].name}. ${formatDays(sailing.days)} у морі.`,
+    })
+  }
+
+  return { game, notice, sailing, buy, sell, nextDay, sail, arrive }
 }

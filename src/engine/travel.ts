@@ -83,12 +83,13 @@ export const travelDays = (distance: number, milesPerDay: number): number =>
 
 /**
  * Where a ship is after covering `progress` (0–1) of the route, and its
- * heading in degrees clockwise from north. Drives the sailing animation.
+ * heading in degrees clockwise from north, and the lane it is on.
+ * Drives the sailing animation.
  */
 export const positionAlong = (
   route: Route,
   progress: number,
-): { point: GeoPoint; heading: number } => {
+): { point: GeoPoint; heading: number; leg: readonly [GeoPoint, GeoPoint] } => {
   const { points } = route
   const first = points[0]
   if (first === undefined) throw new Error('Route has no points')
@@ -103,11 +104,12 @@ export const positionAlong = (
       return {
         point: { lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t },
         heading: headingBetween(a, b),
+        leg: [a, b],
       }
     }
     travelled += leg
   }
-  return { point: first, heading: 0 }
+  return { point: first, heading: 0, leg: [first, first] }
 }
 
 const headingBetween = (a: GeoPoint, b: GeoPoint): number => {

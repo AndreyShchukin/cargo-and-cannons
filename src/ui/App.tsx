@@ -10,23 +10,30 @@ type View = 'port' | 'map'
 const VIEW_LABELS = { port: 'Порт', map: 'Карта' } as const satisfies Record<View, string>
 
 export const App = () => {
-  const { game, notice, buy, sell, nextDay, sail } = useGame()
+  const { game, notice, sailing, buy, sell, nextDay, sail, arrive } = useGame()
   const [view, setView] = useState<View>('port')
 
-  const sailAndDock = (portId: PortId) => {
-    if (sail(portId)) setView('port')
+  const setSail = (portId: PortId) => {
+    sail(portId)
+    setView('map')
+  }
+
+  const dock = () => {
+    arrive()
+    setView('port')
   }
 
   return (
     <main className="min-h-screen bg-slate-900 px-6 py-8 text-slate-200">
       <div className="mx-auto flex max-w-6xl flex-col gap-6">
-        <TestControls currentPortId={game.portId} onGoToPort={sailAndDock} onNextDay={nextDay} />
+        <TestControls currentPortId={game.portId} onGoToPort={setSail} onNextDay={nextDay} />
         <nav className="flex gap-2 border-b border-slate-700">
           {(['port', 'map'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setView(tab)}
+              disabled={sailing !== undefined}
               aria-current={view === tab ? 'page' : undefined}
               className={`-mb-px border-b-2 px-4 py-2 font-medium ${
                 view === tab
@@ -41,7 +48,7 @@ export const App = () => {
         {view === 'port' ? (
           <PortScreen game={game} notice={notice} onBuy={buy} onSell={sell} />
         ) : (
-          <MapScreen game={game} onSail={sailAndDock} />
+          <MapScreen game={game} sailing={sailing} onSail={setSail} onArrive={dock} />
         )}
       </div>
     </main>
