@@ -27,10 +27,7 @@ export const PortScreen = ({ game, notice, onBuy, onSell }: PortScreenProps) => 
   return (
     <section className="flex flex-col gap-4">
       <header className="flex flex-wrap items-baseline justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-amber-100">{PORTS[game.portId].name}</h1>
-          <p className="text-slate-400">День {game.day}</p>
-        </div>
+        <h1 className="text-3xl font-bold text-amber-100">{PORTS[game.portId].name}</h1>
         <dl className="flex gap-6 text-right">
           <div>
             <dt className="text-xs uppercase tracking-wide text-slate-400">Гаманець</dt>

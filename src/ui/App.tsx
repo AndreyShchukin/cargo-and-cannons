@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PortScreen } from './PortScreen.tsx'
-import { TestControls } from './TestControls.tsx'
 import { useGame } from './useGame.ts'
 
 type View = 'port' | 'map'
@@ -12,27 +11,34 @@ const VIEW_LABELS = { port: 'Порт', map: 'Карта' } as const satisfies R
 export const App = () => {
   const { game, notice, sailing, buy, sell, nextDay, sail, arrive } = useGame()
   const [view, setView] = useState<View>('port')
+  const [justArrived, setJustArrived] = useState(false)
 
   const setSail = (portId: PortId) => {
     sail(portId)
+    setJustArrived(false)
     setView('map')
   }
 
   const dock = () => {
     arrive()
-    setView('port')
+    setJustArrived(true)
   }
+
+  const openView = (next: View) => {
+    setView(next)
+    setJustArrived(false)
+  }
+
 
   return (
     <main className="min-h-screen bg-slate-900 px-6 py-8 text-slate-200">
       <div className="mx-auto flex max-w-6xl flex-col gap-6">
-        <TestControls currentPortId={game.portId} onGoToPort={setSail} onNextDay={nextDay} />
-        <nav className="flex gap-2 border-b border-slate-700">
+        <nav className="flex items-center gap-2 border-b border-slate-700">
           {(['port', 'map'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
-              onClick={() => setView(tab)}
+              onClick={() => openView(tab)}
               disabled={sailing !== undefined}
               aria-current={view === tab ? 'page' : undefined}
               className={`-mb-px border-b-2 px-4 py-2 font-medium ${
@@ -44,11 +50,28 @@ export const App = () => {
               {VIEW_LABELS[tab]}
             </button>
           ))}
+          <span className="ml-auto text-slate-400 tabular-nums">День {game.day}</span>
+          {view === 'port' && (
+            <button
+              type="button"
+              onClick={nextDay}
+              className="mb-1 rounded bg-slate-700 px-3 py-1 text-sm text-slate-100 hover:bg-slate-600"
+            >
+              Чекати день у порту
+            </button>
+          )}
         </nav>
         {view === 'port' ? (
           <PortScreen game={game} notice={notice} onBuy={buy} onSell={sell} />
         ) : (
-          <MapScreen game={game} sailing={sailing} onSail={setSail} onArrive={dock} />
+          <MapScreen
+            game={game}
+            sailing={sailing}
+            onSail={setSail}
+            onArrive={dock}
+            arrivalNotice={justArrived ? notice : undefined}
+            onEnterPort={() => openView('port')}
+          />
         )}
       </div>
     </main>
