@@ -8,12 +8,14 @@ import {
   createEstate,
   daysOfInputLeft,
   freeWarehouseSpace,
+  paybackDays,
   produceDay,
   storeGoods,
   takeGoods,
   type Estate,
   type EstateResult,
 } from '../src/engine/production.ts'
+import { createMarket } from '../src/engine/market.ts'
 import { addToLot, createPlayer, emptyCargo, type Cargo, type Player } from '../src/engine/trade.ts'
 
 const expectOk = <E>(result: EstateResult<E>) => {
@@ -191,5 +193,22 @@ describe('addReports', () => {
       distillery: 14,
       sugarMill: 10,
     })
+  })
+})
+
+describe('paybackDays', () => {
+  it('pays back both starting workshops within 5–10 days at starting prices', () => {
+    const market = createMarket()
+    for (const workshop of Object.values(WORKSHOPS)) {
+      const days = paybackDays(workshop, market[workshop.portId])
+      expect(days).toBeGreaterThanOrEqual(5)
+      expect(days).toBeLessThanOrEqual(10)
+    }
+  })
+
+  it('never pays back when the output is worth less than its input', () => {
+    const market = createMarket()
+    const glutted = { ...market.gdansk, brandy: 10_000, grain: 1 }
+    expect(paybackDays(WORKSHOPS.distillery, glutted)).toBeUndefined()
   })
 })

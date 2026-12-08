@@ -39,7 +39,7 @@ export const WORKSHOPS = {
     output: 'rum',
     inputPerOutput: 2,
     outputPerDay: 10,
-    price: 2500,
+    price: 1500,
   },
 } as const satisfies Record<WorkshopId, Workshop>
 

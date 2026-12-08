@@ -7,7 +7,9 @@ import {
   type Workshop,
   type WorkshopId,
 } from '../data/workshops.ts'
+import { buyCost, sellRevenue, type PortStocks } from './market.ts'
 import {
+  TRADE_SPREAD,
   addToLot,
   emptyCargo,
   freeHoldSpace,
@@ -188,4 +190,20 @@ export const addReports = (a: ProductionReport, b: ProductionReport): Production
     if (units !== undefined) sum[workshopId] = (sum[workshopId] ?? 0) + units
   }
   return sum
+}
+
+/**
+ * Rough profit of one full working day at today's prices in the workshop's
+ * port: the output sold there minus the input bought there, unit by unit.
+ */
+export const fullDayMargin = (workshop: Workshop, stocks: PortStocks): number => {
+  const input = workshop.outputPerDay * workshop.inputPerOutput
+  const revenue = sellRevenue(workshop.output, stocks[workshop.output], workshop.outputPerDay)
+  return revenue * (1 - TRADE_SPREAD) - buyCost(workshop.input, stocks[workshop.input], input)
+}
+
+/** Days of full work that pay the workshop's price back at today's prices. */
+export const paybackDays = (workshop: Workshop, stocks: PortStocks): number | undefined => {
+  const margin = fullDayMargin(workshop, stocks)
+  return margin > 0 ? Math.ceil(workshop.price / margin) : undefined
 }

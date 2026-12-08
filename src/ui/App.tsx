@@ -9,7 +9,8 @@ type View = 'port' | 'map'
 const VIEW_LABELS = { port: 'Порт', map: 'Карта' } as const satisfies Record<View, string>
 
 export const App = () => {
-  const { game, notice, sailing, buy, sell, nextDay, sail, arrive } = useGame()
+  const { game, notice, sailing, buy, sell, buyWorkshop, store, take, nextDay, sail, arrive } =
+    useGame()
   const [view, setView] = useState<View>('port')
   const [justArrived, setJustArrived] = useState(false)
 
@@ -28,7 +29,6 @@ export const App = () => {
     setView(next)
     setJustArrived(false)
   }
-
 
   return (
     <main className="min-h-screen bg-slate-900 px-6 py-8 text-slate-200">
@@ -62,7 +62,15 @@ export const App = () => {
           )}
         </nav>
         {view === 'port' ? (
-          <PortScreen game={game} notice={notice} onBuy={buy} onSell={sell} />
+          <PortScreen
+            game={game}
+            notice={notice}
+            onBuy={buy}
+            onSell={sell}
+            onBuyWorkshop={buyWorkshop}
+            onStore={store}
+            onTake={take}
+          />
         ) : (
           <MapScreen
             game={game}

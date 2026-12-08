@@ -5,12 +5,17 @@ import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDucats } from './format.ts'
 import { GoodRow } from './GoodRow.tsx'
 import type { Notice } from './useGame.ts'
+import { WorkshopPanel } from './WorkshopPanel.tsx'
+import type { WorkshopId } from '../data/workshops.ts'
 
 type PortScreenProps = {
   game: GameState
   notice: Notice | undefined
   onBuy: (goodId: GoodId, quantity: number) => void
   onSell: (goodId: GoodId, quantity: number) => void
+  onBuyWorkshop: (workshopId: WorkshopId) => void
+  onStore: (goodId: GoodId, quantity: number) => void
+  onTake: (goodId: GoodId, quantity: number) => void
 }
 
 const NOTICE_STYLE = {
@@ -22,7 +27,8 @@ const NOTICE_STYLE = {
 
 const COLUMNS = ['Товар', 'Купити', 'Продати', 'Запас', 'У трюмі', 'Закупівля', 'Угода'] as const
 
-export const PortScreen = ({ game, notice, onBuy, onSell }: PortScreenProps) => {
+export const PortScreen = (props: PortScreenProps) => {
+  const { game, notice, onBuy, onSell, onBuyWorkshop, onStore, onTake } = props
   const { player } = game
   return (
     <section className="flex flex-col gap-4">
@@ -76,6 +82,7 @@ export const PortScreen = ({ game, notice, onBuy, onSell }: PortScreenProps) => 
         Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди — на кнопці. «Закупівля» —
         середня ціна, за яку ти купив товар, і різниця з ціною продажу тут.
       </p>
+      <WorkshopPanel game={game} onBuyWorkshop={onBuyWorkshop} onStore={onStore} onTake={onTake} />
     </section>
   )
 }
