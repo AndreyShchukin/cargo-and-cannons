@@ -41,7 +41,10 @@ export const VoyagePanel = ({ game, voyage, selectedPortId, onSail }: VoyagePane
   )
 }
 
-type SightingTableProps = { game: GameState; sighting: MarketSighting | undefined }
+type SightingTableProps = {
+  game: GameState
+  sighting: MarketSighting | undefined
+}
 
 const SightingTable = ({ game, sighting }: SightingTableProps) => {
   if (!sighting) {
@@ -51,8 +54,8 @@ const SightingTable = ({ game, sighting }: SightingTableProps) => {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-slate-400">
-        Ціни з останнього візиту:{' '}
-        {daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`} (день {sighting.day}).
+        Ціни з останнього візиту: {daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`} (день{' '}
+        {sighting.day}).
       </p>
       <table className="w-full text-sm">
         <thead>
@@ -76,8 +79,12 @@ const SightingTable = ({ game, sighting }: SightingTableProps) => {
             return (
               <tr key={goodId} className="border-t border-slate-700/60">
                 <td className="py-1 text-amber-100">{GOODS[goodId].name}</td>
-                <td className="px-2 text-right tabular-nums">{formatPrice(buyCost(goodId, stock, 1))}</td>
-                <td className={`pl-2 text-right tabular-nums ${sellTone}`}>{formatPrice(sellPrice)}</td>
+                <td className="px-2 text-right tabular-nums">
+                  {formatPrice(buyCost(goodId, stock, 1))}
+                </td>
+                <td className={`pl-2 text-right tabular-nums ${sellTone}`}>
+                  {formatPrice(sellPrice)}
+                </td>
               </tr>
             )
           })}

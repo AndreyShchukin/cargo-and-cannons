@@ -58,12 +58,7 @@ export const MapScreen = ({
             </button>
           </div>
         )}
-        <VoyagePanel
-          game={game}
-          voyage={voyage}
-          selectedPortId={selectedPortId}
-          onSail={onSail}
-        />
+        <VoyagePanel game={game} voyage={voyage} selectedPortId={selectedPortId} onSail={onSail} />
       </aside>
     </section>
   )

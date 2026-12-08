@@ -19,6 +19,12 @@ const SEAWARD_HEADING = {
 /** Rounds of corner cutting; each one halves how sharp the turns are. */
 const SMOOTHING_ROUNDS = 5
 
+/**
+ * How far from a waypoint a turn may start, in map units. Keeps the curve
+ * close to the lanes, so it never swings over a nearby cape.
+ */
+const TURN_RADIUS = 14
+
 export const portPoint = (portId: PortId): MapPoint => project(PORT_POSITIONS[portId])
 
 /**
@@ -40,12 +46,33 @@ const smooth = (points: readonly MapPoint[]): MapPoint[] => {
   return [first, ...cut.slice(1, -1), last]
 }
 
+const toward = (from: MapPoint, to: MapPoint, distance: number): MapPoint => {
+  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  const t = length === 0 ? 0 : Math.min(0.5, distance / length)
+  return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }
+}
+
+/** Adds points just before and after every waypoint, so smoothing only rounds the corner itself. */
+const boundTurns = (points: readonly MapPoint[]): MapPoint[] =>
+  points.flatMap((point, i) => {
+    const before = points[i - 1]
+    const after = points[i + 1]
+    if (!before || !after) return [point]
+    return [toward(point, before, TURN_RADIUS), point, toward(point, after, TURN_RADIUS)]
+  })
+
+const withoutRepeats = (points: readonly MapPoint[]): MapPoint[] =>
+  points.filter((p, i) => {
+    const previous = points[i - 1]
+    return !previous || Math.hypot(p.x - previous.x, p.y - previous.y) > 0.01
+  })
+
 /**
  * The line drawn for a voyage, in map units: a smooth curve from port to
  * port through the open-sea waypoints. The ship sails exactly along it.
  */
 export const voyagePath = (route: Route): MapPoint[] => {
-  let path = route.points.map(project)
+  let path = withoutRepeats(boundTurns(route.points.map(project)))
   for (let round = 0; round < SMOOTHING_ROUNDS; round++) path = smooth(path)
   return path
 }

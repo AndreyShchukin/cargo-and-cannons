@@ -11,8 +11,8 @@ type VoyageOverlayProps = {
 export const VoyageOverlay = ({ voyage, dayAtSea, onSkip }: VoyageOverlayProps) => (
   <div className="flex items-center gap-4 rounded border border-slate-700 bg-slate-800 px-4 py-2">
     <p className="tabular-nums text-slate-200">
-      У морі до порту <span className="font-semibold text-amber-100">{PORTS[voyage.to].name}</span>
-      : день {dayAtSea} з {voyage.days}
+      У морі до порту <span className="font-semibold text-amber-100">{PORTS[voyage.to].name}</span>:
+      день {dayAtSea} з {voyage.days}
     </p>
     <button
       type="button"

@@ -6,6 +6,7 @@ import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { MapAmbience } from './MapAmbience.tsx'
 import { MAP_INK } from './palette.ts'
 import { ShipMarker } from './ShipMarker.tsx'
+import { CapitalMarkers, StateLabels, StatesLayer } from './StatesLayer.tsx'
 
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
 
@@ -29,11 +30,15 @@ type SeaMapProps = {
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
-  path
-    .map(({ x, y }) => `${x},${y}`)
-    .join(' ')
+  path.map(({ x, y }) => `${x},${y}`).join(' ')
 
-export const SeaMap = ({ currentPortId, selectedPortId, path, ship, onSelectPort }: SeaMapProps) => (
+export const SeaMap = ({
+  currentPortId,
+  selectedPortId,
+  path,
+  ship,
+  onSelectPort,
+}: SeaMapProps) => (
   <svg
     viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
     className="h-auto w-full rounded-sm shadow-lg shadow-black/40"
@@ -43,6 +48,7 @@ export const SeaMap = ({ currentPortId, selectedPortId, path, ship, onSelectPort
   >
     <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
     <image href={basemapUrl} width={MAP_WIDTH} height={MAP_HEIGHT} preserveAspectRatio="none" />
+    <StatesLayer />
     <MapAmbience />
     <path
       d={COASTLINE_PATH}
@@ -51,6 +57,8 @@ export const SeaMap = ({ currentPortId, selectedPortId, path, ship, onSelectPort
       strokeWidth="0.7"
       strokeLinejoin="round"
     />
+    <StateLabels />
+    <CapitalMarkers />
     {path && (
       <polyline
         points={pathPoints(path)}

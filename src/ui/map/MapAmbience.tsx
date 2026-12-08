@@ -46,7 +46,10 @@ export const MapAmbience = () => (
       <ellipse
         key={y}
         className="map-cloud"
-        style={{ animationDuration: `${seconds}s`, animationDelay: `${offset}s` }}
+        style={{
+          animationDuration: `${seconds}s`,
+          animationDelay: `${offset}s`,
+        }}
         cx="0"
         cy={y * MAP_HEIGHT}
         rx={size}
