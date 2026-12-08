@@ -6,19 +6,11 @@ import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { MapAmbience } from './MapAmbience.tsx'
 import { MAP_INK } from './palette.ts'
 import { ShipMarker } from './ShipMarker.tsx'
-import { CapitalMarkers, StateLabels, StatesLayer } from './StatesLayer.tsx'
+import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './StatesLayer.tsx'
+import { portLabel } from './labels.ts'
+import { MapText } from './MapText.tsx'
 
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
-
-/** Where each port's name sits relative to its marker, so labels don't overlap the coast. */
-const LABEL_SIDE = {
-  lisbon: 'right',
-  antwerp: 'right',
-  genoa: 'right',
-  gdansk: 'right',
-  madeira: 'right',
-  alexandria: 'left',
-} as const satisfies Record<PortId, 'left' | 'right'>
 
 type SeaMapProps = {
   currentPortId: PortId
@@ -57,6 +49,7 @@ export const SeaMap = ({
       strokeWidth="0.7"
       strokeLinejoin="round"
     />
+    <NatureLabels />
     <StateLabels />
     <CapitalMarkers />
     {path && (
@@ -93,7 +86,6 @@ type PortMarkerProps = {
 
 const PortMarker = ({ portId, isCurrent, isSelected, onSelect }: PortMarkerProps) => {
   const { x, y } = project(PORT_POSITIONS[portId])
-  const isLeft = LABEL_SIDE[portId] === 'left'
   return (
     <g
       role="button"
@@ -126,19 +118,7 @@ const PortMarker = ({ portId, isCurrent, isSelected, onSelect }: PortMarkerProps
         stroke={isSelected ? MAP_INK.red : MAP_INK.brown}
         strokeWidth={isSelected ? 2.5 : 1.5}
       />
-      <text
-        x={isLeft ? x - 10 : x + 10}
-        y={y + 4}
-        textAnchor={isLeft ? 'end' : 'start'}
-        fontSize="13"
-        fontWeight={isSelected || isCurrent ? 700 : 500}
-        fill={MAP_INK.brown}
-        stroke={MAP_INK.paper}
-        strokeWidth="3"
-        paintOrder="stroke"
-      >
-        {PORTS[portId].name}
-      </text>
+      <MapText label={portLabel(portId)} bold={isSelected || isCurrent} clickable />
     </g>
   )
 }

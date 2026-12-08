@@ -45,7 +45,9 @@ const samples = (path: readonly MapPoint[]): MapPoint[] =>
   })
 
 describe('sea routes on the map', () => {
-  const pairs = PORT_IDS.flatMap((from) => PORT_IDS.filter((to) => from < to).map((to) => [from, to] as const))
+  const pairs = PORT_IDS.flatMap((from) =>
+    PORT_IDS.filter((to) => from < to).map((to) => [from, to] as const),
+  )
 
   it.each(pairs)('%s to %s stays at sea', (from, to) => {
     const path = voyagePath(findRoute(from, to))

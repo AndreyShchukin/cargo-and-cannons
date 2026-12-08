@@ -2,6 +2,8 @@ import { COASTLINE_PATH } from '../../data/coastline.ts'
 import type { GeoPoint } from '../../data/map.ts'
 import { CAPITALS, STATE_IDS, STATES, type StateId } from '../../data/states.ts'
 import { CoatOfArms } from './CoatOfArms.tsx'
+import { capitalLabel, NATURE_LABELS, stateMark } from './labels.ts'
+import { MapText } from './MapText.tsx'
 import { MAP_INK } from './palette.ts'
 import { project } from './projection.ts'
 
@@ -23,52 +25,6 @@ const STATE_TINT = {
   sweden: '#3a64a8',
   morocco: '#a8572f',
 } as const satisfies Record<StateId, string>
-
-type LabelStyle = {
-  lines: readonly string[]
-  fontSize: number
-  armsSize: number
-}
-
-const large = (name: string): LabelStyle => ({
-  lines: [name],
-  fontSize: 8.5,
-  armsSize: 15,
-})
-
-/**
- * How each state's name is set. Small states get a small two-line name;
- * Genoa shows only its arms, since the port of the same name is labelled.
- */
-const LABEL_STYLE = {
-  spain: large('ІСПАНІЯ'),
-  france: large('ФРАНЦІЯ'),
-  england: large('АНГЛІЯ'),
-  scotland: large('ШОТЛАНДІЯ'),
-  empire: {
-    lines: ['СВЯЩЕННА РИМСЬКА', 'ІМПЕРІЯ'],
-    fontSize: 8.5,
-    armsSize: 15,
-  },
-  spanishNetherlands: {
-    lines: ['ІСПАНСЬКІ', 'НІДЕРЛАНДИ'],
-    fontSize: 6,
-    armsSize: 10,
-  },
-  dutchRepublic: {
-    lines: ['СПОЛУЧЕНІ', 'ПРОВІНЦІЇ'],
-    fontSize: 6,
-    armsSize: 10,
-  },
-  poland: large('РІЧ ПОСПОЛИТА'),
-  ottoman: large('ОСМАНСЬКА ІМПЕРІЯ'),
-  venice: { lines: ['ВЕНЕЦІЯ'], fontSize: 6, armsSize: 10 },
-  papalStates: { lines: ['ПАПСЬКА', 'ДЕРЖАВА'], fontSize: 6, armsSize: 10 },
-  genoa: { lines: [], fontSize: 6, armsSize: 10 },
-  denmark: large('ДАНІЯ'),
-  sweden: large('ШВЕЦІЯ'),
-  morocco: large('МАРОККО'),
-} as const satisfies Record<StateId, LabelStyle>
 
 const outlinePath = (outline: readonly GeoPoint[]): string =>
   `M${outline
@@ -123,31 +79,15 @@ export const StatesLayer = () => (
   </g>
 )
 
-/** State names with their arms. Drawn above the routes' layer of sea, below ports. */
+/** State names with their arms. */
 export const StateLabels = () => (
   <g pointerEvents="none" aria-hidden="true">
     {STATE_IDS.map((stateId) => {
-      const { x, y } = project(STATES[stateId].labelAt)
-      const { lines, fontSize, armsSize } = LABEL_STYLE[stateId]
+      const { arms, armsSize, label } = stateMark(stateId)
       return (
         <g key={stateId}>
-          <CoatOfArms stateId={stateId} x={x} y={y - armsSize / 2 - 1} size={armsSize} />
-          {lines.map((line, index) => (
-            <text
-              key={line}
-              x={x}
-              y={y + fontSize * (1.1 + index * 1.15)}
-              textAnchor="middle"
-              fontSize={fontSize}
-              letterSpacing={fontSize * 0.18}
-              fill={MAP_INK.brown}
-              stroke={MAP_INK.paper}
-              strokeWidth="2.5"
-              paintOrder="stroke"
-            >
-              {line}
-            </text>
-          ))}
+          <CoatOfArms stateId={stateId} x={arms.x} y={arms.y} size={armsSize} />
+          {label.lines.length > 0 && <MapText label={label} />}
         </g>
       )
     })}
@@ -157,11 +97,11 @@ export const StateLabels = () => (
 /** Capitals: a small castle mark, smaller than ports so they never look like a place to sail. */
 export const CapitalMarkers = () => (
   <g pointerEvents="none" aria-hidden="true">
-    {CAPITALS.map(({ name, position, stateId }) => {
-      const { x, y } = project(position)
-      const sharesStateName = name === STATES[stateId].name
+    {CAPITALS.map((capital) => {
+      const { x, y } = project(capital.position)
+      const label = capitalLabel(capital)
       return (
-        <g key={name}>
+        <g key={capital.name}>
           <path
             transform={`translate(${x} ${y})`}
             d="M-3 2 V-1.5 H-2 V-2.8 H-1 V-1.5 H1 V-2.8 H2 V-1.5 H3 V2 Z"
@@ -169,22 +109,18 @@ export const CapitalMarkers = () => (
             stroke={MAP_INK.paper}
             strokeWidth="0.6"
           />
-          {!sharesStateName && (
-            <text
-              x={x + 5}
-              y={y + 3}
-              fontSize="8"
-              fontStyle="italic"
-              fill={MAP_INK.brown}
-              stroke={MAP_INK.paper}
-              strokeWidth="2.2"
-              paintOrder="stroke"
-            >
-              {name}
-            </text>
-          )}
+          {label && <MapText label={label} />}
         </g>
       )
     })}
+  </g>
+)
+
+/** Seas, the ocean and mountain ranges. */
+export const NatureLabels = () => (
+  <g aria-hidden="true">
+    {NATURE_LABELS.map((label) => (
+      <MapText key={label.id} label={label} />
+    ))}
   </g>
 )

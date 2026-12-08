@@ -204,7 +204,7 @@ export const STATES = {
   spain: {
     id: 'spain',
     name: 'Іспанія',
-    labelAt: at(39.0, -2.9),
+    labelAt: at(39.3, -1.9),
     territories: [
       // Iberia, with Portugal and Roussillon (Iberian Union, 1580–1640)
       outline([[44.6, -10.5]], PYRENEES, [
@@ -445,7 +445,7 @@ export const STATES = {
   venice: {
     id: 'venice',
     name: 'Венеція',
-    labelAt: at(45.95, 10.9),
+    labelAt: at(46.0, 10.3),
     territories: [
       outline(
         VENICE_NORTH,
@@ -467,7 +467,7 @@ export const STATES = {
   papalStates: {
     id: 'papalStates',
     name: 'Папська держава',
-    labelAt: at(43.35, 12.9),
+    labelAt: at(43.25, 12.0),
     territories: [
       outline(
         PAPAL_NAPLES,
