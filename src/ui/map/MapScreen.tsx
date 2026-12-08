@@ -41,7 +41,7 @@ export const MapScreen = ({
       <SeaMap
         currentPortId={game.portId}
         selectedPortId={selectedPortId}
-        path={voyage && voyagePath(voyage.route, voyage.from, voyage.to)}
+        path={voyage && voyagePath(voyage.route)}
         ship={{ ...dockedShip(game.portId), rocking: true }}
         onSelectPort={setSelectedPortId}
       />

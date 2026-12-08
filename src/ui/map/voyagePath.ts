@@ -1,25 +1,54 @@
+import { PORT_POSITIONS } from '../../data/map.ts'
 import type { PortId } from '../../data/ports.ts'
 import type { Route } from '../../engine/travel.ts'
-import { DOCK_OFFSET } from './dock.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
-import { PORT_POSITIONS } from '../../data/map.ts'
 
-export const dockPoint = (portId: PortId): MapPoint => {
-  const port = project(PORT_POSITIONS[portId])
-  const offset = DOCK_OFFSET[portId]
-  return { x: port.x + offset.x, y: port.y + offset.y }
+/**
+ * Which way a ship in harbour faces, in degrees clockwise from up: out to
+ * open water, and roughly upright so it stays clear of the port's name.
+ */
+const SEAWARD_HEADING = {
+  lisbon: 200,
+  antwerp: 330,
+  genoa: 180,
+  gdansk: 0,
+  madeira: 0,
+  alexandria: 0,
+} as const satisfies Record<PortId, number>
+
+/** Rounds of corner cutting; each one halves how sharp the turns are. */
+const SMOOTHING_ROUNDS = 5
+
+export const portPoint = (portId: PortId): MapPoint => project(PORT_POSITIONS[portId])
+
+/**
+ * Chaikin corner cutting: replaces every corner with two points a quarter
+ * of the way along its sides. The ends stay put, so the line still starts
+ * and ends in the ports.
+ */
+const smooth = (points: readonly MapPoint[]): MapPoint[] => {
+  const first = points[0]
+  const last = points.at(-1)
+  if (!first || !last || points.length < 3) return [...points]
+  const cut = points.slice(1).flatMap((b, i) => {
+    const a = points[i] ?? first
+    return [
+      { x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 },
+      { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 },
+    ]
+  })
+  return [first, ...cut.slice(1, -1), last]
 }
 
 /**
- * The line drawn for a voyage, in map units: from the berth off the
- * departure port, through the open-sea waypoints, to the berth off the
- * destination. The ship sails exactly along it.
+ * The line drawn for a voyage, in map units: a smooth curve from port to
+ * port through the open-sea waypoints. The ship sails exactly along it.
  */
-export const voyagePath = (route: Route, from: PortId, to: PortId): MapPoint[] => [
-  dockPoint(from),
-  ...route.points.slice(1, -1).map(project),
-  dockPoint(to),
-]
+export const voyagePath = (route: Route): MapPoint[] => {
+  let path = route.points.map(project)
+  for (let round = 0; round < SMOOTHING_ROUNDS; round++) path = smooth(path)
+  return path
+}
 
 const segmentLength = (a: MapPoint, b: MapPoint): number => Math.hypot(b.x - a.x, b.y - a.y)
 
@@ -49,8 +78,8 @@ export const pointAlong = (
   return { at: first, heading: 0 }
 }
 
-/** The docked ship's position and heading, bow towards the harbour. */
-export const dockedShip = (portId: PortId): { at: MapPoint; heading: number } => {
-  const at = dockPoint(portId)
-  return { at, heading: mapHeading(at, project(PORT_POSITIONS[portId])) }
-}
+/** A ship in harbour lies on the port itself, bow to the open sea. */
+export const dockedShip = (portId: PortId): { at: MapPoint; heading: number } => ({
+  at: portPoint(portId),
+  heading: SEAWARD_HEADING[portId],
+})

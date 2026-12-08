@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { findRoute } from '../src/engine/travel.ts'
-import { dockPoint, pointAlong, voyagePath } from '../src/ui/map/voyagePath.ts'
+import { pointAlong, portPoint, voyagePath } from '../src/ui/map/voyagePath.ts'
 
 describe('voyagePath', () => {
-  it('runs from berth to berth through the waypoints', () => {
-    const route = findRoute('lisbon', 'genoa')
-    const path = voyagePath(route, 'lisbon', 'genoa')
-    expect(path[0]).toEqual(dockPoint('lisbon'))
-    expect(path.at(-1)).toEqual(dockPoint('genoa'))
-    expect(path).toHaveLength(route.points.length)
+  it('starts and ends exactly in the ports', () => {
+    const path = voyagePath(findRoute('lisbon', 'genoa'))
+    expect(path[0]).toEqual(portPoint('lisbon'))
+    expect(path.at(-1)).toEqual(portPoint('genoa'))
+  })
+
+  it('has no sharp turns', () => {
+    const path = voyagePath(findRoute('lisbon', 'gdansk'))
+    const headings = path.slice(1).map((p, i) => {
+      const a = path[i] ?? p
+      return (Math.atan2(p.x - a.x, a.y - p.y) * 180) / Math.PI
+    })
+    const turns = headings.slice(1).map((h, i) => {
+      const d = Math.abs(h - (headings[i] ?? h)) % 360
+      return d > 180 ? 360 - d : d
+    })
+    expect(Math.max(...turns)).toBeLessThan(15)
   })
 })
 
