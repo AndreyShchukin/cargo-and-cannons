@@ -8,6 +8,7 @@ import { SeaMap } from './SeaMap.tsx'
 import { VoyagePanel } from './VoyagePanel.tsx'
 import { HoldCard } from './HoldCard.tsx'
 import { PortTooltip } from './PortTooltip.tsx'
+import { workshopPorts } from './workshopPorts.ts'
 
 type MapScreenProps = {
   game: GameState
@@ -57,6 +58,7 @@ export const MapScreen = ({
         onHoverPort={setHoveredPortId}
         renderTooltip={(portId) => <PortTooltip game={game} portId={portId} />}
         onShipClick={() => setHoldOpen((open) => !open)}
+        workshopPortIds={workshopPorts(game)}
       />
       <aside className="flex flex-col gap-6">
         {arrivalNotice && (

@@ -71,7 +71,7 @@ const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: num
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
 
 /** A voyage being shown on the map; the world only changes when it ends. */
-export type SailingVoyage = Voyage & { arrival: GameState }
+export type SailingVoyage = Voyage & { arrival: GameState; made: ProductionReport }
 
 export const useGame = () => {
   const [game, setGame] = useState<GameState>(() => createGame(randomSeed()))
@@ -144,7 +144,7 @@ export const useGame = () => {
     if (sailing) return
     const outcome = sailTo(game, portId)
     if (!outcome.ok) return
-    setSailing({ ...outcome.voyage, arrival: outcome.state })
+    setSailing({ ...outcome.voyage, arrival: outcome.state, made: outcome.made })
     setNotice(undefined)
   }
 
@@ -152,9 +152,12 @@ export const useGame = () => {
     if (!sailing) return
     setGame(sailing.arrival)
     setSailing(undefined)
+    const production = describeProduction(sailing.made)
     setNotice({
       tone: 'info',
-      text: `Прибули: ${PORTS[sailing.to].name}. ${formatDays(sailing.days)} у морі.`,
+      text: `Прибули: ${PORTS[sailing.to].name}. ${formatDays(sailing.days)} у морі.${
+        production ? ` Поки ти плавав: ${production}.` : ''
+      }`,
     })
   }
 

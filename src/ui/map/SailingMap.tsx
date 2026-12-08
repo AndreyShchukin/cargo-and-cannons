@@ -2,6 +2,7 @@ import type { PortId } from '../../data/ports.ts'
 import type { SailingVoyage } from '../useGame.ts'
 import { pointAlong, voyagePath } from './voyagePath.ts'
 import { SeaMap } from './SeaMap.tsx'
+import { workshopPorts } from './workshopPorts.ts'
 import { useVoyageAnimation } from './useVoyageAnimation.ts'
 import { VoyageOverlay } from './VoyageOverlay.tsx'
 
@@ -27,6 +28,7 @@ export const SailingMap = ({ voyage, onArrive }: SailingMapProps) => {
         path={path}
         ship={{ at, heading }}
         onSelectPort={noSelection}
+        workshopPortIds={workshopPorts(voyage.arrival)}
       />
       <VoyageOverlay voyage={voyage} dayAtSea={dayAtSea} onSkip={skip} />
     </div>

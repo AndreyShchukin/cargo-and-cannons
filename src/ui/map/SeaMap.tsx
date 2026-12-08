@@ -29,6 +29,8 @@ type SeaMapProps = {
   onHoverPort?: (portId: PortId | undefined) => void
   renderTooltip?: (portId: PortId) => ReactNode
   onShipClick?: () => void
+  /** Ports where the player owns a workshop; their markers get a small house. */
+  workshopPortIds?: readonly PortId[]
 }
 
 /** Every port-to-port voyage, drawn faintly so the player sees where ships can go. */
@@ -52,6 +54,7 @@ export const SeaMap = ({
   onHoverPort,
   renderTooltip,
   onShipClick,
+  workshopPortIds = [],
 }: SeaMapProps) => {
   const svgRef = useRef<SVGSVGElement>(null)
   const { view, isZoomed, zoomIn, zoomOut, reset, handlers } = useMapView(svgRef)
@@ -118,6 +121,7 @@ export const SeaMap = ({
             portId={portId}
             isCurrent={portId === currentPortId}
             isSelected={portId === selectedPortId}
+            hasWorkshop={workshopPortIds.includes(portId)}
             onSelect={onSelectPort}
             onHover={onHoverPort}
           />
@@ -177,11 +181,13 @@ type PortMarkerProps = {
   portId: PortId
   isCurrent: boolean
   isSelected: boolean
+  hasWorkshop: boolean
   onSelect: (portId: PortId) => void
   onHover: ((portId: PortId | undefined) => void) | undefined
 }
 
-const PortMarker = ({ portId, isCurrent, isSelected, onSelect, onHover }: PortMarkerProps) => {
+const PortMarker = (props: PortMarkerProps) => {
+  const { portId, isCurrent, isSelected, hasWorkshop, onSelect, onHover } = props
   const { x, y } = project(PORT_POSITIONS[portId])
   return (
     <g
@@ -200,6 +206,7 @@ const PortMarker = ({ portId, isCurrent, isSelected, onSelect, onHover }: PortMa
       }}
     >
       <circle cx={x} cy={y} r="14" fill="transparent" />
+      {hasWorkshop && <WorkshopHouse x={x} y={y} />}
       {isCurrent && (
         <circle
           className="map-port-pulse"
@@ -223,6 +230,22 @@ const PortMarker = ({ portId, isCurrent, isSelected, onSelect, onHover }: PortMa
     </g>
   )
 }
+
+/**
+ * A small house drawn around the port dot, the way old maps marked a
+ * manufactory; it stays inside the marker so it never touches a label.
+ */
+const WorkshopHouse = ({ x, y }: MapPoint) => (
+  <path
+    d={`M ${x - 7} ${y + 6} V ${y - 2} L ${x} ${y - 9} L ${x + 7} ${y - 2} V ${y + 6} Z`}
+    fill={MAP_INK.paper}
+    stroke={MAP_INK.brown}
+    strokeWidth="1.2"
+    strokeLinejoin="round"
+  >
+    <title>Твоя майстерня</title>
+  </path>
+)
 
 /** Double ink border, as on a printed sheet. */
 const MapFrame = () => (
