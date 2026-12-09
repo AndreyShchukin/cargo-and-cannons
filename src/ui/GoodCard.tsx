@@ -169,12 +169,14 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
           type="button"
           onClick={() => onBuy(goodId, quantity)}
           disabled={!canBuy}
+          aria-label={`Купити ${quantity} од.`}
+          title="Купити"
           className={`py-1.5! ${BUY_BUTTON}`}
         >
           <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
-            Купити
+            <HoldArrow direction="in" />
             {canBuy && (
-              <span className="inline-flex items-center gap-1 text-xs opacity-90 tabular-nums">
+              <span className="inline-flex items-center gap-1 text-sm opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
                 {formatPrice(quoteBuy(market, portId, goodId, quantity, terms))}
               </span>
@@ -185,12 +187,14 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
           type="button"
           onClick={() => onSell(goodId, quantity)}
           disabled={!canSell}
+          aria-label={`Продати ${quantity} од.`}
+          title="Продати"
           className={`py-1.5! ${SELL_BUTTON}`}
         >
           <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
-            Продати
+            <HoldArrow direction="out" />
             {canSell && (
-              <span className="inline-flex items-center gap-1 text-xs opacity-90 tabular-nums">
+              <span className="inline-flex items-center gap-1 text-sm opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
                 {formatPrice(quoteSell(market, portId, goodId, quantity, terms))}
               </span>
@@ -201,3 +205,24 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
     </article>
   )
 }
+
+/** A crate with an arrow going in (buying into the hold) or coming out (selling from it). */
+const HoldArrow = ({ direction }: { direction: 'in' | 'out' }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
+    <g
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 12 V20 H20 V12" />
+      <path d="M4 12 H9 M15 12 H20" />
+      {direction === 'in' ? (
+        <path d="M12 2 V15 M8 11 L12 15 L16 11" />
+      ) : (
+        <path d="M12 16 V3 M8 7 L12 3 L16 7" />
+      )}
+    </g>
+  </svg>
+)
