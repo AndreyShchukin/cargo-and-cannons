@@ -31,6 +31,7 @@ import { WORKSHOPS } from '../src/data/workshops.ts'
 import { isExplored } from '../src/engine/fog.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { createEstate } from '../src/engine/production.ts'
+import { fixAlong } from '../src/engine/voyage.ts'
 
 const expectSailed = (outcome: SailOutcome) => {
   if (!outcome.ok) throw new Error(`sail failed: ${outcome.error}`)
@@ -179,6 +180,34 @@ describe('sailing anywhere at sea', () => {
     expect(passDay(stopped).state.location).toEqual(stopped.location)
     const there = expectSailed(sailTo(stopped, toPort('antwerp'))).state
     expect(there.location).toEqual(toPort('antwerp'))
+  })
+
+  it('turns partway through a day from where the ship is, without jumping back', () => {
+    const under = sailDay(expectCourse(setCourse(createGame(1), toPort('antwerp')))).state
+    const course = under.voyage?.course
+    if (!course) throw new Error('Expected a voyage')
+    const milesToday = under.shipSpeed * 0.4
+    const at = fixAlong(course.path, course.sailed + milesToday).at
+    const turned = expectCourse(setCourse(under, openSea, { at, milesToday }))
+    expect(turned.day).toBe(under.day)
+    expect(turned.location).toEqual({ kind: 'sea', at })
+    const newCourse = turned.voyage?.course
+    if (!newCourse) throw new Error('Expected a new course')
+    expect(newCourse.path.points[0]).toEqual(at)
+    // What is left of today is sailed on the new course.
+    expect(newCourse.sailed + milesToday).toBe(0)
+    const next = sailDay(turned).state.voyage?.course
+    expect(next?.sailed).toBeCloseTo(under.shipSpeed * 0.6)
+  })
+
+  it('drops anchor where the ship is partway through a day', () => {
+    const under = expectCourse(setCourse(createGame(1), toPort('antwerp')))
+    const course = under.voyage?.course
+    if (!course) throw new Error('Expected a voyage')
+    const at = fixAlong(course.path, 30).at
+    const stopped = dropAnchor(under, { at, milesToday: 30 })
+    expect(stopped.location).toEqual({ kind: 'sea', at })
+    expect(stopped.voyage).toBeUndefined()
   })
 
   it('refuses a destination far inland', () => {

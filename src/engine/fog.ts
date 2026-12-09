@@ -4,14 +4,14 @@ import { distanceBetween } from './travel.ts'
 /**
  * The fog of the map: a coarse grid over the map area, one bit per cell,
  * set once the player has seen it. Stored in the save as base64, so it stays
- * small (1 KB) and plain JSON.
+ * small (under 2.5 KB) and plain JSON.
  */
 export const FOG_GRID = {
-  west: -19,
-  south: 29.5,
+  west: -32,
+  south: 24,
   cellDegrees: 0.5,
-  cols: 104,
-  rows: 59,
+  cols: 160,
+  rows: 84,
 } as const
 
 /** Base64 of the fog bits, row by row from the south-west corner. */

@@ -24,7 +24,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 Image.MAX_IMAGE_PIXELS = None
 
-WEST, EAST, SOUTH, NORTH = -19, 33, 29.5, 59
+WEST, EAST, SOUTH, NORTH = -32, 48, 24, 66
 SCALE = 20  # map units per degree of latitude, as in projection.ts
 PIXELS_PER_UNIT = 2  # the image is drawn at twice the map size for sharp screens
 LAT_PX = SCALE * PIXELS_PER_UNIT

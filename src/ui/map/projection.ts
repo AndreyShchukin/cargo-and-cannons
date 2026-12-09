@@ -1,7 +1,7 @@
 import type { GeoPoint } from '../../data/map.ts'
 
-/** Map area: from the Atlantic west of Madeira to the Levant, from the Sahara coast to Scandinavia. */
-export const MAP_BOUNDS = { west: -19, east: 33, south: 29.5, north: 59 } as const
+/** Map area: from the Azores to the Caspian, from the Sahara and the Red Sea to the middle of Scandinavia. */
+export const MAP_BOUNDS = { west: -32, east: 48, south: 24, north: 66 } as const
 
 /** SVG units per degree of latitude. */
 const SCALE = 20

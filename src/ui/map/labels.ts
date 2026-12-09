@@ -171,11 +171,16 @@ export const NATURE_LABELS: readonly MapLabel[] = [
   nature('sea', 'ionian', at(37.8, 18.6), ['Іонічне', 'море'], 7.5),
   nature('sea', 'aegean', at(39.1, 25.0), ['Егейське', 'море'], 7),
   nature('sea', 'alboran', at(37.6, 2.2), ['Іспанське море'], 7),
+  nature('sea', 'black', at(43.2, 34.6), ['Чорне море'], 10),
+  nature('sea', 'norwegian', at(64.4, 1.0), ['Норвезьке', 'море'], 10),
+  nature('sea', 'bothnia', at(62.4, 19.8), ['Ботнічна', 'затока'], 6.5),
+  nature('sea', 'red', at(26.3, 35.3), ['Червоне море'], 6.5, 58),
   nature('mountain', 'alps', at(46.95, 8.4), ['АЛЬПИ'], 7),
   nature('mountain', 'pyrenees', at(42.45, 0.6), ['ПІРЕНЕЇ'], 6),
   nature('mountain', 'apennines', at(40.6, 15.9), ['АПЕННІНИ'], 6, 40),
   nature('mountain', 'carpathians', at(48.3, 24.3), ['КАРПАТИ'], 7, 18),
   nature('mountain', 'atlas', at(33.6, 1.2), ['АТЛАС'], 7),
+  nature('mountain', 'caucasus', at(43.3, 43.2), ['КАВКАЗ'], 7, -22),
 ]
 
 // Everything together

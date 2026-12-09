@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   FULL_VIEW,
+  MAP_ASPECT,
+  fitView,
+  fullView,
+  type MapView,
   MAX_ZOOM,
   panBy,
   screenFraction,
@@ -29,5 +33,52 @@ describe('map view', () => {
     const far = panBy(close, -5000, -5000)
     expect(far.x + far.width).toBeCloseTo(MAP_WIDTH)
     expect(far.y + far.height).toBeCloseTo(MAP_HEIGHT)
+  })
+})
+
+describe('map view on screens of any shape', () => {
+  const tall = 9 / 19.5
+  const wide = 16 / 10
+  const middle = { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 }
+
+  const onSheet = (view: MapView) =>
+    view.x >= -1e-9 &&
+    view.y >= -1e-9 &&
+    view.x + view.width <= MAP_WIDTH + 1e-9 &&
+    view.y + view.height <= MAP_HEIGHT + 1e-9
+
+  it('fills a tall phone screen with a full-height slice of the map', () => {
+    const view = fullView(tall, middle)
+    expect(view.height).toBeCloseTo(MAP_HEIGHT)
+    expect(view.width / view.height).toBeCloseTo(tall)
+  })
+
+  it('fills a laptop screen with a full-width band of the map', () => {
+    const view = fullView(wide, middle)
+    expect(view.width).toBeCloseTo(MAP_WIDTH)
+    expect(view.width / view.height).toBeCloseTo(wide)
+  })
+
+  it('centres on a point, but not past the edge of the sheet', () => {
+    const view = fullView(tall, { x: MAP_WIDTH, y: 0 })
+    expect(view.x + view.width).toBeCloseTo(MAP_WIDTH)
+    expect(view.y).toBe(0)
+  })
+
+  it('keeps the spot and the zoom when the screen changes shape', () => {
+    const close = zoomAt(fullView(MAP_ASPECT), 2, { x: 300, y: 200 })
+    const turned = fitView(close, tall)
+    expect(turned.width / turned.height).toBeCloseTo(tall)
+    expect(zoomOf(turned)).toBeCloseTo(2)
+    expect(turned.x + turned.width / 2).toBeCloseTo(close.x + close.width / 2)
+  })
+
+  it('never shows past the sheet, however far out or aside', () => {
+    for (const aspect of [tall, MAP_ASPECT, wide, 21 / 9]) {
+      const out = zoomAt(fullView(aspect, middle), 0.001, { x: 0, y: 0 })
+      expect(onSheet(out)).toBe(true)
+      expect(onSheet(panBy(out, -9999, 9999))).toBe(true)
+      expect(out.width / out.height).toBeCloseTo(aspect)
+    }
   })
 })
