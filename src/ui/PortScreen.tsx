@@ -6,8 +6,10 @@ import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
 import { warehouseIn } from '../engine/production.ts'
 import { cargoLoad } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
-import { formatAmount, formatDucats } from './format.ts'
-import { GoodRow } from './GoodRow.tsx'
+import { formatAmount } from './format.ts'
+import { Barrel, Coin } from './GoodIcon.tsx'
+import { PortVignette } from './PortVignette.tsx'
+import { GoodCard } from './GoodCard.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import type { Notice } from './useGame.ts'
@@ -41,8 +43,6 @@ const NOTICE_STYLE = {
   error: 'border-[#8a3a1e]/40 bg-[#8a3a1e]/10 text-[#7a3218]',
 } as const satisfies Record<Notice['tone'], string>
 
-const COLUMNS = ['Товар', 'Купити', 'Продати', 'Запас', 'У трюмі', 'Закупівля', 'Угода'] as const
-
 /** The port, opened over the map like a merchant's ledger: market, workshops, warehouse. */
 export const PortScreen = (props: PortScreenProps) => {
   const { game, portId, notice, onWaitDay, onClose } = props
@@ -73,7 +73,7 @@ export const PortScreen = (props: PortScreenProps) => {
       >
         <PortHeader game={game} portId={portId} onClose={onClose} />
         {hasWorkshops && (
-          <nav className="flex gap-1 border-b border-amber-900/30 px-5">
+          <nav className="flex shrink-0 gap-1 border-b border-amber-900/30 px-5">
             {(['market', 'workshops'] as const).map((each) => (
               <button
                 key={each}
@@ -94,13 +94,13 @@ export const PortScreen = (props: PortScreenProps) => {
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5 py-4">
           <p
             role="status"
-            className={`min-h-11 rounded border px-3 py-2 font-sans ${notice ? NOTICE_STYLE[notice.tone] : 'border-transparent'}`}
+            className={`rounded border px-3 py-2 font-sans empty:hidden ${notice ? NOTICE_STYLE[notice.tone] : 'border-transparent'}`}
           >
             {notice?.text}
           </p>
-          {shownTab === 'market' ? <MarketTable {...props} /> : <WorkshopPanel {...props} />}
+          {shownTab === 'market' ? <Market {...props} /> : <WorkshopPanel {...props} />}
         </div>
-        <footer className="flex flex-wrap justify-end gap-2 border-t border-amber-900/30 px-5 py-3 font-sans">
+        <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-amber-900/30 px-5 py-3 font-sans">
           <button type="button" onClick={onWaitDay} className={INK_BUTTON}>
             Чекати день у порту
           </button>
@@ -119,33 +119,38 @@ const PortHeader = ({ game, portId, onClose }: PortHeaderProps) => {
   const { player } = game
   const stateId = PORT_STATE[portId]
   return (
-    <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-amber-900/30 px-5 py-3">
-      <svg viewBox="-14 -14 28 28" className="h-12 w-12 shrink-0" aria-hidden="true">
-        <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
-      </svg>
-      <div className="mr-auto">
-        <h1 className="text-3xl leading-tight font-bold text-stone-900">{PORTS[portId].name}</h1>
-        <p className="text-sm text-stone-500 italic">{STATES[stateId].name}</p>
+    <header className="relative shrink-0 overflow-hidden border-b border-amber-900/40">
+      <PortVignette portId={portId} />
+      <div className="relative flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4 sm:py-6">
+        <svg viewBox="-14 -14 28 28" className="h-14 w-14 shrink-0 drop-shadow" aria-hidden="true">
+          <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
+        </svg>
+        <div className="mr-auto rounded bg-[#f4e9cc]/80 px-2 py-0.5 sm:bg-transparent sm:p-0">
+          <h1 className="text-3xl leading-tight font-bold text-stone-900 sm:text-4xl">
+            {PORTS[portId].name}
+          </h1>
+          <p className="text-sm text-stone-600 italic">{STATES[stateId].name}</p>
+        </div>
+        <dl className="flex gap-2 font-sans">
+          <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
+            <Coin className="h-5 w-5" />
+            <dt className="sr-only">Гаманець</dt>
+            <dd className="font-bold text-amber-900 tabular-nums">{formatAmount(player.gold)}</dd>
+          </div>
+          <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
+            <Barrel className="h-5 w-5" />
+            <dt className="sr-only">Трюм</dt>
+            <dd className="font-bold tabular-nums">
+              {formatAmount(cargoLoad(player))}/{formatAmount(player.holdCapacity)}
+            </dd>
+          </div>
+        </dl>
       </div>
-      <dl className="flex gap-6 text-right">
-        <div>
-          <dt className="text-xs tracking-wide text-stone-500 uppercase">Гаманець</dt>
-          <dd className="text-xl font-bold text-amber-900 tabular-nums">
-            {formatDucats(player.gold)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs tracking-wide text-stone-500 uppercase">Трюм</dt>
-          <dd className="text-xl font-bold tabular-nums">
-            {formatAmount(cargoLoad(player))} / {formatAmount(player.holdCapacity)}
-          </dd>
-        </div>
-      </dl>
       <button
         type="button"
         onClick={onClose}
         aria-label="Закрити порт"
-        className="-mr-1 self-start rounded px-2 text-2xl leading-none text-stone-500 hover:bg-amber-900/10 hover:text-stone-900"
+        className="absolute top-1.5 right-2 rounded bg-[#f4e9cc]/80 px-2 text-2xl leading-none text-stone-600 hover:text-stone-900"
       >
         ×
       </button>
@@ -153,39 +158,23 @@ const PortHeader = ({ game, portId, onClose }: PortHeaderProps) => {
   )
 }
 
-const MarketTable = ({ game, portId, onBuy, onSell }: PortScreenProps) => (
+const Market = ({ game, portId, onBuy, onSell }: PortScreenProps) => (
   <>
-    <div className="overflow-x-auto font-sans">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-xs tracking-wide text-stone-500 uppercase">
-            {COLUMNS.map((column, index) => (
-              <th
-                key={column}
-                className={`py-2 font-normal ${index === 0 || index === 6 ? 'text-left' : 'px-3 text-right'}`}
-              >
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {GOOD_IDS.map((goodId) => (
-            <GoodRow
-              key={goodId}
-              game={game}
-              portId={portId}
-              goodId={goodId}
-              onBuy={onBuy}
-              onSell={onSell}
-            />
-          ))}
-        </tbody>
-      </table>
+    <div className="grid grid-cols-1 gap-3 font-sans sm:grid-cols-2 lg:grid-cols-4">
+      {GOOD_IDS.map((goodId) => (
+        <GoodCard
+          key={goodId}
+          game={game}
+          portId={portId}
+          goodId={goodId}
+          onBuy={onBuy}
+          onSell={onSell}
+        />
+      ))}
     </div>
     <p className="font-sans text-xs text-stone-500">
-      Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди — на кнопці. «Закупівля» —
-      середня ціна, за яку ти купив товар, і різниця з ціною продажу тут.
+      Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди на кнопці. Стрілка показує,
+      наскільки тут продаж вигідніший чи гірший за твою закупівлю.
     </p>
   </>
 )
