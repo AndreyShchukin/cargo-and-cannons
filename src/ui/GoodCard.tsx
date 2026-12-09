@@ -2,9 +2,8 @@ import { useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { buyCost, sellRevenue } from '../engine/market.ts'
 import { maxBuyable, maxSellable, quoteBuy, quoteSell } from '../engine/trade.ts'
-import { tradeTerms } from '../engine/crew.ts'
 import type { PortId } from '../data/ports.ts'
-import type { GameState } from '../state/game.ts'
+import { termsIn, type GameState } from '../state/game.ts'
 import { formatAmount, formatPercent, formatPrice } from './format.ts'
 import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
 import { BUY_BUTTON, GAIN_TEXT, INK_INPUT, LOSS_TEXT, SELL_BUTTON } from './theme.ts'
@@ -72,7 +71,7 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
   const lot = player.cargo[goodId]
   const good = GOODS[goodId]
 
-  const terms = tradeTerms(game.crew)
+  const terms = termsIn(game, portId)
   const unitBuyPrice = buyCost(goodId, stock, 1) * (1 - terms.buyDiscount)
   const unitSellPrice = sellRevenue(goodId, stock, 1) * (1 - terms.spread)
   const quantity = parseQuantity(quantityText)

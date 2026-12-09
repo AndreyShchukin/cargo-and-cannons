@@ -167,3 +167,12 @@ describe('saves from before the bigger fleet', () => {
     expect(loaded?.fleet.map((ship) => ship.id)).toContain('royal-navy')
   })
 })
+
+describe('saves from before reputation', () => {
+  it('starts every country neutral', () => {
+    const { reputation: _none, ...game } = createGame(6)
+    const storage = memoryStorage()
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...game, version: 16 }))
+    expect(loadGame(storage)?.reputation).toEqual({})
+  })
+})

@@ -13,6 +13,10 @@ import {
 import { PORT_FROM, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { passengersIn, type Passage } from '../engine/passengers.ts'
+import { MAX_ERRANDS, type Errand } from '../engine/errands.ts'
+import { isHostile } from '../engine/reputation.ts'
+import { errandHere } from '../state/game.ts'
+import { errandName } from './useGame.ts'
 import { freeHoldSpace } from '../engine/trade.ts'
 import { RUMOUR_PRICE, sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
 import type { GameState } from '../state/game.ts'
@@ -34,6 +38,8 @@ type TavernPanelProps = {
   portId: PortId
   onHearRumour: (about: PortId) => void
   onBoardPassengers: (id: string) => void
+  onTakeErrand: (id: string) => void
+  onSupplyErrand: (id: string) => void
   crewActions: CrewActions
 }
 
@@ -43,6 +49,8 @@ export const TavernPanel = ({
   portId,
   onHearRumour,
   onBoardPassengers,
+  onTakeErrand,
+  onSupplyErrand,
   crewActions,
 }: TavernPanelProps) => (
   <section className="flex flex-col gap-3 font-sans">
@@ -51,6 +59,7 @@ export const TavernPanel = ({
       моряки з інших портів: пригости їх, і вони розкажуть, почому там товари.
     </p>
     <CrewCard game={game} portId={portId} actions={crewActions} />
+    <MagistrateCard game={game} portId={portId} onTake={onTakeErrand} onSupply={onSupplyErrand} />
     <PassengersCard game={game} portId={portId} onBoard={onBoardPassengers} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {sailorsIn(portId, game.day).map((about) => (
@@ -401,6 +410,125 @@ const PassageRow = ({ passage, day, isAboard = false, action }: PassageRowProps)
       <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-stone-800 tabular-nums">
         <Coin className="h-4 w-4" />
         {formatAmount(passage.fare)}
+      </span>
+      {action}
+    </li>
+  )
+}
+
+type MagistrateCardProps = {
+  game: GameState
+  portId: PortId
+  onTake: (id: string) => void
+  onSupply: (id: string) => void
+}
+
+/** The magistrate's man with today's errand, and the errands the player carries. */
+const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps) => {
+  const taken = game.player.errands ?? []
+  const offer = errandHere(game, portId)
+  const isOfferOpen = offer && !taken.some((each) => each.id === offer.id)
+  const isDistrusted = isHostile(game.reputation, PORT_STATE[portId])
+  const isFull = taken.length >= MAX_ERRANDS
+  return (
+    <article className={CARD}>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="font-serif text-lg font-semibold text-stone-900">Посланець магістрату</h3>
+        <p className="text-xs text-stone-500">
+          Доручень {taken.length}/{MAX_ERRANDS}
+        </p>
+      </header>
+      {taken.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {taken.map((errand) => (
+            <ErrandRow
+              key={errand.id}
+              errand={errand}
+              day={game.day}
+              isTaken
+              action={
+                errand.kind === 'supply' && errand.from === portId ? (
+                  <button
+                    type="button"
+                    onClick={() => onSupply(errand.id)}
+                    disabled={game.player.cargo[errand.goodId].quantity < errand.quantity}
+                    className={SMALL_BUTTON}
+                  >
+                    Здати
+                  </button>
+                ) : undefined
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {isDistrusted ? (
+        <p className="text-sm text-stone-600 italic">
+          Посланець і дивитися на тебе не хоче: влада цієї країни тобі не довіряє.
+        </p>
+      ) : isOfferOpen ? (
+        <ul className="flex flex-col gap-2">
+          <ErrandRow
+            errand={offer}
+            day={game.day}
+            action={
+              <button
+                type="button"
+                onClick={() => onTake(offer.id)}
+                disabled={isFull}
+                className={SMALL_BUTTON}
+              >
+                Взяти
+              </button>
+            }
+          />
+        </ul>
+      ) : (
+        <p className="text-xs text-stone-500 italic">
+          Сьогодні доручень більше немає. Завтра посланець прийде знову.
+        </p>
+      )}
+      <p className="text-xs text-stone-500">
+        Виконаєш, і репутація в країні зросте. Не встигнеш, і вона впаде на 10, а за недовезений
+        казенний вантаж доведеться заплатити.
+      </p>
+    </article>
+  )
+}
+
+/** What an errand asks for, in a few words. */
+const errandTask = (errand: Errand, isTaken: boolean): string => {
+  switch (errand.kind) {
+    case 'dispatch':
+      return 'Лист, місця не займає'
+    case 'cargo':
+      return `${GOODS[errand.goodId].name}, ${errand.quantity} од.${isTaken ? '' : `, застава ${formatAmount(errand.value)}`}`
+    case 'supply':
+      return `Привезти ${errand.quantity} од.`
+  }
+}
+
+type ErrandRowProps = { errand: Errand; day: number; isTaken?: boolean; action?: ReactNode }
+
+const ErrandRow = ({ errand, day, isTaken = false, action }: ErrandRowProps) => {
+  const daysLeft = errand.dueDay - day
+  const name = errandName(errand)
+  return (
+    <li className="flex items-center gap-3 rounded border border-amber-900/20 bg-[#f4e9cc]/60 p-2">
+      <svg viewBox="-14 -14 28 28" className="h-9 w-9 shrink-0" aria-hidden="true">
+        <CoatOfArms stateId={PORT_STATE[errand.from]} x={0} y={0} size={24} />
+      </svg>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-stone-900">
+          {name.charAt(0).toUpperCase() + name.slice(1)}
+        </p>
+        <p className="truncate text-xs text-stone-500">
+          {errandTask(errand, isTaken)} · {formatDays(daysLeft)}
+        </p>
+      </div>
+      <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-stone-800 tabular-nums">
+        <Coin className="h-4 w-4" />
+        {formatAmount(errand.reward)}
       </span>
       {action}
     </li>
