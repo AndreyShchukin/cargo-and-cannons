@@ -105,7 +105,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         path={path}
         mark={seaMarkOf(target)}
         explored={game.explored}
-        ship={ship}
+        ship={{ ...ship, type: game.ship.type }}
         onSelectPort={(portId) =>
           portId === currentPortId ? onEnterPort() : choose(toPort(portId))
         }

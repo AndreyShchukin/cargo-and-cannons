@@ -5,12 +5,18 @@ import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
+import type { ShipyardError } from '../engine/shipyard.ts'
+import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import type { PortId } from '../data/ports.ts'
 import {
   type AtSeaError,
   buyGoods,
   buyWorkshopHere,
   hearRumour,
+  buyShipHere,
+  collectShipHere,
+  orderShipHere,
+  type ShipyardOutcome,
   createGame,
   passDay,
   storeGoodsHere,
@@ -56,6 +62,18 @@ const RUMOUR_ERROR_TEXT = {
   'not-enough-gold': 'Не вистачає грошей, щоб пригостити моряків.',
   'at-sea': 'Таверна є лише в порту.',
 } as const satisfies Record<RumourError | AtSeaError, string>
+
+const SHIPYARD_ERROR_TEXT = {
+  'not-sold-here': 'Ця верф такого корабля не будує.',
+  'not-in-stock': 'Цього корабля вже немає на верфі.',
+  'cargo-does-not-fit':
+    'Твій вантаж не влізе в трюм нового корабля. Спершу продай або вивантаж частину.',
+  'not-enough-gold': 'Не вистачає грошей.',
+  'order-pending': 'У тебе вже є замовлення. Одне за раз.',
+  'no-order-here': 'Тут у тебе немає замовлення.',
+  'not-ready': 'Корабель ще будують.',
+  'at-sea': 'Верф є лише в порту.',
+} as const satisfies Record<ShipyardError | AtSeaError, string>
 
 const STORAGE_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
@@ -190,6 +208,34 @@ export const useGame = () => {
       `У трюм зі складу: ${GOODS[goodId].name}, ${formatAmount(quantity)} од.`,
     )
 
+  const applyShipyard = (outcome: ShipyardOutcome, success: (state: GameState) => string) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: SHIPYARD_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state)
+    setNotice({ tone: 'info', text: success(outcome.state) })
+  }
+
+  const shipyard = {
+    buy: (type: ShipTypeId) =>
+      applyShipyard(
+        buyShipHere(game, type),
+        () => `${SHIP_TYPES[type].name} тепер твоя. Старий корабель пішов у залік.`,
+      ),
+    order: (type: ShipTypeId) =>
+      applyShipyard(
+        orderShipHere(game, type),
+        (state) =>
+          `Замовлено: ${SHIP_TYPES[type].name}. Буде готова на день ${state.order?.readyDay ?? ''}.`,
+      ),
+    collect: () =>
+      applyShipyard(
+        collectShipHere(game),
+        (state) => `${SHIP_TYPES[state.ship.type].name} спущена на воду й тепер твоя.`,
+      ),
+  }
+
   const nextDay = () => {
     const { state, made } = passDay(game)
     setGame(state)
@@ -292,6 +338,7 @@ export const useGame = () => {
     store,
     take,
     nextDay,
+    shipyard,
     sea: {
       dayFraction,
       speed,

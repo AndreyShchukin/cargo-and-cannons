@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest'
+import { SHIP_TYPE_IDS, SHIP_TYPES, SHIPYARD_TYPES } from '../src/data/ships.ts'
+import { PORT_IDS } from '../src/data/ports.ts'
+import { createRng } from '../src/engine/rng.ts'
+import {
+  advanceYards,
+  buildDays,
+  buyReadyShip,
+  collectOrder,
+  createShip,
+  createYards,
+  orderDeposit,
+  placeOrder,
+  shipDeal,
+  tradeInValue,
+} from '../src/engine/shipyard.ts'
+import { createPlayer, type Player } from '../src/engine/trade.ts'
+import {
+  buyGoods,
+  buyShipHere,
+  collectShipHere,
+  createGame,
+  orderShipHere,
+  passDay,
+} from '../src/state/game.ts'
+
+const rich = (gold = 1_000_000): Player => ({ ...createPlayer(), gold })
+
+describe('the ship catalogue', () => {
+  it('sells every ship somewhere and keeps the period proportions', () => {
+    const sold = new Set(Object.values(SHIPYARD_TYPES).flat())
+    for (const id of SHIP_TYPE_IDS) expect(sold.has(id)).toBe(true)
+    const perUnit = (id: keyof typeof SHIP_TYPES) => SHIP_TYPES[id].price / SHIP_TYPES[id].hold
+    expect(perUnit('fluyt')).toBeLessThan(perUnit('caravel'))
+    expect(perUnit('galleass')).toBeGreaterThan(perUnit('galleon'))
+    expect(SHIP_TYPES.galleon.price).toBeLessThan(SHIP_TYPES.carrack.price)
+  })
+})
+
+describe('the yards', () => {
+  it('stock only their own country’s ships and restock in time', () => {
+    const rng = createRng(4)
+    let yards = createYards(1, rng)
+    for (const portId of PORT_IDS) {
+      const yard = yards[portId]
+      expect(yard.stock.length).toBeGreaterThan(0)
+      for (const type of yard.stock) expect(SHIPYARD_TYPES[portId]).toContain(type)
+    }
+    const before = yards.lisbon.restockDay
+    yards = advanceYards(yards, before, rng)
+    expect(yards.lisbon.restockDay).toBeGreaterThan(before)
+  })
+})
+
+describe('buying a ship', () => {
+  it('trades in the old one at half price and moves the cannons', () => {
+    const ship = { ...createShip(), cannons: 2 }
+    const deal = shipDeal(ship, 'caravel')
+    expect(deal.tradeIn).toBe(SHIP_TYPES.hoy.price / 2)
+    expect(deal.cannonsKept).toBe(2)
+    expect(deal.due).toBe(SHIP_TYPES.caravel.price - SHIP_TYPES.hoy.price / 2)
+  })
+
+  it('pays less for a battered hull', () => {
+    expect(tradeInValue({ type: 'hoy', hull: 30, cannons: 0 })).toBe(SHIP_TYPES.hoy.price / 4)
+  })
+
+  it('sells back cannons that do not fit the new gun ports', () => {
+    const deal = shipDeal({ type: 'galleon', hull: 260, cannons: 30 }, 'caravel')
+    expect(deal.cannonsKept).toBe(6)
+    expect(deal.cannonsSold).toBe(24)
+    expect(deal.cannonRefund).toBe(24 * 100)
+  })
+
+  it('needs the ship in stock, the gold, and room for the cargo', () => {
+    const yard = { stock: ['caravel'] as const, restockDay: 30 }
+    const order = { ship: createShip(), yard, portId: 'lisbon' as const }
+    expect(buyReadyShip({ ...order, player: rich(), type: 'galleon' })).toEqual({
+      ok: false,
+      error: 'not-in-stock',
+    })
+    expect(buyReadyShip({ ...order, player: rich(100), type: 'caravel' })).toEqual({
+      ok: false,
+      error: 'not-enough-gold',
+    })
+    const bought = buyReadyShip({ ...order, player: rich(), type: 'caravel' })
+    if (!bought.ok) throw new Error(bought.error)
+    expect(bought.player.holdCapacity).toBe(SHIP_TYPES.caravel.hold)
+    expect(bought.yard.stock).toEqual([])
+    const loaded = { ...rich(), holdCapacity: 400 }
+    loaded.cargo = { ...loaded.cargo, wine: { quantity: 300, averageCost: 10 } }
+    const tooSmall = buyReadyShip({ ...order, player: loaded, type: 'caravel' })
+    expect(tooSmall).toEqual({ ok: false, error: 'cargo-does-not-fit' })
+  })
+})
+
+describe('ordering a ship', () => {
+  it('takes a deposit, builds for days, and is collected in the same port', () => {
+    const placed = placeOrder({
+      player: rich(),
+      order: undefined,
+      portId: 'genoa',
+      type: 'nava',
+      day: 5,
+    })
+    if (!placed.ok) throw new Error(placed.error)
+    expect(placed.player.gold).toBe(1_000_000 - orderDeposit('nava'))
+    expect(placed.order.readyDay).toBe(5 + buildDays('nava'))
+    const again = placeOrder({ ...placed, portId: 'genoa', type: 'nava', day: 5 })
+    expect(again).toEqual({ ok: false, error: 'order-pending' })
+    const ship = createShip()
+    const early = collectOrder({ ...placed, ship, portId: 'genoa', day: 6 })
+    expect(early).toEqual({ ok: false, error: 'not-ready' })
+    const elsewhere = collectOrder({ ...placed, ship, portId: 'lisbon', day: 99 })
+    expect(elsewhere).toEqual({ ok: false, error: 'no-order-here' })
+    const collected = collectOrder({ ...placed, ship, portId: 'genoa', day: placed.order.readyDay })
+    if (!collected.ok) throw new Error(collected.error)
+    expect(collected.ship.type).toBe('nava')
+    expect(collected.player.gold).toBe(1_000_000 - SHIP_TYPES.nava.price + tradeInValue(ship))
+  })
+
+  it('only takes orders for the yard’s own ships', () => {
+    const placed = placeOrder({
+      player: rich(),
+      order: undefined,
+      portId: 'gdansk',
+      type: 'galleon',
+      day: 1,
+    })
+    expect(placed).toEqual({ ok: false, error: 'not-sold-here' })
+  })
+})
+
+describe('the shipyard in the game', () => {
+  it('changes speed and hold with the new ship', () => {
+    let game = createGame(9)
+    game = {
+      ...game,
+      player: { ...game.player, gold: 100_000 },
+      yards: { ...game.yards, lisbon: { stock: ['caravel'], restockDay: 50 } },
+    }
+    const bought = buyShipHere(game, 'caravel')
+    if (!bought.ok) throw new Error(bought.error)
+    expect(bought.state.shipSpeed).toBe(SHIP_TYPES.caravel.speed)
+    expect(bought.state.player.holdCapacity).toBe(SHIP_TYPES.caravel.hold)
+    const traded = buyGoods(bought.state, 'wine', 120)
+    expect(traded.ok).toBe(true)
+  })
+
+  it('builds an order while the days pass', () => {
+    let game = createGame(9)
+    game = { ...game, player: { ...game.player, gold: 100_000 } }
+    const ordered = orderShipHere(game, 'galleon')
+    if (!ordered.ok) throw new Error(ordered.error)
+    game = ordered.state
+    expect(collectShipHere(game)).toEqual({ ok: false, error: 'not-ready' })
+    for (let day = 0; day < buildDays('galleon'); day++) game = passDay(game).state
+    const collected = collectShipHere(game)
+    if (!collected.ok) throw new Error(collected.error)
+    expect(collected.state.ship.type).toBe('galleon')
+    expect(collected.state.order).toBeUndefined()
+  })
+})

@@ -1,0 +1,231 @@
+import type { PortId } from './ports.ts'
+
+/** What a ship was built for, as the shipyard lists her. */
+export type ShipRole = 'trade' | 'transport' | 'escort' | 'war' | 'corsair'
+
+export const SHIP_TYPE_IDS = [
+  'hoy',
+  'caravel',
+  'flyboat',
+  'pinnace',
+  'fluyt',
+  'xebec',
+  'hulk',
+  'frigate',
+  'nava',
+  'galleon',
+  'carrack',
+  'galleass',
+] as const
+
+export type ShipTypeId = (typeof SHIP_TYPE_IDS)[number]
+
+export type ShipType = {
+  id: ShipTypeId
+  name: string
+  role: ShipRole
+  /** Where such ships were built, for the shipyard's note. */
+  origin: string
+  /** Cargo units; cannons never take hold space. */
+  hold: number
+  /** Nautical miles a day. */
+  speed: number
+  /** Hull strength when new. */
+  hull: number
+  /** Gun ports: the most cannons she can mount. */
+  gunPorts: number
+  /** Least and most hands she sails with; crews come with step 3. */
+  crew: { min: number; max: number }
+  /** Ducats for the bare ship, without cannons. */
+  price: number
+}
+
+/**
+ * Ships of 1550–1650, scaled to the game's hold units. Prices follow the
+ * period's proportions: plain merchantmen cost little per unit of hold
+ * (the Dutch fluyt least of all), armed ships far more, and the galleon
+ * less than a carrack of her size.
+ */
+export const SHIP_TYPES = {
+  hoy: {
+    id: 'hoy',
+    name: 'Хой',
+    role: 'trade',
+    origin: 'Англія, Нідерланди',
+    hold: 100,
+    speed: 120,
+    hull: 60,
+    gunPorts: 2,
+    crew: { min: 6, max: 12 },
+    price: 2500,
+  },
+  caravel: {
+    id: 'caravel',
+    name: 'Каравела',
+    role: 'trade',
+    origin: 'Португалія',
+    hold: 140,
+    speed: 170,
+    hull: 70,
+    gunPorts: 6,
+    crew: { min: 12, max: 25 },
+    price: 4200,
+  },
+  flyboat: {
+    id: 'flyboat',
+    name: 'Флібот',
+    role: 'transport',
+    origin: 'Нідерланди, Фландрія',
+    hold: 220,
+    speed: 130,
+    hull: 80,
+    gunPorts: 4,
+    crew: { min: 8, max: 16 },
+    price: 5500,
+  },
+  pinnace: {
+    id: 'pinnace',
+    name: 'Пінас',
+    role: 'escort',
+    origin: 'Нідерланди, Англія',
+    hold: 120,
+    speed: 165,
+    hull: 100,
+    gunPorts: 12,
+    crew: { min: 25, max: 50 },
+    price: 7200,
+  },
+  fluyt: {
+    id: 'fluyt',
+    name: 'Флейт',
+    role: 'trade',
+    origin: 'Нідерланди',
+    hold: 400,
+    speed: 140,
+    hull: 110,
+    gunPorts: 6,
+    crew: { min: 12, max: 25 },
+    price: 10000,
+  },
+  xebec: {
+    id: 'xebec',
+    name: 'Шебека',
+    role: 'corsair',
+    origin: 'Барбарія',
+    hold: 160,
+    speed: 190,
+    hull: 110,
+    gunPorts: 20,
+    crew: { min: 60, max: 120 },
+    price: 12000,
+  },
+  hulk: {
+    id: 'hulk',
+    name: 'Хольк',
+    role: 'transport',
+    origin: 'Ганза, Балтика',
+    hold: 500,
+    speed: 110,
+    hull: 150,
+    gunPorts: 10,
+    crew: { min: 20, max: 40 },
+    price: 14000,
+  },
+  frigate: {
+    id: 'frigate',
+    name: 'Дюнкеркський фрегат',
+    role: 'corsair',
+    origin: 'Іспанські Нідерланди',
+    hold: 200,
+    speed: 180,
+    hull: 150,
+    gunPorts: 24,
+    crew: { min: 70, max: 130 },
+    price: 17000,
+  },
+  nava: {
+    id: 'nava',
+    name: 'Нава',
+    role: 'trade',
+    origin: 'Генуя, Венеція',
+    hold: 600,
+    speed: 115,
+    hull: 170,
+    gunPorts: 16,
+    crew: { min: 40, max: 80 },
+    price: 21000,
+  },
+  galleon: {
+    id: 'galleon',
+    name: 'Галеон',
+    role: 'war',
+    origin: 'Іспанія, Португалія',
+    hold: 700,
+    speed: 125,
+    hull: 260,
+    gunPorts: 36,
+    crew: { min: 110, max: 220 },
+    price: 38500,
+  },
+  carrack: {
+    id: 'carrack',
+    name: 'Каракка',
+    role: 'trade',
+    origin: 'Португалія',
+    hold: 900,
+    speed: 105,
+    hull: 230,
+    gunPorts: 24,
+    crew: { min: 90, max: 160 },
+    price: 40500,
+  },
+  galleass: {
+    id: 'galleass',
+    name: 'Галеас',
+    role: 'war',
+    origin: 'Венеція, Іспанія',
+    hold: 300,
+    speed: 120,
+    hull: 280,
+    gunPorts: 40,
+    crew: { min: 220, max: 350 },
+    price: 48000,
+  },
+} as const satisfies Record<ShipTypeId, ShipType>
+
+export const ROLE_NAME = {
+  trade: 'торговий',
+  transport: 'транспорт',
+  escort: 'супровід',
+  war: 'військовий',
+  corsair: 'корсарський',
+} as const satisfies Record<ShipRole, string>
+
+/** Each shipyard builds the ships of its own country. */
+export const SHIPYARD_TYPES = {
+  lisbon: ['caravel', 'galleon', 'carrack'],
+  antwerp: ['hoy', 'flyboat', 'pinnace', 'fluyt', 'frigate'],
+  genoa: ['nava', 'galleass'],
+  gdansk: ['flyboat', 'hulk'],
+  madeira: ['caravel'],
+  alexandria: ['xebec'],
+} as const satisfies Record<PortId, readonly ShipTypeId[]>
+
+/** The player's old barge at the start of the game. */
+export const STARTING_SHIP_TYPE: ShipTypeId = 'hoy'
+
+/** Share of a ship's price the yard pays for the old one, scaled by her hull. */
+export const TRADE_IN_SHARE = 0.5
+
+/** Share of an ordered ship's price paid when ordering; the rest on collection. */
+export const ORDER_DEPOSIT_SHARE = 0.3
+
+/** Days to build a ship to order: a base plus one day per this many ducats, at most the cap. */
+export const BUILD_DAYS = { base: 10, ducatsPerDay: 1200, max: 45 } as const
+
+/** Ships ready for sale in a yard, and how often the yard launches new ones. */
+export const YARD_STOCK = { min: 1, max: 2, restockMinDays: 20, restockMaxDays: 30 } as const
+
+/** Ducats for one cannon at any yard, and the share a yard pays to take one back. */
+export const CANNON_PRICE = 200
+export const CANNON_BUYBACK_SHARE = 0.5

@@ -13,7 +13,8 @@ const CURSORS = {
 
 /** The whole game on one sea map; the port opens over it. */
 export const App = () => {
-  const { game, notice, sea, buy, sell, buyWorkshop, hearRumour, store, take, nextDay } = useGame()
+  const { game, notice, sea, buy, sell, buyWorkshop, hearRumour, store, take, nextDay, shipyard } =
+    useGame()
   const portId = dockedPort(game)
 
   return (
@@ -30,6 +31,9 @@ export const App = () => {
           onStore={store}
           onTake={take}
           onHearRumour={hearRumour}
+          onBuyShip={shipyard.buy}
+          onOrderShip={shipyard.order}
+          onCollectShip={shipyard.collect}
           onWaitDay={nextDay}
           onClose={sea.closePort}
         />

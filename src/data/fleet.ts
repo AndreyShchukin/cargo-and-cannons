@@ -1,5 +1,6 @@
 import type { GeoPoint } from './map.ts'
 import type { PortId } from './ports.ts'
+import type { ShipTypeId } from './ships.ts'
 
 /** Who sails the other ships on the map. */
 export type NpcKind = 'trader' | 'pirate' | 'navy'
@@ -16,6 +17,8 @@ type NpcBase = {
   name: string
   /** Nautical miles per day. */
   speed: number
+  /** Her build, from the shipyards' catalogue: how she looks on the map. */
+  type: ShipTypeId
 }
 
 /** Merchants sail from port to port and rest a few days in each. */
@@ -54,14 +57,45 @@ export type NpcId = (typeof NPC_IDS)[number]
  * privateers in the Channel; navies guard the waters of their own ports.
  */
 export const NPCS = {
-  anna: { kind: 'trader', name: 'флейт «Свята Анна»', speed: 110, homePort: 'antwerp' },
-  stella: { kind: 'trader', name: 'каравела «Морська зірка»', speed: 130, homePort: 'lisbon' },
-  fortuna: { kind: 'trader', name: 'нава «Фортуна»', speed: 115, homePort: 'genoa' },
-  pelican: { kind: 'trader', name: 'флейт «Пелікан»', speed: 105, homePort: 'gdansk' },
-  'santa-cruz': { kind: 'trader', name: 'каракка «Санта-Крус»', speed: 100, homePort: 'madeira' },
-  'san-giorgio': { kind: 'trader', name: 'нава «Сан-Джорджо»', speed: 120, homePort: 'alexandria' },
+  anna: {
+    kind: 'trader',
+    type: 'fluyt',
+    name: 'флейт «Свята Анна»',
+    speed: 110,
+    homePort: 'antwerp',
+  },
+  stella: {
+    kind: 'trader',
+    type: 'caravel',
+    name: 'каравела «Морська зірка»',
+    speed: 130,
+    homePort: 'lisbon',
+  },
+  fortuna: { kind: 'trader', type: 'nava', name: 'нава «Фортуна»', speed: 115, homePort: 'genoa' },
+  pelican: {
+    kind: 'trader',
+    type: 'fluyt',
+    name: 'флейт «Пелікан»',
+    speed: 105,
+    homePort: 'gdansk',
+  },
+  'santa-cruz': {
+    kind: 'trader',
+    type: 'carrack',
+    name: 'каракка «Санта-Крус»',
+    speed: 100,
+    homePort: 'madeira',
+  },
+  'san-giorgio': {
+    kind: 'trader',
+    type: 'nava',
+    name: 'нава «Сан-Джорджо»',
+    speed: 120,
+    homePort: 'alexandria',
+  },
   'sale-rover': {
     kind: 'pirate',
+    type: 'xebec',
     name: 'шебека «Морський вовк»',
     crew: 'корсари з Сале',
     speed: 150,
@@ -69,6 +103,7 @@ export const NPCS = {
   },
   'algiers-corsair': {
     kind: 'pirate',
+    type: 'xebec',
     name: 'шебека «Чорна чайка»',
     crew: 'корсари з Алжиру',
     speed: 150,
@@ -76,6 +111,7 @@ export const NPCS = {
   },
   dunkirker: {
     kind: 'pirate',
+    type: 'frigate',
     name: 'фрегат «Чорний пес»',
     crew: 'дюнкеркські капери',
     speed: 140,
@@ -83,6 +119,7 @@ export const NPCS = {
   },
   armada: {
     kind: 'navy',
+    type: 'galleon',
     name: 'галеон «Сан-Мартін»',
     crew: 'армада Іспанії',
     speed: 110,
@@ -90,6 +127,7 @@ export const NPCS = {
   },
   'genoa-galley': {
     kind: 'navy',
+    type: 'galleass',
     name: 'галеас «Капітана»',
     crew: 'флот Генуї',
     speed: 120,
@@ -97,6 +135,7 @@ export const NPCS = {
   },
   'ottoman-squadron': {
     kind: 'navy',
+    type: 'galleon',
     name: 'галеон «Султана»',
     crew: 'ескадра Османів',
     speed: 115,

@@ -12,6 +12,9 @@ import { Coin, GoodIcon } from '../GoodIcon.tsx'
 import { GAIN_TEXT, LOSS_TEXT } from '../theme.ts'
 import { WorkshopIcon } from '../WorkshopIcon.tsx'
 import { CoatOfArms } from './CoatOfArms.tsx'
+import { SHIP_TYPES } from '../../data/ships.ts'
+import { ShipFigure } from '../ships/shipFigure.tsx'
+import { PLAYER_LOOK } from '../ships/shipLooks.ts'
 
 type PortTooltipProps = { game: GameState; portId: PortId }
 
@@ -45,6 +48,7 @@ export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
         <GoodsLine label="Продати дорого" goods={port.consumes} price={prices?.sell} />
         <HoldLine game={game} sell={prices?.sell} />
         <WorkshopLines game={game} portId={portId} />
+        <OrderLine game={game} portId={portId} />
         <Divider />
         <p className="text-xs text-stone-500 italic">
           {prices ? prices.note : 'Ще не був тут: ціни відомі лише з чуток'}
@@ -159,6 +163,29 @@ const HoldLine = ({ game, sell }: HoldLineProps) => {
 }
 
 /** The player's workshops in this port and what lies in their warehouse. */
+/** The ship the player ordered here, while she is being built or waits to be collected. */
+const OrderLine = ({ game, portId }: PortTooltipProps) => {
+  const { order } = game
+  if (order?.portId !== portId) return null
+  const daysLeft = order.readyDay - game.day
+  return (
+    <Section title="Твоє замовлення на верфі">
+      <IconRow
+        icon={
+          <svg viewBox="-27 -34 54 40" className="h-6 w-8" aria-hidden="true">
+            <ShipFigure type={order.type} look={PLAYER_LOOK} />
+          </svg>
+        }
+      >
+        <span>
+          {SHIP_TYPES[order.type].name}:{' '}
+          {daysLeft > 0 ? `готова через ${formatDays(daysLeft)}` : 'готова, забирай'}
+        </span>
+      </IconRow>
+    </Section>
+  )
+}
+
 const WorkshopLines = ({ game, portId }: PortTooltipProps) => {
   const warehouse = warehouseIn(game.estate, portId)
   if (!warehouse) return null

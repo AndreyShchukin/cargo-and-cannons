@@ -19,6 +19,7 @@ import type { Spot } from './tooltipPlacement.ts'
 import { MAP_CURSOR, PICK_CURSOR } from './cursors.ts'
 import { isExplored, type FogMask } from '../../engine/fog.ts'
 import type { NpcId } from '../../data/fleet.ts'
+import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
 import { DaylightLayer } from './DaylightLayer.tsx'
@@ -30,7 +31,7 @@ type SeaMapProps = {
   currentPortId: PortId | undefined
   selectedPortId: PortId | undefined
   path: readonly MapPoint[] | undefined
-  ship: { at: MapPoint; heading: number }
+  ship: { at: MapPoint; heading: number; type: ShipTypeId }
   onSelectPort: (portId: PortId) => void
   /** A click on the map away from ports and the ship, in map units. */
   onSeaClick?: (point: MapPoint) => void
@@ -178,10 +179,11 @@ export const SeaMap = ({
               onHover={onHoverPort}
             />
           ))}
-          {npcs.map(({ id, kind, at, heading }) => (
+          {npcs.map(({ id, kind, type, at, heading }) => (
             <NpcShipMarker
               key={id}
               kind={kind}
+              type={type}
               label={npcLabel(id)}
               at={at}
               heading={heading}
@@ -191,7 +193,7 @@ export const SeaMap = ({
               onSelect={() => setShownNpcId((shown) => (shown === id ? undefined : id))}
             />
           ))}
-          <ShipMarker at={ship.at} heading={ship.heading} onClick={onShipClick} />
+          <ShipMarker type={ship.type} at={ship.at} heading={ship.heading} onClick={onShipClick} />
           <MapFrame />
         </g>
       </svg>

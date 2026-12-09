@@ -1,3 +1,5 @@
+import { SHIP_TYPES, STARTING_SHIP_TYPE } from './ships.ts'
+
 /** Ukrainian plural forms of the game's money, by Intl.PluralRules category. */
 export const CURRENCY_FORMS = {
   one: 'дукат',
@@ -11,10 +13,10 @@ export const CURRENCY_FORMS = {
 export const STARTING_GOLD = 1000
 
 /** Cargo units the starting ship can carry, all goods counted alike. */
-export const STARTING_HOLD_CAPACITY = 100
+export const STARTING_HOLD_CAPACITY = SHIP_TYPES[STARTING_SHIP_TYPE].hold
 
 /** Nautical miles the starting ship covers in one day at sea (a slow old barge). */
-export const STARTING_SHIP_SPEED = 120
+export const STARTING_SHIP_SPEED = SHIP_TYPES[STARTING_SHIP_TYPE].speed
 
 /** How far the lookout sees from the masthead, in nautical miles; the fog lifts this far around the ship. */
 export const SIGHT_RANGE = 60
