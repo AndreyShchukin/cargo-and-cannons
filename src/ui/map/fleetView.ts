@@ -25,9 +25,10 @@ const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
   if (!course) return { id, kind, type, at: project(ship.at), heading: RESTING_HEADING }
   const sailed = Math.min(course.path.distance, course.sailed + dayFraction * speed)
   const here = project(fixAlong(course.path, sailed).at)
-  const ahead = project(fixAlong(course.path, Math.min(course.path.distance, sailed + 2)).at)
+  // Looking back along the course keeps a ship that has stopped facing the way she came.
+  const behind = project(fixAlong(course.path, Math.max(0, sailed - 2)).at)
   const heading =
-    here.x === ahead.x && here.y === ahead.y ? RESTING_HEADING : mapHeading(here, ahead)
+    here.x === behind.x && here.y === behind.y ? RESTING_HEADING : mapHeading(behind, here)
   return { id, kind, type, at: here, heading }
 }
 

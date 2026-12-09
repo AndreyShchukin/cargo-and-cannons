@@ -1,6 +1,8 @@
+import { NPCS } from '../../data/fleet.ts'
+import { huntersOf } from '../../engine/battle.ts'
 import { daysToGo, type GameState } from '../../state/game.ts'
 import { formatDays } from '../format.ts'
-import { INK_BUTTON } from '../theme.ts'
+import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
 import { placeName, type Notice, type useGame } from '../useGame.ts'
 
 type SeaPanelProps = {
@@ -13,6 +15,7 @@ type SeaPanelProps = {
 /** At sea: where the ship is heading, and the controls of time and course. */
 export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
   const { voyage } = game
+  const hunter = huntersOf(game.fleet)[0]
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-serif text-xl font-bold text-stone-900">У відкритому морі</h2>
@@ -24,6 +27,11 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
         </p>
       ) : (
         <p className="text-stone-700">Корабель стоїть на якорі.</p>
+      )}
+      {hunter && (
+        <p role="status" className={`font-semibold ${LOSS_TEXT}`}>
+          За нами женеться {NPCS[hunter].name}! Тікай у порт або тримай повний хід.
+        </p>
       )}
       {voyage && (
         <div className="flex flex-wrap gap-2">

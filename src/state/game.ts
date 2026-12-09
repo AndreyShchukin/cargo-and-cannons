@@ -71,7 +71,8 @@ import {
   fightRound,
   fleeChance,
   payTribute,
-  pirateNearby,
+  callOffChases,
+  pursuePlayer,
   settleBattle,
   startBattle,
   type Encounter,
@@ -86,6 +87,7 @@ import {
 import { NPCS } from '../data/fleet.ts'
 import {
   courseFix,
+  fixAlong,
   isCourseDone,
   milesLeft,
   sailCourse,
@@ -551,9 +553,15 @@ export const sailDay = (state: GameState): SailDayOutcome => {
     const { voyage: _done, ...rest } = passed.state
     const isHome = voyage.destination.kind === 'port'
     const rescued = isHome ? rescueBroke(rest.player, rest.crew, rest.ship.type) : rest
+    // Safe in harbour, no pirate can follow her in.
+    const [fleet, rngState] = isHome
+      ? withRng(rest.rngState, (rng) => callOffChases(rest.fleet, rng))
+      : [rest.fleet, rest.rngState]
     return {
       state: {
         ...rest,
+        fleet,
+        rngState,
         player: rescued.player,
         crew: rescued.crew,
         shipSpeed: shipSpeedWith(rescued.crew, rest.ship.type),
@@ -576,15 +584,20 @@ export const sailDay = (state: GameState): SailDayOutcome => {
     voyage: { ...voyage, course },
     daysAtSea: passed.state.daysAtSea + 1,
   }
-  const [{ event, pirate }, rngState] = withRng(sailed.rngState, (rng) => ({
-    event: rollSeaEvent({ ...sailed, at }, rng),
-    pirate: sailed.day >= sailed.quietUntil ? pirateNearby(sailed.fleet, at, rng) : undefined,
-  }))
-  const after = event ? applySeaEvent(sailed, event) : sailed
+  const [{ event, after, pursuit }, rngState] = withRng(sailed.rngState, (rng) => {
+    const event = rollSeaEvent({ ...sailed, at }, rng)
+    const after = event ? applySeaEvent(sailed, event) : sailed
+    const shipSpeed = shipSpeedWith(after.crew, after.ship.type)
+    const next = fixAlong(course.path, course.sailed + shipSpeed * runAfter(event)).at
+    const quarry = { at, next, canBeSpotted: sailed.day >= sailed.quietUntil }
+    return { event, after, pursuit: pursuePlayer(sailed.fleet, quarry, rng) }
+  })
+  const pirate = pursuit.caught
   return {
     state: {
       ...sailed,
       ...after,
+      fleet: pursuit.fleet,
       rngState,
       run: runAfter(event),
       shipSpeed: shipSpeedWith(after.crew, after.ship.type),

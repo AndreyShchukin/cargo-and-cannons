@@ -1,10 +1,19 @@
 import type { NpcId } from './fleet.ts'
 
-/** A pirate within this many nautical miles at dusk may attack. */
-export const ENCOUNTER_RANGE = 40
+/** A pirate sees a sail this many nautical miles off and may give chase. */
+export const PIRATE_SIGHT = 60
 
-/** Chance a pirate in range attacks on a given day. */
-export const ENCOUNTER_CHANCE = 0.6
+/** Chance a pirate who sees the player at dusk decides to give chase. */
+export const SPOT_CHANCE = 0.6
+
+/** A chaser this close at dusk has caught up: she comes alongside and the meeting begins. */
+export const CATCH_RANGE = 10
+
+/** Days a pirate keeps up a chase before giving up and going home to her station. */
+export const CHASE_DAYS = 4
+
+/** A chaser who falls this far behind loses sight of her prey and gives up. */
+export const LOST_SIGHT = 80
 
 /** No pirate attacks a new captain before this day: time to learn the trade first. */
 export const NEWCOMER_QUIET_DAYS = 30
