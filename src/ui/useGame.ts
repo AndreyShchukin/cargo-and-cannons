@@ -6,6 +6,7 @@ import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { CrewError } from '../engine/crew.ts'
+import type { SeaEvent } from '../engine/events.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -44,6 +45,7 @@ import {
   type MidDay,
   type TradeOutcome,
   type SetCourseError,
+  milesToday,
 } from '../state/game.ts'
 import { addReports } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
@@ -178,6 +180,8 @@ export const useGame = () => {
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const [speed, setSpeed] = useState<SailSpeed>(1)
   const [isPaused, setPaused] = useState(false)
+  /** Something that just happened at sea; the clock waits until the player has read it. */
+  const [seaEvent, setSeaEvent] = useState<SeaEvent | undefined>(undefined)
   /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
   const [justArrived, setJustArrived] = useState(false)
   /** The harbour scene is open over the map; the world waits while the player is ashore. */
@@ -365,7 +369,8 @@ export const useGame = () => {
       if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
-    const { state, made, arrived, deserted } = sailDay(game)
+    const { state, made, arrived, deserted, event } = sailDay(game)
+    if (event) setSeaEvent(event)
     if (deserted > 0) setNotice(desertionNotice(deserted))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
@@ -378,7 +383,7 @@ export const useGame = () => {
   /** Time passes only under way: in port and at anchor the world waits for the player. */
   const isUnderWay = game.voyage !== undefined
   const dayFraction = useSeaClock(
-    isUnderWay && !isPaused && !isPortShown,
+    isUnderWay && !isPaused && !isPortShown && !seaEvent,
     MS_PER_DAY / speed,
     sailOneDay,
     NO_RESET,
@@ -386,7 +391,7 @@ export const useGame = () => {
 
   /** Heads for a port or a point at sea; from a port this is setting sail. */
   const steer = (destination: Location, midDay?: MidDay) => {
-    const departure = { at: shipPosition(game), milesToday: dayFraction * game.shipSpeed }
+    const departure = { at: shipPosition(game), milesToday: dayFraction * milesToday(game) }
     const outcome = setCourse(game, destination, midDay ?? departure)
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
@@ -448,6 +453,8 @@ export const useGame = () => {
       isPaused,
       togglePause: () => setPaused((paused) => !paused),
       justArrived,
+      event: seaEvent,
+      dismissEvent: () => setSeaEvent(undefined),
       steer,
       anchor,
       skip,

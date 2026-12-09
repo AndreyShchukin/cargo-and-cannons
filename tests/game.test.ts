@@ -79,7 +79,11 @@ describe('buyGoods and sellGoods', () => {
 
   it('carry goods to another port and sell them there', () => {
     const bought = expectOk(buyGoods(createGame(1), 'wine', 10))
-    const sold = expectOk(sellGoods(sailed(bought.state, 'gdansk'), 'wine', 10))
+    const arrived = sailed(bought.state, 'gdansk')
+    // A storm on the way may wash some of it overboard.
+    const left = arrived.player.cargo.wine.quantity
+    expect(left).toBeGreaterThan(0)
+    const sold = expectOk(sellGoods(arrived, 'wine', left))
     expect(sold.profit).toBeGreaterThan(0)
     expect(sold.state.player.cargo.wine.quantity).toBe(0)
   })

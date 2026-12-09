@@ -1,0 +1,144 @@
+import {
+  FAIR_WIND_CHANCE,
+  FAIR_WIND_RUN,
+  SICKNESS_AFTER_DAYS,
+  SICKNESS_MAX_CHANCE,
+  SICKNESS_SHARE,
+  SICKNESS_STEP,
+  STORM_CARGO_CHANCE,
+  STORM_CARGO_LOSS,
+  STORM_CHANCE_NORTH,
+  STORM_CHANCE_SOUTH,
+  STORM_HULL_DAMAGE,
+  STORM_RUN,
+  STORMY_LATITUDE,
+  WRECK_CHANCE,
+  WRECK_GOLD,
+  WRECK_GOLD_CHANCE,
+  WRECK_GOODS,
+} from '../data/events.ts'
+import { GOOD_IDS, type GoodId } from '../data/goods.ts'
+import type { GeoPoint } from '../data/map.ts'
+import { SHIP_TYPES } from '../data/ships.ts'
+import type { Crew } from './crew.ts'
+import { randomInt, type Rng } from './rng.ts'
+import type { OwnedShip } from './shipyard.ts'
+import { addToLot, freeHoldSpace, removeFromLot, type Player } from './trade.ts'
+
+export type GoodsLot = { goodId: GoodId; quantity: number }
+
+/** Something that happened at sea, with what it did to the ship. */
+export type SeaEvent =
+  | { kind: 'storm'; hullLost: number; washedOverboard?: GoodsLot }
+  | { kind: 'wreck'; found: GoodsLot }
+  | { kind: 'wreck'; gold: number }
+  | { kind: 'sickness'; sick: number }
+  | { kind: 'fair-wind' }
+
+export type SeaEventKind = SeaEvent['kind']
+
+/** What the sea has to work with on a day: where the ship is, who is aboard, what she carries. */
+export type Voyager = {
+  at: GeoPoint
+  daysAtSea: number
+  player: Player
+  ship: OwnedShip
+  crew: Crew
+}
+
+export const isStormyWaters = (at: GeoPoint): boolean => at.lat >= STORMY_LATITUDE && at.lon <= 27
+
+export const stormChance = (at: GeoPoint): number =>
+  isStormyWaters(at) ? STORM_CHANCE_NORTH : STORM_CHANCE_SOUTH
+
+export const sicknessChance = (daysAtSea: number): number =>
+  Math.min(SICKNESS_MAX_CHANCE, Math.max(0, daysAtSea - SICKNESS_AFTER_DAYS) * SICKNESS_STEP)
+
+const between = (rng: Rng, range: { min: number; max: number }): number =>
+  range.min + rng() * (range.max - range.min)
+
+const goodsAboard = (player: Player): GoodId[] =>
+  GOOD_IDS.filter((goodId) => player.cargo[goodId].quantity > 0)
+
+const pick = <T>(rng: Rng, items: readonly T[]): T | undefined =>
+  items[Math.floor(rng() * items.length)]
+
+const storm = (voyager: Voyager, rng: Rng): SeaEvent => {
+  const { ship, crew, player } = voyager
+  const share = between(rng, STORM_HULL_DAMAGE) * (crew.navigator ? 0.5 : 1)
+  const hullLost = Math.min(ship.hull - 1, Math.round(SHIP_TYPES[ship.type].hull * share))
+  const goodId = rng() < STORM_CARGO_CHANCE ? pick(rng, goodsAboard(player)) : undefined
+  if (!goodId) return { kind: 'storm', hullLost }
+  const held = player.cargo[goodId].quantity
+  const quantity = Math.max(1, Math.round(held * between(rng, STORM_CARGO_LOSS)))
+  return { kind: 'storm', hullLost, washedOverboard: { goodId, quantity } }
+}
+
+const wreck = (voyager: Voyager, rng: Rng): SeaEvent => {
+  const space = freeHoldSpace(voyager.player)
+  const goodId = pick(rng, GOOD_IDS)
+  if (space <= 0 || !goodId || rng() < WRECK_GOLD_CHANCE)
+    return { kind: 'wreck', gold: randomInt(rng, WRECK_GOLD.min, WRECK_GOLD.max) }
+  const quantity = Math.min(space, randomInt(rng, WRECK_GOODS.min, WRECK_GOODS.max))
+  return { kind: 'wreck', found: { goodId, quantity } }
+}
+
+const sickness = (voyager: Voyager, rng: Rng): SeaEvent | undefined => {
+  const { sailors } = voyager.crew
+  if (sailors === 0) return undefined
+  return { kind: 'sickness', sick: Math.max(1, Math.round(sailors * between(rng, SICKNESS_SHARE))) }
+}
+
+/** At most one thing happens at sea on a day; most days nothing does. */
+export const rollSeaEvent = (voyager: Voyager, rng: Rng): SeaEvent | undefined => {
+  const chances: [number, () => SeaEvent | undefined][] = [
+    [stormChance(voyager.at), () => storm(voyager, rng)],
+    [WRECK_CHANCE, () => wreck(voyager, rng)],
+    [sicknessChance(voyager.daysAtSea), () => sickness(voyager, rng)],
+    [FAIR_WIND_CHANCE, () => ({ kind: 'fair-wind' })],
+  ]
+  let roll = rng()
+  for (const [chance, happen] of chances) {
+    if (roll < chance) return happen()
+    roll -= chance
+  }
+  return undefined
+}
+
+/** The share of a day's run the ship makes the day after an event. */
+export const runAfter = (event: SeaEvent | undefined): number => {
+  if (event?.kind === 'storm') return STORM_RUN
+  if (event?.kind === 'fair-wind') return FAIR_WIND_RUN
+  return 1
+}
+
+export type Aftermath = { player: Player; ship: OwnedShip; crew: Crew }
+
+/** What an event leaves behind: a battered hull, goods lost or found, sailors sick. */
+export const applySeaEvent = (voyager: Aftermath, event: SeaEvent): Aftermath => {
+  const { player, ship, crew } = voyager
+  switch (event.kind) {
+    case 'storm': {
+      const battered = { ...ship, hull: Math.max(1, ship.hull - event.hullLost) }
+      const lost = event.washedOverboard
+      if (!lost) return { player, ship: battered, crew }
+      const lot = removeFromLot(player.cargo[lost.goodId], lost.quantity)
+      return {
+        player: { ...player, cargo: { ...player.cargo, [lost.goodId]: lot } },
+        ship: battered,
+        crew,
+      }
+    }
+    case 'wreck': {
+      if ('gold' in event)
+        return { player: { ...player, gold: player.gold + event.gold }, ship, crew }
+      const { goodId, quantity } = event.found
+      const lot = addToLot(player.cargo[goodId], quantity, 0)
+      return { player: { ...player, cargo: { ...player.cargo, [goodId]: lot } }, ship, crew }
+    }
+    case 'sickness':
+      return { player, ship, crew: { ...crew, sailors: Math.max(0, crew.sailors - event.sick) } }
+    case 'fair-wind':
+      return voyager
+  }
+}
