@@ -1,0 +1,69 @@
+import type { PortId } from './ports.ts'
+
+/** Ducats a sailor asks to sign on. */
+export const SAILOR_HIRE_PRICE = 5
+
+/** Ducats a day per sailor. */
+export const SAILOR_WAGE = 1
+
+/** A ship short of hands sails no slower than this share of her speed. */
+export const SHORT_CREW_SPEED = 0.5
+
+/** Each day the wages go unpaid in port, this share of the sailors walks off (at least one). */
+export const DESERTION_SHARE = 0.2
+
+/** Sailors looking for a berth in each port's tavern on a busy day; a quiet day has half. */
+export const SAILOR_POOL = {
+  lisbon: 40,
+  antwerp: 40,
+  genoa: 35,
+  gdansk: 25,
+  madeira: 12,
+  alexandria: 25,
+} as const satisfies Record<PortId, number>
+
+export const OFFICER_ROLES = ['navigator', 'merchant'] as const
+
+export type OfficerRole = (typeof OFFICER_ROLES)[number]
+
+export type OfficerSpec = {
+  title: string
+  /** Ducats a day. */
+  wage: number
+  /** What the officer does for the ship, for the tavern card. */
+  effect: string
+}
+
+export const OFFICERS = {
+  navigator: { title: 'Штурман', wage: 8, effect: 'Корабель іде на 15% швидше' },
+  merchant: {
+    title: 'Купець',
+    wage: 10,
+    effect: 'Купує на 4% дешевше і продає з втратою 1% замість 5%',
+  },
+} as const satisfies Record<OfficerRole, OfficerSpec>
+
+/** An officer asks this many days' wages in advance to sign on. */
+export const OFFICER_ADVANCE_DAYS = 10
+
+/** Chance that an officer looking for a ship sits in a given tavern on a given day. */
+export const OFFICER_CHANCE = 0.5
+
+/** A navigator's share added to the ship's speed. */
+export const NAVIGATOR_SPEED_BONUS = 0.15
+
+/** A merchant buys this share cheaper. */
+export const MERCHANT_BUY_DISCOUNT = 0.04
+
+/** What a port keeps when it buys from a merchant, instead of the usual spread. */
+export const MERCHANT_SPREAD = 0.01
+
+/** Names officers go by, by the port they sign on in. */
+export const OFFICER_NAMES = {
+  lisbon: ['Жуан Перейра', 'Афонсу Кошта', 'Дієгу Сілва', 'Мануел Рібейру'],
+  antwerp: ['Пітер ван Дейк', 'Ян де Вос', 'Віллем Янсен', 'Корнеліс Бос'],
+  genoa: ['Джованні Доріа', 'Лука Спінола', 'Марко Гримальді', 'П’єтро Чентуріоне'],
+  gdansk: ['Ганс Фербер', 'Якуб Ціммерман', 'Мартин Кениг', 'Георг Шульц'],
+  madeira: ['Тристан Вас', 'Гонсалу Тейшейра', 'Руй Гомеш', 'Бартоломеу Перештрелу'],
+  alexandria: ['Юсуф ібн Алі', 'Ахмед аль-Масрі', 'Ібрагім Хасан', 'Мустафа Реїс'],
+} as const satisfies Record<PortId, readonly string[]>

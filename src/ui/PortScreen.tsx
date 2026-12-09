@@ -18,6 +18,7 @@ import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import type { Notice } from './useGame.ts'
 import { TavernPanel } from './TavernPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
+import type { CrewActions } from './TavernPanel.tsx'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
 
 type PortScreenProps = {
@@ -31,6 +32,7 @@ type PortScreenProps = {
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
+  crewActions: CrewActions
   onBuyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void

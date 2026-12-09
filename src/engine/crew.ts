@@ -1,0 +1,210 @@
+import {
+  DESERTION_SHARE,
+  MERCHANT_BUY_DISCOUNT,
+  MERCHANT_SPREAD,
+  NAVIGATOR_SPEED_BONUS,
+  OFFICER_ADVANCE_DAYS,
+  OFFICER_CHANCE,
+  OFFICER_NAMES,
+  OFFICER_ROLES,
+  OFFICERS,
+  SAILOR_HIRE_PRICE,
+  SAILOR_POOL,
+  SAILOR_WAGE,
+  SHORT_CREW_SPEED,
+  type OfficerRole,
+} from '../data/crew.ts'
+import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
+import { createRng } from './rng.ts'
+import { STANDARD_TERMS, type Player, type TradeTerms } from './trade.ts'
+
+export type Officer = { role: OfficerRole; name: string }
+
+/** Sailors signed on today in one port, so the tavern's pool runs dry. */
+export type DayHire = { portId: PortId; day: number; sailors: number }
+
+export type Crew = {
+  sailors: number
+  navigator?: Officer
+  merchant?: Officer
+  /** Today's hiring, if any. */
+  hired?: DayHire
+}
+
+export type CrewError =
+  | 'invalid-quantity'
+  | 'no-berths'
+  | 'no-sailors-left'
+  | 'not-enough-sailors'
+  | 'not-enough-gold'
+  | 'no-such-officer'
+  | 'already-aboard'
+
+export type CrewResult = { ok: true; player: Player; crew: Crew } | { ok: false; error: CrewError }
+
+export const createCrew = (type: ShipTypeId): Crew => ({ sailors: SHIP_TYPES[type].crew.min })
+
+const portSeed = (portId: PortId, day: number, salt: number): number =>
+  day * 7919 + PORT_IDS.indexOf(portId) * 104_729 + salt
+
+/** Sailors looking for a berth in this tavern today, before anyone hires them. */
+export const sailorsToHire = (portId: PortId, day: number): number => {
+  const random = createRng(portSeed(portId, day, 31))
+  const pool = SAILOR_POOL[portId]
+  return Math.round(pool / 2 + random() * (pool / 2))
+}
+
+/** Sailors still in the tavern today, after the player's own hiring. */
+export const sailorsLeft = (crew: Crew, portId: PortId, day: number): number => {
+  const { hired } = crew
+  const taken = hired && hired.portId === portId && hired.day === day ? hired.sailors : 0
+  return Math.max(0, sailorsToHire(portId, day) - taken)
+}
+
+/** The officer looking for a ship in this tavern today, if any. */
+export const officerInTavern = (portId: PortId, day: number): Officer | undefined => {
+  const random = createRng(portSeed(portId, day, 577))
+  if (random() >= OFFICER_CHANCE) return undefined
+  const role = OFFICER_ROLES[Math.floor(random() * OFFICER_ROLES.length)] ?? 'navigator'
+  const names: readonly string[] = OFFICER_NAMES[portId]
+  const name = names[Math.floor(random() * names.length)] ?? names[0] ?? 'Боцман'
+  return { role, name }
+}
+
+export const officerAdvance = (role: OfficerRole): number =>
+  OFFICERS[role].wage * OFFICER_ADVANCE_DAYS
+
+/** Most sailors the player could sign on here now: berths, the tavern, and the purse. */
+export const maxHirable = (
+  player: Player,
+  crew: Crew,
+  type: ShipTypeId,
+  portId: PortId,
+  day: number,
+): number =>
+  Math.max(
+    0,
+    Math.min(
+      SHIP_TYPES[type].crew.max - crew.sailors,
+      sailorsLeft(crew, portId, day),
+      Math.floor(player.gold / SAILOR_HIRE_PRICE),
+    ),
+  )
+
+type HireOrder = {
+  player: Player
+  crew: Crew
+  type: ShipTypeId
+  portId: PortId
+  day: number
+  quantity: number
+}
+
+export const hireSailors = ({
+  player,
+  crew,
+  type,
+  portId,
+  day,
+  quantity,
+}: HireOrder): CrewResult => {
+  if (!Number.isInteger(quantity) || quantity <= 0) return { ok: false, error: 'invalid-quantity' }
+  if (crew.sailors + quantity > SHIP_TYPES[type].crew.max) return { ok: false, error: 'no-berths' }
+  const left = sailorsLeft(crew, portId, day)
+  if (quantity > left) return { ok: false, error: 'no-sailors-left' }
+  const cost = quantity * SAILOR_HIRE_PRICE
+  if (cost > player.gold) return { ok: false, error: 'not-enough-gold' }
+  const taken = sailorsToHire(portId, day) - left
+  return {
+    ok: true,
+    player: { ...player, gold: player.gold - cost },
+    crew: {
+      ...crew,
+      sailors: crew.sailors + quantity,
+      hired: { portId, day, sailors: taken + quantity },
+    },
+  }
+}
+
+/** Sailors put ashore go back to the tavern for others to hire. */
+export const dismissSailors = (player: Player, crew: Crew, quantity: number): CrewResult => {
+  if (!Number.isInteger(quantity) || quantity <= 0) return { ok: false, error: 'invalid-quantity' }
+  if (quantity > crew.sailors) return { ok: false, error: 'not-enough-sailors' }
+  const { hired } = crew
+  const back = hired ? { ...hired, sailors: Math.max(0, hired.sailors - quantity) } : undefined
+  const { hired: _old, ...rest } = crew
+  return {
+    ok: true,
+    player,
+    crew: { ...rest, sailors: crew.sailors - quantity, ...(back && { hired: back }) },
+  }
+}
+
+export const hireOfficer = (
+  player: Player,
+  crew: Crew,
+  portId: PortId,
+  day: number,
+): CrewResult => {
+  const officer = officerInTavern(portId, day)
+  if (!officer) return { ok: false, error: 'no-such-officer' }
+  if (crew[officer.role]) return { ok: false, error: 'already-aboard' }
+  const advance = officerAdvance(officer.role)
+  if (advance > player.gold) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    player: { ...player, gold: player.gold - advance },
+    crew: { ...crew, [officer.role]: officer },
+  }
+}
+
+export const dismissOfficer = (player: Player, crew: Crew, role: OfficerRole): CrewResult => {
+  if (!crew[role]) return { ok: false, error: 'no-such-officer' }
+  const { [role]: _gone, ...rest } = crew
+  return { ok: true, player, crew: rest }
+}
+
+/** Ducats the whole crew is paid each day. */
+export const dailyWages = (crew: Crew): number =>
+  crew.sailors * SAILOR_WAGE +
+  OFFICER_ROLES.reduce((sum, role) => sum + (crew[role] ? OFFICERS[role].wage : 0), 0)
+
+export type PayDay = { player: Player; crew: Crew; deserted: number }
+
+/**
+ * Wages are paid from the purse each day. When it cannot cover them, the
+ * crew goes unpaid; in port a share of the sailors and every officer walk off.
+ */
+export const payWages = (player: Player, crew: Crew, isInPort: boolean): PayDay => {
+  const due = dailyWages(crew)
+  if (player.gold >= due)
+    return { player: { ...player, gold: player.gold - due }, crew, deserted: 0 }
+  const broke = { ...player, gold: 0 }
+  if (!isInPort) return { player: broke, crew, deserted: 0 }
+  const leaving = Math.min(crew.sailors, Math.max(1, Math.ceil(crew.sailors * DESERTION_SHARE)))
+  const { navigator: _n, merchant: _m, ...rest } = crew
+  return { player: broke, crew: { ...rest, sailors: crew.sailors - leaving }, deserted: leaving }
+}
+
+/** Hands beyond what a new ship can berth are put ashore. */
+export const fitCrew = (crew: Crew, type: ShipTypeId): Crew => ({
+  ...crew,
+  sailors: Math.min(crew.sailors, SHIP_TYPES[type].crew.max),
+})
+
+/** Share of her speed a ship makes with this crew: short-handed she is slower, a navigator speeds her. */
+export const crewSpeedFactor = (crew: Crew, type: ShipTypeId): number => {
+  const { min } = SHIP_TYPES[type].crew
+  const hands =
+    crew.sailors >= min ? 1 : SHORT_CREW_SPEED + (1 - SHORT_CREW_SPEED) * (crew.sailors / min)
+  return hands * (crew.navigator ? 1 + NAVIGATOR_SPEED_BONUS : 1)
+}
+
+/** Nautical miles a day the ship makes with this crew. */
+export const shipSpeedWith = (crew: Crew, type: ShipTypeId): number =>
+  Math.round(SHIP_TYPES[type].speed * crewSpeedFactor(crew, type))
+
+/** The prices a merchant aboard gets the player. */
+export const tradeTerms = (crew: Crew): TradeTerms =>
+  crew.merchant ? { buyDiscount: MERCHANT_BUY_DISCOUNT, spread: MERCHANT_SPREAD } : STANDARD_TERMS
