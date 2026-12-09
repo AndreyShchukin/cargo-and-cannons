@@ -29,3 +29,16 @@ export const formatSignedDucats = (value: number): string =>
   `${signedFormat.format(value)} ${currencyName(value)}`
 
 export const formatPercent = (ratio: number): string => percentFormat.format(ratio)
+
+const DAY_FORMS = {
+  one: 'день',
+  few: 'дні',
+  many: 'днів',
+  other: 'дня',
+  zero: 'днів',
+  two: 'дні',
+} as const satisfies Record<Intl.LDMLPluralRule, string>
+
+/** «1 день», «3 дні», «12 днів». */
+export const formatDays = (value: number): string =>
+  `${amountFormat.format(value)} ${DAY_FORMS[pluralRules.select(value)]}`
