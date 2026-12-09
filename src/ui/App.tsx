@@ -15,12 +15,19 @@ export const App = () => {
     sea.goAshore()
   }
 
-  const closePort = useCallback(() => setPortOpen(false), [])
+  const { goAshore } = sea
+  const closePort = useCallback(() => {
+    setPortOpen(false)
+    goAshore()
+  }, [goAshore])
+
+  /** Coming into port opens it at once; the player can still close it and stay on the map. */
+  const isPortShown = portId !== undefined && (isPortOpen || sea.justArrived)
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-stone-900">
       <MapScreen game={game} sea={sea} notice={notice} onEnterPort={openPort} />
-      {isPortOpen && portId && (
+      {isPortShown && portId && (
         <PortScreen
           game={game}
           portId={portId}
