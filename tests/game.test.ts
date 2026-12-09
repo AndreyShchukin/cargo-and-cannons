@@ -119,7 +119,8 @@ describe('sailTo', () => {
     const days = planVoyage(game, toPort('madeira'))?.days ?? 0
     const { state, plan } = expectSailed(sailTo(game, toPort('madeira')))
     expect(plan.days).toBe(days)
-    expect(state.day).toBe(game.day + days)
+    // A storm can slow her by a day, a fair wind speed her by one.
+    expect(Math.abs(state.day - (game.day + days))).toBeLessThanOrEqual(1)
     expect(state.location).toEqual(toPort('madeira'))
     expect(state.voyage).toBeUndefined()
   })
@@ -171,8 +172,15 @@ describe('sailing anywhere at sea', () => {
     expect(shipPosition(first.state)).not.toEqual(shipPosition(state))
     expect(daysToGo(first.state)).toBe(days - 1)
     state = first.state
-    for (let day = 1; day < days - 1; day++) state = sailDay(state).state
-    const last = sailDay(state)
+    // Calm seas: no storm or fair wind changes the day's run or thins the crew.
+    const calm = (sailing: GameState): GameState => ({
+      ...sailing,
+      run: 1,
+      crew: first.state.crew,
+      shipSpeed: first.state.shipSpeed,
+    })
+    for (let day = 1; day < days - 1; day++) state = sailDay(calm(state)).state
+    const last = sailDay(calm(state))
     expect(last.arrived).toEqual(openSea)
     expect(last.state.location).toEqual(openSea)
     expect(last.state.voyage).toBeUndefined()

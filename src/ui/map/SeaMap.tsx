@@ -51,6 +51,8 @@ type SeaMapProps = {
   renderNpcTooltip?: (id: NpcId) => ReactNode
   /** Clicking another ship: offer to give chase. */
   onPickNpc?: (id: NpcId) => void
+  /** Where warships and pirates fought at the end of the day, in sight of the player. */
+  battles?: readonly MapPoint[]
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
@@ -74,6 +76,7 @@ export const SeaMap = ({
   npcLabel = (id) => id,
   renderNpcTooltip,
   onPickNpc,
+  battles = [],
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
@@ -194,6 +197,9 @@ export const SeaMap = ({
                 onPickNpc?.(id)
               }}
             />
+          ))}
+          {battles.map((at) => (
+            <BattleSmoke key={`${at.x},${at.y}`} at={at} />
           ))}
           <ShipMarker type={ship.type} at={ship.at} heading={ship.heading} onClick={onShipClick} />
           <MapFrame />
@@ -343,5 +349,31 @@ const MapFrame = () => (
   <g fill="none" stroke={MAP_INK.brown} pointerEvents="none">
     <rect x="3" y="3" width={MAP_WIDTH - 6} height={MAP_HEIGHT - 6} strokeWidth="2" />
     <rect x="8" y="8" width={MAP_WIDTH - 16} height={MAP_HEIGHT - 16} strokeWidth="0.6" />
+  </g>
+)
+
+/** Gun smoke where two ships fought: grey puffs drifting off, a flash now and then. */
+const BattleSmoke = ({ at }: { at: MapPoint }) => (
+  <g transform={`translate(${at.x} ${at.y})`} pointerEvents="none" aria-hidden="true">
+    {[
+      [-4, -3, 3.5, '0s'],
+      [3, -5, 4, '1.1s'],
+      [0, 1, 3, '2.2s'],
+      [6, 0, 2.8, '3.3s'],
+    ].map(([x, y, r, delay]) => (
+      <circle
+        key={String(delay)}
+        className="port-smoke"
+        cx={x}
+        cy={y}
+        r={r}
+        fill="#cfc6b4"
+        fillOpacity="0.85"
+        stroke="#6b5a45"
+        strokeWidth="0.6"
+        style={{ animationDelay: String(delay) }}
+      />
+    ))}
+    <path className="battle-flash" d="M-2 -2 l3 -4 l1 3 l3 -1 l-2 3 l3 2 l-4 0 z" fill="#d9822b" />
   </g>
 )
