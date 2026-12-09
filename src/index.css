@@ -102,3 +102,85 @@
     animation: none;
   }
 }
+
+/* Port scene ambience: turning mill sails, a pulsing harbour light, flags and gulls. */
+@keyframes port-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes port-lantern {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+@keyframes port-flag {
+  0%,
+  100% {
+    transform: scaleX(1) skewY(0deg);
+  }
+  50% {
+    transform: scaleX(0.82) skewY(5deg);
+  }
+}
+
+@keyframes port-gull {
+  from {
+    transform: translate(-40px, 0);
+  }
+  to {
+    transform: translate(1040px, -40px);
+  }
+}
+
+@keyframes port-gull-wings {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.4);
+  }
+}
+
+.port-mill-sails {
+  transform-origin: 534px 240px;
+  animation: port-spin 14s linear infinite;
+}
+.port-lantern {
+  animation: port-lantern 3s ease-in-out infinite;
+}
+.port-flag,
+.port-flag-left {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: port-flag 2.2s ease-in-out infinite;
+}
+.port-flag-left {
+  transform-origin: right center;
+}
+.port-gull {
+  animation: port-gull 26s linear infinite;
+}
+.port-gull-wings {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: port-gull-wings 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .port-mill-sails,
+  .port-lantern,
+  .port-flag,
+  .port-flag-left,
+  .port-gull,
+  .port-gull-wings {
+    animation: none;
+  }
+}

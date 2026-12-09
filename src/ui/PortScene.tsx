@@ -2,6 +2,8 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { BuildingShape } from './PortVignette.tsx'
 import { buildingsOf } from './townSkyline.ts'
+import { QuayPalms, SceneExtras, SkyLife } from './SceneExtras.tsx'
+import { HILL_PATHS, SCENE_LOOKS, type SceneLook } from './sceneLooks.ts'
 
 /** The places a captain can walk to from the quay. */
 export type PlaceId = 'tavern' | 'market' | 'workshops' | 'shipyard' | 'harbour'
@@ -55,6 +57,7 @@ const PLACE_ORDER = [
 /** The harbour as one engraved picture: the player chooses where to go by clicking a building. */
 export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
   const [hovered, setHovered] = useState<PlaceId | undefined>(undefined)
+  const look = SCENE_LOOKS[portId]
 
   return (
     <svg
@@ -63,8 +66,8 @@ export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
       role="group"
       aria-label="Порт: куди піти"
     >
-      <SceneDefs />
-      <Backdrop portId={portId} />
+      <SceneDefs look={look} />
+      <Backdrop portId={portId} look={look} />
       {PLACE_ORDER.map((place) => (
         <Hotspot
           key={place}
@@ -74,7 +77,7 @@ export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
           onHover={setHovered}
           onPick={onPick}
         >
-          {DRAWINGS[place]}
+          {drawingOf(place, look)}
         </Hotspot>
       ))}
       {PLACE_ORDER.map((place) => (
@@ -184,12 +187,15 @@ const Ribbon = ({ x, y, text, note, isHovered }: RibbonProps) => {
   )
 }
 
-const SceneDefs = () => (
+const SceneDefs = ({ look }: { look: SceneLook }) => (
   <defs>
     <linearGradient id="scene-sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stopColor="#f8f0da" />
-      <stop offset="1" stopColor="#ead9b0" />
+      <stop offset="0" stopColor={look.sky[0]} />
+      <stop offset="1" stopColor={look.sky[1]} />
     </linearGradient>
+    <clipPath id="scene-hill-clip">
+      <path d={HILL_PATHS[look.hills]} />
+    </clipPath>
     <linearGradient id="scene-sea" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stopColor={SEA} />
       <stop offset="1" stopColor={SEA_DARK} />
@@ -245,7 +251,7 @@ const SceneDefs = () => (
 )
 
 /** Sky, hills, the town behind the quay, the quay itself and the sea: none of it clickable. */
-const Backdrop = ({ portId }: { portId: PortId }) => (
+const Backdrop = ({ portId, look }: { portId: PortId; look: SceneLook }) => (
   <g pointerEvents="none">
     <rect width="1000" height="500" fill="url(#scene-sky)" />
     <g stroke={INK} strokeWidth="0.8" opacity="0.12">
@@ -253,18 +259,16 @@ const Backdrop = ({ portId }: { portId: PortId }) => (
         <path key={i} d={`M860 60 L${i * 48 - 40} -20`} />
       ))}
     </g>
+    <SkyLife />
     <path
-      d="M0 250 Q90 196 190 222 T390 210 T600 200 T800 214 T1000 196 V320 H0 Z"
-      fill="#cdbb92"
+      d={HILL_PATHS[look.hills]}
+      fill={look.hillColor}
       stroke={INK}
       strokeWidth="0.9"
-      opacity="0.55"
+      opacity="0.6"
     />
-    <path
-      d="M0 250 Q90 196 190 222 T390 210 T600 200 T800 214 T1000 196 V320 H0 Z"
-      fill="url(#scene-hatch)"
-      opacity="0.5"
-    />
+    <path d={HILL_PATHS[look.hills]} fill="url(#scene-hatch)" opacity="0.5" />
+    <SceneExtras extras={look.extras} />
     <g transform="translate(-160 178) scale(1.9)" stroke={INK} strokeWidth="0.45" opacity="0.7">
       {buildingsOf(portId).map((building) => (
         <BuildingShape key={building.x} {...building} />
@@ -280,6 +284,7 @@ const Backdrop = ({ portId }: { portId: PortId }) => (
       strokeWidth="0.9"
     />
     <rect x="0" y="300" width="1000" height={QUAY - 300 + 6} fill="url(#scene-cobbles)" />
+    {look.extras.includes('palms') && <QuayPalms />}
     <rect
       x="0"
       y={QUAY + 6}
@@ -326,11 +331,19 @@ const WAVES = [
 ] as const
 
 /** A half-timbered inn with an overhanging upper storey and a hanging sign. */
-const Tavern = () => (
+const Tavern = ({ look }: { look: SceneLook }) => (
   <g>
     <rect x="40" y="140" width="190" height="250" fill="transparent" stroke="none" />
-    <rect x="50" y="300" width="160" height={QUAY - 300} fill={PLASTER} />
-    <rect x="42" y="222" width="176" height="78" fill={PLASTER} />
+    <rect x="50" y="300" width="160" height={QUAY - 300} fill={look.plaster} />
+    <rect x="42" y="222" width="176" height="78" fill={look.plaster} />
+    {look.isTimbered && <TavernTimbers />}
+    <Roof shape={TAVERN_ROOFS[look.roofline]} fill={look.roof} />
+    <TavernRest hasChimney={look.roofline !== 'flat'} />
+  </g>
+)
+
+const TavernTimbers = () => (
+  <>
     <path
       d="M42 222 H218 M42 300 H218 M50 300 V385 M210 300 V385 M42 222 V300 M218 222 V300"
       fill="none"
@@ -343,14 +356,37 @@ const Tavern = () => (
       strokeWidth="2.2"
       stroke={TIMBER}
     />
-    <path d="M28 224 L130 132 L232 224 Z" fill={ROOF} />
-    <path d="M28 224 L130 132 L232 224 Z" fill="url(#scene-hatch)" />
-    <rect x="160" y="140" width="16" height="44" fill={STONE_DARK} />
-    <g fill="#e9e1cf" stroke={INK} strokeWidth="0.8" opacity="0.8" className="port-smoke">
-      <circle cx="170" cy="128" r="7" />
-      <circle cx="180" cy="114" r="9" />
-      <circle cx="194" cy="98" r="11" />
-    </g>
+  </>
+)
+
+/** A roof outline filled and hatched like an engraving. */
+const Roof = ({ shape, fill }: { shape: string; fill: string }) => (
+  <>
+    <path d={shape} fill={fill} />
+    <path d={shape} fill="url(#scene-hatch)" />
+  </>
+)
+
+const TAVERN_ROOFS = {
+  gable: 'M28 224 L130 132 L232 224 Z',
+  stepped:
+    'M36 224 V208 H50 V192 H64 V176 H78 V160 H92 V144 H106 V128 H154 V144 H168 V160 H182 V176 H196 V192 H210 V208 H224 V224 Z',
+  flat: 'M34 224 V204 H226 V224 Z M38 204 V194 H52 V204 M66 204 V194 H80 V204 M94 204 V194 H108 V204 M122 204 V194 H136 V204 M150 204 V194 H164 V204 M178 204 V194 H192 V204 M206 204 V194 H220 V204',
+} as const satisfies Record<SceneLook['roofline'], string>
+
+/** Chimney, windows, door and the hanging sign: the same inn everywhere. */
+const TavernRest = ({ hasChimney }: { hasChimney: boolean }) => (
+  <g>
+    {hasChimney && (
+      <>
+        <rect x="160" y="140" width="16" height="44" fill={STONE_DARK} />
+        <g fill="#e9e1cf" stroke={INK} strokeWidth="0.8" opacity="0.8" className="port-smoke">
+          <circle cx="170" cy="128" r="7" />
+          <circle cx="180" cy="114" r="9" />
+          <circle cx="194" cy="98" r="11" />
+        </g>
+      </>
+    )}
     <rect x="96" y="246" width="22" height="30" fill="#8a7a5a" />
     <rect x="142" y="246" width="22" height="30" fill="#8a7a5a" />
     <path d="M107 246 V276 M96 261 H118 M153 246 V276 M142 261 H164" strokeWidth="0.8" />
@@ -369,16 +405,28 @@ const Tavern = () => (
 )
 
 /** An arcaded market hall with a bell gable, its stalls spilling out under awnings. */
-const Market = () => (
+const Market = ({ look }: { look: SceneLook }) => (
   <g>
     <rect x="280" y="160" width="240" height="230" fill="transparent" stroke="none" />
-    <path d="M396 196 V170 L400 158 L404 170 V196" fill={STONE_DARK} />
-    <path d="M400 158 V140 M400 140 L418 145 L400 150" fill={OLIVE} strokeWidth="1" />
-    <rect x="384" y="190" width="32" height="34" fill={STONE} />
-    <path d="M392 224 V206 Q400 196 408 206 V224" fill="#8a7a5a" />
-    <path d="M286 250 L314 214 H486 L514 250 Z" fill={ROOF} />
-    <path d="M286 250 L314 214 H486 L514 250 Z" fill="url(#scene-hatch)" />
-    <rect x="294" y="250" width="212" height={QUAY - 250} fill={STONE} />
+    {look.roofline === 'flat' ? (
+      <>
+        <path d="M400 202 V180" strokeWidth="1.2" />
+        <path d="M400 172 a5 5 0 1 0 5 8 a4 4 0 1 1 -5 -8 Z" fill={STONE_DARK} strokeWidth="0.8" />
+        <path d="M352 238 A48 40 0 0 1 448 238 Z" fill={look.roof} />
+        <path d="M352 238 A48 40 0 0 1 448 238 Z" fill="url(#scene-hatch)" />
+        <path d="M290 250 V236 H510 V250 Z" fill={look.plaster} />
+      </>
+    ) : (
+      <>
+        <path d="M396 196 V170 L400 158 L404 170 V196" fill={STONE_DARK} />
+        <path className="port-flag" d="M400 140 L418 145 L400 150 Z" fill={OLIVE} strokeWidth="1" />
+        <path d="M400 158 V140" strokeWidth="1" />
+        <rect x="384" y="190" width="32" height="34" fill={look.plaster} />
+        <path d="M392 224 V206 Q400 196 408 206 V224" fill="#8a7a5a" />
+        <Roof shape="M286 250 L314 214 H486 L514 250 Z" fill={look.roof} />
+      </>
+    )}
+    <rect x="294" y="250" width="212" height={QUAY - 250} fill={look.plaster} />
     <path d="M294 266 H506" strokeWidth="1" />
     {[0, 1, 2, 3].map((i) => {
       const x = 304 + i * 50
@@ -424,7 +472,7 @@ const Market = () => (
 )
 
 /** A tall gabled warehouse with a hoist, a distillery shed and barrels on the quay. */
-const Workshops = () => (
+const Workshops = ({ look }: { look: SceneLook }) => (
   <g>
     <rect x="525" y="96" width="290" height="294" fill="transparent" stroke="none" />
     <rect x="528" y="300" width="44" height={QUAY - 300} fill={STONE} />
@@ -442,12 +490,17 @@ const Workshops = () => (
       <circle cx="550" cy="232" r="8" />
     </g>
     <rect x="536" y="330" width="22" height="55" fill={TIMBER} />
-    <path d="M578 200 L655 108 L732 200 Z" fill="#b5764a" />
-    <rect x="578" y="200" width="154" height={QUAY - 200} fill="#c08a5c" />
-    <rect x="578" y="200" width="154" height={QUAY - 200} fill="url(#scene-bricks)" />
-    <path d="M578 200 L655 108 L732 200 Z" fill="url(#scene-bricks)" />
-    <path d="M578 200 L655 108 L732 200 Z M578 200 H732" fill="none" />
-    <path d="M572 200 L655 102 L738 200" fill="none" strokeWidth="3" />
+    <path d={WAREHOUSE_FRONTS[look.roofline]} fill={look.wall} />
+    {look.isBrick && <path d={WAREHOUSE_FRONTS[look.roofline]} fill="url(#scene-bricks)" />}
+    {look.roofline === 'gable' && (
+      <path d="M572 200 L655 102 L738 200" fill="none" strokeWidth="3" />
+    )}
+    {look.roofline === 'flat' && (
+      <path
+        d={Array.from({ length: 11 }, (_, i) => `M${580 + i * 14} 132 v-10 h8 v10`).join(' ')}
+        fill={look.wall}
+      />
+    )}
     {/* Loft doors stacked under the hoist beam. */}
     <path
       d="M655 120 V108 M655 122 H700 M694 122 V176"
@@ -490,6 +543,14 @@ const Workshops = () => (
     <rect x="804" y="312" width="16" height="12" fill="#d9c690" />
   </g>
 )
+
+/** The warehouse front, ground to roof, for each roofline. */
+const WAREHOUSE_FRONTS = {
+  gable: 'M578 385 V200 L655 108 L732 200 V385 Z',
+  stepped:
+    'M578 385 V200 V184 H588 V168 H598 V152 H608 V136 H618 V120 H628 V104 H682 V120 H692 V136 H702 V152 H712 V168 H722 V184 H732 V385 Z',
+  flat: 'M578 385 V132 H732 V385 Z',
+} as const satisfies Record<SceneLook['roofline'], string>
 
 /** A ship's frame rising on the slipway: ribs, scaffold and a stack of timber. */
 const Shipyard = () => (
@@ -570,7 +631,12 @@ const Harbour = () => (
           <path d={`M${x1} ${y} H${x2}`} strokeWidth="6" stroke={PLASTER} />
         </g>
       ))}
-      <path d="M172 300 L150 304 L172 309 Z" fill="#7a4a22" strokeWidth="0.8" />
+      <path
+        className="port-flag-left"
+        d="M172 300 L150 304 L172 309 Z"
+        fill="#7a4a22"
+        strokeWidth="0.8"
+      />
       <path
         d="M130 424 L96 440 M214 428 L244 440 M172 300 L250 428 M172 300 L96 440"
         strokeWidth="0.5"
@@ -582,10 +648,17 @@ const Harbour = () => (
   </g>
 )
 
-const DRAWINGS = {
-  tavern: <Tavern />,
-  market: <Market />,
-  workshops: <Workshops />,
-  shipyard: <Shipyard />,
-  harbour: <Harbour />,
-} as const satisfies Record<PlaceId, ReactNode>
+const drawingOf = (place: PlaceId, look: SceneLook): ReactNode => {
+  switch (place) {
+    case 'tavern':
+      return <Tavern look={look} />
+    case 'market':
+      return <Market look={look} />
+    case 'workshops':
+      return <Workshops look={look} />
+    case 'shipyard':
+      return <Shipyard />
+    case 'harbour':
+      return <Harbour />
+  }
+}
