@@ -9,7 +9,11 @@ import { distanceBetween } from './travel.ts'
  */
 export type Course = {
   path: SeaPath
-  /** Nautical miles sailed from the start of the path. */
+  /**
+   * Nautical miles sailed from the start of the path. Below zero for a
+   * course set partway through a day: the miles already sailed that day
+   * on the way to its start.
+   */
   sailed: number
 }
 
@@ -19,7 +23,11 @@ export type ShipFix = {
   heading: number
 }
 
-export const startCourse = (path: SeaPath): Course => ({ path, sailed: 0 })
+/** A course from the start of `path`, set after sailing `milesToday` since dawn. */
+export const startCourse = (path: SeaPath, milesToday = 0): Course => ({
+  path,
+  sailed: 0 - milesToday,
+})
 
 export const milesLeft = (course: Course): number =>
   Math.max(0, course.path.distance - course.sailed)

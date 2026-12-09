@@ -26,4 +26,23 @@ export const SEA_CHANNELS: Record<string, readonly GeoPoint[]> = {
     { lat: 38.68, lon: -9.4 },
     { lat: 38.7, lon: -9.14 },
   ],
+  dardanelles: [
+    { lat: 40.0, lon: 26.1 },
+    { lat: 40.2, lon: 26.4 },
+    { lat: 40.4, lon: 26.68 },
+    { lat: 40.55, lon: 27.0 },
+    { lat: 40.65, lon: 27.4 },
+  ],
+  bosphorus: [
+    { lat: 40.85, lon: 28.9 },
+    { lat: 41.0, lon: 29.0 },
+    { lat: 41.1, lon: 29.06 },
+    { lat: 41.25, lon: 29.12 },
+    { lat: 41.35, lon: 29.2 },
+  ],
+  kerch: [
+    { lat: 45.1, lon: 36.45 },
+    { lat: 45.3, lon: 36.55 },
+    { lat: 45.45, lon: 36.6 },
+  ],
 }

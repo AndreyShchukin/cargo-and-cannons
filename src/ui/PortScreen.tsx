@@ -1,12 +1,19 @@
+import { useEffect, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORTS, type PortId } from '../data/ports.ts'
+import { PORT_STATE, STATES } from '../data/states.ts'
+import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
+import { warehouseIn } from '../engine/production.ts'
 import { cargoLoad } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
-import { formatAmount, formatDucats } from './format.ts'
-import { GoodRow } from './GoodRow.tsx'
+import { formatAmount } from './format.ts'
+import { Barrel, Coin } from './GoodIcon.tsx'
+import { PortVignette } from './PortVignette.tsx'
+import { GoodCard } from './GoodCard.tsx'
+import { CoatOfArms } from './map/CoatOfArms.tsx'
+import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import type { Notice } from './useGame.ts'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
-import type { WorkshopId } from '../data/workshops.ts'
 
 type PortScreenProps = {
   game: GameState
@@ -18,86 +25,156 @@ type PortScreenProps = {
   onBuyWorkshop: (workshopId: WorkshopId) => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
+  onWaitDay: () => void
+  onClose: () => void
 }
 
+type Tab = 'market' | 'workshops'
+
+const TAB_LABELS = { market: 'Ринок', workshops: 'Майстерні та склад' } as const satisfies Record<
+  Tab,
+  string
+>
+
 const NOTICE_STYLE = {
-  info: 'border-sky-700 bg-sky-950 text-sky-100',
-  profit: 'border-emerald-600 bg-emerald-950 text-emerald-100 text-lg font-semibold',
-  loss: 'border-rose-700 bg-rose-950 text-rose-100',
-  error: 'border-rose-700 bg-rose-950 text-rose-200',
+  info: 'border-amber-900/30 bg-amber-900/5 text-stone-800',
+  profit: 'border-[#4f6b2a]/50 bg-[#4f6b2a]/10 text-[#3b5220] text-lg font-semibold',
+  loss: 'border-[#8a3a1e]/40 bg-[#8a3a1e]/10 text-[#7a3218]',
+  error: 'border-[#8a3a1e]/40 bg-[#8a3a1e]/10 text-[#7a3218]',
 } as const satisfies Record<Notice['tone'], string>
 
-const COLUMNS = ['Товар', 'Купити', 'Продати', 'Запас', 'У трюмі', 'Закупівля', 'Угода'] as const
-
+/** The port, opened over the map like a merchant's ledger: market, workshops, warehouse. */
 export const PortScreen = (props: PortScreenProps) => {
-  const { game, portId, notice, onBuy, onSell, onBuyWorkshop, onStore, onTake } = props
-  const { player } = game
+  const { game, portId, notice, onWaitDay, onClose } = props
+  const [tab, setTab] = useState<Tab>('market')
+  const hasWorkshops =
+    workshopsIn(portId).length > 0 || warehouseIn(game.estate, portId) !== undefined
+  const shownTab: Tab = hasWorkshops ? tab : 'market'
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
-    <section className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-bold text-amber-100">{PORTS[portId].name}</h1>
-        <dl className="flex gap-6 text-right">
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-400">Гаманець</dt>
-            <dd className="text-xl font-semibold tabular-nums text-amber-200">
-              {formatDucats(player.gold)}
-            </dd>
+    <div
+      className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 p-3 backdrop-blur-[1px]"
+      onClick={onClose}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Порт ${PORTS[portId].name}`}
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-full w-full max-w-6xl flex-col rounded-md border-4 border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
+      >
+        <PortHeader game={game} portId={portId} onClose={onClose} />
+        {hasWorkshops && (
+          <nav className="flex shrink-0 gap-1 border-b border-amber-900/30 px-5">
+            {(['market', 'workshops'] as const).map((each) => (
+              <button
+                key={each}
+                type="button"
+                onClick={() => setTab(each)}
+                aria-current={shownTab === each ? 'page' : undefined}
+                className={`-mb-px border-b-2 px-3 py-2 font-semibold ${
+                  shownTab === each
+                    ? 'border-amber-900 text-stone-900'
+                    : 'border-transparent text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                {TAB_LABELS[each]}
+              </button>
+            ))}
+          </nav>
+        )}
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5 py-4">
+          <p
+            role="status"
+            className={`rounded border px-3 py-2 font-sans empty:hidden ${notice ? NOTICE_STYLE[notice.tone] : 'border-transparent'}`}
+          >
+            {notice?.text}
+          </p>
+          {shownTab === 'market' ? <Market {...props} /> : <WorkshopPanel {...props} />}
+        </div>
+        <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-amber-900/30 px-5 py-3 font-sans">
+          <button type="button" onClick={onWaitDay} className={INK_BUTTON}>
+            Чекати день у порту
+          </button>
+          <button type="button" onClick={onClose} className={SEAL_BUTTON}>
+            На мапу
+          </button>
+        </footer>
+      </section>
+    </div>
+  )
+}
+
+type PortHeaderProps = { game: GameState; portId: PortId; onClose: () => void }
+
+const PortHeader = ({ game, portId, onClose }: PortHeaderProps) => {
+  const { player } = game
+  const stateId = PORT_STATE[portId]
+  return (
+    <header className="relative shrink-0 overflow-hidden border-b border-amber-900/40">
+      <PortVignette portId={portId} />
+      <div className="relative flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4 sm:py-6">
+        <svg viewBox="-14 -14 28 28" className="h-14 w-14 shrink-0 drop-shadow" aria-hidden="true">
+          <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
+        </svg>
+        <div className="mr-auto rounded bg-[#f4e9cc]/80 px-2 py-0.5 sm:bg-transparent sm:p-0">
+          <h1 className="text-3xl leading-tight font-bold text-stone-900 sm:text-4xl">
+            {PORTS[portId].name}
+          </h1>
+          <p className="text-sm text-stone-600 italic">{STATES[stateId].name}</p>
+        </div>
+        <dl className="flex gap-2 font-sans">
+          <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
+            <Coin className="h-5 w-5" />
+            <dt className="sr-only">Гаманець</dt>
+            <dd className="font-bold text-amber-900 tabular-nums">{formatAmount(player.gold)}</dd>
           </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-400">Трюм</dt>
-            <dd className="text-xl font-semibold tabular-nums">
-              {formatAmount(cargoLoad(player))} / {formatAmount(player.holdCapacity)}
+          <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
+            <Barrel className="h-5 w-5" />
+            <dt className="sr-only">Трюм</dt>
+            <dd className="font-bold tabular-nums">
+              {formatAmount(cargoLoad(player))}/{formatAmount(player.holdCapacity)}
             </dd>
           </div>
         </dl>
-      </header>
-
-      <p
-        role="status"
-        className={`min-h-11 rounded border px-3 py-2 ${notice ? NOTICE_STYLE[notice.tone] : 'border-transparent'}`}
-      >
-        {notice?.text}
-      </p>
-
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs uppercase tracking-wide text-slate-400">
-              {COLUMNS.map((column, index) => (
-                <th
-                  key={column}
-                  className={`py-2 font-normal ${index === 0 || index === 6 ? 'text-left' : 'px-3 text-right'}`}
-                >
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {GOOD_IDS.map((goodId) => (
-              <GoodRow
-                key={goodId}
-                game={game}
-                portId={portId}
-                goodId={goodId}
-                onBuy={onBuy}
-                onSell={onSell}
-              />
-            ))}
-          </tbody>
-        </table>
       </div>
-      <p className="text-xs text-slate-500">
-        Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди — на кнопці. «Закупівля» —
-        середня ціна, за яку ти купив товар, і різниця з ціною продажу тут.
-      </p>
-      <WorkshopPanel
-        game={game}
-        portId={portId}
-        onBuyWorkshop={onBuyWorkshop}
-        onStore={onStore}
-        onTake={onTake}
-      />
-    </section>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Закрити порт"
+        className="absolute top-1.5 right-2 rounded bg-[#f4e9cc]/80 px-2 text-2xl leading-none text-stone-600 hover:text-stone-900"
+      >
+        ×
+      </button>
+    </header>
   )
 }
+
+const Market = ({ game, portId, onBuy, onSell }: PortScreenProps) => (
+  <>
+    <div className="grid grid-cols-1 gap-3 font-sans sm:grid-cols-2 lg:grid-cols-4">
+      {GOOD_IDS.map((goodId) => (
+        <GoodCard
+          key={goodId}
+          game={game}
+          portId={portId}
+          goodId={goodId}
+          onBuy={onBuy}
+          onSell={onSell}
+        />
+      ))}
+    </div>
+    <p className="font-sans text-xs text-stone-500">
+      Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди на кнопці. Стрілка показує,
+      наскільки тут продаж вигідніший чи гірший за твою закупівлю.
+    </p>
+  </>
+)

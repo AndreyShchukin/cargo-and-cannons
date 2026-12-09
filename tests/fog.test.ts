@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAP_BOUNDS } from '../src/ui/map/projection.ts'
 import {
   createFog,
   exploredCells,
@@ -14,7 +15,7 @@ describe('fog', () => {
   it('starts with nothing seen and fits in a small save', () => {
     const fog = createFog()
     expect(exploredCells(fog).every((cell) => cell === 0)).toBe(true)
-    expect(fog.length).toBeLessThanOrEqual(1024)
+    expect(fog.length).toBeLessThanOrEqual(2400)
   })
 
   it('lifts within the radius of a point and nowhere else', () => {
@@ -44,7 +45,9 @@ describe('fog', () => {
   })
 
   it('covers the whole map area', () => {
-    expect(FOG_GRID.west + FOG_GRID.cols * FOG_GRID.cellDegrees).toBe(33)
-    expect(FOG_GRID.south + FOG_GRID.rows * FOG_GRID.cellDegrees).toBe(59)
+    expect(FOG_GRID.west).toBe(MAP_BOUNDS.west)
+    expect(FOG_GRID.south).toBe(MAP_BOUNDS.south)
+    expect(FOG_GRID.west + FOG_GRID.cols * FOG_GRID.cellDegrees).toBe(MAP_BOUNDS.east)
+    expect(FOG_GRID.south + FOG_GRID.rows * FOG_GRID.cellDegrees).toBe(MAP_BOUNDS.north)
   })
 })

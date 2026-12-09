@@ -17,7 +17,10 @@ import {
 import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
 import type { GameState } from '../state/game.ts'
-import { formatAmount, formatDays, formatDucats } from './format.ts'
+import { BUY_BUTTON, SELL_BUTTON, SEAL_BUTTON, INK_INPUT, GAIN_TEXT, LOSS_TEXT } from './theme.ts'
+import { formatAmount, formatDays } from './format.ts'
+import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
+import { WorkshopIcon } from './WorkshopIcon.tsx'
 
 type WorkshopPanelProps = {
   game: GameState
@@ -26,9 +29,6 @@ type WorkshopPanelProps = {
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
 }
-
-const recipe = (workshop: Workshop): string =>
-  `${GOODS[workshop.input].name} ×${workshop.inputPerOutput} → ${GOODS[workshop.output].name} ×1, до ${formatAmount(workshop.outputPerDay)} на день`
 
 /** Workshops that can be bought in this port, and the player's warehouse here. */
 export const WorkshopPanel = ({
@@ -43,8 +43,7 @@ export const WorkshopPanel = ({
   if (workshops.length === 0 && !warehouse) return null
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-amber-800/50 bg-slate-800/60 px-4 py-3">
-      <h2 className="text-xl font-semibold text-amber-100">Майстерні</h2>
+    <section className="flex flex-col gap-4 font-sans">
       {workshops.map((workshop) =>
         ownsWorkshop(game.estate, workshop.id) && warehouse ? (
           <WorkshopStatus key={workshop.id} workshop={workshop} warehouse={warehouse} />
@@ -71,31 +70,46 @@ type WorkshopOfferProps = {
   onBuy: (workshopId: WorkshopId) => void
 }
 
+const CARD = 'rounded-md border border-amber-900/30 bg-[#fbf5e4]/70 p-3 shadow-sm'
+
+/** What a workshop makes, in pictures: 2 × grain → 1 × brandy. */
+const RecipeLine = ({ workshop }: { workshop: Workshop }) => (
+  <div className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
+    <span className="flex items-center gap-1 font-semibold">
+      {workshop.inputPerOutput} × <GoodIcon goodId={workshop.input} className="h-8 w-8" />
+    </span>
+    <span className="text-lg text-stone-500">→</span>
+    <span className="flex items-center gap-1 font-semibold">
+      1 × <GoodIcon goodId={workshop.output} className="h-8 w-8" />
+    </span>
+    <span className="text-stone-500">до {formatAmount(workshop.outputPerDay)} на день</span>
+  </div>
+)
+
 const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
   const payback = paybackDays(workshop, game.market[workshop.portId])
   const canAfford = game.player.gold >= workshop.price
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <p className="font-medium text-amber-100">{workshop.name}</p>
-        <p className="text-sm text-slate-400">
-          {recipe(workshop)}. Склад на {formatAmount(WAREHOUSE_CAPACITY)} місць у подарунок.
-        </p>
-        <p className="text-sm text-slate-400">
+    <article className={`${CARD} flex flex-wrap items-center gap-4`}>
+      <WorkshopIcon workshopId={workshop.id} className="h-20 w-20 shrink-0" />
+      <div className="flex min-w-48 flex-1 flex-col gap-1">
+        <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
+        <RecipeLine workshop={workshop} />
+        <p className="text-sm text-stone-500">
           {payback === undefined
             ? 'За нинішніх цін тут не окупиться.'
-            : `За нинішніх цін окупиться приблизно за ${formatDays(payback)} роботи.`}
+            : `Окупиться приблизно за ${formatDays(payback)}. Склад на ${formatAmount(WAREHOUSE_CAPACITY)} місць у подарунок.`}
         </p>
       </div>
       <button
         type="button"
         onClick={() => onBuy(workshop.id)}
         disabled={!canAfford}
-        className="rounded bg-emerald-700 px-4 py-2 text-white hover:bg-emerald-600 disabled:bg-slate-700 disabled:text-slate-400"
+        className={`${SEAL_BUTTON} flex items-center gap-2`}
       >
-        Купити за {formatDucats(workshop.price)}
+        Купити за <Coin /> {formatAmount(workshop.price)}
       </button>
-    </div>
+    </article>
   )
 }
 
@@ -104,22 +118,33 @@ type WorkshopStatusProps = { workshop: Workshop; warehouse: Cargo }
 const WorkshopStatus = ({ workshop, warehouse }: WorkshopStatusProps) => {
   const today = dailyOutput(workshop, warehouse)
   const days = daysOfInputLeft(workshop, warehouse)
-  const output = GOODS[workshop.output].name.toLowerCase()
   const input = GOODS[workshop.input].name.toLowerCase()
+  const isWorking = today > 0
   return (
-    <div>
-      <p className="font-medium text-amber-100">
-        {workshop.name}{' '}
-        <span className={today > 0 ? 'text-emerald-400' : 'text-rose-400'}>
-          · {today > 0 ? 'працює' : 'простоює'}
-        </span>
-      </p>
-      <p className="text-sm text-slate-400">
-        {today > 0
-          ? `Завтра зробить ${formatAmount(today)} од. «${output}». Сировини (${input}) ще на ${formatDays(days)}.`
-          : `Немає сировини: вивантаж ${input} на склад (${workshop.inputPerOutput} на 1 од. «${output}»).`}
-      </p>
-    </div>
+    <article className={`${CARD} flex flex-wrap items-center gap-4`}>
+      <WorkshopIcon
+        workshopId={workshop.id}
+        className={`h-20 w-20 shrink-0 ${isWorking ? '' : 'opacity-60 grayscale'}`}
+      />
+      <div className="flex min-w-48 flex-1 flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
+          <span
+            className={`rotate-[-6deg] rounded border-2 px-1.5 text-[0.65rem] font-bold tracking-widest uppercase ${
+              isWorking ? `border-[#4f6b2a] ${GAIN_TEXT}` : `border-[#8a3a1e] ${LOSS_TEXT}`
+            }`}
+          >
+            {isWorking ? 'працює' : 'стоїть'}
+          </span>
+        </div>
+        <RecipeLine workshop={workshop} />
+        <p className="text-sm text-stone-600">
+          {isWorking
+            ? `Завтра зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
+            : `Привези ${input} і вивантаж на склад нижче.`}
+        </p>
+      </div>
+    </article>
   )
 }
 
@@ -139,24 +164,25 @@ type WarehouseTableProps = {
   onTake: (goodId: GoodId, quantity: number) => void
 }
 
-const WarehouseTable = ({ warehouse, player, goodIds, onStore, onTake }: WarehouseTableProps) => (
-  <div className="flex flex-col gap-1">
-    <div className="flex items-baseline justify-between">
-      <h3 className="font-semibold text-amber-100">Склад</h3>
-      <span className="text-sm text-slate-400 tabular-nums">
-        {formatAmount(totalUnits(warehouse))} / {formatAmount(WAREHOUSE_CAPACITY)} місць
-      </span>
-    </div>
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="text-xs uppercase tracking-wide text-slate-400">
-          <th className="py-1 text-left font-normal">Товар</th>
-          <th className="px-3 text-right font-normal">На складі</th>
-          <th className="px-3 text-right font-normal">У трюмі</th>
-          <th className="py-1 pl-3 text-left font-normal">Перемістити</th>
-        </tr>
-      </thead>
-      <tbody>
+const WarehouseTable = ({ warehouse, player, goodIds, onStore, onTake }: WarehouseTableProps) => {
+  const used = totalUnits(warehouse)
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-serif text-xl font-bold text-stone-900">
+          <Crates level={used === 0 ? 0 : used < WAREHOUSE_CAPACITY / 2 ? 2 : 3} /> Склад
+        </h3>
+        <div className="flex items-center gap-2 text-sm text-stone-600 tabular-nums">
+          <div className="h-2.5 w-32 overflow-hidden rounded-full border border-amber-900/40 bg-[#efe1bd]">
+            <div
+              className="h-full bg-[#8a5a2e]"
+              style={{ width: `${Math.min(100, (used / WAREHOUSE_CAPACITY) * 100)}%` }}
+            />
+          </div>
+          {formatAmount(used)} / {formatAmount(WAREHOUSE_CAPACITY)}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {goodIds.map((goodId) => (
           <WarehouseRow
             key={goodId}
@@ -169,10 +195,10 @@ const WarehouseTable = ({ warehouse, player, goodIds, onStore, onTake }: Warehou
             onTake={onTake}
           />
         ))}
-      </tbody>
-    </table>
-  </div>
-)
+      </div>
+    </section>
+  )
+}
 
 type WarehouseRowProps = {
   goodId: GoodId
@@ -195,40 +221,50 @@ const WarehouseRow = (props: WarehouseRowProps) => {
   const canTake = takeQuantity > 0 && takeQuantity <= takeLimit
 
   return (
-    <tr className="border-t border-slate-700/60">
-      <td className="py-1.5 pr-3 font-medium text-amber-100">{GOODS[goodId].name}</td>
-      <td className="px-3 text-right tabular-nums">{stored > 0 ? formatAmount(stored) : '—'}</td>
-      <td className="px-3 text-right tabular-nums">{inHold > 0 ? formatAmount(inHold) : '—'}</td>
-      <td className="py-1.5 pl-3">
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min={1}
-            step={1}
-            placeholder="усе"
-            value={quantityText}
-            onChange={(event) => setQuantityText(event.target.value)}
-            aria-label={`Скільки перемістити: ${GOODS[goodId].name}`}
-            className="w-16 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-right tabular-nums"
-          />
-          <button
-            type="button"
-            onClick={() => onStore(goodId, storeQuantity)}
-            disabled={!canStore}
-            className="w-36 rounded bg-sky-800 px-3 py-1 text-white hover:bg-sky-700 disabled:bg-slate-700 disabled:text-slate-400"
-          >
-            На склад{canStore ? ` ${formatAmount(storeQuantity)}` : ''}
-          </button>
-          <button
-            type="button"
-            onClick={() => onTake(goodId, takeQuantity)}
-            disabled={!canTake}
-            className="w-36 rounded bg-amber-800 px-3 py-1 text-white hover:bg-amber-700 disabled:bg-slate-700 disabled:text-slate-400"
-          >
-            У трюм{canTake ? ` ${formatAmount(takeQuantity)}` : ''}
-          </button>
+    <article className={`${CARD} flex flex-col gap-2`}>
+      <div className="flex items-center gap-3">
+        <GoodIcon goodId={goodId} className="h-11 w-11 shrink-0" />
+        <h4 className="mr-auto font-serif text-lg font-bold text-stone-900">
+          {GOODS[goodId].name}
+        </h4>
+        <div className="flex gap-3 text-sm text-stone-700 tabular-nums">
+          <span className="flex items-center gap-1" title="На складі">
+            <Crates level={stored > 0 ? 1 : 0} /> {formatAmount(stored)}
+          </span>
+          <span className="flex items-center gap-1" title="У трюмі">
+            <Barrel /> {formatAmount(inHold)}
+          </span>
         </div>
-      </td>
-    </tr>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          min={1}
+          step={1}
+          inputMode="numeric"
+          placeholder="усе"
+          value={quantityText}
+          onChange={(event) => setQuantityText(event.target.value)}
+          aria-label={`Скільки перемістити: ${GOODS[goodId].name}`}
+          className={`h-8 w-16 shrink-0 ${INK_INPUT}`}
+        />
+        <button
+          type="button"
+          onClick={() => onStore(goodId, storeQuantity)}
+          disabled={!canStore}
+          className={`flex-1 ${BUY_BUTTON}`}
+        >
+          На склад{canStore ? ` ${formatAmount(storeQuantity)}` : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => onTake(goodId, takeQuantity)}
+          disabled={!canTake}
+          className={`flex-1 ${SELL_BUTTON}`}
+        >
+          У трюм{canTake ? ` ${formatAmount(takeQuantity)}` : ''}
+        </button>
+      </div>
+    </article>
   )
 }
