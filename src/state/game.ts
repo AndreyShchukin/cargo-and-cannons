@@ -2,6 +2,20 @@ import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import type { GoodId } from '../data/goods.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { cleanName, DEFAULT_CAPTAIN, type Captain } from '../data/captain.ts'
+import { hasBank } from '../data/bank.ts'
+import {
+  accrueInterest,
+  borrow,
+  createBank,
+  isInDefault,
+  putIn,
+  repay,
+  takeOut,
+  type Bank,
+  type BankError,
+  type BankResult,
+} from '../engine/bank.ts'
+import { collectDebt, loanLimit, type Seizure } from '../engine/debt.ts'
 import { HOME_WATERS_RANGE, SIGHT_RANGE } from '../data/player.ts'
 import type { OfficerRole } from '../data/crew.ts'
 import {
@@ -111,7 +125,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 13
+export const GAME_STATE_VERSION = 14
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -121,6 +135,8 @@ export type GameState = {
   /** The captain's name and the ship's, chosen at the start; a new ship keeps the old name. */
   captain: Captain
   day: number
+  /** The player's account, good in every bank: deposit and loan. */
+  bank: Bank
   /** In harbour, or somewhere at sea. */
   location: Location
   /** Where the ship is sailing; undefined in port or lying at anchor at sea. */
@@ -197,6 +213,8 @@ export type SailDayOutcome = {
   event: SeaEvent | undefined
   /** Set on the day the player's own chase ended without a fight, and why. */
   chaseEnded?: ChaseEnd
+  /** Set on the day the bank's men took what it was owed. */
+  seized?: Seizure
 }
 
 /** The ship the player hunts, and how many days the chase has lasted. */
@@ -215,6 +233,8 @@ export type SailOutcome =
       plan: VoyagePlan
       /** What the player's workshops made while the ship was at sea. */
       made: ProductionReport
+      /** Set when the bank's men met the ship in port. */
+      seized?: Seizure
     }
   | { ok: false; error: SetCourseError }
 
@@ -232,6 +252,8 @@ export type DayOutcome = {
   made: ProductionReport
   /** Sailors who walked off unpaid that day. */
   deserted: number
+  /** Set on the day the bank's men took what it was owed. */
+  seized?: Seizure
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -257,6 +279,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     version: GAME_STATE_VERSION,
     captain: captainFrom(setup),
     day: 1,
+    bank: createBank(),
     location: { kind: 'port', portId: home },
     market: createMarket(),
     player: createPlayer(),
@@ -342,8 +365,21 @@ export const passDay = (state: GameState): DayOutcome => {
     player,
     ship,
     crew,
+    bank: accrueInterest(state.bank, day),
   }
-  return { state: { ...next, shipSpeed: shipSpeedWith(crew, ship.type) }, made, deserted }
+  const settled = collectIfDue({ ...next, shipSpeed: shipSpeedWith(crew, ship.type) })
+  return { state: settled.state, made, deserted, ...(settled.seized && { seized: settled.seized }) }
+}
+
+/**
+ * Once a loan is long overdue, the bank's men wait for the ship in any port
+ * and take what it is owed: never the end of the game, at worst an old hoy.
+ */
+const collectIfDue = (state: GameState): { state: GameState; seized?: Seizure } => {
+  if (state.location.kind !== 'port' || !isInDefault(state.bank, state.day)) return { state }
+  const { holdings, seizure } = collectDebt(state)
+  const { bank, player, estate, ship } = holdings
+  return { state: { ...withShip(state, player, ship), bank, estate }, seized: seizure }
 }
 
 export const advanceDay = (state: GameState): GameState => passDay(state).state
@@ -623,23 +659,25 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     const [fleet, rngState] = isHome
       ? withRng(rest.rngState, (rng) => callOffChases(rest.fleet, rng))
       : [rest.fleet, rest.rngState]
+    const settled = collectIfDue({
+      ...rest,
+      fleet,
+      rngState,
+      player: rescued.player,
+      crew: rescued.crew,
+      shipSpeed: shipSpeedWith(rescued.crew, rest.ship.type),
+      explored,
+      location: voyage.destination,
+      run: 1,
+      daysAtSea: isHome ? 0 : rest.daysAtSea + 1,
+    })
     return {
-      state: {
-        ...rest,
-        fleet,
-        rngState,
-        player: rescued.player,
-        crew: rescued.crew,
-        shipSpeed: shipSpeedWith(rescued.crew, rest.ship.type),
-        explored,
-        location: voyage.destination,
-        run: 1,
-        daysAtSea: isHome ? 0 : rest.daysAtSea + 1,
-      },
+      state: settled.state,
       made: passed.made,
       arrived: voyage.destination,
       deserted: passed.deserted,
       event: undefined,
+      ...(settled.seized && { seized: settled.seized }),
     }
   }
   const at = courseFix(course).at
@@ -782,14 +820,16 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   if (!plan) return { ok: false, error: 'no-sea-path' }
   let atSea = set.state
   let made: ProductionReport = {}
+  let seized: Seizure | undefined
   for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
     const sailed = sailDay(atSea)
     atSea = sailed.state
     made = addReports(made, sailed.made)
+    seized = sailed.seized ?? seized
     // A pirate alongside stops the passage: the player must deal with her first.
     if (sailed.arrived || atSea.encounter) break
   }
-  return { ok: true, state: atSea, plan, made }
+  return { ok: true, state: atSea, plan, made, ...(seized && { seized }) }
 }
 
 /** Shorthand for a port as a destination. */
@@ -904,3 +944,44 @@ export const fightRoundHere = (state: GameState, tactic: Tactic): EncounterOutco
 /** The battle is over and its card read: sail on. */
 export const closeEncounter = (state: GameState): GameState =>
   state.encounter?.battle?.end ? withoutEncounter(state) : state
+
+export type BankOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: BankError | BankHereError }
+
+/** Banking needs a port with a bank. */
+export type BankHereError = 'at-sea' | 'no-bank'
+
+const banking =
+  (run: (state: GameState, portId: Parameters<typeof putIn>[2], amount: number) => BankResult) =>
+  (state: GameState, amount: number): BankOutcome => {
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    if (!hasBank(portId)) return { ok: false, error: 'no-bank' }
+    const result = run(state, portId, amount)
+    if (!result.ok) return result
+    return { ok: true, state: { ...state, bank: result.bank, player: result.player } }
+  }
+
+/** Puts money on deposit in this port's bank. */
+export const depositHere = banking((state, portId, amount) =>
+  putIn(state.bank, state.player, portId, amount),
+)
+
+/** Draws money from the deposit, with a fee if it was put in elsewhere. */
+export const withdrawHere = banking((state, portId, amount) =>
+  takeOut(state.bank, state.player, portId, amount),
+)
+
+/** Takes a loan, up to half of what the player owns. */
+export const borrowHere = banking((state, _portId, amount) =>
+  borrow(state.bank, state.player, amount, loanLimit(state), state.day),
+)
+
+/** Pays back part or all of the loan. */
+export const repayHere = banking((state, _portId, amount) =>
+  repay(state.bank, state.player, amount),
+)
+
+/** The most this player can borrow today. */
+export const loanLimitOf = (state: GameState): number => loanLimit(state)

@@ -6,7 +6,7 @@ import { QuayPalms, SceneExtras, SkyLife } from './SceneExtras.tsx'
 import { HILL_PATHS, SCENE_LOOKS, type SceneLook } from './sceneLooks.ts'
 
 /** The places a captain can walk to from the quay. */
-export type PlaceId = 'tavern' | 'market' | 'workshops' | 'shipyard' | 'harbour'
+export type PlaceId = 'tavern' | 'market' | 'bank' | 'workshops' | 'shipyard' | 'harbour'
 
 export type PlaceInfo = {
   label: string
@@ -40,6 +40,7 @@ const QUAY = 385
 const LABEL_AT = {
   tavern: { x: 128, y: 102 },
   market: { x: 400, y: 150 },
+  bank: { x: 546, y: 196 },
   workshops: { x: 655, y: 92 },
   shipyard: { x: 905, y: 268 },
   harbour: { x: 392, y: 458 },
@@ -49,6 +50,7 @@ const LABEL_AT = {
 const PLACE_ORDER = [
   'tavern',
   'market',
+  'bank',
   'workshops',
   'shipyard',
   'harbour',
@@ -474,22 +476,7 @@ const Market = ({ look }: { look: SceneLook }) => (
 /** A tall gabled warehouse with a hoist, a distillery shed and barrels on the quay. */
 const Workshops = ({ look }: { look: SceneLook }) => (
   <g>
-    <rect x="525" y="96" width="290" height="294" fill="transparent" stroke="none" />
-    <rect x="528" y="300" width="44" height={QUAY - 300} fill={STONE} />
-    <path d="M522 302 L550 280 L578 302 Z" fill={ROOF} />
-    <rect x="536" y="258" width="12" height="34" fill={STONE_DARK} />
-    <g
-      fill="#e9e1cf"
-      stroke={INK}
-      strokeWidth="0.8"
-      opacity="0.8"
-      className="port-smoke"
-      style={{ animationDelay: '1.4s' }}
-    >
-      <circle cx="542" cy="246" r="6" />
-      <circle cx="550" cy="232" r="8" />
-    </g>
-    <rect x="536" y="330" width="22" height="55" fill={TIMBER} />
+    <rect x="578" y="96" width="237" height="294" fill="transparent" stroke="none" />
     <path d={WAREHOUSE_FRONTS[look.roofline]} fill={look.wall} />
     {look.isBrick && <path d={WAREHOUSE_FRONTS[look.roofline]} fill="url(#scene-bricks)" />}
     {look.roofline === 'gable' && (
@@ -541,6 +528,29 @@ const Workshops = ({ look }: { look: SceneLook }) => (
     <path d="M772 312 L812 250 M812 250 V300" fill="none" strokeWidth="2.6" stroke={TIMBER} />
     <path d="M812 300 V312" strokeWidth="0.9" />
     <rect x="804" y="312" width="16" height="12" fill="#d9c690" />
+  </g>
+)
+
+/** A narrow stone counting-house with a pediment, columns and a gilt coin over the door. */
+const Bank = () => (
+  <g>
+    <rect x="512" y="210" width="66" height="180" fill="transparent" stroke="none" />
+    <rect x="519" y="248" width="54" height={QUAY - 248} fill={STONE} />
+    <path d="M514 248 L546 222 L578 248 Z" fill={STONE_DARK} />
+    <path d="M514 248 H578 M517 254 H575" strokeWidth="1.1" />
+    <circle cx="546" cy="238" r="5" fill="#c99a3b" strokeWidth="1" />
+    <path d="M546 235 V241" strokeWidth="0.8" />
+    {/* Two columns framing the door. */}
+    {[525, 559].map((x) => (
+      <g key={x}>
+        <rect x={x} y="262" width="8" height="112" fill={PLASTER} />
+        <path d={`M${x - 2} 262 H${x + 10} M${x - 2} 374 H${x + 10}`} strokeWidth="1.4" />
+      </g>
+    ))}
+    <rect x="537" y="276" width="18" height="16" fill="#8a7a5a" />
+    <path d="M546 276 V292" strokeWidth="0.7" />
+    <path d="M537 385 V322 Q546 312 555 322 V385 Z" fill={TIMBER} />
+    <path d="M516 374 H576 V385 H516 Z" fill={STONE_DARK} />
   </g>
 )
 
@@ -654,6 +664,8 @@ const drawingOf = (place: PlaceId, look: SceneLook): ReactNode => {
       return <Tavern look={look} />
     case 'market':
       return <Market look={look} />
+    case 'bank':
+      return <Bank />
     case 'workshops':
       return <Workshops look={look} />
     case 'shipyard':

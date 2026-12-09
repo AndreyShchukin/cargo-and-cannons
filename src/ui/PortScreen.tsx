@@ -21,6 +21,8 @@ import { TavernPanel } from './TavernPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
+import { BankPanel, type BankActions } from './BankPanel.tsx'
+import { hasBank } from '../data/bank.ts'
 
 type PortScreenProps = {
   game: GameState
@@ -34,6 +36,7 @@ type PortScreenProps = {
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
   crewActions: CrewActions
+  bankActions: BankActions
   onBuyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void
@@ -45,18 +48,22 @@ type PortScreenProps = {
 }
 
 /** Where the player stands: on the quay choosing, or inside one of the open places. */
-type View = 'quay' | 'market' | 'workshops' | 'tavern' | 'shipyard'
+type View = 'quay' | 'market' | 'bank' | 'workshops' | 'tavern' | 'shipyard'
 
 const VIEW_TITLES = {
   market: 'Ринок',
+  bank: 'Банк',
   workshops: 'Майстерні та склад',
   tavern: 'Таверна',
   shipyard: 'Верф',
 } as const satisfies Record<Exclude<View, 'quay'>, string>
 
-const placesIn = (hasWorkshops: boolean): Places => ({
+const placesIn = (hasWorkshops: boolean, isBankHere: boolean): Places => ({
   tavern: { label: 'Таверна', isOpen: true },
   market: { label: 'Ринок', isOpen: true },
+  bank: isBankHere
+    ? { label: 'Банк', isOpen: true }
+    : { label: 'Банк', isOpen: false, note: 'тут немає' },
   workshops: hasWorkshops
     ? { label: 'Майстерні та склад', isOpen: true }
     : { label: 'Майстерні', isOpen: false, note: 'тут немає' },
@@ -68,6 +75,7 @@ const placesIn = (hasWorkshops: boolean): Places => ({
 const PLACE_LIST = [
   'market',
   'tavern',
+  'bank',
   'workshops',
   'shipyard',
 ] as const satisfies readonly PlaceId[]
@@ -86,7 +94,7 @@ export const PortScreen = (props: PortScreenProps) => {
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
   const hasWorkshops =
     workshopsIn(portId).length > 0 || warehouseIn(game.estate, portId) !== undefined
-  const places = placesIn(hasWorkshops)
+  const places = placesIn(hasWorkshops, hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
   const ownsWorkshopHere = workshopsIn(portId).some(({ id }) => ownsWorkshop(game.estate, id))
   // Watching your own workshop, the day runs on in real time as it does at sea.
@@ -167,6 +175,7 @@ export const PortScreen = (props: PortScreenProps) => {
           )}
           {view === 'tavern' && <TavernPanel {...props} />}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
+          {view === 'bank' && hasBank(portId) && <BankPanel {...props} portId={portId} />}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3">
           <button

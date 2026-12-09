@@ -56,7 +56,17 @@ import {
   attackShip,
   type AttackError,
   type ChaseEnd,
+  depositHere,
+  withdrawHere,
+  borrowHere,
+  repayHere,
+  type BankOutcome,
+  type BankHereError,
 } from '../state/game.ts'
+import type { BankError } from '../engine/bank.ts'
+import { daysToDue, loanDue } from '../engine/bank.ts'
+import type { Seizure } from '../engine/debt.ts'
+import { WARN_DAYS } from '../data/bank.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
 import { isExplored } from '../engine/fog.ts'
 import { battleNews } from './map/fleetView.ts'
@@ -120,6 +130,45 @@ const CREW_ERROR_TEXT = {
   'already-aboard': 'Такий офіцер у тебе вже є.',
   'at-sea': 'Таверна є лише в порту.',
 } as const satisfies Record<CrewError | AtSeaError, string>
+
+const BANK_ERROR_TEXT = {
+  'invalid-amount': 'Вкажи суму: ціле число більше нуля.',
+  'not-enough-gold': 'Не вистачає грошей у гаманці.',
+  'not-enough-deposit': 'На рахунку немає стільки.',
+  'loan-open': 'Спершу поверни стару позику.',
+  'over-limit': 'Стільки банк не позичить.',
+  'too-small': 'Банк не пише позик менших за 100 дукатів.',
+  'no-loan': 'Ти нічого не винен банку.',
+  'no-bank': 'У цьому порту банку немає.',
+  'at-sea': 'Банк є лише в порту.',
+} as const satisfies Record<BankError | BankHereError, string>
+
+/** What the bank's men took, in the order they took it. */
+export const describeSeizure = (seized: Seizure): string => {
+  const parts = [
+    seized.deposit > 0 && `з вкладу ${formatDucats(seized.deposit)}`,
+    seized.purse > 0 && `з гаманця ${formatDucats(seized.purse)}`,
+    seized.goods.length > 0 &&
+      `товар: ${seized.goods.map(({ goodId, quantity }) => `${GOODS[goodId].name.toLowerCase()} ${formatAmount(quantity)} од.`).join(', ')}`,
+    seized.workshops.length > 0 &&
+      `${seized.workshops.map((id) => WORKSHOPS[id].name.toLowerCase()).join(', ')}`,
+    seized.ship &&
+      `корабель (${SHIP_TYPES[seized.ship.type].name.toLowerCase()}) продано з торгів, тобі дали старий гой${seized.ship.change > 0 ? ` і ${formatDucats(seized.ship.change)} решти` : ''}`,
+  ].filter(Boolean)
+  const forgiven =
+    seized.forgiven > 0 ? ` Решту боргу, ${formatDucats(seized.forgiven)}, банк списав.` : ''
+  return `Люди банку прийшли по борг ${formatDucats(seized.debt)} і забрали: ${parts.join('; ')}.${forgiven}`
+}
+
+/** A line for the arrival notice while a loan is close to due or late. */
+const loanReminder = (state: GameState): string => {
+  const left = daysToDue(state.bank, state.day)
+  if (left === undefined || left > WARN_DAYS) return ''
+  const owed = formatDucats(loanDue(state.bank))
+  return left >= 0
+    ? ` Банк нагадує: борг ${owed} повернути за ${formatDays(left)}.`
+    : ` Борг ${owed} прострочено на ${formatDays(-left)}!`
+}
 
 const desertionNotice = (deserted: number): Notice => ({
   tone: 'loss',
@@ -366,24 +415,73 @@ export const useGame = (initial: GameState) => {
   }
 
   const nextDay = () => {
-    const { state, made } = passDay(game)
+    const { state, made, seized } = passDay(game)
     setGame(state)
+    if (seized) {
+      setNotice({ tone: 'loss', text: describeSeizure(seized) })
+      return
+    }
     const production = describeProduction(made)
     setNotice(production ? { tone: 'info', text: `За день: ${production}.` } : undefined)
   }
 
-  const reportArrival = (arrived: Location, made: ProductionReport, days: number) => {
+  const applyBank = (outcome: BankOutcome, success: (state: GameState) => string) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: BANK_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state)
+    setNotice({ tone: 'info', text: success(outcome.state) })
+  }
+
+  const bank = {
+    deposit: (amount: number) =>
+      applyBank(
+        depositHere(game, amount),
+        (state) =>
+          `Покладено ${formatDucats(amount)}. На рахунку: ${formatDucats(Math.floor(state.bank.deposit))}.`,
+      ),
+    withdraw: (amount: number) =>
+      applyBank(withdrawHere(game, amount), (state) => {
+        const got = state.player.gold - game.player.gold
+        return `Знято ${formatDucats(amount)}${got < amount ? `, після збору в руки ${formatDucats(got)}` : ''}.`
+      }),
+    borrow: (amount: number) =>
+      applyBank(
+        borrowHere(game, amount),
+        (state) =>
+          `Позичено ${formatDucats(amount)}. Повернути до дня ${state.bank.loan?.dueDay ?? ''}.`,
+      ),
+    repay: (amount: number) =>
+      applyBank(repayHere(game, amount), (state) =>
+        state.bank.loan
+          ? `Повернуто частину. Лишилось винен: ${formatDucats(loanDue(state.bank))}.`
+          : 'Борг повернуто сповна. Клерк ставить у книзі печатку.',
+      ),
+  }
+
+  const reportArrival = (
+    arrived: Location,
+    made: ProductionReport,
+    days: number,
+    state: GameState,
+    seized: Seizure | undefined,
+  ) => {
     const production = describeProduction(made)
     const reached =
       arrived.kind === 'port'
         ? `Прибули: ${placeName(arrived)}.`
         : 'Стали на якір у відкритому морі.'
-    setNotice({
-      tone: 'info',
-      text: `${reached} ${formatDays(days)} у морі.${
-        production ? ` Поки ти плавав: ${production}.` : ''
-      }`,
-    })
+    if (seized) {
+      setNotice({ tone: 'loss', text: `${reached} ${describeSeizure(seized)}` })
+    } else {
+      setNotice({
+        tone: 'info',
+        text: `${reached} ${formatDays(days)} у морі.${
+          production ? ` Поки ти плавав: ${production}.` : ''
+        }${loanReminder(state)}`,
+      })
+    }
     setJustArrived(arrived.kind === 'port')
   }
 
@@ -398,7 +496,7 @@ export const useGame = (initial: GameState) => {
       if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
-    const { state, made, arrived, deserted, event, chaseEnded } = sailDay(game)
+    const { state, made, arrived, deserted, event, chaseEnded, seized } = sailDay(game)
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
@@ -409,7 +507,7 @@ export const useGame = (initial: GameState) => {
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
     setGame(state)
     if (!arrived) return
-    reportArrival(arrived, passage.current.made, passage.current.days)
+    reportArrival(arrived, passage.current.made, passage.current.days, state, seized)
     passage.current = NO_PASSAGE
   }
 
@@ -472,7 +570,7 @@ export const useGame = (initial: GameState) => {
       passage.current = { days, made: total }
       return
     }
-    reportArrival(destination, total, days)
+    reportArrival(destination, total, days, outcome.state, outcome.seized)
     passage.current = NO_PASSAGE
   }
 
@@ -531,6 +629,7 @@ export const useGame = (initial: GameState) => {
     nextDay,
     shipyard,
     crew,
+    bank,
     sea: {
       dayFraction,
       speed,
