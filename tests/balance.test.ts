@@ -6,8 +6,6 @@ import {
   buyWorkshopHere,
   createGame as newGame,
   passDay,
-  dockedPort,
-  sailTo,
   sellGoods,
   storeGoodsHere,
   takeGoodsHere,
@@ -18,10 +16,17 @@ import {
 /**
  * A new game whose pirates leave the ship alone and whose crew is full, so a
  * storm or sickness on the way never leaves her drifting to another port.
+ * Other ships stay out of it: they have no say in a workshop's payback, and
+ * sailing the whole fleet every day made the test outlast its time limit.
  */
 const createGame = (seed: number) => {
   const game = newGame(seed)
-  return { ...game, quietUntil: 1e9, crew: { sailors: SHIP_TYPES[game.ship.type].crew.max } }
+  return {
+    ...game,
+    quietUntil: 1e9,
+    crew: { sailors: SHIP_TYPES[game.ship.type].crew.max },
+    fleet: [],
+  }
 }
 
 type Outcome = { ok: true; state: GameState } | { ok: false; error: string }
@@ -32,9 +37,8 @@ const done = (outcome: Outcome): GameState => {
 }
 
 const ownerInPort = (workshop: Workshop, seed: number): GameState => {
-  const start = createGame(seed)
-  const there =
-    dockedPort(start) === workshop.portId ? start : done(sailTo(start, toPort(workshop.portId)))
+  // Straight into the workshop's port: the voyage there has no say in its payback.
+  const there = { ...createGame(seed), location: toPort(workshop.portId) }
   return done(buyWorkshopHere({ ...there, player: { ...there.player, gold: 10_000 } }, workshop.id))
 }
 

@@ -22,6 +22,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
     const fresh = createGame(1).fleet.filter((ship) => !known.has(ship.id))
     return { ...old, fleet: [...fleet, ...fresh] }
   },
+  /** Version 17 brought countries' reputation: every country starts neutral. */
+  16: (old) => ({ ...old, reputation: {} }),
 }
 
 type Table = Record<string, unknown>

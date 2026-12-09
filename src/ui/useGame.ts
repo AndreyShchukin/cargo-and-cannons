@@ -7,6 +7,8 @@ import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
+import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
+import { PORT_STATE, STATES } from '../data/states.ts'
 import type { CrewError } from '../engine/crew.ts'
 import type { SeaEvent } from '../engine/events.ts'
 import { tribute, type Order } from '../engine/battle.ts'
@@ -20,6 +22,8 @@ import {
   buyWorkshopHere,
   hearRumour,
   boardPassengersHere,
+  supplyErrandHere,
+  takeErrandHere,
   hireSailorsHere,
   dismissSailorsHere,
   hireOfficerHere,
@@ -114,6 +118,42 @@ const PASSAGE_ERROR_TEXT = {
   'not-enough-hold-space': 'У трюмі не вистачає місця для всіх.',
   'at-sea': 'Пасажирів беруть лише в порту.',
 } as const satisfies Record<PassageError | AtSeaError, string>
+
+const ERRAND_ERROR_TEXT = {
+  'no-such-errand': 'Цього доручення вже немає.',
+  'already-taken': 'Це доручення ти вже взяв.',
+  'too-many-errands': 'Більше двох доручень водночас не дають.',
+  hostile: 'Влада цієї країни тобі не довіряє і доручень не дає.',
+  'not-enough-hold-space': 'У трюмі не вистачає місця для казенного вантажу.',
+  'not-enough-goods': 'У трюмі немає стільки товару.',
+  'at-sea': 'Доручення дають лише в порту.',
+} as const satisfies Record<ErrandError | AtSeaError, string>
+
+/** «депеша до Генуї», «казенний вантаж до Лондона», «сіль для Бергена». */
+export const errandName = (errand: Errand): string => {
+  switch (errand.kind) {
+    case 'dispatch':
+      return `депеша ${portTo(errand.to)}`
+    case 'cargo':
+      return `казенний вантаж ${portTo(errand.to)}`
+    case 'supply':
+      return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORTS[errand.from].name}`
+  }
+}
+
+const describeDelivered = (results: readonly ErrandResult[] | undefined): string =>
+  results && results.length > 0
+    ? ` Доручення виконано: ${results.map(({ errand }) => errandName(errand)).join(', ')}. Отримано ${formatDucats(results.reduce((sum, each) => sum + each.gold, 0))}.`
+    : ''
+
+const describeLapsed = (results: readonly ErrandResult[] | undefined): string => {
+  if (!results || results.length === 0) return ''
+  const countries = [...new Set(results.map(({ errand }) => STATES[PORT_STATE[errand.from]].name))]
+  const paid = -results.reduce((sum, each) => sum + each.gold, 0)
+  return ` Строк вийшов: ${results.map(({ errand }) => errandName(errand)).join(', ')}. Репутація впала (${countries.join(', ')}).${
+    paid > 0 ? ` За втрачений казенний вантаж стягнули ${formatDucats(paid)}.` : ''
+  }`
+}
 
 /** Who went ashore and what they paid, for the arrival notice. */
 const describeFares = (fares: readonly FarePaid[] | undefined): string => {
@@ -369,6 +409,27 @@ export const useGame = (initial: GameState) => {
     )
   }
 
+  const takeErrand = (id: string) => {
+    const outcome = takeErrandHere(game, id)
+    const errand = outcome.ok
+      ? outcome.state.player.errands?.find((each) => each.id === id)
+      : undefined
+    applyEstate(
+      outcome,
+      ERRAND_ERROR_TEXT,
+      errand ? `Доручення взято: ${errandName(errand)}. Строк до дня ${errand.dueDay}.` : '',
+    )
+  }
+
+  const supplyErrand = (id: string) => {
+    const outcome = supplyErrandHere(game, id)
+    applyEstate(
+      outcome,
+      ERRAND_ERROR_TEXT,
+      outcome.ok ? describeDelivered(outcome.results).trim() : '',
+    )
+  }
+
   const store = (goodId: GoodId, quantity: number) =>
     applyEstate(
       storeGoodsHere(game, goodId, quantity),
@@ -471,10 +532,14 @@ export const useGame = (initial: GameState) => {
   }
 
   const nextDay = () => {
-    const { state, made, seized } = passDay(game)
+    const { state, made, seized, lapsed } = passDay(game)
     setGame(state)
     if (seized) {
       setNotice({ tone: 'loss', text: describeSeizure(seized) })
+      return
+    }
+    if (lapsed) {
+      setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
       return
     }
     const production = describeProduction(made)
@@ -523,6 +588,7 @@ export const useGame = (initial: GameState) => {
     state: GameState,
     seized: Seizure | undefined,
     fares: readonly FarePaid[] | undefined,
+    errands: { delivered?: ErrandResult[]; lapsed?: ErrandResult[] } = {},
   ) => {
     const production = describeProduction(made)
     const reached =
@@ -532,12 +598,12 @@ export const useGame = (initial: GameState) => {
     if (seized) {
       setNotice({
         tone: 'loss',
-        text: `${reached}${describeFares(fares)} ${describeSeizure(seized)}`,
+        text: `${reached}${describeFares(fares)}${describeDelivered(errands.delivered)} ${describeSeizure(seized)}`,
       })
     } else {
       setNotice({
-        tone: 'info',
-        text: `${reached} ${formatDays(days)} у морі.${describeFares(fares)}${
+        tone: errands.lapsed ? 'loss' : 'info',
+        text: `${reached} ${formatDays(days)} у морі.${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
           production ? ` Поки ти плавав: ${production}.` : ''
         }${loanReminder(state)}`,
       })
@@ -556,7 +622,9 @@ export const useGame = (initial: GameState) => {
       if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
-    const { state, made, arrived, deserted, event, chaseEnded, seized, fares } = sailDay(game)
+    const { state, made, arrived, deserted, event, chaseEnded, seized, fares, delivered, lapsed } =
+      sailDay(game)
+    if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
@@ -569,7 +637,10 @@ export const useGame = (initial: GameState) => {
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
     setGame(state)
     if (!arrived) return
-    reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares)
+    reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
+      ...(delivered && { delivered }),
+      ...(lapsed && { lapsed }),
+    })
     passage.current = NO_PASSAGE
   }
 
@@ -632,7 +703,10 @@ export const useGame = (initial: GameState) => {
       passage.current = { days, made: total }
       return
     }
-    reportArrival(destination, total, days, outcome.state, outcome.seized, outcome.fares)
+    reportArrival(destination, total, days, outcome.state, outcome.seized, outcome.fares, {
+      ...(outcome.delivered && { delivered: outcome.delivered }),
+      ...(outcome.lapsed && { lapsed: outcome.lapsed }),
+    })
     passage.current = NO_PASSAGE
   }
 
@@ -687,6 +761,8 @@ export const useGame = (initial: GameState) => {
     buyWorkshop,
     hearRumour: hearRumourAbout,
     boardPassengers,
+    takeErrand,
+    supplyErrand,
     store,
     take,
     nextDay,

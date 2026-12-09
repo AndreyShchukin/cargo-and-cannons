@@ -1,6 +1,7 @@
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { STARTING_GOLD, STARTING_HOLD_CAPACITY } from '../data/player.ts'
 import type { PortId } from '../data/ports.ts'
+import type { Errand } from './errands.ts'
 import type { Passage } from './passengers.ts'
 import { buyCost, sellRevenue, setStock, type MarketState } from './market.ts'
 
@@ -34,6 +35,8 @@ export type Player = {
   cargo: Cargo
   /** Travellers aboard, one place in the hold each; none when absent. */
   passengers?: readonly Passage[]
+  /** Errands taken from magistrates; crown goods among them fill the hold. */
+  errands?: readonly Errand[]
 }
 
 export type TradeError =
@@ -103,7 +106,12 @@ export const passengerCount = (player: Player): number =>
 
 /** Places taken in the hold: goods, and one for each traveller. */
 export const cargoLoad = (player: Player): number =>
-  totalUnits(player.cargo) + passengerCount(player)
+  totalUnits(player.cargo) +
+  passengerCount(player) +
+  (player.errands ?? []).reduce(
+    (sum, errand) => sum + (errand.kind === 'cargo' ? errand.quantity : 0),
+    0,
+  )
 
 export const freeHoldSpace = (player: Player): number => player.holdCapacity - cargoLoad(player)
 

@@ -1,4 +1,21 @@
 import {
+  deliverErrands,
+  errandIn,
+  lapseErrands,
+  supplyErrand,
+  takeErrand,
+  type ErrandError,
+  type ErrandResult,
+} from '../engine/errands.ts'
+import {
+  ATTACK_PENALTY,
+  changeStanding,
+  FRIEND_DISCOUNT,
+  isFriendly,
+  isHostile,
+  type Reputation,
+} from '../engine/reputation.ts'
+import {
   boardPassengers,
   landPassengers,
   passengersIn,
@@ -90,7 +107,14 @@ import {
   type ProductionReport,
   type StorageError,
 } from '../engine/production.ts'
-import { buy, createPlayer, sell, type Player, type TradeError } from '../engine/trade.ts'
+import {
+  buy,
+  createPlayer,
+  sell,
+  type Player,
+  type TradeError,
+  type TradeTerms,
+} from '../engine/trade.ts'
 import type { WorkshopId } from '../data/workshops.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
@@ -121,6 +145,7 @@ import {
   WANTED_DAYS,
 } from '../data/battle.ts'
 import { NPCS, type NpcId, type NpcSpec } from '../data/fleet.ts'
+import { PORT_STATE } from '../data/states.ts'
 import {
   courseFix,
   fixAlong,
@@ -133,7 +158,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 16
+export const GAME_STATE_VERSION = 17
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -143,6 +168,8 @@ export type GameState = {
   /** The captain's name and the ship's, chosen at the start; a new ship keeps the old name. */
   captain: Captain
   day: number
+  /** How each country's authorities think of the player. */
+  reputation: Reputation
   /** The player's account, good in every bank: deposit and loan. */
   bank: Bank
   /** In harbour, or somewhere at sea. */
@@ -226,6 +253,10 @@ export type SailDayOutcome = {
   seized?: Seizure
   /** Fares paid by travellers who went ashore on arrival. */
   fares?: FarePaid[]
+  /** Errands handed over on arrival. */
+  delivered?: ErrandResult[]
+  /** Errands given up that day for being late. */
+  lapsed?: ErrandResult[]
 }
 
 /** The ship the player hunts, and how many days the chase has lasted. */
@@ -248,6 +279,10 @@ export type SailOutcome =
       seized?: Seizure
       /** Fares paid by travellers who went ashore on arrival. */
       fares?: FarePaid[]
+      /** Errands handed over on arrival. */
+      delivered?: ErrandResult[]
+      /** Errands given up on the way for being late. */
+      lapsed?: ErrandResult[]
     }
   | { ok: false; error: SetCourseError }
 
@@ -267,6 +302,8 @@ export type DayOutcome = {
   deserted: number
   /** Set on the day the bank's men took what it was owed. */
   seized?: Seizure
+  /** Errands given up that day for being late. */
+  lapsed?: ErrandResult[]
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -292,6 +329,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     version: GAME_STATE_VERSION,
     captain: captainFrom(setup),
     day: 1,
+    reputation: {},
     bank: createBank(),
     location: { kind: 'port', portId: home },
     market: createMarket(),
@@ -329,7 +367,7 @@ const trade =
     const portId = dockedPort(state)
     if (!portId) return { ok: false, error: 'at-sea' }
     const { market, player } = state
-    const terms = tradeTerms(state.crew)
+    const terms = termsIn(state, portId)
     const result = execute({ market, player, portId, goodId, quantity, terms })
     if (!result.ok) return result
     return {
@@ -380,8 +418,20 @@ export const passDay = (state: GameState): DayOutcome => {
     crew,
     bank: accrueInterest(state.bank, day),
   }
-  const settled = collectIfDue({ ...next, shipSpeed: shipSpeedWith(crew, ship.type) })
-  return { state: settled.state, made, deserted, ...(settled.seized && { seized: settled.seized }) }
+  const lapse = lapseErrands(player, state.reputation, day)
+  const settled = collectIfDue({
+    ...next,
+    player: lapse.player,
+    reputation: lapse.reputation,
+    shipSpeed: shipSpeedWith(crew, ship.type),
+  })
+  return {
+    state: settled.state,
+    made,
+    deserted,
+    ...(settled.seized && { seized: settled.seized }),
+    ...(lapse.results.length > 0 && { lapsed: lapse.results }),
+  }
 }
 
 /**
@@ -463,6 +513,41 @@ export const boardPassengersHere = (state: GameState, id: string): PassageOutcom
   if (!portId) return { ok: false, error: 'at-sea' }
   const result = boardPassengers(state.player, passengersIn(portId, state.day), id)
   return result.ok ? { ok: true, state: { ...state, player: result.player } } : result
+}
+
+/** The prices the player gets in a port: a merchant aboard and the country's friendship help. */
+export const termsIn = (state: GameState, portId: PortId): TradeTerms => {
+  const terms = tradeTerms(state.crew)
+  return isFriendly(state.reputation, PORT_STATE[portId])
+    ? { ...terms, buyDiscount: terms.buyDiscount + FRIEND_DISCOUNT }
+    : terms
+}
+
+/** The magistrate's errand in this port today, richer for a friend of the country. */
+export const errandHere = (state: GameState, portId: PortId) =>
+  errandIn(portId, state.day, isFriendly(state.reputation, PORT_STATE[portId]))
+
+export type ErrandOutcome =
+  | { ok: true; state: GameState; results?: ErrandResult[] }
+  | { ok: false; error: ErrandError | AtSeaError }
+
+/** Takes the magistrate's errand in this port. */
+export const takeErrandHere = (state: GameState, id: string): ErrandOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const hostile = isHostile(state.reputation, PORT_STATE[portId])
+  const result = takeErrand(state.player, errandHere(state, portId), id, hostile)
+  return result.ok ? { ok: true, state: { ...state, player: result.player } } : result
+}
+
+/** Hands this town the goods its magistrate asked for. */
+export const supplyErrandHere = (state: GameState, id: string): ErrandOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = supplyErrand(state.player, state.reputation, portId, id)
+  if (!result.ok) return result
+  const { player, reputation, results } = result.settled
+  return { ok: true, state: { ...state, player, reputation }, results }
 }
 
 export type ShipyardOutcome =
@@ -727,7 +812,11 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       voyage.destination.kind === 'port'
         ? landPassengers(rest.player, voyage.destination.portId, rest.day)
         : { player: rest.player, paid: [] }
-    const rescued = isHome ? rescueBroke(landed.player, rest.crew, rest.ship.type) : rest
+    const handed =
+      voyage.destination.kind === 'port'
+        ? deliverErrands(landed.player, rest.reputation, voyage.destination.portId)
+        : { player: landed.player, reputation: rest.reputation, results: [] }
+    const rescued = isHome ? rescueBroke(handed.player, rest.crew, rest.ship.type) : rest
     // Safe in harbour, no pirate can follow her in.
     const [fleet, rngState] = isHome
       ? withRng(rest.rngState, (rng) => callOffChases(rest.fleet, rng))
@@ -736,6 +825,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ...rest,
       fleet,
       rngState,
+      reputation: handed.reputation,
       player: rescued.player,
       crew: rescued.crew,
       shipSpeed: shipSpeedWith(rescued.crew, rest.ship.type),
@@ -754,6 +844,8 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       event: undefined,
       ...(settled.seized && { seized: settled.seized }),
       ...(landed.paid.length > 0 && { fares: landed.paid }),
+      ...(handed.results.length > 0 && { delivered: handed.results }),
+      ...(passed.lapsed && { lapsed: passed.lapsed }),
     }
   }
   const at = courseFix(course).at
@@ -792,6 +884,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     arrived: undefined,
     deserted: passed.deserted,
     event,
+    ...(passed.lapsed && { lapsed: passed.lapsed }),
   }
 }
 
@@ -828,11 +921,15 @@ const followChase = (outcome: SailDayOutcome): SailDayOutcome => {
     const [battle, rngState] = withRng(state.rngState, (rng) => startBattle(target.id, rng))
     const { voyage: _stopped, ...anchored } = withoutChase(state)
     const isCrime = kindOf(target.id) !== 'pirate'
+    const spec = NPCS[target.id]
     return {
       ...outcome,
       arrived: undefined,
       state: {
         ...anchored,
+        ...(spec.kind === 'trader' && {
+          reputation: changeStanding(state.reputation, PORT_STATE[spec.homePort], -ATTACK_PENALTY),
+        }),
         rngState,
         encounter: { foe: target.id, ourAttack: true, battle },
         quietUntil: state.day + QUIET_DAYS,
@@ -909,16 +1006,29 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   let made: ProductionReport = {}
   let seized: Seizure | undefined
   let fares: FarePaid[] | undefined
+  let delivered: ErrandResult[] | undefined
+  const lapsed: ErrandResult[] = []
   for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
     const sailed = sailDay(atSea)
     atSea = sailed.state
     made = addReports(made, sailed.made)
     seized = sailed.seized ?? seized
     fares = sailed.fares ?? fares
+    delivered = sailed.delivered ?? delivered
+    lapsed.push(...(sailed.lapsed ?? []))
     // A pirate alongside stops the passage: the player must deal with her first.
     if (sailed.arrived || atSea.encounter) break
   }
-  return { ok: true, state: atSea, plan, made, ...(seized && { seized }), ...(fares && { fares }) }
+  return {
+    ok: true,
+    state: atSea,
+    plan,
+    made,
+    ...(seized && { seized }),
+    ...(fares && { fares }),
+    ...(delivered && { delivered }),
+    ...(lapsed.length > 0 && { lapsed }),
+  }
 }
 
 /** Shorthand for a port as a destination. */
