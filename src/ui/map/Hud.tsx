@@ -20,7 +20,7 @@ type HudProps = {
   hour: number
 }
 
-/** The controls of time: the world goes on while the map is open. */
+/** The controls of time while the ship is under way; in port and at anchor time stands still. */
 export type Clock = {
   isPaused: boolean
   togglePause: () => void
@@ -52,7 +52,16 @@ export const Hud = ({
           {game.day}
         </span>
         <DayClock hour={hour} />
-        <TimeControls clock={clock} />
+        {game.voyage ? (
+          <TimeControls clock={clock} />
+        ) : (
+          <span
+            className="self-center text-xs text-stone-500 italic"
+            title="Час іде лише в плаванні. Поки корабель стоїть, світ чекає на тебе."
+          >
+            час стоїть
+          </span>
+        )}
       </p>
       <p className={ITEM}>
         <span className={LABEL}>Гаманець</span>
