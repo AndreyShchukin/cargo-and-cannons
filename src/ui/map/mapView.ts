@@ -77,3 +77,33 @@ export const screenFraction = (view: MapView, point: MapPoint): MapPoint => ({
   x: (point.x - view.x) / view.width,
   y: (point.y - view.y) / view.height,
 })
+
+type Pixel = { x: number; y: number }
+type Box = { width: number; height: number }
+
+const middleOf = (a: Pixel, b: Pixel): Pixel => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+
+/**
+ * Two fingers moved from `before` to `after` (pixels inside a box of `box`):
+ * the map stretches by how far they spread and follows their middle, so the
+ * spot between the fingers stays between them.
+ */
+export const pinchBy = (
+  view: MapView,
+  before: readonly [Pixel, Pixel],
+  after: readonly [Pixel, Pixel],
+  box: Box,
+): MapView => {
+  const spanBefore = Math.hypot(before[1].x - before[0].x, before[1].y - before[0].y)
+  const spanAfter = Math.hypot(after[1].x - after[0].x, after[1].y - after[0].y)
+  if (spanBefore < 1 || box.width <= 0 || box.height <= 0) return view
+  const from = middleOf(...before)
+  const to = middleOf(...after)
+  const focus = {
+    x: view.x + (from.x / box.width) * view.width,
+    y: view.y + (from.y / box.height) * view.height,
+  }
+  const zoomed = zoomAt(view, spanAfter / spanBefore, focus)
+  const unitsPerPixel = zoomed.width / box.width
+  return panBy(zoomed, (to.x - from.x) * unitsPerPixel, (to.y - from.y) * unitsPerPixel)
+}
