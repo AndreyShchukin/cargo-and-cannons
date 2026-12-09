@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [master, claude/project-thread-t7c8f3, claude/project-thread-6i0duf]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
