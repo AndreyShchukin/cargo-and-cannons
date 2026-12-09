@@ -126,3 +126,9 @@ export const revealAlong = (
   })
   return fromBytes(bytes)
 }
+
+/** Like `isExplored`, over cells already decoded by `exploredCells`: cheap enough for every frame. */
+export const isExploredCell = (cells: Uint8Array, point: GeoPoint): boolean => {
+  const cell = fogCellAt(point)
+  return cell !== undefined && cells[cell] === 1
+}

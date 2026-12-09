@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { PORT_FROM, PORTS } from '../data/ports.ts'
 import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
@@ -121,6 +121,8 @@ export const useGame = () => {
   const [isPaused, setPaused] = useState(false)
   /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
   const [justArrived, setJustArrived] = useState(false)
+  /** The harbour scene is open over the map; the world waits while the player is ashore. */
+  const [isPortOpen, setPortOpen] = useState(false)
   const passage = useRef<Passage>(NO_PASSAGE)
   /** Counts setting sail from a standstill; turning under way keeps the day going. */
   const [departures, setDepartures] = useState(0)
@@ -193,8 +195,6 @@ export const useGame = () => {
     setNotice(production ? { tone: 'info', text: `За день: ${production}.` } : undefined)
   }
 
-  const isUnderWay = game.voyage !== undefined
-
   const reportArrival = (arrived: Location, made: ProductionReport, days: number) => {
     const production = describeProduction(made)
     const reached =
@@ -210,9 +210,15 @@ export const useGame = () => {
     setJustArrived(arrived.kind === 'port')
   }
 
-  /** One day at sea, called by the clock. */
+  /** In harbour: the scene opens over the map when the player goes ashore or has just arrived. */
+  const isPortShown = game.location.kind === 'port' && (isPortOpen || justArrived)
+
+  /** One day for the world, called by the clock; under way the ship sails it too. */
   const sailOneDay = () => {
-    if (!game.voyage) return
+    if (!game.voyage) {
+      setGame(passDay(game).state)
+      return
+    }
     const { state, made, arrived } = sailDay(game)
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
@@ -223,7 +229,7 @@ export const useGame = () => {
   }
 
   const dayFraction = useSeaClock(
-    isUnderWay && !isPaused,
+    !isPaused && !isPortShown,
     MS_PER_DAY / speed,
     sailOneDay,
     departures,
@@ -264,7 +270,15 @@ export const useGame = () => {
     passage.current = NO_PASSAGE
   }
 
-  const goAshore = () => setJustArrived(false)
+  const openPort = () => {
+    setPortOpen(true)
+    setJustArrived(false)
+  }
+
+  const closePort = useCallback(() => {
+    setPortOpen(false)
+    setJustArrived(false)
+  }, [])
 
   return {
     game,
@@ -286,7 +300,9 @@ export const useGame = () => {
       steer,
       anchor,
       skip,
-      goAshore,
+      isPortShown,
+      openPort,
+      closePort,
     },
   }
 }

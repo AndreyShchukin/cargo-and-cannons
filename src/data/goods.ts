@@ -1,4 +1,13 @@
-export const GOOD_IDS = ['grain', 'wood', 'wine', 'cloth', 'sugar', 'spices', 'brandy', 'rum'] as const
+export const GOOD_IDS = [
+  'grain',
+  'wood',
+  'wine',
+  'cloth',
+  'sugar',
+  'spices',
+  'brandy',
+  'rum',
+] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
 

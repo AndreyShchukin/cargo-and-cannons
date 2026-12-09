@@ -3,6 +3,7 @@ import { cargoLoad } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
 
 type HudProps = {
   game: GameState
@@ -11,13 +12,22 @@ type HudProps = {
   isHoldOpen: boolean
   onToggleHold: () => void
   onOpenPort: () => void
+  clock: Clock
+}
+
+/** The controls of time: the world goes on while the map is open. */
+export type Clock = {
+  isPaused: boolean
+  togglePause: () => void
+  speed: SailSpeed
+  setSpeed: (speed: SailSpeed) => void
 }
 
 const ITEM = 'flex items-baseline gap-1.5 whitespace-nowrap'
 const LABEL = 'text-xs uppercase tracking-wide text-stone-500'
 
 /** The strip along the top of the map: the date, the purse, the hold and the port. */
-export const Hud = ({ game, portId, isHoldOpen, onToggleHold, onOpenPort }: HudProps) => {
+export const Hud = ({ game, portId, isHoldOpen, onToggleHold, onOpenPort, clock }: HudProps) => {
   const { player } = game
   return (
     <header
@@ -26,6 +36,7 @@ export const Hud = ({ game, portId, isHoldOpen, onToggleHold, onOpenPort }: HudP
       <p className={ITEM}>
         <span className={LABEL}>День</span>
         <span className="text-lg font-bold tabular-nums">{game.day}</span>
+        <TimeControls clock={clock} />
       </p>
       <p className={ITEM}>
         <span className={LABEL}>Гаманець</span>
@@ -52,3 +63,34 @@ export const Hud = ({ game, portId, isHoldOpen, onToggleHold, onOpenPort }: HudP
     </header>
   )
 }
+
+const TIME_BUTTON =
+  'flex h-7 min-w-7 items-center justify-center rounded border border-amber-900/40 px-1.5 text-sm leading-none text-stone-800 hover:bg-amber-900/10'
+
+const nextSpeed = (speed: SailSpeed): SailSpeed =>
+  SAIL_SPEEDS[(SAIL_SPEEDS.indexOf(speed) + 1) % SAIL_SPEEDS.length] ?? 1
+
+/** Pause and the speed of days, small enough to sit beside the date on a phone. */
+const TimeControls = ({ clock }: { clock: Clock }) => (
+  <span className="ml-1 flex items-center gap-1 self-center">
+    <button
+      type="button"
+      onClick={clock.togglePause}
+      aria-label={clock.isPaused ? 'Далі' : 'Пауза'}
+      title={clock.isPaused ? 'Далі' : 'Пауза'}
+      aria-pressed={clock.isPaused}
+      className={`${TIME_BUTTON} ${clock.isPaused ? 'bg-amber-900/15' : ''}`}
+    >
+      {clock.isPaused ? '▶' : '❚❚'}
+    </button>
+    <button
+      type="button"
+      onClick={() => clock.setSpeed(nextSpeed(clock.speed))}
+      aria-label={`Швидкість ×${clock.speed}`}
+      title="Швидкість часу"
+      className={`${TIME_BUTTON} font-sans tabular-nums`}
+    >
+      ×{clock.speed}
+    </button>
+  </span>
+)

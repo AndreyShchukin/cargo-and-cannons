@@ -1,0 +1,129 @@
+import {
+  CRUISER_REST_DAYS,
+  NPC_IDS,
+  NPCS,
+  TRADER_REST_DAYS,
+  type NpcId,
+  type NpcSpec,
+  type Station,
+} from '../data/fleet.ts'
+import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
+import { findSeaPath } from './navigation.ts'
+import { randomInt, type Rng } from './rng.ts'
+import { isAtSea, seaGrid } from './seaGrid.ts'
+import { courseFix, isCourseDone, sailCourse, startCourse, type Course } from './voyage.ts'
+
+/**
+ * One of the world's other ships as she is today. What never changes (her
+ * name, speed, station) lives in `NPCS`; this is only what a save needs.
+ */
+export type NpcShip = {
+  id: NpcId
+  /** Where she is at dawn. */
+  at: GeoPoint
+  /** Where she is sailing; undefined while she rests. */
+  course?: Course
+  /** A merchant's port: where she lies now, or where she is bound. */
+  port?: PortId
+  /** Days she still waits before sailing on. */
+  restDays: number
+}
+
+export type Fleet = readonly NpcShip[]
+
+/** Tries at picking a spot of open water on a station before giving up for the day. */
+const STATION_TRIES = 12
+
+const pick = <T>(rng: Rng, items: readonly T[]): T => {
+  const item = items[Math.floor(rng() * items.length)]
+  if (item === undefined) throw new Error('Nothing to pick from')
+  return item
+}
+
+/** A random point of open water on the station, or undefined if none turned up. */
+const spotOnStation = (station: Station, rng: Rng): GeoPoint | undefined => {
+  const grid = seaGrid()
+  for (let i = 0; i < STATION_TRIES; i++) {
+    const miles = station.radius * Math.sqrt(rng())
+    const angle = rng() * 2 * Math.PI
+    const lat = station.centre.lat + (miles * Math.cos(angle)) / 60
+    const lon =
+      station.centre.lon +
+      (miles * Math.sin(angle)) / (60 * Math.cos((station.centre.lat * Math.PI) / 180))
+    const spot = { lat, lon }
+    if (isAtSea(grid, spot)) return spot
+  }
+  return undefined
+}
+
+/** Where a ship chooses to go next: another port, or another spot on her station. */
+const nextLeg = (
+  spec: NpcSpec,
+  ship: NpcShip,
+  rng: Rng,
+): { course: Course; port?: PortId } | undefined => {
+  if (spec.kind === 'trader') {
+    const port = pick(
+      rng,
+      PORT_IDS.filter((id) => id !== ship.port),
+    )
+    const path = findSeaPath(ship.at, PORT_POSITIONS[port])
+    return path && { course: startCourse(path), port }
+  }
+  const spot = spotOnStation(spec.station, rng)
+  const path = spot && findSeaPath(ship.at, spot)
+  return path && { course: startCourse(path) }
+}
+
+const restAfterLeg = (spec: NpcSpec, rng: Rng): number => {
+  const days = spec.kind === 'trader' ? TRADER_REST_DAYS : CRUISER_REST_DAYS
+  return randomInt(rng, days.min, days.max)
+}
+
+/** True while a merchant lies in harbour, out of sight on the map. */
+export const isInPort = (ship: NpcShip): boolean =>
+  ship.course === undefined && ship.port !== undefined && NPCS[ship.id].kind === 'trader'
+
+/**
+ * The world's ships on the first day, already about their business:
+ * merchants partway between ports, cruisers somewhere on their stations.
+ */
+export const createFleet = (rng: Rng): Fleet =>
+  NPC_IDS.map((id): NpcShip => {
+    const spec: NpcSpec = NPCS[id]
+    if (spec.kind === 'trader') {
+      const ship: NpcShip = {
+        id,
+        at: PORT_POSITIONS[spec.homePort],
+        port: spec.homePort,
+        restDays: 0,
+      }
+      const leg = nextLeg(spec, ship, rng)
+      if (!leg) return ship
+      const course = sailCourse(leg.course, rng() * leg.course.path.distance * 0.8)
+      return { ...ship, ...leg, course, at: courseFix(course).at }
+    }
+    const at = spotOnStation(spec.station, rng) ?? spec.station.centre
+    return { id, at, restDays: randomInt(rng, CRUISER_REST_DAYS.min, CRUISER_REST_DAYS.max) }
+  })
+
+/** One ship's day: rest, or set out, or sail on and perhaps arrive. */
+const shipDay = (ship: NpcShip, rng: Rng): NpcShip => {
+  const spec: NpcSpec = NPCS[ship.id]
+  if (ship.restDays > 0) return { ...ship, restDays: ship.restDays - 1 }
+  const leg = ship.course ? { course: ship.course } : nextLeg(spec, ship, rng)
+  if (!leg) return { ...ship, restDays: 1 }
+  const course = sailCourse(leg.course, spec.speed)
+  const at = courseFix(course).at
+  if (!isCourseDone(course)) return { ...ship, ...leg, course, at }
+  const { course: _arrived, ...rest } = { ...ship, ...leg }
+  return { ...rest, at, restDays: restAfterLeg(spec, rng) }
+}
+
+/** A day passes for every other ship on the map. */
+export const advanceFleet = (fleet: Fleet, rng: Rng): Fleet =>
+  fleet.map((ship) => shipDay(ship, rng))
+
+/** Miles a ship sails each day. */
+export const npcSpeed = (ship: NpcShip): number => NPCS[ship.id].speed

@@ -18,6 +18,9 @@ import { SeaPanel } from './SeaPanel.tsx'
 import { project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
 import { Hud } from './Hud.tsx'
+import { exploredCells } from '../../engine/fog.ts'
+import { npcLabel, sightedShips } from './fleetView.ts'
+import { NpcTooltip } from './NpcTooltip.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 
 type MapScreenProps = {
@@ -75,6 +78,8 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
     path = previewPlan ? voyagePath(previewPlan.path.points) : undefined
   }
   const target = voyage?.destination ?? selected
+  const explored = useMemo(() => exploredCells(game.explored), [game.explored])
+  const npcs = sightedShips(game.fleet, explored, sea.dayFraction)
 
   /** Under way, where the player sees the ship now: a new course or the anchor starts there. */
   const midDay: MidDay | undefined = voyage
@@ -108,6 +113,12 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         renderTooltip={(portId) => <PortTooltip game={game} portId={portId} />}
         onShipClick={() => setHoldOpen((open) => !open)}
         workshopPortIds={workshopPorts(game)}
+        npcs={npcs}
+        npcLabel={npcLabel}
+        renderNpcTooltip={(id) => {
+          const npc = game.fleet.find((ship) => ship.id === id)
+          return npc && <NpcTooltip ship={npc} />
+        }}
       />
       <Hud
         game={game}
@@ -115,6 +126,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         isHoldOpen={isHoldOpen}
         onToggleHold={() => setHoldOpen((open) => !open)}
         onOpenPort={onEnterPort}
+        clock={sea}
       />
       {isHoldOpen && (
         <div className="absolute top-20 left-3 w-64 max-w-[calc(100%-1.5rem)]">

@@ -1,0 +1,45 @@
+import { NPCS, type NpcId, type NpcKind } from '../../data/fleet.ts'
+import { isExploredCell } from '../../engine/fog.ts'
+import { isInPort, type Fleet, type NpcShip } from '../../engine/fleet.ts'
+import { fixAlong } from '../../engine/voyage.ts'
+import { mapHeading, project, type MapPoint } from './projection.ts'
+
+/** Another ship as the player sees her on the map this frame. */
+export type NpcSighting = { id: NpcId; kind: NpcKind; at: MapPoint; heading: number }
+
+/** A ship lying still faces west, like ships in harbour. */
+const RESTING_HEADING = 270
+
+/** Where a ship is partway through the day, gliding like the player's own. */
+const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
+  const { id } = ship
+  const { kind, speed } = NPCS[id]
+  const { course } = ship
+  if (!course) return { id, kind, at: project(ship.at), heading: RESTING_HEADING }
+  const sailed = Math.min(course.path.distance, course.sailed + dayFraction * speed)
+  const here = project(fixAlong(course.path, sailed).at)
+  const ahead = project(fixAlong(course.path, Math.min(course.path.distance, sailed + 2)).at)
+  const heading =
+    here.x === ahead.x && here.y === ahead.y ? RESTING_HEADING : mapHeading(here, ahead)
+  return { id, kind, at: here, heading }
+}
+
+/**
+ * The other ships the player can see: those out of harbour in waters
+ * already explored. Under fog nobody knows who sails there.
+ */
+export const sightedShips = (
+  fleet: Fleet,
+  explored: Uint8Array,
+  dayFraction: number,
+): NpcSighting[] =>
+  fleet
+    .filter((ship) => !isInPort(ship))
+    .map((ship) => ({ ship, sighting: sightingOf(ship, dayFraction) }))
+    .filter(({ ship }) => isExploredCell(explored, ship.at))
+    .map(({ sighting }) => sighting)
+
+export const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** «Флейт «Свята Анна»», for screen readers. */
+export const npcLabel = (id: NpcId): string => capitalized(NPCS[id].name)

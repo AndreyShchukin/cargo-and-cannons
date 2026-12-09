@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react'
 import type { MapPoint } from './projection.ts'
 import { PICK_CURSOR } from './cursors.ts'
+import { flipStyle, pose } from './shipPose.ts'
 
 type ShipMarkerProps = {
   at: MapPoint
@@ -11,8 +11,6 @@ type ShipMarkerProps = {
   onClick?: (() => void) | undefined
 }
 
-/** How far the ship tilts its bow up or down when sailing north or south. */
-const MAX_TILT = 16
 const SCALE = 0.7
 
 const HULL = '#6b3f1d'
@@ -53,25 +51,6 @@ const ShipShading = () => (
 )
 
 const fillOf = (id: string): string => `url(#${id})`
-
-/**
- * Old maps draw ships from the side, sailing left or right. The ship faces
- * east or west by its course and tilts a little when the course runs north
- * or south, instead of spinning like a compass needle.
- */
-const pose = (heading: number): { facing: 1 | -1; tilt: number } => {
-  const course = ((heading % 360) + 360) % 360
-  const facing = course < 180 ? 1 : -1
-  const fromAbeam = facing === 1 ? course - 90 : 270 - course
-  return { facing, tilt: Math.max(-MAX_TILT, Math.min(MAX_TILT, fromAbeam * 0.2)) * facing }
-}
-
-const flipStyle = (facing: 1 | -1): CSSProperties => ({
-  transform: `scaleX(${facing})`,
-  transformBox: 'fill-box',
-  transformOrigin: 'center',
-  transition: 'transform 0.5s ease-in-out',
-})
 
 /** A three-masted galleon with bellied sails, drawn facing east with the waterline at y = 0. */
 const Galleon = () => (
