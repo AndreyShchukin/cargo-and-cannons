@@ -154,3 +154,16 @@ describe('saves from before the new ports', () => {
     expect(loaded?.seenMarkets.lisbon?.stocks.fish).toBeGreaterThan(0)
   })
 })
+
+describe('saves from before the bigger fleet', () => {
+  it('puts the new ships to sea and keeps the old ones where they were', () => {
+    const game = createGame(6)
+    const oldFleet = game.fleet.slice(0, 12).map((ship) => ({ ...ship, at: { lat: 40, lon: -12 } }))
+    const storage = memoryStorage()
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...game, version: 15, fleet: oldFleet }))
+    const loaded = loadGame(storage)
+    expect(loaded?.fleet).toHaveLength(game.fleet.length)
+    expect(loaded?.fleet[0]?.at).toEqual({ lat: 40, lon: -12 })
+    expect(loaded?.fleet.map((ship) => ship.id)).toContain('royal-navy')
+  })
+})

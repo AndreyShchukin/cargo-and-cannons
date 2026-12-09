@@ -41,12 +41,25 @@ export const NPC_IDS = [
   'pelican',
   'santa-cruz',
   'san-giorgio',
+  'witte-valk',
+  'mayflower',
+  'san-lucar',
+  'leone',
+  'bonne-esperance',
+  'adler',
+  'nordstjernen',
+  'bereket',
   'sale-rover',
   'algiers-corsair',
   'dunkirker',
+  'sea-hawk',
+  'maltese-corsair',
   'armada',
   'genoa-galley',
   'ottoman-squadron',
+  'royal-navy',
+  'dutch-squadron',
+  'venetian-galley',
 ] as const
 
 export type NpcId = (typeof NPC_IDS)[number]
@@ -54,7 +67,9 @@ export type NpcId = (typeof NPC_IDS)[number]
 /**
  * The world's other ships. Stations are real haunts around 1600: the Salé
  * rovers off Morocco, the Barbary corsairs off Algiers, the Dunkirk
- * privateers in the Channel; navies guard the waters of their own ports.
+ * privateers in the Channel, English privateers off the Western Approaches,
+ * the Knights of Malta raiding Ottoman shipping in the Aegean; navies guard
+ * the waters of their own ports.
  */
 export const NPCS = {
   anna: {
@@ -93,6 +108,62 @@ export const NPCS = {
     speed: 85,
     homePort: 'alexandria',
   },
+  'witte-valk': {
+    kind: 'trader',
+    type: 'fluyt',
+    name: 'флейт «Білий Сокіл»',
+    speed: 80,
+    homePort: 'amsterdam',
+  },
+  mayflower: {
+    kind: 'trader',
+    type: 'pinnace',
+    name: 'пінаса «Квітка травня»',
+    speed: 85,
+    homePort: 'london',
+  },
+  'san-lucar': {
+    kind: 'trader',
+    type: 'galleon',
+    name: 'галеон «Сан-Лукар»',
+    speed: 70,
+    homePort: 'seville',
+  },
+  leone: {
+    kind: 'trader',
+    type: 'nava',
+    name: 'нава «Лев Святого Марка»',
+    speed: 80,
+    homePort: 'venice',
+  },
+  'bonne-esperance': {
+    kind: 'trader',
+    type: 'nava',
+    name: 'нава «Добра Надія»',
+    speed: 80,
+    homePort: 'marseille',
+  },
+  adler: {
+    kind: 'trader',
+    type: 'hulk',
+    name: 'гульк «Орел Любека»',
+    speed: 65,
+    homePort: 'lubeck',
+  },
+  nordstjernen: {
+    kind: 'trader',
+    type: 'hoy',
+    name: 'гой «Північна Зоря»',
+    speed: 75,
+    homePort: 'bergen',
+  },
+  bereket: {
+    kind: 'trader',
+    type: 'xebec',
+    name: 'шебека «Берекет»',
+    speed: 90,
+    homePort: 'istanbul',
+  },
   'sale-rover': {
     kind: 'pirate',
     type: 'xebec',
@@ -117,6 +188,22 @@ export const NPCS = {
     speed: 100,
     station: { centre: { lat: 50.4, lon: 0.2 }, radius: 170 },
   },
+  'sea-hawk': {
+    kind: 'pirate',
+    type: 'pinnace',
+    name: 'пінаса «Морський яструб»',
+    crew: 'англійські капери',
+    speed: 100,
+    station: { centre: { lat: 48.8, lon: -6.5 }, radius: 220 },
+  },
+  'maltese-corsair': {
+    kind: 'pirate',
+    type: 'galleass',
+    name: 'галера «Свята Урсула»',
+    crew: 'мальтійські корсари',
+    speed: 95,
+    station: { centre: { lat: 37.4, lon: 25.2 }, radius: 220 },
+  },
   armada: {
     kind: 'navy',
     type: 'galleon',
@@ -140,6 +227,30 @@ export const NPCS = {
     crew: 'ескадра Османів',
     speed: 80,
     station: { centre: { lat: 32.6, lon: 28.5 }, radius: 240 },
+  },
+  'royal-navy': {
+    kind: 'navy',
+    type: 'galleon',
+    name: 'галеон «Ковчег Королівський»',
+    crew: 'флот Англії',
+    speed: 80,
+    station: { centre: { lat: 50.2, lon: -2.5 }, radius: 200 },
+  },
+  'dutch-squadron': {
+    kind: 'navy',
+    type: 'frigate',
+    name: 'фрегат «Амелія»',
+    crew: 'флот Сполучених провінцій',
+    speed: 90,
+    station: { centre: { lat: 53.0, lon: 3.6 }, radius: 180 },
+  },
+  'venetian-galley': {
+    kind: 'navy',
+    type: 'galleass',
+    name: 'галеас «Капітана Венеції»',
+    crew: 'флот Венеції',
+    speed: 85,
+    station: { centre: { lat: 43.8, lon: 14.6 }, radius: 130 },
   },
 } as const satisfies Record<NpcId, NpcSpec>
 

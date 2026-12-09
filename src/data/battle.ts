@@ -38,15 +38,34 @@ export const SHIP_ARMS = {
   pelican: { cannons: 4, crew: 20, purse: { min: 300, max: 600 } },
   'santa-cruz': { cannons: 8, crew: 40, purse: { min: 500, max: 1000 } },
   'san-giorgio': { cannons: 6, crew: 30, purse: { min: 400, max: 800 } },
+  'witte-valk': { cannons: 4, crew: 20, purse: { min: 300, max: 650 } },
+  mayflower: { cannons: 6, crew: 24, purse: { min: 300, max: 600 } },
+  'san-lucar': { cannons: 12, crew: 60, purse: { min: 700, max: 1400 } },
+  leone: { cannons: 6, crew: 30, purse: { min: 400, max: 800 } },
+  'bonne-esperance': { cannons: 6, crew: 30, purse: { min: 350, max: 750 } },
+  adler: { cannons: 4, crew: 25, purse: { min: 350, max: 700 } },
+  nordstjernen: { cannons: 2, crew: 10, purse: { min: 150, max: 350 } },
+  bereket: { cannons: 6, crew: 40, purse: { min: 400, max: 800 } },
   'sale-rover': { cannons: 6, crew: 40, purse: { min: 300, max: 700 } },
   'algiers-corsair': { cannons: 8, crew: 50, purse: { min: 400, max: 900 } },
   dunkirker: { cannons: 14, crew: 70, purse: { min: 700, max: 1500 } },
+  'sea-hawk': { cannons: 10, crew: 60, purse: { min: 500, max: 1100 } },
+  'maltese-corsair': { cannons: 10, crew: 120, purse: { min: 600, max: 1300 } },
   armada: { cannons: 24, crew: 150, purse: { min: 800, max: 1600 } },
   'genoa-galley': { cannons: 20, crew: 180, purse: { min: 700, max: 1400 } },
   'ottoman-squadron': { cannons: 22, crew: 140, purse: { min: 800, max: 1600 } },
+  'royal-navy': { cannons: 26, crew: 160, purse: { min: 800, max: 1600 } },
+  'dutch-squadron': { cannons: 20, crew: 120, purse: { min: 700, max: 1400 } },
+  'venetian-galley': { cannons: 20, crew: 180, purse: { min: 700, max: 1400 } },
 } as const satisfies Record<NpcId, ShipArms>
 
-export const PIRATE_IDS = ['sale-rover', 'algiers-corsair', 'dunkirker'] as const
+export const PIRATE_IDS = [
+  'sale-rover',
+  'algiers-corsair',
+  'dunkirker',
+  'sea-hawk',
+  'maltese-corsair',
+] as const
 
 export type PirateId = (typeof PIRATE_IDS)[number]
 
