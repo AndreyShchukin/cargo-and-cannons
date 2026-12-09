@@ -6,6 +6,9 @@ export const ENCOUNTER_RANGE = 40
 /** Chance a pirate in range attacks on a given day. */
 export const ENCOUNTER_CHANCE = 0.6
 
+/** No pirate attacks a new captain before this day: time to learn the trade first. */
+export const NEWCOMER_QUIET_DAYS = 30
+
 /** Days the seas stay quiet after any meeting with a pirate. */
 export const QUIET_DAYS = 6
 
@@ -49,7 +52,7 @@ export const REPELLED_LOSS = 0.25
 export const PIRATE_TACTICS = { volley: 0.35, boarding: 0.45, manoeuvre: 0.2 } as const
 
 /** Fleeing: the base chance, how much each knot of speed (in nm/day) adds, and the bounds. */
-export const FLEE_BASE = 0.35
+export const FLEE_BASE = 0.5
 export const FLEE_PER_MILE = 0.005
 export const FLEE_NAVIGATOR = 0.15
 export const FLEE_BOUNDS = { min: 0.1, max: 0.9 } as const
@@ -57,6 +60,8 @@ export const FLEE_BOUNDS = { min: 0.1, max: 0.9 } as const
 /** Tribute the pirates ask: this share of the player's gold and cargo, never less than the floor. */
 export const TRIBUTE_SHARE = 0.25
 export const TRIBUTE_FLOOR = 50
+/** Pirates never ask more than this, however rich the ship: about what a corsair's purse holds. */
+export const TRIBUTE_CAP = 1000
 
 /** Taken when beaten: this share of each good in the hold, and of the gold. */
 export const DEFEAT_CARGO_SHARE = 0.5

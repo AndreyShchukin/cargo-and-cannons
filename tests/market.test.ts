@@ -10,6 +10,8 @@ import {
   sellRevenue,
   setStock,
   unitPrice,
+  MAX_DAILY_RECOVERY,
+  MIN_DAILY_RECOVERY,
 } from '../src/engine/market.ts'
 import { createRng } from '../src/engine/rng.ts'
 
@@ -80,12 +82,12 @@ describe('createMarket', () => {
 })
 
 describe('advanceMarketDay', () => {
-  it('closes 5–10% of the gap to the target each day', () => {
+  it('closes 7.5–15% of the gap to the target each day', () => {
     const target = targetStock('lisbon', 'wine')
     const drained = setStock(createMarket(), 'lisbon', 'wine', 0)
     const next = advanceMarketDay(drained, createRng(1))
-    expect(next.lisbon.wine).toBeGreaterThanOrEqual(target * 0.05)
-    expect(next.lisbon.wine).toBeLessThanOrEqual(target * 0.1)
+    expect(next.lisbon.wine).toBeGreaterThanOrEqual(target * MIN_DAILY_RECOVERY)
+    expect(next.lisbon.wine).toBeLessThanOrEqual(target * MAX_DAILY_RECOVERY)
   })
 
   it('pulls an overstocked market back down', () => {
