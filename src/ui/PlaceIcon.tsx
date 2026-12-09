@@ -29,6 +29,15 @@ const DRAWINGS = {
       <circle cx="21" cy="17" r="2" fill={GOLD} strokeWidth="0.9" />
     </>
   ),
+  bank: (
+    <>
+      <path d="M4 12 L16 4 L28 12 Z" fill="#d8c39a" />
+      <circle cx="16" cy="9" r="1.8" fill={GOLD} strokeWidth="0.8" />
+      <path d="M4 12 H28" strokeWidth="1.4" />
+      <path d="M8 14 V24 M13 14 V24 M19 14 V24 M24 14 V24" strokeWidth="2" />
+      <path d="M5 24 H27 V27 H5 Z" fill="#d8c39a" />
+    </>
+  ),
   workshops: (
     <>
       <path d="M5 14 L16 4 L27 14 V27 H5 Z" fill="#c08a5c" />

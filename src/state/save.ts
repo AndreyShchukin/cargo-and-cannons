@@ -8,10 +8,12 @@ export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 /**
  * Turns saves written by older versions into the current shape. Each entry
- * lifts a save from its version to the next one. Version 13 is the first
- * that was ever saved, so there is nothing to lift yet.
+ * lifts a save from its version to the next one; version 13 was the first saved.
  */
-const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string, unknown>> = {}
+const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string, unknown>> = {
+  /** Version 14 opened the banks: an empty account. */
+  13: (old) => ({ ...old, bank: { deposit: 0 } }),
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -32,6 +34,7 @@ const upgrade = (saved: Record<string, unknown>): Record<string, unknown> | unde
 const looksLikeGame = (state: Record<string, unknown>): state is GameState =>
   typeof state.day === 'number' &&
   isRecord(state.captain) &&
+  isRecord(state.bank) &&
   isRecord(state.player) &&
   isRecord(state.location) &&
   isRecord(state.ship)
