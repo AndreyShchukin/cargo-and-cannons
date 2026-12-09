@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockText, darknessAt, glowAt, hourOf, phaseOf } from '../src/ui/dayTime.ts'
+import { clockText, hourOf, phaseOf } from '../src/ui/dayTime.ts'
 
 describe('the game clock', () => {
   it('starts each day at dawn and runs round the 24 hours', () => {
@@ -14,13 +14,7 @@ describe('the game clock', () => {
     expect(clockText(23.99)).toBe('23:50')
   })
 
-  it('is light by day, dark by night, and glows at sunrise and sunset', () => {
-    expect(darknessAt(13)).toBe(0)
-    expect(darknessAt(1)).toBe(1)
-    expect(darknessAt(6)).toBeCloseTo(0.5)
-    expect(darknessAt(20)).toBeCloseTo(0.5)
-    expect(glowAt(6)).toBe(1)
-    expect(glowAt(13)).toBe(0)
+  it('names the part of the day for the clock', () => {
     expect(phaseOf(6.5)).toBe('dawn')
     expect(phaseOf(12)).toBe('day')
     expect(phaseOf(20)).toBe('dusk')

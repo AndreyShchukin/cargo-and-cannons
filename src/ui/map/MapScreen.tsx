@@ -116,7 +116,6 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         onShipClick={() => setHoldOpen((open) => !open)}
         workshopPortIds={workshopPorts(game)}
         npcs={npcs}
-        hour={hour}
         npcLabel={npcLabel}
         renderNpcTooltip={(id) => {
           const npc = game.fleet.find((ship) => ship.id === id)
