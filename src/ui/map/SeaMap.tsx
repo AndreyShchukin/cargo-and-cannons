@@ -1,0 +1,290 @@
+import basemapUrl from '../../assets/basemap.webp'
+import { COASTLINE_PATH } from '../../data/coastline.ts'
+import { PORT_POSITIONS } from '../../data/map.ts'
+import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { screenFraction, viewBoxOf } from './mapView.ts'
+import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
+import { useMapView } from './useMapView.ts'
+import { MapAmbience } from './MapAmbience.tsx'
+import { Cartouche, CompassRose, Graticule, RhumbLines, ScaleBar } from './MapDecor.tsx'
+import { MAP_INK } from './palette.ts'
+import { ShipMarker } from './ShipMarker.tsx'
+import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './StatesLayer.tsx'
+import { portLabel } from './labels.ts'
+import { MapText } from './MapText.tsx'
+import { FogLayer } from './FogLayer.tsx'
+import { MapTooltip } from './MapTooltip.tsx'
+import { MAP_CURSOR, PICK_CURSOR } from './cursors.ts'
+import { isExplored, type FogMask } from '../../engine/fog.ts'
+
+const MAP_FONT = "Georgia, 'Times New Roman', serif"
+
+type SeaMapProps = {
+  /** The port the ship lies in; undefined at sea. */
+  currentPortId: PortId | undefined
+  selectedPortId: PortId | undefined
+  path: readonly MapPoint[] | undefined
+  ship: { at: MapPoint; heading: number }
+  onSelectPort: (portId: PortId) => void
+  /** A click on the map away from ports and the ship, in map units. */
+  onSeaClick?: (point: MapPoint) => void
+  /** A cross on the map: a destination at sea. */
+  mark?: MapPoint | undefined
+  /** What the player has seen; the rest of the map is under fog. Omitted, there is no fog. */
+  explored?: FogMask | undefined
+  /** Port under the pointer; the map shows `renderTooltip` beside it. */
+  hoveredPortId?: PortId | undefined
+  onHoverPort?: (portId: PortId | undefined) => void
+  renderTooltip?: (portId: PortId) => ReactNode
+  onShipClick?: () => void
+  /** Ports where the player owns a workshop; their markers get a small house. */
+  workshopPortIds?: readonly PortId[]
+}
+
+const pathPoints = (path: readonly MapPoint[]): string =>
+  path.map(({ x, y }) => `${x},${y}`).join(' ')
+
+export const SeaMap = ({
+  currentPortId,
+  selectedPortId,
+  path,
+  ship,
+  onSelectPort,
+  onSeaClick,
+  mark,
+  explored,
+  hoveredPortId,
+  onHoverPort,
+  renderTooltip,
+  onShipClick,
+  workshopPortIds = [],
+}: SeaMapProps) => {
+  const svgRef = useRef<SVGSVGElement>(null)
+  const { view, isZoomed, zoomIn, zoomOut, reset, handlers } = useMapView(svgRef, ship.at)
+  const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
+
+  const clickOnMap = (event: MouseEvent<SVGSVGElement>) => {
+    const box = svgRef.current?.getBoundingClientRect()
+    if (!onSeaClick || !box) return
+    onSeaClick({
+      x: view.x + ((event.clientX - box.left) / box.width) * view.width,
+      y: view.y + ((event.clientY - box.top) / box.height) * view.height,
+    })
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[#3a2a1c]">
+      <svg
+        ref={svgRef}
+        viewBox={viewBoxOf(view)}
+        className="block h-full w-full touch-none select-none"
+        style={{ cursor: MAP_CURSOR }}
+        role="img"
+        aria-label="Карта морів Європи"
+        fontFamily={MAP_FONT}
+        {...handlers}
+        onClick={clickOnMap}
+      >
+        <defs>
+          <clipPath id={SHEET_CLIP}>
+            <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
+          </clipPath>
+        </defs>
+        {/* the sheet: nothing drawn on it spills onto the table around it */}
+        <g clipPath={`url(#${SHEET_CLIP})`}>
+          <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
+          <image
+            href={basemapUrl}
+            width={MAP_WIDTH}
+            height={MAP_HEIGHT}
+            preserveAspectRatio="none"
+          />
+          <Graticule />
+          <RhumbLines />
+          <StatesLayer />
+          <MapAmbience />
+          <path
+            d={COASTLINE_PATH}
+            fill="none"
+            stroke={MAP_INK.brown}
+            strokeWidth="0.7"
+            strokeLinejoin="round"
+          />
+          <NatureLabels />
+          <StateLabels />
+          <CapitalMarkers />
+          {explored !== undefined && <FogLayer explored={explored} sight={ship.at} />}
+          <CompassRose />
+          <ScaleBar />
+          <Cartouche />
+          {path && (
+            <polyline
+              points={pathPoints(path)}
+              fill="none"
+              stroke={MAP_INK.red}
+              strokeWidth="1.6"
+              strokeDasharray="5 4"
+              className="map-route-flow"
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
+          )}
+          {mark && <DestinationMark at={mark} />}
+          {PORT_IDS.map((portId) => (
+            <PortMarker
+              key={portId}
+              portId={portId}
+              isCurrent={portId === currentPortId}
+              isSelected={portId === selectedPortId}
+              hasWorkshop={workshopPortIds.includes(portId)}
+              isRumour={explored !== undefined && !isExplored(explored, PORT_POSITIONS[portId])}
+              onSelect={onSelectPort}
+              onHover={onHoverPort}
+            />
+          ))}
+          <ShipMarker at={ship.at} heading={ship.heading} onClick={onShipClick} />
+          <MapFrame />
+        </g>
+      </svg>
+      <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} canReset={isZoomed} />
+      {hoveredPortId && tooltipAt && renderTooltip && (
+        <MapTooltip key={hoveredPortId} at={tooltipAt}>
+          {renderTooltip(hoveredPortId)}
+        </MapTooltip>
+      )}
+    </div>
+  )
+}
+
+/** An inked cross where the ship is bound in open water, as on a chart. */
+const SHEET_CLIP = 'map-sheet'
+
+const DestinationMark = ({ at }: { at: MapPoint }) => (
+  <g
+    transform={`translate(${at.x} ${at.y})`}
+    stroke={MAP_INK.red}
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    pointerEvents="none"
+  >
+    <path d="M-4 -4 L4 4 M-4 4 L4 -4" />
+    <circle r="7" fill="none" strokeWidth="0.7" strokeDasharray="2 2" />
+  </g>
+)
+
+type ZoomControlsProps = {
+  onZoomIn: () => void
+  onZoomOut: () => void
+  onReset: () => void
+  canReset: boolean
+}
+
+const CONTROL_STYLE =
+  'flex h-8 w-8 items-center justify-center rounded border border-amber-900/50 bg-amber-50/90 text-lg leading-none text-stone-800 shadow hover:bg-amber-100 disabled:opacity-40'
+
+const ZoomControls = ({ onZoomIn, onZoomOut, onReset, canReset }: ZoomControlsProps) => (
+  <div className="absolute top-1/2 right-3 flex -translate-y-1/2 flex-col gap-1">
+    <button type="button" onClick={onZoomIn} className={CONTROL_STYLE} aria-label="Наблизити">
+      +
+    </button>
+    <button type="button" onClick={onZoomOut} className={CONTROL_STYLE} aria-label="Віддалити">
+      −
+    </button>
+    <button
+      type="button"
+      onClick={onReset}
+      disabled={!canReset}
+      className={`${CONTROL_STYLE} text-sm`}
+      aria-label="Уся карта"
+      title="Уся карта"
+    >
+      ⤢
+    </button>
+  </div>
+)
+
+type PortMarkerProps = {
+  portId: PortId
+  isCurrent: boolean
+  isSelected: boolean
+  hasWorkshop: boolean
+  /** Known only by hearsay: the player has not seen its waters yet. */
+  isRumour: boolean
+  onSelect: (portId: PortId) => void
+  onHover: ((portId: PortId | undefined) => void) | undefined
+}
+
+const PortMarker = (props: PortMarkerProps) => {
+  const { portId, isCurrent, isSelected, hasWorkshop, isRumour, onSelect, onHover } = props
+  const { x, y } = project(PORT_POSITIONS[portId])
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-label={PORTS[portId].name}
+      aria-pressed={isSelected}
+      className="outline-none"
+      style={{ cursor: PICK_CURSOR }}
+      opacity={isRumour ? 0.6 : 1}
+      onClick={(event) => {
+        event.stopPropagation()
+        onSelect(portId)
+      }}
+      onPointerEnter={() => onHover?.(portId)}
+      onPointerLeave={() => onHover?.(undefined)}
+      onFocus={() => onHover?.(portId)}
+      onBlur={() => onHover?.(undefined)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') onSelect(portId)
+      }}
+    >
+      <circle cx={x} cy={y} r="14" fill="transparent" />
+      {hasWorkshop && <WorkshopHouse x={x} y={y} />}
+      {isCurrent && (
+        <circle
+          className="map-port-pulse"
+          cx={x}
+          cy={y}
+          r="5"
+          fill="none"
+          stroke={MAP_INK.gold}
+          strokeWidth="1.5"
+        />
+      )}
+      <circle
+        cx={x}
+        cy={y}
+        r={isSelected ? 6 : 4.5}
+        fill={isCurrent ? MAP_INK.gold : MAP_INK.paper}
+        stroke={isSelected ? MAP_INK.red : MAP_INK.brown}
+        strokeWidth={isSelected ? 2.5 : 1.5}
+      />
+      <MapText label={portLabel(portId)} bold={isSelected || isCurrent} clickable />
+    </g>
+  )
+}
+
+/**
+ * A small house drawn around the port dot, the way old maps marked a
+ * manufactory; it stays inside the marker so it never touches a label.
+ */
+const WorkshopHouse = ({ x, y }: MapPoint) => (
+  <path
+    d={`M ${x - 7} ${y + 6} V ${y - 2} L ${x} ${y - 9} L ${x + 7} ${y - 2} V ${y + 6} Z`}
+    fill={MAP_INK.paper}
+    stroke={MAP_INK.brown}
+    strokeWidth="1.2"
+    strokeLinejoin="round"
+  >
+    <title>Твоя майстерня</title>
+  </path>
+)
+
+/** Double ink border, as on a printed sheet. */
+const MapFrame = () => (
+  <g fill="none" stroke={MAP_INK.brown} pointerEvents="none">
+    <rect x="3" y="3" width={MAP_WIDTH - 6} height={MAP_HEIGHT - 6} strokeWidth="2" />
+    <rect x="8" y="8" width={MAP_WIDTH - 16} height={MAP_HEIGHT - 16} strokeWidth="0.6" />
+  </g>
+)

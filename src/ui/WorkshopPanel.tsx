@@ -1,0 +1,270 @@
+import { useState } from 'react'
+import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
+import {
+  WAREHOUSE_CAPACITY,
+  workshopsIn,
+  type Workshop,
+  type WorkshopId,
+} from '../data/workshops.ts'
+import {
+  dailyOutput,
+  daysOfInputLeft,
+  freeWarehouseSpace,
+  ownsWorkshop,
+  paybackDays,
+  warehouseIn,
+} from '../engine/production.ts'
+import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
+import type { PortId } from '../data/ports.ts'
+import type { GameState } from '../state/game.ts'
+import { BUY_BUTTON, SELL_BUTTON, SEAL_BUTTON, INK_INPUT, GAIN_TEXT, LOSS_TEXT } from './theme.ts'
+import { formatAmount, formatDays } from './format.ts'
+import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
+import { WorkshopIcon } from './WorkshopIcon.tsx'
+
+type WorkshopPanelProps = {
+  game: GameState
+  portId: PortId
+  onBuyWorkshop: (workshopId: WorkshopId) => void
+  onStore: (goodId: GoodId, quantity: number) => void
+  onTake: (goodId: GoodId, quantity: number) => void
+}
+
+/** Workshops that can be bought in this port, and the player's warehouse here. */
+export const WorkshopPanel = ({
+  game,
+  portId,
+  onBuyWorkshop,
+  onStore,
+  onTake,
+}: WorkshopPanelProps) => {
+  const workshops = workshopsIn(portId)
+  const warehouse = warehouseIn(game.estate, portId)
+  if (workshops.length === 0 && !warehouse) return null
+
+  return (
+    <section className="flex flex-col gap-4 font-sans">
+      {workshops.map((workshop) =>
+        ownsWorkshop(game.estate, workshop.id) && warehouse ? (
+          <WorkshopStatus key={workshop.id} workshop={workshop} warehouse={warehouse} />
+        ) : (
+          <WorkshopOffer key={workshop.id} game={game} workshop={workshop} onBuy={onBuyWorkshop} />
+        ),
+      )}
+      {warehouse && (
+        <WarehouseTable
+          warehouse={warehouse}
+          player={game.player}
+          goodIds={warehouseGoods(workshops, warehouse, game.player)}
+          onStore={onStore}
+          onTake={onTake}
+        />
+      )}
+    </section>
+  )
+}
+
+type WorkshopOfferProps = {
+  game: GameState
+  workshop: Workshop
+  onBuy: (workshopId: WorkshopId) => void
+}
+
+const CARD = 'rounded-md border border-amber-900/30 bg-[#fbf5e4]/70 p-3 shadow-sm'
+
+/** What a workshop makes, in pictures: 2 × grain → 1 × brandy. */
+const RecipeLine = ({ workshop }: { workshop: Workshop }) => (
+  <div className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
+    <span className="flex items-center gap-1 font-semibold">
+      {workshop.inputPerOutput} × <GoodIcon goodId={workshop.input} className="h-8 w-8" />
+    </span>
+    <span className="text-lg text-stone-500">→</span>
+    <span className="flex items-center gap-1 font-semibold">
+      1 × <GoodIcon goodId={workshop.output} className="h-8 w-8" />
+    </span>
+    <span className="text-stone-500">до {formatAmount(workshop.outputPerDay)} на день</span>
+  </div>
+)
+
+const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
+  const payback = paybackDays(workshop, game.market[workshop.portId])
+  const canAfford = game.player.gold >= workshop.price
+  return (
+    <article className={`${CARD} flex flex-wrap items-center gap-4`}>
+      <WorkshopIcon workshopId={workshop.id} className="h-20 w-20 shrink-0" />
+      <div className="flex min-w-48 flex-1 flex-col gap-1">
+        <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
+        <RecipeLine workshop={workshop} />
+        <p className="text-sm text-stone-500">
+          {payback === undefined
+            ? 'За нинішніх цін тут не окупиться.'
+            : `Окупиться приблизно за ${formatDays(payback)}. Склад на ${formatAmount(WAREHOUSE_CAPACITY)} місць у подарунок.`}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onBuy(workshop.id)}
+        disabled={!canAfford}
+        className={`${SEAL_BUTTON} flex items-center gap-2`}
+      >
+        Купити за <Coin /> {formatAmount(workshop.price)}
+      </button>
+    </article>
+  )
+}
+
+type WorkshopStatusProps = { workshop: Workshop; warehouse: Cargo }
+
+const WorkshopStatus = ({ workshop, warehouse }: WorkshopStatusProps) => {
+  const today = dailyOutput(workshop, warehouse)
+  const days = daysOfInputLeft(workshop, warehouse)
+  const input = GOODS[workshop.input].name.toLowerCase()
+  const isWorking = today > 0
+  return (
+    <article className={`${CARD} flex flex-wrap items-center gap-4`}>
+      <WorkshopIcon
+        workshopId={workshop.id}
+        className={`h-20 w-20 shrink-0 ${isWorking ? '' : 'opacity-60 grayscale'}`}
+      />
+      <div className="flex min-w-48 flex-1 flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
+          <span
+            className={`rotate-[-6deg] rounded border-2 px-1.5 text-[0.65rem] font-bold tracking-widest uppercase ${
+              isWorking ? `border-[#4f6b2a] ${GAIN_TEXT}` : `border-[#8a3a1e] ${LOSS_TEXT}`
+            }`}
+          >
+            {isWorking ? 'працює' : 'стоїть'}
+          </span>
+        </div>
+        <RecipeLine workshop={workshop} />
+        <p className="text-sm text-stone-600">
+          {isWorking
+            ? `Завтра зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
+            : `Привези ${input} і вивантаж на склад нижче.`}
+        </p>
+      </div>
+    </article>
+  )
+}
+
+/** The workshops' goods first, then anything else in the warehouse or the hold. */
+const warehouseGoods = (workshops: Workshop[], warehouse: Cargo, player: Player): GoodId[] => {
+  const held = GOOD_IDS.filter(
+    (goodId) => warehouse[goodId].quantity > 0 || player.cargo[goodId].quantity > 0,
+  )
+  return [...new Set([...workshops.flatMap((w) => [w.input, w.output]), ...held])]
+}
+
+type WarehouseTableProps = {
+  warehouse: Cargo
+  player: Player
+  goodIds: GoodId[]
+  onStore: (goodId: GoodId, quantity: number) => void
+  onTake: (goodId: GoodId, quantity: number) => void
+}
+
+const WarehouseTable = ({ warehouse, player, goodIds, onStore, onTake }: WarehouseTableProps) => {
+  const used = totalUnits(warehouse)
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-serif text-xl font-bold text-stone-900">
+          <Crates level={used === 0 ? 0 : used < WAREHOUSE_CAPACITY / 2 ? 2 : 3} /> Склад
+        </h3>
+        <div className="flex items-center gap-2 text-sm text-stone-600 tabular-nums">
+          <div className="h-2.5 w-32 overflow-hidden rounded-full border border-amber-900/40 bg-[#efe1bd]">
+            <div
+              className="h-full bg-[#8a5a2e]"
+              style={{ width: `${Math.min(100, (used / WAREHOUSE_CAPACITY) * 100)}%` }}
+            />
+          </div>
+          {formatAmount(used)} / {formatAmount(WAREHOUSE_CAPACITY)}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {goodIds.map((goodId) => (
+          <WarehouseRow
+            key={goodId}
+            goodId={goodId}
+            stored={warehouse[goodId].quantity}
+            inHold={player.cargo[goodId].quantity}
+            storeLimit={Math.min(player.cargo[goodId].quantity, freeWarehouseSpace(warehouse))}
+            takeLimit={Math.min(warehouse[goodId].quantity, freeHoldSpace(player))}
+            onStore={onStore}
+            onTake={onTake}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+type WarehouseRowProps = {
+  goodId: GoodId
+  stored: number
+  inHold: number
+  storeLimit: number
+  takeLimit: number
+  onStore: (goodId: GoodId, quantity: number) => void
+  onTake: (goodId: GoodId, quantity: number) => void
+}
+
+const WarehouseRow = (props: WarehouseRowProps) => {
+  const { goodId, stored, inHold, storeLimit, takeLimit, onStore, onTake } = props
+  const [quantityText, setQuantityText] = useState('')
+  const typed = Number(quantityText)
+  const hasTyped = quantityText !== '' && Number.isInteger(typed) && typed > 0
+  const storeQuantity = hasTyped ? typed : storeLimit
+  const takeQuantity = hasTyped ? typed : takeLimit
+  const canStore = storeQuantity > 0 && storeQuantity <= storeLimit
+  const canTake = takeQuantity > 0 && takeQuantity <= takeLimit
+
+  return (
+    <article className={`${CARD} flex flex-col gap-2`}>
+      <div className="flex items-center gap-3">
+        <GoodIcon goodId={goodId} className="h-11 w-11 shrink-0" />
+        <h4 className="mr-auto font-serif text-lg font-bold text-stone-900">
+          {GOODS[goodId].name}
+        </h4>
+        <div className="flex gap-3 text-sm text-stone-700 tabular-nums">
+          <span className="flex items-center gap-1" title="На складі">
+            <Crates level={stored > 0 ? 1 : 0} /> {formatAmount(stored)}
+          </span>
+          <span className="flex items-center gap-1" title="У трюмі">
+            <Barrel /> {formatAmount(inHold)}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          min={1}
+          step={1}
+          inputMode="numeric"
+          placeholder="усе"
+          value={quantityText}
+          onChange={(event) => setQuantityText(event.target.value)}
+          aria-label={`Скільки перемістити: ${GOODS[goodId].name}`}
+          className={`h-8 w-16 shrink-0 ${INK_INPUT}`}
+        />
+        <button
+          type="button"
+          onClick={() => onStore(goodId, storeQuantity)}
+          disabled={!canStore}
+          className={`flex-1 ${BUY_BUTTON}`}
+        >
+          На склад{canStore ? ` ${formatAmount(storeQuantity)}` : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => onTake(goodId, takeQuantity)}
+          disabled={!canTake}
+          className={`flex-1 ${SELL_BUTTON}`}
+        >
+          У трюм{canTake ? ` ${formatAmount(takeQuantity)}` : ''}
+        </button>
+      </div>
+    </article>
+  )
+}

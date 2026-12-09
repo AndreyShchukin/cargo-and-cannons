@@ -1,0 +1,274 @@
+import { useRef, useState } from 'react'
+import { GOODS, type GoodId } from '../data/goods.ts'
+import { PORTS } from '../data/ports.ts'
+import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
+import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
+import type { TradeError } from '../engine/trade.ts'
+import {
+  type AtSeaError,
+  buyGoods,
+  buyWorkshopHere,
+  createGame,
+  passDay,
+  storeGoodsHere,
+  takeGoodsHere,
+  type EstateOutcome,
+  dropAnchor,
+  sailDay,
+  sailTo,
+  setCourse,
+  sellGoods,
+  type GameState,
+  type Location,
+  type MidDay,
+  type TradeOutcome,
+  type SetCourseError,
+} from '../state/game.ts'
+import { addReports } from '../engine/production.ts'
+import { useSeaClock } from './useSeaClock.ts'
+import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
+
+export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string }
+
+const TRADE_ERROR_TEXT = {
+  'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
+  'not-enough-gold': 'Не вистачає грошей.',
+  'not-enough-hold-space': 'У трюмі немає стільки місця.',
+  'not-enough-stock': 'У порту немає стільки товару.',
+  'not-enough-cargo': 'У трюмі немає стільки товару.',
+  'at-sea': 'Торгувати можна лише в порту.',
+} as const satisfies Record<TradeError | AtSeaError, string>
+
+const BUY_WORKSHOP_ERROR_TEXT = {
+  'wrong-port': 'Цю майстерню можна купити лише в її порту.',
+  'already-owned': 'Ця майстерня вже твоя.',
+  'not-enough-gold': 'Не вистачає грошей на майстерню.',
+  'at-sea': 'Майстерню можна купити лише в порту.',
+} as const satisfies Record<BuyWorkshopError | AtSeaError, string>
+
+const STORAGE_ERROR_TEXT = {
+  'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
+  'no-warehouse': 'У цьому порту в тебе немає складу.',
+  'not-enough-cargo': 'У трюмі немає стільки товару.',
+  'not-enough-warehouse-space': 'На складі немає стільки місця.',
+  'not-enough-stored': 'На складі немає стільки товару.',
+  'not-enough-hold-space': 'У трюмі немає стільки місця.',
+  'at-sea': 'Склад доступний лише в порту.',
+} as const satisfies Record<StorageError | AtSeaError, string>
+
+/** «Винокурня зробила 10 од. бренді», or undefined when nothing was made. */
+export const describeProduction = (made: ProductionReport): string | undefined => {
+  const parts = WORKSHOP_IDS.flatMap((workshopId) => {
+    const units = made[workshopId]
+    if (!units) return []
+    const workshop = WORKSHOPS[workshopId]
+    return [`${workshop.name} зробила ${formatAmount(units)} од. «${GOODS[workshop.output].name}»`]
+  })
+  return parts.length > 0 ? parts.join('; ') : undefined
+}
+
+const buyNotice = (goodId: GoodId, quantity: number, total: number): Notice => ({
+  tone: 'info',
+  text: `Куплено: ${GOODS[goodId].name}, ${formatAmount(quantity)} од. за ${formatDucats(total)}.`,
+})
+
+const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: number): Notice => ({
+  tone: profit >= 0 ? 'profit' : 'loss',
+  text: `Продано: ${GOODS[goodId].name}, ${formatAmount(quantity)} од. за ${formatDucats(total)}. ${
+    profit >= 0 ? 'Прибуток' : 'Збиток'
+  }: ${formatSignedDucats(Math.round(profit))}.`,
+})
+
+const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
+
+/**
+ * Real time per day at sea at normal speed: Lisbon to Madeira takes 4 s,
+ * Lisbon to Gdansk 12 s, the longest voyage on the map about 24 s.
+ */
+const MS_PER_DAY = 1000
+
+export const SAIL_SPEEDS = [1, 2, 4] as const
+export type SailSpeed = (typeof SAIL_SPEEDS)[number]
+
+const COURSE_ERROR_TEXT = {
+  'already-there': 'Корабель уже тут.',
+  'no-sea-path': 'Туди морем не дістатись.',
+} as const satisfies Record<SetCourseError, string>
+
+/** Days and workshop output since the ship last left a port or changed course. */
+type Passage = { days: number; made: ProductionReport }
+
+const NO_PASSAGE: Passage = { days: 0, made: {} }
+
+/** «Лісабон», or «відкрите море» for a point at sea. */
+export const placeName = (location: Location): string =>
+  location.kind === 'port' ? PORTS[location.portId].name : 'відкрите море'
+
+export const useGame = () => {
+  const [game, setGame] = useState<GameState>(() => createGame(randomSeed()))
+  const [notice, setNotice] = useState<Notice | undefined>(undefined)
+  const [speed, setSpeed] = useState<SailSpeed>(1)
+  const [isPaused, setPaused] = useState(false)
+  /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
+  const [justArrived, setJustArrived] = useState(false)
+  const passage = useRef<Passage>(NO_PASSAGE)
+  /** Counts setting sail from a standstill; turning under way keeps the day going. */
+  const [departures, setDepartures] = useState(0)
+
+  const applyTrade = (
+    outcome: TradeOutcome,
+    describe: (o: { total: number; profit: number }) => Notice,
+  ) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: TRADE_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state)
+    setNotice(describe(outcome))
+  }
+
+  const buy = (goodId: GoodId, quantity: number) =>
+    applyTrade(buyGoods(game, goodId, quantity), ({ total }) => buyNotice(goodId, quantity, total))
+
+  const sell = (goodId: GoodId, quantity: number) =>
+    applyTrade(sellGoods(game, goodId, quantity), ({ total, profit }) =>
+      sellNotice(goodId, quantity, total, profit),
+    )
+
+  const applyEstate = <E extends string>(
+    outcome: EstateOutcome<E>,
+    errorText: Record<E | AtSeaError, string>,
+    success: string,
+  ) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: errorText[outcome.error] })
+      return
+    }
+    setGame(outcome.state)
+    setNotice({ tone: 'info', text: success })
+  }
+
+  const buyWorkshop = (workshopId: WorkshopId) =>
+    applyEstate(
+      buyWorkshopHere(game, workshopId),
+      BUY_WORKSHOP_ERROR_TEXT,
+      `${WORKSHOPS[workshopId].name} тепер твоя, і склад у цьому порту теж. Вивантаж сировину на склад.`,
+    )
+
+  const store = (goodId: GoodId, quantity: number) =>
+    applyEstate(
+      storeGoodsHere(game, goodId, quantity),
+      STORAGE_ERROR_TEXT,
+      `На склад: ${GOODS[goodId].name}, ${formatAmount(quantity)} од.`,
+    )
+
+  const take = (goodId: GoodId, quantity: number) =>
+    applyEstate(
+      takeGoodsHere(game, goodId, quantity),
+      STORAGE_ERROR_TEXT,
+      `У трюм зі складу: ${GOODS[goodId].name}, ${formatAmount(quantity)} од.`,
+    )
+
+  const nextDay = () => {
+    const { state, made } = passDay(game)
+    setGame(state)
+    const production = describeProduction(made)
+    setNotice(production ? { tone: 'info', text: `За день: ${production}.` } : undefined)
+  }
+
+  const isUnderWay = game.voyage !== undefined
+
+  const reportArrival = (arrived: Location, made: ProductionReport, days: number) => {
+    const production = describeProduction(made)
+    const reached =
+      arrived.kind === 'port'
+        ? `Прибули: ${placeName(arrived)}.`
+        : 'Стали на якір у відкритому морі.'
+    setNotice({
+      tone: 'info',
+      text: `${reached} ${formatDays(days)} у морі.${
+        production ? ` Поки ти плавав: ${production}.` : ''
+      }`,
+    })
+    setJustArrived(arrived.kind === 'port')
+  }
+
+  /** One day at sea, called by the clock. */
+  const sailOneDay = () => {
+    if (!game.voyage) return
+    const { state, made, arrived } = sailDay(game)
+    const sofar = passage.current
+    passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
+    setGame(state)
+    if (!arrived) return
+    reportArrival(arrived, passage.current.made, passage.current.days)
+    passage.current = NO_PASSAGE
+  }
+
+  const dayFraction = useSeaClock(
+    isUnderWay && !isPaused,
+    MS_PER_DAY / speed,
+    sailOneDay,
+    departures,
+  )
+
+  /** Heads for a port or a point at sea; from a port this is setting sail. */
+  const steer = (destination: Location, midDay?: MidDay) => {
+    const outcome = setCourse(game, destination, midDay)
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
+      return
+    }
+    if (game.location.kind === 'port') passage.current = NO_PASSAGE
+    if (!game.voyage) setDepartures((count) => count + 1)
+    setGame(outcome.state)
+    setNotice(undefined)
+    setJustArrived(false)
+    setPaused(false)
+  }
+
+  /** Stops where the ship is and lies at anchor. */
+  const anchor = (midDay?: MidDay) => {
+    if (!game.voyage) return
+    setGame(dropAnchor(game, midDay))
+    setNotice({ tone: 'info', text: 'Кинули якір у відкритому морі.' })
+  }
+
+  /** Sails the rest of the way at once. */
+  const skip = () => {
+    const destination = game.voyage?.destination
+    if (!destination) return
+    const outcome = sailTo(dropAnchor(game), destination)
+    if (!outcome.ok) return
+    const total = addReports(passage.current.made, outcome.made)
+    const days = passage.current.days + outcome.state.day - game.day
+    setGame(outcome.state)
+    reportArrival(destination, total, days)
+    passage.current = NO_PASSAGE
+  }
+
+  const goAshore = () => setJustArrived(false)
+
+  return {
+    game,
+    notice,
+    buy,
+    sell,
+    buyWorkshop,
+    store,
+    take,
+    nextDay,
+    sea: {
+      dayFraction,
+      speed,
+      setSpeed,
+      isPaused,
+      togglePause: () => setPaused((paused) => !paused),
+      justArrived,
+      steer,
+      anchor,
+      skip,
+      goAshore,
+    },
+  }
+}

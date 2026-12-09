@@ -1,0 +1,153 @@
+import { useMemo, useState } from 'react'
+import type { PortId } from '../../data/ports.ts'
+import {
+  dockedPort,
+  planVoyage,
+  toPort,
+  type GameState,
+  type Location,
+  type MidDay,
+} from '../../state/game.ts'
+import type { Notice, useGame } from '../useGame.ts'
+import { dockedShip, pointAlong, remainingPath, voyagePath } from './voyagePath.ts'
+import { SeaMap } from './SeaMap.tsx'
+import { VoyagePanel } from './VoyagePanel.tsx'
+import { HoldCard } from './HoldCard.tsx'
+import { PortTooltip } from './PortTooltip.tsx'
+import { SeaPanel } from './SeaPanel.tsx'
+import { project, unproject, type MapPoint } from './projection.ts'
+import { workshopPorts } from './workshopPorts.ts'
+import { Hud } from './Hud.tsx'
+import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+
+type MapScreenProps = {
+  game: GameState
+  sea: ReturnType<typeof useGame>['sea']
+  notice: Notice | undefined
+  onEnterPort: () => void
+}
+
+type Ship = { at: MapPoint; heading: number }
+
+/** A ship at anchor lies facing west, like ships in harbour. */
+const ANCHORED_HEADING = 270
+
+const portOf = (location: Location | undefined): PortId | undefined =>
+  location?.kind === 'port' ? location.portId : undefined
+
+const seaMarkOf = (location: Location | undefined): MapPoint | undefined =>
+  location?.kind === 'sea' ? project(location.at) : undefined
+
+/**
+ * The sea map. In port, a click on a port or on open water picks where to
+ * go; at sea, a click turns the ship there at once.
+ */
+export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) => {
+  const [selected, setSelected] = useState<Location | undefined>(undefined)
+  const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
+  const [isHoldOpen, setHoldOpen] = useState(false)
+  const currentPortId = dockedPort(game)
+  const { voyage } = game
+
+  const coursePath = voyage?.course.path
+  const drawnCourse = useMemo(() => coursePath && voyagePath(coursePath.points), [coursePath])
+
+  /** In port, hovering a port previews the way there until something is chosen. */
+  const preview = currentPortId
+    ? (selected ?? (hoveredPortId ? toPort(hoveredPortId) : undefined))
+    : undefined
+  const plan = selected && currentPortId ? planVoyage(game, selected) : undefined
+  const previewPlan = preview && planVoyage(game, preview)
+
+  let ship: Ship
+  let path: MapPoint[] | undefined
+  if (voyage && drawnCourse) {
+    const { course } = voyage
+    const sailed = course.sailed + sea.dayFraction * game.shipSpeed
+    const progress = Math.min(1, sailed / course.path.distance)
+    ship = pointAlong(drawnCourse, progress)
+    path = remainingPath(drawnCourse, progress)
+  } else {
+    ship =
+      game.location.kind === 'port'
+        ? dockedShip(game.location.portId)
+        : { at: project(game.location.at), heading: ANCHORED_HEADING }
+    path = previewPlan ? voyagePath(previewPlan.path.points) : undefined
+  }
+  const target = voyage?.destination ?? selected
+
+  /** Under way, where the player sees the ship now: a new course or the anchor starts there. */
+  const midDay: MidDay | undefined = voyage
+    ? { at: unproject(ship.at), milesToday: sea.dayFraction * game.shipSpeed }
+    : undefined
+
+  const choose = (destination: Location) => {
+    if (currentPortId) {
+      setSelected(destination)
+      return
+    }
+    setSelected(undefined)
+    sea.steer(destination, midDay)
+  }
+
+  return (
+    <section className="relative h-full w-full">
+      <SeaMap
+        currentPortId={currentPortId}
+        selectedPortId={portOf(target)}
+        path={path}
+        mark={seaMarkOf(target)}
+        explored={game.explored}
+        ship={ship}
+        onSelectPort={(portId) =>
+          portId === currentPortId ? onEnterPort() : choose(toPort(portId))
+        }
+        onSeaClick={(point) => choose({ kind: 'sea', at: unproject(point) })}
+        hoveredPortId={hoveredPortId}
+        onHoverPort={setHoveredPortId}
+        renderTooltip={(portId) => <PortTooltip game={game} portId={portId} />}
+        onShipClick={() => setHoldOpen((open) => !open)}
+        workshopPortIds={workshopPorts(game)}
+      />
+      <Hud
+        game={game}
+        portId={currentPortId}
+        isHoldOpen={isHoldOpen}
+        onToggleHold={() => setHoldOpen((open) => !open)}
+        onOpenPort={onEnterPort}
+      />
+      {isHoldOpen && (
+        <div className="absolute top-20 left-3 w-64 max-w-[calc(100%-1.5rem)]">
+          <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />
+        </div>
+      )}
+      <aside className="pointer-events-none absolute bottom-3 left-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-3">
+        {sea.justArrived && currentPortId && notice && (
+          <div className={`${PARCHMENT_CARD} pointer-events-auto flex flex-col gap-3 px-4 py-3`}>
+            <p className="font-serif">{notice.text}</p>
+            <button type="button" onClick={onEnterPort} className={SEAL_BUTTON}>
+              Зайти в порт
+            </button>
+          </div>
+        )}
+        <div
+          className={`${PARCHMENT_CARD} pointer-events-auto max-h-[55vh] overflow-y-auto px-4 py-3`}
+        >
+          {currentPortId ? (
+            <VoyagePanel
+              game={game}
+              target={selected}
+              plan={plan}
+              onSail={(destination) => {
+                setSelected(undefined)
+                sea.steer(destination)
+              }}
+            />
+          ) : (
+            <SeaPanel game={game} sea={sea} notice={notice} onAnchor={() => sea.anchor(midDay)} />
+          )}
+        </div>
+      </aside>
+    </section>
+  )
+}

@@ -1,0 +1,340 @@
+import type { GoodId } from '../data/goods.ts'
+import type { PortId } from '../data/ports.ts'
+import { HOME_WATERS_RANGE, SIGHT_RANGE, STARTING_SHIP_SPEED } from '../data/player.ts'
+import { createFog, revealAlong, revealAround, type FogMask } from '../engine/fog.ts'
+import {
+  advanceMarketDay,
+  createMarket,
+  type MarketState,
+  type PortStocks,
+} from '../engine/market.ts'
+import { withRng, type RngState } from '../engine/rng.ts'
+import {
+  addReports,
+  buyWorkshop,
+  createEstate,
+  produceDay,
+  storeGoods,
+  takeGoods,
+  type BuyWorkshopError,
+  type Estate,
+  type EstateResult,
+  type ProductionReport,
+  type StorageError,
+} from '../engine/production.ts'
+import { buy, createPlayer, sell, type Player, type TradeError } from '../engine/trade.ts'
+import type { WorkshopId } from '../data/workshops.ts'
+import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
+import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
+import { travelDays } from '../engine/travel.ts'
+import {
+  courseFix,
+  isCourseDone,
+  milesLeft,
+  sailCourse,
+  startCourse,
+  stretchOf,
+  type Course,
+} from '../engine/voyage.ts'
+
+/** Bump when the shape of GameState changes, so old saves can be detected. */
+export const GAME_STATE_VERSION = 5
+
+export const STARTING_PORT: PortId = 'lisbon'
+
+/** The whole game as one plain, JSON-serializable object. */
+export type GameState = {
+  version: typeof GAME_STATE_VERSION
+  day: number
+  /** In harbour, or somewhere at sea. */
+  location: Location
+  /** Where the ship is sailing; undefined in port or lying at anchor at sea. */
+  voyage?: Voyage
+  market: MarketState
+  player: Player
+  /** Workshops and warehouses the player owns in ports. */
+  estate: Estate
+  /** Nautical miles per day at sea. */
+  shipSpeed: number
+  /**
+   * What the player last saw in each port they left: stocks on the day of
+   * departure. Prices elsewhere are known only from these, never live.
+   */
+  seenMarkets: Partial<Record<PortId, MarketSighting>>
+  /** The parts of the map the player has seen; the rest is under fog. */
+  explored: FogMask
+  rngState: RngState
+}
+
+export type MarketSighting = { day: number; stocks: PortStocks }
+
+/** Where a ship is, or where it is going: a port, or any point at sea. */
+export type Location = { kind: 'port'; portId: PortId } | { kind: 'sea'; at: GeoPoint }
+
+export type Voyage = { destination: Location; course: Course }
+
+/** A way to a destination before setting sail, for the map. */
+export type VoyagePlan = { destination: Location; path: SeaPath; days: number }
+
+/**
+ * Where a ship under way is partway through a day, as the player sees it,
+ * and how many miles it has sailed since dawn.
+ */
+export type MidDay = { at: GeoPoint; milesToday: number }
+
+export type SetCourseError = 'already-there' | 'no-sea-path'
+
+export type SetCourseOutcome = { ok: true; state: GameState } | { ok: false; error: SetCourseError }
+
+export type SailDayOutcome = {
+  state: GameState
+  /** What the player's workshops made that day. */
+  made: ProductionReport
+  /** Set on the day the ship reaches its destination. */
+  arrived: Location | undefined
+}
+
+export type SailOutcome =
+  | {
+      ok: true
+      state: GameState
+      plan: VoyagePlan
+      /** What the player's workshops made while the ship was at sea. */
+      made: ProductionReport
+    }
+  | { ok: false; error: SetCourseError }
+
+/** Trading and the estate work only in harbour. */
+export type AtSeaError = 'at-sea'
+
+export type TradeOutcome =
+  | { ok: true; state: GameState; total: number; profit: number }
+  | { ok: false; error: TradeError | AtSeaError }
+
+export type EstateOutcome<E> = { ok: true; state: GameState } | { ok: false; error: E | AtSeaError }
+
+export type DayOutcome = { state: GameState; made: ProductionReport }
+
+export const createGame = (seed: number): GameState => ({
+  version: GAME_STATE_VERSION,
+  day: 1,
+  location: { kind: 'port', portId: STARTING_PORT },
+  market: createMarket(),
+  player: createPlayer(),
+  estate: createEstate(),
+  shipSpeed: STARTING_SHIP_SPEED,
+  seenMarkets: {},
+  explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
+  rngState: seed >>> 0,
+})
+
+/** The port the ship lies in, or undefined at sea. */
+export const dockedPort = (state: GameState): PortId | undefined =>
+  state.location.kind === 'port' ? state.location.portId : undefined
+
+const positionOf = (location: Location): GeoPoint =>
+  location.kind === 'port' ? PORT_POSITIONS[location.portId] : location.at
+
+/** Where the ship is now, in port or at sea. */
+export const shipPosition = (state: GameState): GeoPoint => positionOf(state.location)
+
+const trade =
+  (execute: typeof buy) =>
+  (state: GameState, goodId: GoodId, quantity: number): TradeOutcome => {
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    const { market, player } = state
+    const result = execute({ market, player, portId, goodId, quantity })
+    if (!result.ok) return result
+    return {
+      ok: true,
+      state: { ...state, market: result.market, player: result.player },
+      total: result.total,
+      profit: result.profit,
+    }
+  }
+
+/** Buy in the port the player is in now. */
+export const buyGoods = trade(buy)
+
+/** Sell in the port the player is in now. */
+export const sellGoods = trade(sell)
+
+/** One day passes for the whole world: markets recover and workshops work. */
+export const passDay = (state: GameState): DayOutcome => {
+  const [market, rngState] = withRng(state.rngState, (rng) => advanceMarketDay(state.market, rng))
+  const { estate, made } = produceDay(state.estate)
+  return { state: { ...state, day: state.day + 1, market, rngState, estate }, made }
+}
+
+export const advanceDay = (state: GameState): GameState => passDay(state).state
+
+const applyEstate = <E>(state: GameState, result: EstateResult<E>): EstateOutcome<E> =>
+  result.ok
+    ? { ok: true, state: { ...state, estate: result.estate, player: result.player } }
+    : result
+
+/** Buy a workshop in the port the player is in now. */
+export const buyWorkshopHere = (
+  state: GameState,
+  workshopId: WorkshopId,
+): EstateOutcome<BuyWorkshopError> => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  return applyEstate(
+    state,
+    buyWorkshop({ estate: state.estate, player: state.player, portId, workshopId }),
+  )
+}
+
+const storage =
+  (move: typeof storeGoods) =>
+  (state: GameState, goodId: GoodId, quantity: number): EstateOutcome<StorageError> => {
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    return applyEstate(
+      state,
+      move({ estate: state.estate, player: state.player, portId, goodId, quantity }),
+    )
+  }
+
+/** Unload from the hold into the player's warehouse in this port. */
+export const storeGoodsHere = storage(storeGoods)
+
+/** Load from the player's warehouse in this port onto the ship. */
+export const takeGoodsHere = storage(takeGoods)
+
+const isSamePlace = (a: Location, b: Location): boolean =>
+  a.kind === 'port' && b.kind === 'port'
+    ? a.portId === b.portId
+    : positionOf(a).lat === positionOf(b).lat && positionOf(a).lon === positionOf(b).lon
+
+/**
+ * The way by sea from where the ship is to any port or point at sea, and
+ * the days it takes. Undefined when the ship is already there, or the point
+ * is inland.
+ */
+export const planVoyage = (state: GameState, destination: Location): VoyagePlan | undefined => {
+  if (isSamePlace(state.location, destination)) return undefined
+  const path = findSeaPath(shipPosition(state), positionOf(destination))
+  if (!path) return undefined
+  return { destination, path, days: travelDays(path.distance, state.shipSpeed) }
+}
+
+/**
+ * The state with the ship moved to where it is partway through today, and
+ * the sea it passed on the way since dawn uncovered. The day itself goes on.
+ */
+const atMidDay = (state: GameState, midDay: MidDay | undefined): GameState => {
+  const { voyage } = state
+  if (!voyage || !midDay) return state
+  const { course } = voyage
+  const dawn = Math.max(0, course.sailed)
+  const sailedToday = stretchOf(course.path, dawn, course.sailed + midDay.milesToday)
+  return {
+    ...state,
+    location: { kind: 'sea', at: midDay.at },
+    explored: revealAlong(state.explored, [...sailedToday, midDay.at], SIGHT_RANGE),
+  }
+}
+
+/**
+ * Points the ship at a destination. Leaving a port, the player remembers its
+ * market as it is today. No time passes until `sailDay`.
+ *
+ * Turning while under way, pass `midDay`: the new course starts where the
+ * ship is now, and the miles already sailed today count against today's
+ * run, so the ship never jumps back to where it was at dawn.
+ */
+export const setCourse = (
+  state: GameState,
+  destination: Location,
+  midDay?: MidDay,
+): SetCourseOutcome => {
+  const here = atMidDay(state, midDay)
+  if (isSamePlace(here.location, destination)) return { ok: false, error: 'already-there' }
+  const plan = planVoyage(here, destination)
+  if (!plan) return { ok: false, error: 'no-sea-path' }
+  const portId = dockedPort(here)
+  const seenMarkets = portId
+    ? { ...here.seenMarkets, [portId]: { day: here.day, stocks: here.market[portId] } }
+    : here.seenMarkets
+  const milesToday = here.voyage && midDay ? midDay.milesToday : 0
+  return {
+    ok: true,
+    state: {
+      ...here,
+      seenMarkets,
+      location: { kind: 'sea', at: shipPosition(here) },
+      voyage: { destination, course: startCourse(plan.path, milesToday) },
+    },
+  }
+}
+
+/** Days still to sail on the current voyage; 0 when not under way. */
+export const daysToGo = (state: GameState): number =>
+  state.voyage ? travelDays(milesLeft(state.voyage.course), state.shipSpeed) : 0
+
+/**
+ * One day passes for the whole world while the ship sails a day's distance
+ * along its course. On the last day it reaches the destination: a port to
+ * dock in, or a point at sea to lie at anchor.
+ */
+export const sailDay = (state: GameState): SailDayOutcome => {
+  const passed = passDay(state)
+  const { voyage } = state
+  if (!voyage) return { ...passed, arrived: undefined }
+  const course = sailCourse(voyage.course, state.shipSpeed)
+  const sailedToday = stretchOf(course.path, voyage.course.sailed, course.sailed)
+  const explored = revealAlong(state.explored, sailedToday, SIGHT_RANGE)
+  if (isCourseDone(course)) {
+    const { voyage: _done, ...rest } = passed.state
+    return {
+      state: { ...rest, explored, location: voyage.destination },
+      made: passed.made,
+      arrived: voyage.destination,
+    }
+  }
+  return {
+    state: {
+      ...passed.state,
+      explored,
+      location: { kind: 'sea', at: courseFix(course).at },
+      voyage: { ...voyage, course },
+    },
+    made: passed.made,
+    arrived: undefined,
+  }
+}
+
+/** Stops where the ship is, partway through the day if given, and lies at anchor at sea. */
+export const dropAnchor = (state: GameState, midDay?: MidDay): GameState => {
+  const { voyage: _stopped, ...rest } = atMidDay(state, midDay)
+  return rest
+}
+
+/** The longest voyage the game allows, a guard against a course that never ends. */
+const MAX_VOYAGE_DAYS = 365
+
+/**
+ * Sails all the way to a destination at once: every day at sea passes for
+ * the whole world (workshops included), and the ship arrives.
+ */
+export const sailTo = (state: GameState, destination: Location): SailOutcome => {
+  const plan = planVoyage(state, destination)
+  const set = setCourse(state, destination)
+  if (!set.ok) return set
+  if (!plan) return { ok: false, error: 'no-sea-path' }
+  let atSea = set.state
+  let made: ProductionReport = {}
+  for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
+    const sailed = sailDay(atSea)
+    atSea = sailed.state
+    made = addReports(made, sailed.made)
+    if (sailed.arrived) break
+  }
+  return { ok: true, state: atSea, plan, made }
+}
+
+/** Shorthand for a port as a destination. */
+export const toPort = (portId: PortId): Location => ({ kind: 'port', portId })
