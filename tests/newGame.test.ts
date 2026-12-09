@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest'
+import {
+  CAPTAIN_NAME_IDEAS,
+  cleanName,
+  DEFAULT_CAPTAIN,
+  MAX_NAME_LENGTH,
+  pickIdea,
+  SHIP_NAME_IDEAS,
+} from '../src/data/captain.ts'
+import { PORT_POSITIONS } from '../src/data/map.ts'
+import { isExplored } from '../src/engine/fog.ts'
+import {
+  createGame,
+  sailTo,
+  START_PORTS,
+  STARTING_PORT,
+  toPort,
+  type GameState,
+} from '../src/state/game.ts'
+import { deleteSave, loadGame, SAVE_KEY, saveGame, type SaveStorage } from '../src/state/save.ts'
+
+const memoryStorage = (): SaveStorage & { data: Map<string, string> } => {
+  const data = new Map<string, string>()
+  return {
+    data,
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => void data.set(key, value),
+    removeItem: (key) => void data.delete(key),
+  }
+}
+
+describe('new game setup', () => {
+  it('names the captain and the ship as typed', () => {
+    const game = createGame(1, { captainName: '  Ян   Сокіл ', shipName: 'Чайка' })
+    expect(game.captain).toEqual({ name: 'Ян Сокіл', shipName: 'Чайка' })
+  })
+
+  it('falls back to default names when left blank', () => {
+    expect(createGame(1, { captainName: '   ', shipName: '' }).captain).toEqual(DEFAULT_CAPTAIN)
+    expect(createGame(1).captain).toEqual(DEFAULT_CAPTAIN)
+  })
+
+  it('cuts names too long for the HUD', () => {
+    expect(cleanName('А'.repeat(60))).toHaveLength(MAX_NAME_LENGTH)
+  })
+
+  it('starts in the chosen port with its home waters known', () => {
+    for (const portId of START_PORTS) {
+      const game = createGame(7, { startPort: portId })
+      expect(game.location).toEqual(toPort(portId))
+      expect(isExplored(game.explored, PORT_POSITIONS[portId])).toBe(true)
+    }
+  })
+
+  it('starts in the default port when none is chosen', () => {
+    expect(createGame(7).location).toEqual(toPort(STARTING_PORT))
+  })
+
+  it('offers a different name each roll of the dice', () => {
+    expect(pickIdea(SHIP_NAME_IDEAS, 'Надія', () => 0)).not.toBe('Надія')
+    expect(CAPTAIN_NAME_IDEAS).toContain(pickIdea(CAPTAIN_NAME_IDEAS, '', () => 0.999))
+  })
+})
+
+describe('save', () => {
+  const voyaged = (): GameState => {
+    const start = {
+      ...createGame(3, { captainName: 'Ганна', startPort: 'genoa' }),
+      quietUntil: 1e9,
+    }
+    const outcome = sailTo(start, toPort('lisbon'))
+    if (!outcome.ok) throw new Error(outcome.error)
+    return outcome.state
+  }
+
+  it('brings back the same game after a voyage', () => {
+    const storage = memoryStorage()
+    const game = voyaged()
+    saveGame(storage, game)
+    expect(loadGame(storage)).toEqual(game)
+  })
+
+  it('has nothing to load before the first save or after deleting it', () => {
+    const storage = memoryStorage()
+    expect(loadGame(storage)).toBeUndefined()
+    saveGame(storage, createGame(1))
+    deleteSave(storage)
+    expect(loadGame(storage)).toBeUndefined()
+  })
+
+  it('ignores broken saves and saves from unknown versions', () => {
+    const storage = memoryStorage()
+    storage.setItem(SAVE_KEY, '{not json')
+    expect(loadGame(storage)).toBeUndefined()
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...createGame(1), version: 2 }))
+    expect(loadGame(storage)).toBeUndefined()
+    storage.setItem(SAVE_KEY, JSON.stringify({ version: createGame(1).version }))
+    expect(loadGame(storage)).toBeUndefined()
+  })
+
+  it('carries on when the browser refuses to store', () => {
+    const refusing: SaveStorage = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('full')
+      },
+      removeItem: () => undefined,
+    }
+    expect(() => saveGame(refusing, createGame(1))).not.toThrow()
+    expect(loadGame(refusing)).toBeUndefined()
+    expect(loadGame(undefined)).toBeUndefined()
+  })
+})
