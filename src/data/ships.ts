@@ -229,3 +229,9 @@ export const YARD_STOCK = { min: 1, max: 2, restockMinDays: 20, restockMaxDays: 
 /** Ducats for one cannon at any yard, and the share a yard pays to take one back. */
 export const CANNON_PRICE = 200
 export const CANNON_BUYBACK_SHARE = 0.5
+
+/** A full repair, from a wrecked hull to new, costs this share of the ship's price. */
+export const FULL_REPAIR_SHARE = 0.25
+
+/** Each day a ship costs this share of her price in upkeep: tar, rigging, anchors, harbour dues. */
+export const DAILY_UPKEEP_SHARE = 0.001

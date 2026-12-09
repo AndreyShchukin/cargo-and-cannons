@@ -34,6 +34,9 @@ export const App = () => {
           onBuyShip={shipyard.buy}
           onOrderShip={shipyard.order}
           onCollectShip={shipyard.collect}
+          onBuyCannons={shipyard.buyCannons}
+          onSellCannons={shipyard.sellCannons}
+          onRepair={shipyard.repair}
           onWaitDay={nextDay}
           onClose={sea.closePort}
         />

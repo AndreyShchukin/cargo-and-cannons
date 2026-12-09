@@ -13,7 +13,13 @@ import { withRng, type RngState } from '../engine/rng.ts'
 import { advanceFleet, createFleet, type Fleet } from '../engine/fleet.ts'
 import {
   advanceYards,
+  buyCannons,
   buyReadyShip,
+  payUpkeep,
+  repairShip,
+  sellCannons,
+  type CannonError,
+  type RepairError,
   collectOrder,
   createShip,
   createYards,
@@ -204,7 +210,11 @@ export const passDay = (state: GameState): DayOutcome => {
     yards: advanceYards(state.yards, day, rng),
   }))
   const { estate, made } = produceDay(state.estate)
-  return { state: { ...state, day, market, fleet, yards, rngState, estate }, made }
+  const { player, ship } = payUpkeep(state.player, state.ship)
+  return {
+    state: { ...state, day, market, fleet, yards, rngState, estate, player, ship },
+    made,
+  }
 }
 
 export const advanceDay = (state: GameState): GameState => passDay(state).state
@@ -300,6 +310,33 @@ export const orderShipHere = (state: GameState, type: ShipTypeId): ShipyardOutco
   if (!result.ok) return result
   return { ok: true, state: { ...state, player: result.player, order: result.order } }
 }
+
+export type RefitOutcome<E> = { ok: true; state: GameState } | { ok: false; error: E | AtSeaError }
+
+const refit =
+  <E>(
+    run: (
+      player: Player,
+      ship: OwnedShip,
+      quantity: number,
+    ) => { ok: true; player: Player; ship: OwnedShip } | { ok: false; error: E },
+  ) =>
+  (state: GameState, quantity: number): RefitOutcome<E> => {
+    if (!dockedPort(state)) return { ok: false, error: 'at-sea' }
+    const result = run(state.player, state.ship, quantity)
+    if (!result.ok) return result
+    return { ok: true, state: { ...state, player: result.player, ship: result.ship } }
+  }
+
+/** Buy cannons at this port's yard into empty gun ports. */
+export const buyCannonsHere = refit<CannonError>(buyCannons)
+
+/** Sell cannons back to this port's yard. */
+export const sellCannonsHere = refit<CannonError>(sellCannons)
+
+/** Mend the hull at this port's yard, as far as the purse allows. */
+export const repairHere = (state: GameState): RefitOutcome<RepairError> =>
+  refit<RepairError>((player, ship) => repairShip(player, ship))(state, 1)
 
 /** Take the ordered ship in the port that built her. */
 export const collectShipHere = (state: GameState): ShipyardOutcome => {

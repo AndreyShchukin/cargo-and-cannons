@@ -5,7 +5,7 @@ import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
-import type { ShipyardError } from '../engine/shipyard.ts'
+import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import type { PortId } from '../data/ports.ts'
 import {
@@ -14,6 +14,10 @@ import {
   buyWorkshopHere,
   hearRumour,
   buyShipHere,
+  buyCannonsHere,
+  sellCannonsHere,
+  repairHere,
+  type RefitOutcome,
   collectShipHere,
   orderShipHere,
   type ShipyardOutcome,
@@ -74,6 +78,15 @@ const SHIPYARD_ERROR_TEXT = {
   'not-ready': 'Корабель ще будують.',
   'at-sea': 'Верф є лише в порту.',
 } as const satisfies Record<ShipyardError | AtSeaError, string>
+
+const REFIT_ERROR_TEXT = {
+  'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
+  'no-free-gun-ports': 'Усі гарматні порти вже зайняті.',
+  'not-enough-cannons': 'Стільки гармат на борту немає.',
+  'not-enough-gold': 'Не вистачає грошей.',
+  'hull-sound': 'Корпус цілий, лагодити нічого.',
+  'at-sea': 'Верф є лише в порту.',
+} as const satisfies Record<CannonError | RepairError | AtSeaError, string>
 
 const STORAGE_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
@@ -217,7 +230,35 @@ export const useGame = () => {
     setNotice({ tone: 'info', text: success(outcome.state) })
   }
 
+  const applyRefit = <E extends CannonError | RepairError>(
+    outcome: RefitOutcome<E>,
+    success: (state: GameState) => string,
+  ) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: REFIT_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state)
+    setNotice({ tone: 'info', text: success(outcome.state) })
+  }
+
   const shipyard = {
+    buyCannons: (quantity: number) =>
+      applyRefit(
+        buyCannonsHere(game, quantity),
+        (state) => `Гармат на борту: ${state.ship.cannons}.`,
+      ),
+    sellCannons: (quantity: number) =>
+      applyRefit(
+        sellCannonsHere(game, quantity),
+        (state) => `Гармати продано. На борту: ${state.ship.cannons}.`,
+      ),
+    repair: () =>
+      applyRefit(repairHere(game), (state) =>
+        state.ship.hull === SHIP_TYPES[state.ship.type].hull
+          ? 'Корпус як новий.'
+          : 'Залатали скільки вистачило грошей.',
+      ),
     buy: (type: ShipTypeId) =>
       applyShipyard(
         buyShipHere(game, type),
