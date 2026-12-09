@@ -412,3 +412,314 @@
     opacity: 0;
   }
 }
+
+/* Sea battle: ships rocking, closing and slipping aside; guns, balls, splashes, steel. */
+@keyframes battle-rock {
+  0%,
+  100% {
+    transform: rotate(-1.6deg) translateY(0);
+  }
+  50% {
+    transform: rotate(1.6deg) translateY(1px);
+  }
+}
+@keyframes battle-swell {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-40px);
+  }
+}
+@keyframes battle-cloud {
+  from {
+    transform: translateX(-30px);
+  }
+  to {
+    transform: translateX(30px);
+  }
+}
+@keyframes battle-advance {
+  0% {
+    transform: translateX(0);
+  }
+  30%,
+  72% {
+    transform: translateX(var(--dx));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes battle-dodge {
+  0% {
+    transform: translate(0, 0);
+  }
+  32%,
+  60% {
+    transform: translate(var(--dx), 3px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+@keyframes battle-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes battle-smoke {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(2);
+  }
+}
+@keyframes battle-ball {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  4% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(calc(var(--bx) / 2), calc(var(--by) / 2 - 12px));
+  }
+  95% {
+    opacity: 1;
+    transform: translate(var(--bx), var(--by));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--bx), var(--by));
+  }
+}
+@keyframes battle-splash {
+  0% {
+    transform: scaleY(0);
+    opacity: 1;
+  }
+  35% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+}
+@keyframes battle-splinter {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0);
+  }
+  5% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) rotate(160deg);
+  }
+}
+@keyframes battle-hook {
+  from {
+    stroke-dashoffset: 60;
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  60% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes battle-clash {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6) rotate(0);
+  }
+  15%,
+  45%,
+  75% {
+    opacity: 1;
+    transform: scale(1.1) rotate(8deg);
+  }
+  30%,
+  60%,
+  90% {
+    opacity: 0.6;
+    transform: scale(0.9) rotate(-8deg);
+  }
+}
+@keyframes battle-float {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  15%,
+  80% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes battle-smoke-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  20% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-6px, -26px) scale(2.2);
+  }
+}
+@keyframes battle-sink {
+  0% {
+    transform: translateY(0) rotate(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(34px) rotate(-14deg);
+    opacity: 0.15;
+  }
+}
+@keyframes battle-sail-away {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(130px);
+    opacity: 0;
+  }
+}
+@keyframes battle-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.battle-rock {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: battle-rock 2.6s ease-in-out infinite;
+}
+.battle-swell {
+  animation: battle-swell 6s linear infinite;
+}
+.battle-cloud {
+  animation: battle-cloud 30s ease-in-out infinite alternate;
+}
+.battle-advance {
+  animation: battle-advance 2.2s ease-in-out both;
+}
+.battle-dodge {
+  animation: battle-dodge 2.2s ease-in-out both;
+}
+.battle-flash,
+.battle-smoke {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+.battle-flash {
+  animation: battle-flash 0.35s ease-out both;
+}
+.battle-smoke {
+  animation: battle-smoke 1.3s ease-out both;
+}
+.battle-ball {
+  opacity: 0;
+  animation: battle-ball 0.5s linear both;
+}
+.battle-splash {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
+  animation: battle-splash 0.7s ease-out both;
+}
+.battle-splinter {
+  opacity: 0;
+  animation: battle-splinter 0.6s ease-out both;
+}
+.battle-hook {
+  opacity: 0;
+  animation: battle-hook 1.2s ease-out both;
+}
+.battle-clash {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: battle-clash 1s ease-in-out both;
+}
+.battle-float {
+  opacity: 0;
+  animation: battle-float 1.6s ease-out both;
+}
+.battle-smoke-rise {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: battle-smoke-rise 2.1s ease-out infinite;
+}
+.battle-sink {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: battle-sink 3s ease-in 0.3s both;
+}
+.battle-sail-away {
+  animation: battle-sail-away 4s ease-in 0.3s both;
+}
+.battle-fade-in {
+  animation: battle-fade-in 0.6s ease-out 0.4s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-rock,
+  .battle-swell,
+  .battle-cloud,
+  .battle-advance,
+  .battle-dodge,
+  .battle-smoke-rise,
+  .battle-sink,
+  .battle-sail-away,
+  .battle-fade-in {
+    animation: none;
+  }
+  .battle-fx {
+    display: none;
+  }
+  .battle-float {
+    animation: none;
+    opacity: 1;
+  }
+}
