@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import { screenFraction, viewBoxOf } from './mapView.ts'
-import { MAP_HEIGHT, MAP_WIDTH, project, unproject, type MapPoint } from './projection.ts'
+import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { WAVE_SPOTS } from './seaDecor.ts'
 import { useMapView } from './useMapView.ts'
 import { MapAmbience } from './MapAmbience.tsx'
@@ -22,11 +22,10 @@ import { ShipMarker } from './ShipMarker.tsx'
 import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './StatesLayer.tsx'
 import { portLabel } from './labels.ts'
 import { MapText } from './MapText.tsx'
-import { FogLayer, SIGHT_STEP } from './FogLayer.tsx'
+import { SightLayer, SIGHT_STEP } from './SightLayer.tsx'
 import { MapTooltip } from './MapTooltip.tsx'
 import type { Spot } from './tooltipPlacement.ts'
 import { MAP_CURSOR, PICK_CURSOR } from './cursors.ts'
-import { exploredCells, isExploredCell, type FogMask } from '../../engine/fog.ts'
 import type { NpcId } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
@@ -52,7 +51,8 @@ type SeaMapProps = {
   /** A cross on the map: a destination at sea. */
   mark?: MapPoint | undefined
   /** What the player has seen; the rest of the map is under fog. Omitted, there is no fog. */
-  explored?: FogMask | undefined
+  /** Haze the chart beyond what the lookout sees from the ship. */
+  hasSight?: boolean
   /** Port under the pointer; the map shows `renderTooltip` beside it. */
   hoveredPortId?: PortId | undefined
   onHoverPort?: (portId: PortId | undefined) => void
@@ -72,12 +72,6 @@ type SeaMapProps = {
   isStill?: boolean
 }
 
-/** Wave marks only in waters the player has seen; with no fog, all of them. */
-const visibleWaves = (cells: Uint8Array | undefined): readonly MapPoint[] => {
-  if (cells === undefined) return WAVE_SPOTS
-  return WAVE_SPOTS.filter((spot) => isExploredCell(cells, unproject(spot)))
-}
-
 const pathPoints = (path: readonly MapPoint[]): string =>
   path.map(({ x, y }) => `${x},${y}`).join(' ')
 
@@ -89,7 +83,7 @@ export const SeaMap = ({
   onSelectPort,
   onSeaClick,
   mark,
-  explored,
+  hasSight = false,
   hoveredPortId,
   onHoverPort,
   renderTooltip,
@@ -117,11 +111,6 @@ export const SeaMap = ({
   const sightX = Math.round(ship.at.x / SIGHT_STEP) * SIGHT_STEP
   const sightY = Math.round(ship.at.y / SIGHT_STEP) * SIGHT_STEP
   const sight = useMemo(() => ({ x: sightX, y: sightY }), [sightX, sightY])
-  const cells = useMemo(
-    () => (explored !== undefined ? exploredCells(explored) : undefined),
-    [explored],
-  )
-  const waves = useMemo(() => visibleWaves(cells), [cells])
   /** The mouse over the map, in pixels; kept without re-rendering the chart. */
   const pointer = useRef<Spot | undefined>(undefined)
 
@@ -155,7 +144,7 @@ export const SeaMap = ({
       onPointerDown={notePointer}
       onPointerLeave={() => (pointer.current = undefined)}
     >
-      <StaticChart viewBox={viewBoxOf(view)} explored={explored} sight={sight} />
+      <StaticChart viewBox={viewBoxOf(view)} sight={hasSight ? sight : undefined} />
       <svg
         ref={svgRef}
         viewBox={viewBoxOf(view)}
@@ -173,7 +162,7 @@ export const SeaMap = ({
           </clipPath>
         </defs>
         <g clipPath={`url(#${LIVE_CLIP})`}>
-          <MapAmbience waves={waves} />
+          <MapAmbience waves={WAVE_SPOTS} />
           {path && (
             <polyline
               points={pathPoints(path)}
@@ -213,7 +202,6 @@ export const SeaMap = ({
               isCurrent={portId === currentPortId}
               isSelected={portId === selectedPortId}
               hasWorkshop={workshopPortIds.includes(portId)}
-              isRumour={cells !== undefined && !isExploredCell(cells, PORT_POSITIONS[portId])}
               onSelect={onSelectPort}
               onHover={onHoverPort}
               hitRadius={hitRadius}
@@ -252,16 +240,15 @@ const LIVE_CLIP = 'map-live'
 
 type StaticChartProps = {
   viewBox: string
-  explored: FogMask | undefined
   sight: MapPoint | undefined
 }
 
 /**
  * Everything on the chart that does not move: the sheet, coasts, borders,
- * names and fog. It sits under the live layer and is redrawn only when the
- * view or the fog changes, never because a wave or the ship moved.
+ * names and the lookout's haze. It sits under the live layer and is redrawn only when the
+ * view or the lookout's spot changes, never because a wave or the ship moved.
  */
-const StaticChart = memo(({ viewBox, explored, sight }: StaticChartProps) => (
+const StaticChart = memo(({ viewBox, sight }: StaticChartProps) => (
   <svg
     viewBox={viewBox}
     className="pointer-events-none absolute inset-0 block h-full w-full select-none"
@@ -287,10 +274,10 @@ const StaticChart = memo(({ viewBox, explored, sight }: StaticChartProps) => (
         strokeWidth="0.7"
         strokeLinejoin="round"
       />
+      {sight && <SightLayer sight={sight} />}
       <NatureLabels />
       <StateLabels />
       <CapitalMarkers />
-      {explored !== undefined && <FogLayer explored={explored} sight={sight} />}
       <CompassRose />
       <ScaleBar />
       <Cartouche />
@@ -349,7 +336,6 @@ type PortMarkerProps = {
   isSelected: boolean
   hasWorkshop: boolean
   /** Known only by hearsay: the player has not seen its waters yet. */
-  isRumour: boolean
   onSelect: (portId: PortId) => void
   onHover: ((portId: PortId | undefined) => void) | undefined
   /** Reach of a tap around the port, in map units. */
@@ -357,8 +343,7 @@ type PortMarkerProps = {
 }
 
 const PortMarker = (props: PortMarkerProps) => {
-  const { portId, isCurrent, isSelected, hasWorkshop, isRumour, onSelect, onHover, hitRadius } =
-    props
+  const { portId, isCurrent, isSelected, hasWorkshop, onSelect, onHover, hitRadius } = props
   const isTouch = useRef(false)
   const { x, y } = project(PORT_POSITIONS[portId])
   return (
@@ -369,7 +354,6 @@ const PortMarker = (props: PortMarkerProps) => {
       aria-pressed={isSelected}
       className="outline-none"
       style={{ cursor: PICK_CURSOR }}
-      opacity={isRumour ? 0.6 : 1}
       onPointerDown={(event) => (isTouch.current = event.pointerType !== 'mouse')}
       onClick={(event) => {
         event.stopPropagation()

@@ -14,8 +14,14 @@ export const RESCUE_STAKE = 150
 /** Ducats a day per sailor. */
 export const SAILOR_WAGE = 1
 
-/** A ship short of hands sails no slower than this share of her speed. */
-export const SHORT_CREW_SPEED = 0.5
+/**
+ * Nautical miles a day a ship short of hands drifts: too few to work the
+ * sails, she goes with wind and current towards the nearest harbour.
+ */
+export const DRIFT_SPEED = 15
+
+/** Hands signed on beyond the least a new captain needs, so one storm does not leave her drifting. */
+export const SPARE_SAILORS = 2
 
 /** Each day the wages go unpaid in port, this share of the sailors walks off (at least one). */
 export const DESERTION_SHARE = 0.2

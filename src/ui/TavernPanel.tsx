@@ -215,11 +215,11 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
           className={SMALL_BUTTON}
         >
           +
-          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
-            <Coin className="h-3.5 w-3.5" />
-            {SAILOR_HIRE_PRICE}
-          </span>
         </button>
+        <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-stone-500">
+          по <Coin className="h-3.5 w-3.5" />
+          {SAILOR_HIRE_PRICE}
+        </span>
         {isShort && hirable > 0 && (
           <button
             type="button"
@@ -232,7 +232,7 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
       </div>
       <p className="text-xs text-stone-500">
         {isShort
-          ? `Потрібно щонайменше ${min}, інакше корабель іде повільніше. `
+          ? `Потрібно щонайменше ${min}, інакше корабель не вийде з порту. `
           : `Мінімум для корабля ${min}. `}
         Охочих у таверні сьогодні: {left}.
       </p>

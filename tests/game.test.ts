@@ -16,6 +16,7 @@ import {
   planVoyage,
   daysToGo,
   dropAnchor,
+  isDrifting,
   sailDay,
   sailTo,
   sellGoods,
@@ -32,6 +33,8 @@ import { isExplored } from '../src/engine/fog.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { createEstate } from '../src/engine/production.ts'
 import { fixAlong } from '../src/engine/voyage.ts'
+import { SHIP_TYPES } from '../src/data/ships.ts'
+import { DRIFT_SPEED } from '../src/data/crew.ts'
 
 /** A new game whose pirates leave the ship alone, for tests about other things. */
 const createGame = (seed: number) => ({ ...newGame(seed), quietUntil: 1e9 })
@@ -267,7 +270,10 @@ describe('workshops in the game', () => {
 
   /** A rich player in Gdansk who owns the distillery and has 100 grain in the hold. */
   const distilleryOwner = (): GameState => {
-    const inGdansk = { ...sailed(createGame(5), 'gdansk') }
+    const start = createGame(5)
+    // A full crew: storms or sickness on the long way must not leave her drifting elsewhere.
+    const manned = { ...start, crew: { sailors: SHIP_TYPES[start.ship.type].crew.max } }
+    const inGdansk = { ...sailed(manned, 'gdansk') }
     // An empty hold: a wreck on the way may have filled it with free goods.
     const player = { ...inGdansk.player, gold: 10_000, cargo: emptyCargo() }
     const rich = { ...inGdansk, player }
@@ -314,5 +320,48 @@ describe('workshops in the game', () => {
     const stocked = expectDone(storeGoodsHere(distilleryOwner(), 'grain', 100))
     const state = advanceDay(stocked)
     expect(JSON.parse(JSON.stringify(state))).toEqual(state)
+  })
+})
+
+describe('a ship short of hands', () => {
+  /** Off the Portuguese coast with too few sailors, pirates kept away. */
+  const shortAtSea = (): GameState => {
+    const game = { ...createGame(1), quietUntil: 1e9 }
+    return {
+      ...game,
+      crew: { sailors: SHIP_TYPES[game.ship.type].crew.min - 1 },
+      location: { kind: 'sea', at: { lat: 39.2, lon: -10.2 } },
+    }
+  }
+
+  it('cannot leave port', () => {
+    const game = createGame(1)
+    const short = { ...game, crew: { sailors: SHIP_TYPES[game.ship.type].crew.min - 1 } }
+    expect(setCourse(short, toPort('antwerp'))).toEqual({ ok: false, error: 'short-handed' })
+  })
+
+  it('at sea only drifts, slowly, to the nearest port, and cannot be steered or anchored', () => {
+    const drifting = expectCourse(setCourse(shortAtSea(), toPort('antwerp')))
+    expect(isDrifting(drifting)).toBe(true)
+    expect(drifting.voyage?.destination).toEqual(toPort('lisbon'))
+    expect(drifting.shipSpeed).toBe(DRIFT_SPEED)
+    expect(setCourse(drifting, toPort('genoa'))).toEqual({ ok: false, error: 'drifting' })
+    expect(dropAnchor(drifting)).toBe(drifting)
+  })
+
+  it('reaches that port after days of drifting', () => {
+    const drifting = expectCourse(setCourse(shortAtSea(), toPort('antwerp')))
+    const arrived = expectSailed(sailTo(drifting, toPort('antwerp'))).state
+    expect(arrived.location).toEqual(toPort('lisbon'))
+    expect(arrived.day - drifting.day).toBeGreaterThan(1)
+  })
+
+  it('starts drifting the day she loses hands under way', () => {
+    const game = createGame(1)
+    const underWay = expectCourse(setCourse(game, toPort('antwerp')))
+    const short = { ...underWay, crew: { sailors: SHIP_TYPES[game.ship.type].crew.min - 1 } }
+    const next = sailDay(short).state
+    expect(isDrifting(next)).toBe(true)
+    expect(next.voyage?.destination).toEqual(toPort('lisbon'))
   })
 })

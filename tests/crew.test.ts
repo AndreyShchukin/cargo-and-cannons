@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { OFFICERS, RESCUE_STAKE, SAILOR_HIRE_PRICE, SAILOR_POOL } from '../src/data/crew.ts'
+import {
+  DRIFT_SPEED,
+  OFFICERS,
+  RESCUE_STAKE,
+  SAILOR_HIRE_PRICE,
+  SAILOR_POOL,
+  SPARE_SAILORS,
+} from '../src/data/crew.ts'
 import { PORT_IDS, type PortId } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import {
   crewSpeedFactor,
+  isShortHanded,
   dailyWages,
   dismissSailors,
   fitCrew,
@@ -113,10 +121,13 @@ describe('officers', () => {
 })
 
 describe('a short-handed ship', () => {
-  it('sails slower, down to half speed with nobody aboard', () => {
-    expect(crewSpeedFactor({ sailors: SHIP_TYPES.hoy.crew.min }, 'hoy')).toBe(1)
-    expect(crewSpeedFactor({ sailors: 3 }, 'hoy')).toBeCloseTo(0.75)
-    expect(shipSpeedWith({ sailors: 0 }, 'hoy')).toBe(Math.round(SHIP_TYPES.hoy.speed / 2))
+  it('only drifts below her least crew, navigator or not', () => {
+    const navigator = { role: 'navigator', name: 'Ян' } as const
+    expect(isShortHanded({ sailors: SHIP_TYPES.hoy.crew.min }, 'hoy')).toBe(false)
+    expect(isShortHanded({ sailors: SHIP_TYPES.hoy.crew.min - 1 }, 'hoy')).toBe(true)
+    expect(shipSpeedWith({ sailors: SHIP_TYPES.hoy.crew.min }, 'hoy')).toBe(SHIP_TYPES.hoy.speed)
+    expect(shipSpeedWith({ sailors: 3, navigator }, 'hoy')).toBe(DRIFT_SPEED)
+    expect(shipSpeedWith({ sailors: 0 }, 'galleon')).toBe(DRIFT_SPEED)
   })
 
   it('puts hands ashore that a smaller ship cannot berth', () => {
@@ -142,12 +153,12 @@ describe('wages', () => {
 })
 
 describe('the crew in the game', () => {
-  it('starts with the hoy’s least crew and is hired in the port', () => {
+  it('starts with the hoy’s least crew and two spare hands, and is hired in the port', () => {
     const game = createGame(2)
-    expect(game.crew.sailors).toBe(SHIP_TYPES.hoy.crew.min)
+    expect(game.crew.sailors).toBe(SHIP_TYPES.hoy.crew.min + SPARE_SAILORS)
     const hired = hireSailorsHere(game, 2)
     if (!hired.ok) throw new Error(hired.error)
-    expect(hired.state.crew.sailors).toBe(SHIP_TYPES.hoy.crew.min + 2)
+    expect(hired.state.crew.sailors).toBe(SHIP_TYPES.hoy.crew.min + SPARE_SAILORS + 2)
     expect(passDay(hired.state).state.player.gold).toBeLessThan(hired.state.player.gold)
   })
 
