@@ -146,3 +146,6 @@ export const PORT_FROM = {
   bergen: 'з Бергена',
   istanbul: 'зі Стамбула',
 } as const satisfies Record<PortId, string>
+
+/** «до Генуї»: where travellers are bound. */
+export const portTo = (portId: PortId): string => `до ${PORT_FROM[portId].replace(/^зі? /, '')}`

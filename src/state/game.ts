@@ -1,3 +1,10 @@
+import {
+  boardPassengers,
+  landPassengers,
+  passengersIn,
+  type FarePaid,
+  type PassageError,
+} from '../engine/passengers.ts'
 import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import type { GoodId } from '../data/goods.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
@@ -215,6 +222,8 @@ export type SailDayOutcome = {
   chaseEnded?: ChaseEnd
   /** Set on the day the bank's men took what it was owed. */
   seized?: Seizure
+  /** Fares paid by travellers who went ashore on arrival. */
+  fares?: FarePaid[]
 }
 
 /** The ship the player hunts, and how many days the chase has lasted. */
@@ -235,6 +244,8 @@ export type SailOutcome =
       made: ProductionReport
       /** Set when the bank's men met the ship in port. */
       seized?: Seizure
+      /** Fares paid by travellers who went ashore on arrival. */
+      fares?: FarePaid[]
     }
   | { ok: false; error: SetCourseError }
 
@@ -438,6 +449,18 @@ export const hearRumour = (state: GameState, about: PortId): RumourOutcome => {
       },
     },
   }
+}
+
+export type PassageOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: PassageError | AtSeaError }
+
+/** Takes a group of travellers from this tavern aboard. */
+export const boardPassengersHere = (state: GameState, id: string): PassageOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = boardPassengers(state.player, passengersIn(portId, state.day), id)
+  return result.ok ? { ok: true, state: { ...state, player: result.player } } : result
 }
 
 export type ShipyardOutcome =
@@ -654,7 +677,11 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
   if (isCourseDone(course)) {
     const { voyage: _done, ...rest } = passed.state
     const isHome = voyage.destination.kind === 'port'
-    const rescued = isHome ? rescueBroke(rest.player, rest.crew, rest.ship.type) : rest
+    const landed =
+      voyage.destination.kind === 'port'
+        ? landPassengers(rest.player, voyage.destination.portId, rest.day)
+        : { player: rest.player, paid: [] }
+    const rescued = isHome ? rescueBroke(landed.player, rest.crew, rest.ship.type) : rest
     // Safe in harbour, no pirate can follow her in.
     const [fleet, rngState] = isHome
       ? withRng(rest.rngState, (rng) => callOffChases(rest.fleet, rng))
@@ -678,6 +705,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       deserted: passed.deserted,
       event: undefined,
       ...(settled.seized && { seized: settled.seized }),
+      ...(landed.paid.length > 0 && { fares: landed.paid }),
     }
   }
   const at = courseFix(course).at
@@ -821,15 +849,17 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   let atSea = set.state
   let made: ProductionReport = {}
   let seized: Seizure | undefined
+  let fares: FarePaid[] | undefined
   for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
     const sailed = sailDay(atSea)
     atSea = sailed.state
     made = addReports(made, sailed.made)
     seized = sailed.seized ?? seized
+    fares = sailed.fares ?? fares
     // A pirate alongside stops the passage: the player must deal with her first.
     if (sailed.arrived || atSea.encounter) break
   }
-  return { ok: true, state: atSea, plan, made, ...(seized && { seized }) }
+  return { ok: true, state: atSea, plan, made, ...(seized && { seized }), ...(fares && { fares }) }
 }
 
 /** Shorthand for a port as a destination. */

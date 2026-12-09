@@ -38,6 +38,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     sell,
     buyWorkshop,
     hearRumour,
+    boardPassengers,
     store,
     take,
     nextDay,
@@ -61,6 +62,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onStore={store}
           onTake={take}
           onHearRumour={hearRumour}
+          onBoardPassengers={boardPassengers}
           crewActions={crew}
           bankActions={bank}
           onBuyShip={shipyard.buy}

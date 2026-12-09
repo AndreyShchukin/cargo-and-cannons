@@ -1,4 +1,5 @@
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
+import { portTo } from '../../data/ports.ts'
 import { cargoLoad, type Player } from '../../engine/trade.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { PARCHMENT_CARD } from '../theme.ts'
@@ -8,6 +9,7 @@ type HoldCardProps = { player: Player; onClose: () => void }
 /** What the ship carries, opened by clicking the ship on the map. */
 export const HoldCard = ({ player, onClose }: HoldCardProps) => {
   const lots = GOOD_IDS.filter((id) => player.cargo[id].quantity > 0)
+  const passengers = player.passengers ?? []
   return (
     <div className={`${PARCHMENT_CARD} flex flex-col gap-2 px-4 py-3 font-serif`}>
       <div className="flex items-baseline justify-between">
@@ -25,7 +27,17 @@ export const HoldCard = ({ player, onClose }: HoldCardProps) => {
         {formatAmount(cargoLoad(player))} / {formatAmount(player.holdCapacity)} місць ·{' '}
         {formatDucats(player.gold)}
       </p>
-      {lots.length === 0 ? (
+      {passengers.length > 0 && (
+        <ul className="text-sm">
+          {passengers.map((passage) => (
+            <li key={passage.id} className="flex justify-between gap-3 tabular-nums">
+              <span className="text-stone-900">Пасажири {portTo(passage.to)}</span>
+              <span>{passage.count} ос.</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {lots.length === 0 && passengers.length === 0 ? (
         <p className="text-sm text-stone-500">Порожньо.</p>
       ) : (
         <ul className="text-sm">
