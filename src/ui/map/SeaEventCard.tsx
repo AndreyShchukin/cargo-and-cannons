@@ -50,6 +50,9 @@ const describe = (event: SeaEvent): Description => {
                 `Хвиля змила: ${GOODS[event.washedOverboard.goodId].name}, ${formatAmount(event.washedOverboard.quantity)} од.`,
               ]
             : []),
+          ...(event.sailorsLost
+            ? [`Хвилями змило за борт: ${formatAmount(event.sailorsLost)} матр.`]
+            : []),
           'Завтра корабель пройде вдвічі менше',
         ],
       }

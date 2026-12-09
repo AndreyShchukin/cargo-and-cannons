@@ -77,6 +77,16 @@ describe('what events do', () => {
     expect(after.player.cargo.wine.quantity).toBe(43)
     expect(applySeaEvent(base, { kind: 'storm', hullLost: 999 }).ship.hull).toBe(1)
     expect(runAfter(event)).toBe(0.5)
+    expect(applySeaEvent(base, { kind: 'storm', hullLost: 1, sailorsLost: 2 }).crew.sailors).toBe(8)
+  })
+
+  it('a storm sometimes washes a few sailors overboard, never more than a tenth', () => {
+    const lost = rollMany(voyager()).flatMap((event) =>
+      event.kind === 'storm' ? [event.sailorsLost ?? 0] : [],
+    )
+    expect(lost.some((n) => n > 0)).toBe(true)
+    expect(lost.some((n) => n === 0)).toBe(true)
+    expect(Math.max(...lost)).toBeLessThanOrEqual(1)
   })
 
   it('a navigator halves storm damage', () => {

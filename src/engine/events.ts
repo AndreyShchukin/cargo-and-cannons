@@ -9,6 +9,8 @@ import {
   STORM_CARGO_LOSS,
   STORM_CHANCE_NORTH,
   STORM_CHANCE_SOUTH,
+  STORM_CREW_CHANCE,
+  STORM_CREW_LOSS,
   STORM_HULL_DAMAGE,
   STORM_RUN,
   STORMY_LATITUDE,
@@ -29,7 +31,7 @@ export type GoodsLot = { goodId: GoodId; quantity: number }
 
 /** Something that happened at sea, with what it did to the ship. */
 export type SeaEvent =
-  | { kind: 'storm'; hullLost: number; washedOverboard?: GoodsLot }
+  | { kind: 'storm'; hullLost: number; washedOverboard?: GoodsLot; sailorsLost?: number }
   | { kind: 'wreck'; found: GoodsLot }
   | { kind: 'wreck'; gold: number }
   | { kind: 'sickness'; sick: number }
@@ -67,11 +69,17 @@ const storm = (voyager: Voyager, rng: Rng): SeaEvent => {
   const { ship, crew, player } = voyager
   const share = between(rng, STORM_HULL_DAMAGE) * (crew.navigator ? 0.5 : 1)
   const hullLost = Math.min(ship.hull - 1, Math.round(SHIP_TYPES[ship.type].hull * share))
+  const crewCap = Math.ceil(crew.sailors / 10)
+  const sailorsLost =
+    crew.sailors > 0 && rng() < STORM_CREW_CHANCE
+      ? Math.min(crewCap, randomInt(rng, STORM_CREW_LOSS.min, STORM_CREW_LOSS.max))
+      : 0
+  const lostHands = sailorsLost > 0 ? { sailorsLost } : {}
   const goodId = rng() < STORM_CARGO_CHANCE ? pick(rng, goodsAboard(player)) : undefined
-  if (!goodId) return { kind: 'storm', hullLost }
+  if (!goodId) return { kind: 'storm', hullLost, ...lostHands }
   const held = player.cargo[goodId].quantity
   const quantity = Math.max(1, Math.round(held * between(rng, STORM_CARGO_LOSS)))
-  return { kind: 'storm', hullLost, washedOverboard: { goodId, quantity } }
+  return { kind: 'storm', hullLost, washedOverboard: { goodId, quantity }, ...lostHands }
 }
 
 const wreck = (voyager: Voyager, rng: Rng): SeaEvent => {
@@ -120,13 +128,14 @@ export const applySeaEvent = (voyager: Aftermath, event: SeaEvent): Aftermath =>
   switch (event.kind) {
     case 'storm': {
       const battered = { ...ship, hull: Math.max(1, ship.hull - event.hullLost) }
+      const thinned = { ...crew, sailors: Math.max(0, crew.sailors - (event.sailorsLost ?? 0)) }
       const lost = event.washedOverboard
-      if (!lost) return { player, ship: battered, crew }
+      if (!lost) return { player, ship: battered, crew: thinned }
       const lot = removeFromLot(player.cargo[lost.goodId], lost.quantity)
       return {
         player: { ...player, cargo: { ...player.cargo, [lost.goodId]: lot } },
         ship: battered,
-        crew,
+        crew: thinned,
       }
     }
     case 'wreck': {

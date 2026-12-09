@@ -17,6 +17,10 @@ export const STORM_CARGO_CHANCE = 0.5
 export const STORM_CARGO_LOSS = { min: 0.1, max: 0.3 } as const
 
 /** Share of a day's run the ship makes the day after a storm, and the day after a fair wind. */
+/** Chance a storm washes sailors overboard, and how many at most (never more than a tenth of the crew, rounded up). */
+export const STORM_CREW_CHANCE = 0.4
+export const STORM_CREW_LOSS = { min: 1, max: 3 } as const
+
 export const STORM_RUN = 0.5
 export const FAIR_WIND_RUN = 1.5
 
