@@ -34,19 +34,39 @@ export const showsWholeMap = (view: MapView): boolean =>
 /** Share of a screen left empty around the sheet that still opens on the whole map. */
 const MAX_OPENING_MARGIN = 0.3
 
-const clampAxis = (start: number, size: number, sheet: number): number =>
-  size >= sheet ? (sheet - size) / 2 : Math.min(sheet - size, Math.max(0, start))
+/**
+ * How far past the edge of the sheet the view may slide, as a share of the
+ * view, so a port under a card laid over the map can be dragged clear.
+ */
+export const PAN_SLACK = 0.2
 
-/** Keeps the view on the map; a view bigger than the sheet keeps the sheet in the middle. */
+const clampAxis = (start: number, size: number, sheet: number): number => {
+  const slack = size * PAN_SLACK
+  return Math.min(
+    Math.max(0, sheet - size) + slack,
+    Math.max(Math.min(0, sheet - size) - slack, start),
+  )
+}
+
+/** Keeps the view on the map, give or take a little slack at the edges. */
 const clampToMap = (view: MapView): MapView => ({
   ...view,
   x: clampAxis(view.x, view.width, MAP_WIDTH),
   y: clampAxis(view.y, view.height, MAP_HEIGHT),
 })
 
+/** Without slack: where a view centred on a point stops at the edges of the sheet. */
+const snapAxis = (start: number, size: number, sheet: number): number =>
+  size >= sheet ? (sheet - size) / 2 : Math.min(sheet - size, Math.max(0, start))
+
 const viewAround = (centre: MapPoint, width: number, aspect: number): MapView => {
   const height = width / aspect
-  return clampToMap({ x: centre.x - width / 2, y: centre.y - height / 2, width, height })
+  return {
+    x: snapAxis(centre.x - width / 2, width, MAP_WIDTH),
+    y: snapAxis(centre.y - height / 2, height, MAP_HEIGHT),
+    width,
+    height,
+  }
 }
 
 /** The whole sheet on a screen of `aspect` (width / height). */

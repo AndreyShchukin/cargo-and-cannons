@@ -56,7 +56,7 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
       <p className="text-sm text-stone-500">
         Клікни на будь-яке місце в морі або на порт, щоб {voyage ? 'змінити курс' : 'плисти далі'}.
       </p>
-      {notice && <p className="text-sm text-sky-800">{notice.text}</p>}
+      {notice && <p className="text-sm text-stone-700 italic">{notice.text}</p>}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import type { GeoPoint } from './map.ts'
+import type { PortId } from './ports.ts'
 
 /**
  * Europe and the Mediterranean around 1600, simplified for a game map.
@@ -596,3 +597,16 @@ export const CAPITALS: readonly Capital[] = [
   { name: 'Копенгаген', position: at(55.68, 12.57), stateId: 'denmark' },
   { name: 'Марракеш', position: at(31.63, -7.99), stateId: 'morocco' },
 ]
+
+/**
+ * Whose port it is around 1600. Lisbon and Madeira answer to Madrid while
+ * the crowns of Spain and Portugal are joined (1580–1640).
+ */
+export const PORT_STATE = {
+  lisbon: 'spain',
+  antwerp: 'spanishNetherlands',
+  genoa: 'genoa',
+  gdansk: 'poland',
+  madeira: 'spain',
+  alexandria: 'ottoman',
+} as const satisfies Record<PortId, StateId>

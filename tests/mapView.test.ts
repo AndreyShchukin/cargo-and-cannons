@@ -7,6 +7,7 @@ import {
   openingView,
   showsWholeMap,
   MAX_ZOOM,
+  PAN_SLACK,
   panBy,
   screenFraction,
   zoomAt,
@@ -28,12 +29,19 @@ describe('map view', () => {
     expect(zoomOf(zoomAt(FULL_VIEW, 100, { x: 10, y: 10 }))).toBe(MAX_ZOOM)
   })
 
-  it('never pans past the edge of the sheet', () => {
+  it('pans only a little past the edge of the sheet', () => {
     const close = zoomAt(FULL_VIEW, 2, { x: 0, y: 0 })
-    expect(panBy(close, 500, 500)).toMatchObject({ x: 0, y: 0 })
+    const near = panBy(close, 5000, 5000)
+    expect(near.x).toBeCloseTo(-close.width * PAN_SLACK)
+    expect(near.y).toBeCloseTo(-close.height * PAN_SLACK)
     const far = panBy(close, -5000, -5000)
-    expect(far.x + far.width).toBeCloseTo(MAP_WIDTH)
-    expect(far.y + far.height).toBeCloseTo(MAP_HEIGHT)
+    expect(far.x + far.width).toBeCloseTo(MAP_WIDTH + close.width * PAN_SLACK)
+    expect(far.y + far.height).toBeCloseTo(MAP_HEIGHT + close.height * PAN_SLACK)
+  })
+
+  it('lets the whole sheet slide aside a little, to clear a card over it', () => {
+    const whole = fullView(16 / 10)
+    expect(panBy(whole, -5000, 0).x).toBeGreaterThan(whole.x)
   })
 })
 

@@ -10,7 +10,7 @@ import {
 } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
 import { placeName } from '../useGame.ts'
-import { SEAL_BUTTON } from '../theme.ts'
+import { GAIN_TEXT, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 
 type VoyagePanelProps = {
   game: GameState
@@ -46,7 +46,7 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
         </>
       )}
       {!plan && isHere && <p className="text-amber-800">Ти тут.</p>}
-      {!plan && !isHere && <p className="text-rose-800">Туди морем не дістатись.</p>}
+      {!plan && !isHere && <p className={LOSS_TEXT}>Туди морем не дістатись.</p>}
       {plan && target.kind === 'port' && (
         <SightingTable game={game} sighting={game.seenMarkets[target.portId]} />
       )}
@@ -84,11 +84,7 @@ const SightingTable = ({ game, sighting }: SightingTableProps) => {
             const sellPrice = sellRevenue(goodId, stock, 1) * (1 - TRADE_SPREAD)
             const lot = game.player.cargo[goodId]
             const sellTone =
-              lot.quantity === 0
-                ? ''
-                : sellPrice >= lot.averageCost
-                  ? 'text-emerald-700'
-                  : 'text-rose-800'
+              lot.quantity === 0 ? '' : sellPrice >= lot.averageCost ? GAIN_TEXT : LOSS_TEXT
             return (
               <tr key={goodId} className="border-t border-amber-900/20">
                 <td className="py-1 text-stone-900">{GOODS[goodId].name}</td>

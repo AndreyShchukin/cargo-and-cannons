@@ -17,6 +17,7 @@ import {
 import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
 import type { GameState } from '../state/game.ts'
+import { BUY_BUTTON, SELL_BUTTON, SEAL_BUTTON, INK_INPUT, GAIN_TEXT, LOSS_TEXT } from './theme.ts'
 import { formatAmount, formatDays, formatDucats } from './format.ts'
 
 type WorkshopPanelProps = {
@@ -43,8 +44,8 @@ export const WorkshopPanel = ({
   if (workshops.length === 0 && !warehouse) return null
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-amber-800/50 bg-slate-800/60 px-4 py-3">
-      <h2 className="text-xl font-semibold text-amber-100">Майстерні</h2>
+    <section className="flex flex-col gap-3 rounded border border-amber-900/30 bg-amber-900/5 px-4 py-3">
+      <h2 className="text-xl font-semibold text-stone-900">Майстерні</h2>
       {workshops.map((workshop) =>
         ownsWorkshop(game.estate, workshop.id) && warehouse ? (
           <WorkshopStatus key={workshop.id} workshop={workshop} warehouse={warehouse} />
@@ -77,11 +78,11 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p className="font-medium text-amber-100">{workshop.name}</p>
-        <p className="text-sm text-slate-400">
+        <p className="font-medium text-stone-900">{workshop.name}</p>
+        <p className="text-sm text-stone-500">
           {recipe(workshop)}. Склад на {formatAmount(WAREHOUSE_CAPACITY)} місць у подарунок.
         </p>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-stone-500">
           {payback === undefined
             ? 'За нинішніх цін тут не окупиться.'
             : `За нинішніх цін окупиться приблизно за ${formatDays(payback)} роботи.`}
@@ -91,7 +92,7 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
         type="button"
         onClick={() => onBuy(workshop.id)}
         disabled={!canAfford}
-        className="rounded bg-emerald-700 px-4 py-2 text-white hover:bg-emerald-600 disabled:bg-slate-700 disabled:text-slate-400"
+        className={SEAL_BUTTON}
       >
         Купити за {formatDucats(workshop.price)}
       </button>
@@ -108,13 +109,13 @@ const WorkshopStatus = ({ workshop, warehouse }: WorkshopStatusProps) => {
   const input = GOODS[workshop.input].name.toLowerCase()
   return (
     <div>
-      <p className="font-medium text-amber-100">
+      <p className="font-medium text-stone-900">
         {workshop.name}{' '}
-        <span className={today > 0 ? 'text-emerald-400' : 'text-rose-400'}>
+        <span className={today > 0 ? GAIN_TEXT : LOSS_TEXT}>
           · {today > 0 ? 'працює' : 'простоює'}
         </span>
       </p>
-      <p className="text-sm text-slate-400">
+      <p className="text-sm text-stone-500">
         {today > 0
           ? `Завтра зробить ${formatAmount(today)} од. «${output}». Сировини (${input}) ще на ${formatDays(days)}.`
           : `Немає сировини: вивантаж ${input} на склад (${workshop.inputPerOutput} на 1 од. «${output}»).`}
@@ -142,14 +143,14 @@ type WarehouseTableProps = {
 const WarehouseTable = ({ warehouse, player, goodIds, onStore, onTake }: WarehouseTableProps) => (
   <div className="flex flex-col gap-1">
     <div className="flex items-baseline justify-between">
-      <h3 className="font-semibold text-amber-100">Склад</h3>
-      <span className="text-sm text-slate-400 tabular-nums">
+      <h3 className="font-semibold text-stone-900">Склад</h3>
+      <span className="text-sm text-stone-500 tabular-nums">
         {formatAmount(totalUnits(warehouse))} / {formatAmount(WAREHOUSE_CAPACITY)} місць
       </span>
     </div>
     <table className="w-full text-sm">
       <thead>
-        <tr className="text-xs uppercase tracking-wide text-slate-400">
+        <tr className="text-xs uppercase tracking-wide text-stone-500">
           <th className="py-1 text-left font-normal">Товар</th>
           <th className="px-3 text-right font-normal">На складі</th>
           <th className="px-3 text-right font-normal">У трюмі</th>
@@ -195,8 +196,8 @@ const WarehouseRow = (props: WarehouseRowProps) => {
   const canTake = takeQuantity > 0 && takeQuantity <= takeLimit
 
   return (
-    <tr className="border-t border-slate-700/60">
-      <td className="py-1.5 pr-3 font-medium text-amber-100">{GOODS[goodId].name}</td>
+    <tr className="border-t border-amber-900/20">
+      <td className="py-1.5 pr-3 font-medium text-stone-900">{GOODS[goodId].name}</td>
       <td className="px-3 text-right tabular-nums">{stored > 0 ? formatAmount(stored) : '—'}</td>
       <td className="px-3 text-right tabular-nums">{inHold > 0 ? formatAmount(inHold) : '—'}</td>
       <td className="py-1.5 pl-3">
@@ -209,13 +210,13 @@ const WarehouseRow = (props: WarehouseRowProps) => {
             value={quantityText}
             onChange={(event) => setQuantityText(event.target.value)}
             aria-label={`Скільки перемістити: ${GOODS[goodId].name}`}
-            className="w-16 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-right tabular-nums"
+            className={`w-16 ${INK_INPUT}`}
           />
           <button
             type="button"
             onClick={() => onStore(goodId, storeQuantity)}
             disabled={!canStore}
-            className="w-36 rounded bg-sky-800 px-3 py-1 text-white hover:bg-sky-700 disabled:bg-slate-700 disabled:text-slate-400"
+            className={`w-36 ${BUY_BUTTON}`}
           >
             На склад{canStore ? ` ${formatAmount(storeQuantity)}` : ''}
           </button>
@@ -223,7 +224,7 @@ const WarehouseRow = (props: WarehouseRowProps) => {
             type="button"
             onClick={() => onTake(goodId, takeQuantity)}
             disabled={!canTake}
-            className="w-36 rounded bg-amber-800 px-3 py-1 text-white hover:bg-amber-700 disabled:bg-slate-700 disabled:text-slate-400"
+            className={`w-36 ${SELL_BUTTON}`}
           >
             У трюм{canTake ? ` ${formatAmount(takeQuantity)}` : ''}
           </button>

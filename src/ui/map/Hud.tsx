@@ -2,7 +2,7 @@ import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
-import { PARCHMENT_CARD } from '../theme.ts'
+import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 
 type HudProps = {
   game: GameState
@@ -45,11 +45,7 @@ export const Hud = ({ game, portId, isHoldOpen, onToggleHold, onOpenPort }: HudP
         </span>
       </button>
       {portId && (
-        <button
-          type="button"
-          onClick={onOpenPort}
-          className="rounded border border-red-950 bg-red-800 px-3 py-1 text-sm font-semibold text-amber-50 shadow hover:bg-red-700"
-        >
+        <button type="button" onClick={onOpenPort} className={`${SEAL_BUTTON} px-3! py-1! text-sm`}>
           ⚓ {PORTS[portId].name}: зайти в порт
         </button>
       )}

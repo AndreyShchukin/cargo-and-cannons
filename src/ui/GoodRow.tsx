@@ -4,6 +4,7 @@ import { buyCost, sellRevenue } from '../engine/market.ts'
 import { TRADE_SPREAD, maxBuyable, maxSellable, quoteBuy, quoteSell } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
 import type { GameState } from '../state/game.ts'
+import { BUY_BUTTON, SELL_BUTTON, INK_INPUT, GAIN_TEXT, LOSS_TEXT } from './theme.ts'
 import { formatAmount, formatDucats, formatPercent, formatPrice } from './format.ts'
 
 type GoodRowProps = {
@@ -35,11 +36,11 @@ export const GoodRow = ({ game, portId, goodId, onBuy, onSell }: GoodRowProps) =
   const margin = lot.quantity > 0 ? unitSellPrice / lot.averageCost - 1 : undefined
 
   return (
-    <tr className="border-t border-slate-700/60">
-      <td className="py-2 pr-3 font-medium text-amber-100">{GOODS[goodId].name}</td>
+    <tr className="border-t border-amber-900/20">
+      <td className="py-2 pr-3 font-medium text-stone-900">{GOODS[goodId].name}</td>
       <td className="px-3 text-right tabular-nums">{formatPrice(unitBuyPrice)}</td>
       <td className="px-3 text-right tabular-nums">{formatPrice(unitSellPrice)}</td>
-      <td className="px-3 text-right text-slate-400 tabular-nums">
+      <td className="px-3 text-right text-stone-500 tabular-nums">
         {formatAmount(Math.floor(stock))}
       </td>
       <td className="px-3 text-right tabular-nums">
@@ -47,13 +48,11 @@ export const GoodRow = ({ game, portId, goodId, onBuy, onSell }: GoodRowProps) =
       </td>
       <td className="px-3 text-right tabular-nums">
         {margin === undefined ? (
-          <span className="text-slate-500">—</span>
+          <span className="text-stone-500">—</span>
         ) : (
           <>
             {formatPrice(lot.averageCost)}{' '}
-            <span className={margin >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-              ({formatPercent(margin)})
-            </span>
+            <span className={margin >= 0 ? GAIN_TEXT : LOSS_TEXT}>({formatPercent(margin)})</span>
           </>
         )}
       </td>
@@ -66,13 +65,13 @@ export const GoodRow = ({ game, portId, goodId, onBuy, onSell }: GoodRowProps) =
             value={quantityText}
             onChange={(event) => setQuantityText(event.target.value)}
             aria-label={`Кількість: ${GOODS[goodId].name}`}
-            className="w-16 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-right tabular-nums"
+            className={`w-16 ${INK_INPUT}`}
           />
           <button
             type="button"
             onClick={() => setQuantityText(String(buyLimit))}
             disabled={buyLimit === 0}
-            className="w-20 rounded px-1.5 py-1 text-left text-xs whitespace-nowrap text-slate-300 hover:bg-slate-700 disabled:opacity-40"
+            className="w-16 rounded px-1.5 py-1 text-left text-xs whitespace-nowrap text-stone-700 hover:bg-amber-900/10 disabled:opacity-40"
             title="Найбільше, що можна купити"
           >
             макс {formatAmount(buyLimit)}
@@ -81,7 +80,7 @@ export const GoodRow = ({ game, portId, goodId, onBuy, onSell }: GoodRowProps) =
             type="button"
             onClick={() => setQuantityText(String(sellLimit))}
             disabled={sellLimit === 0}
-            className="w-20 rounded px-1.5 py-1 text-left text-xs whitespace-nowrap text-slate-300 hover:bg-slate-700 disabled:opacity-40"
+            className="w-16 rounded px-1.5 py-1 text-left text-xs whitespace-nowrap text-stone-700 hover:bg-amber-900/10 disabled:opacity-40"
             title="Увесь вантаж цього товару"
           >
             усе {formatAmount(sellLimit)}
@@ -90,7 +89,7 @@ export const GoodRow = ({ game, portId, goodId, onBuy, onSell }: GoodRowProps) =
             type="button"
             onClick={() => onBuy(goodId, quantity)}
             disabled={!canBuy}
-            className="w-48 rounded bg-sky-700 px-3 py-1 text-sm text-white hover:bg-sky-600 disabled:bg-slate-700 disabled:text-slate-400"
+            className={`w-44 ${BUY_BUTTON}`}
           >
             Купити{canBuy ? ` за ${formatDucats(quoteBuy(market, portId, goodId, quantity))}` : ''}
           </button>
@@ -98,7 +97,7 @@ export const GoodRow = ({ game, portId, goodId, onBuy, onSell }: GoodRowProps) =
             type="button"
             onClick={() => onSell(goodId, quantity)}
             disabled={!canSell}
-            className="w-48 rounded bg-amber-700 px-3 py-1 text-sm text-white hover:bg-amber-600 disabled:bg-slate-700 disabled:text-slate-400"
+            className={`w-44 ${SELL_BUTTON}`}
           >
             Продати
             {canSell ? ` за ${formatDucats(quoteSell(market, portId, goodId, quantity))}` : ''}
