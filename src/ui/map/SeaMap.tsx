@@ -2,7 +2,7 @@ import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
-import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { screenFraction, viewBoxOf } from './mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { useMapView } from './useMapView.ts'
@@ -18,6 +18,9 @@ import { MapTooltip } from './MapTooltip.tsx'
 import type { Spot } from './tooltipPlacement.ts'
 import { MAP_CURSOR, PICK_CURSOR } from './cursors.ts'
 import { isExplored, type FogMask } from '../../engine/fog.ts'
+import type { NpcId } from '../../data/fleet.ts'
+import type { NpcSighting } from './fleetView.ts'
+import { NpcShipMarker } from './NpcShipMarker.tsx'
 
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
 
@@ -41,6 +44,10 @@ type SeaMapProps = {
   onShipClick?: () => void
   /** Ports where the player owns a workshop; their markers get a small house. */
   workshopPortIds?: readonly PortId[]
+  /** Other ships in sight. */
+  npcs?: readonly NpcSighting[]
+  npcLabel?: (id: NpcId) => string
+  renderNpcTooltip?: (id: NpcId) => ReactNode
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
@@ -60,10 +67,17 @@ export const SeaMap = ({
   renderTooltip,
   onShipClick,
   workshopPortIds = [],
+  npcs = [],
+  npcLabel = (id) => id,
+  renderNpcTooltip,
 }: SeaMapProps) => {
+  /** The other ship under the pointer, or tapped on a touch screen. */
+  const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
+  const shownNpc = hoveredPortId ? undefined : npcs.find(({ id }) => id === shownNpcId)
   const svgRef = useRef<SVGSVGElement>(null)
   const { view, isZoomed, zoomIn, zoomOut, reset, handlers } = useMapView(svgRef, ship.at)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
+  const npcTooltipAt = shownNpc && screenFraction(view, shownNpc.at)
   /** The mouse over the map, in pixels; kept without re-rendering the chart. */
   const pointer = useRef<Spot | undefined>(undefined)
 
@@ -77,6 +91,7 @@ export const SeaMap = ({
 
   const clickOnMap = (event: MouseEvent<SVGSVGElement>) => {
     const box = svgRef.current?.getBoundingClientRect()
+    if (shownNpcId) setShownNpcId(undefined)
     if (!onSeaClick || !box) return
     onSeaClick({
       x: view.x + ((event.clientX - box.left) / box.width) * view.width,
@@ -159,6 +174,19 @@ export const SeaMap = ({
               onHover={onHoverPort}
             />
           ))}
+          {npcs.map(({ id, kind, at, heading }) => (
+            <NpcShipMarker
+              key={id}
+              kind={kind}
+              label={npcLabel(id)}
+              at={at}
+              heading={heading}
+              onHover={(isOver) =>
+                setShownNpcId((shown) => (isOver ? id : shown === id ? undefined : shown))
+              }
+              onSelect={() => setShownNpcId((shown) => (shown === id ? undefined : id))}
+            />
+          ))}
           <ShipMarker at={ship.at} heading={ship.heading} onClick={onShipClick} />
           <MapFrame />
         </g>
@@ -167,6 +195,11 @@ export const SeaMap = ({
       {hoveredPortId && tooltipAt && renderTooltip && (
         <MapTooltip key={hoveredPortId} at={tooltipAt} pointer={pointer}>
           {renderTooltip(hoveredPortId)}
+        </MapTooltip>
+      )}
+      {shownNpc && npcTooltipAt && renderNpcTooltip && (
+        <MapTooltip key={shownNpc.id} at={npcTooltipAt} pointer={pointer}>
+          {renderNpcTooltip(shownNpc.id)}
         </MapTooltip>
       )}
     </div>
