@@ -14,6 +14,7 @@ import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './States
 import { portLabel } from './labels.ts'
 import { MapText } from './MapText.tsx'
 import { FogLayer } from './FogLayer.tsx'
+import { MapTooltip } from './MapTooltip.tsx'
 import { isExplored, type FogMask } from '../../engine/fog.ts'
 
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
@@ -133,16 +134,9 @@ export const SeaMap = ({
       </svg>
       <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} canReset={isZoomed} />
       {hoveredPortId && tooltipAt && renderTooltip && (
-        <div
-          className="pointer-events-none absolute z-10 w-56 -translate-x-1/2 rounded border border-amber-900/40 bg-amber-50/95 px-3 py-2 text-sm text-stone-800 shadow-lg"
-          style={{
-            left: `${tooltipAt.x * 100}%`,
-            top: `${tooltipAt.y * 100}%`,
-            transform: `translate(-50%, ${tooltipAt.y > 0.55 ? 'calc(-100% - 14px)' : '14px'})`,
-          }}
-        >
+        <MapTooltip key={hoveredPortId} at={tooltipAt}>
           {renderTooltip(hoveredPortId)}
-        </div>
+        </MapTooltip>
       )}
     </div>
   )
