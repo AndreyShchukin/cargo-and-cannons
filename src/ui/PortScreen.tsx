@@ -8,6 +8,7 @@ import { cargoLoad } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
+import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
 import { PortScene, type PlaceId, type Places } from './PortScene.tsx'
 import { PortVignette } from './PortVignette.tsx'
 import { GoodCard } from './GoodCard.tsx'
@@ -48,12 +49,12 @@ const placesIn = (hasWorkshops: boolean): Places => ({
   harbour: { label: 'Вийти в море', isOpen: true },
 })
 
+/** The phone list leaves out the ship: the footer's "На мапу" already puts to sea. */
 const PLACE_LIST = [
   'market',
   'workshops',
   'tavern',
   'shipyard',
-  'harbour',
 ] as const satisfies readonly PlaceId[]
 
 const NOTICE_STYLE = {
@@ -88,7 +89,7 @@ export const PortScreen = (props: PortScreenProps) => {
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 p-3 backdrop-blur-[1px]"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 sm:p-3 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <section
@@ -96,18 +97,24 @@ export const PortScreen = (props: PortScreenProps) => {
         aria-modal="true"
         aria-label={`Порт ${PORTS[portId].name}`}
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-full w-full max-w-6xl flex-col rounded-md border-4 border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
+        className="flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
       >
         <PortHeader game={game} portId={portId} hasVignette={view !== 'quay'} onClose={onClose} />
         {view !== 'quay' && (
-          <nav className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-5 py-2">
-            <button type="button" onClick={() => setView('quay')} className={INK_BUTTON}>
+          <nav className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5">
+            <button
+              type="button"
+              onClick={() => setView('quay')}
+              className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
+            >
               ← До порту
             </button>
-            <h2 className="text-xl font-semibold text-stone-900">{VIEW_TITLES[view]}</h2>
+            <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
+              {VIEW_TITLES[view]}
+            </h2>
           </nav>
         )}
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5 py-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
           <p
             role="status"
             className={`rounded border px-3 py-2 font-sans empty:hidden ${notice ? NOTICE_STYLE[notice.tone] : 'border-transparent'}`}
@@ -118,11 +125,23 @@ export const PortScreen = (props: PortScreenProps) => {
           {view === 'market' && <Market {...props} />}
           {view === 'workshops' && <WorkshopPanel {...props} />}
         </div>
-        <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-amber-900/30 px-5 py-3 font-sans">
-          <button type="button" onClick={onWaitDay} className={INK_BUTTON}>
-            Чекати день у порту
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3">
+          <button
+            type="button"
+            onClick={onWaitDay}
+            className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
+          >
+            <Hourglass />
+            <span>
+              Чекати день<span className="hidden sm:inline"> у порту</span>
+            </span>
           </button>
-          <button type="button" onClick={onClose} className={SEAL_BUTTON}>
+          <button
+            type="button"
+            onClick={onClose}
+            className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${SEAL_BUTTON}`}
+          >
+            <PlaceIcon place="harbour" className="h-5 w-5" ink="#fef3c7" />
             На мапу
           </button>
         </footer>
@@ -142,22 +161,33 @@ const Quay = ({ portId, places, onPick }: QuayProps) => (
     <p className="hidden text-center text-sm text-stone-600 italic sm:block">
       Обери, куди піти: клацни на будівлю.
     </p>
-    <ul className="grid grid-cols-2 gap-2 font-sans sm:hidden">
-      {PLACE_LIST.map((place) => (
-        <li key={place}>
-          <button
-            type="button"
-            disabled={!places[place].isOpen}
-            onClick={() => onPick(place)}
-            className={`w-full ${INK_BUTTON}`}
-          >
-            {places[place].label}
-            {!places[place].isOpen && (
-              <span className="ml-1 text-xs italic">({places[place].note})</span>
-            )}
-          </button>
-        </li>
-      ))}
+    <ul className="flex flex-col gap-1.5 font-sans sm:hidden">
+      {PLACE_LIST.map((place) => {
+        const { label, isOpen, note } = places[place]
+        return (
+          <li key={place}>
+            <button
+              type="button"
+              disabled={!isOpen}
+              onClick={() => onPick(place)}
+              className="flex min-h-12 w-full items-center gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98] disabled:border-amber-900/20 disabled:bg-transparent disabled:shadow-none"
+            >
+              <PlaceIcon
+                place={place}
+                className={`h-8 w-8 shrink-0 ${isOpen ? '' : 'opacity-40 grayscale'}`}
+              />
+              <span
+                className={`truncate font-semibold ${isOpen ? 'text-stone-900' : 'text-stone-500'}`}
+              >
+                {label}
+              </span>
+              <span className="ml-auto shrink-0 text-xs text-stone-500 italic">
+                {isOpen ? '›' : note}
+              </span>
+            </button>
+          </li>
+        )
+      })}
     </ul>
   </>
 )
@@ -177,18 +207,22 @@ const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => 
     <header className="relative shrink-0 overflow-hidden border-b border-amber-900/40">
       {hasVignette && <PortVignette portId={portId} />}
       <div
-        className={`relative flex flex-wrap items-center gap-x-5 gap-y-2 px-5 ${hasVignette ? 'py-4 sm:py-6' : 'py-3'}`}
+        className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-10 pl-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''}`}
       >
-        <svg viewBox="-14 -14 28 28" className="h-14 w-14 shrink-0 drop-shadow" aria-hidden="true">
+        <svg
+          viewBox="-14 -14 28 28"
+          className="h-11 w-11 shrink-0 drop-shadow sm:h-14 sm:w-14"
+          aria-hidden="true"
+        >
           <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
         </svg>
         <div className="mr-auto rounded bg-[#f4e9cc]/80 px-2 py-0.5 sm:bg-transparent sm:p-0">
-          <h1 className="text-3xl leading-tight font-bold text-stone-900 sm:text-4xl">
+          <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl">
             {PORTS[portId].name}
           </h1>
           <p className="text-sm text-stone-600 italic">{STATES[stateId].name}</p>
         </div>
-        <dl className="flex gap-2 font-sans">
+        <dl className="flex gap-2 font-sans text-sm sm:text-base">
           <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
             <Coin className="h-5 w-5" />
             <dt className="sr-only">Гаманець</dt>

@@ -169,12 +169,15 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
           disabled={!canBuy}
           className={`py-1.5! ${BUY_BUTTON}`}
         >
-          Купити
-          {canBuy && (
-            <span className="block text-xs opacity-90 tabular-nums">
-              {formatPrice(quoteBuy(market, portId, goodId, quantity))} дук.
-            </span>
-          )}
+          <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+            Купити
+            {canBuy && (
+              <span className="inline-flex items-center gap-1 text-xs opacity-90 tabular-nums">
+                <Coin className="h-3.5 w-3.5" />
+                {formatPrice(quoteBuy(market, portId, goodId, quantity))}
+              </span>
+            )}
+          </span>
         </button>
         <button
           type="button"
@@ -182,12 +185,15 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
           disabled={!canSell}
           className={`py-1.5! ${SELL_BUTTON}`}
         >
-          Продати
-          {canSell && (
-            <span className="block text-xs opacity-90 tabular-nums">
-              {formatPrice(quoteSell(market, portId, goodId, quantity))} дук.
-            </span>
-          )}
+          <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+            Продати
+            {canSell && (
+              <span className="inline-flex items-center gap-1 text-xs opacity-90 tabular-nums">
+                <Coin className="h-3.5 w-3.5" />
+                {formatPrice(quoteSell(market, portId, goodId, quantity))}
+              </span>
+            )}
+          </span>
         </button>
       </div>
     </article>
