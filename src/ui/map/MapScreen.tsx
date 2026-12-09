@@ -24,6 +24,7 @@ import { exploredCells } from '../../engine/fog.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
 import { SeaEventCard } from './SeaEventCard.tsx'
+import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 
 type MapScreenProps = {
@@ -166,6 +167,9 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         </div>
       </aside>
       {sea.event && <SeaEventCard event={sea.event} onClose={sea.dismissEvent} />}
+      {!sea.event && game.encounter && (
+        <EncounterCard game={game} encounter={game.encounter} actions={sea.pirates} />
+      )}
     </section>
   )
 }

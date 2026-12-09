@@ -7,6 +7,7 @@ import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { CrewError } from '../engine/crew.ts'
 import type { SeaEvent } from '../engine/events.ts'
+import { tribute, type Tactic } from '../engine/battle.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -21,6 +22,12 @@ import {
   hireOfficerHere,
   dismissOfficerHere,
   type CrewOutcome,
+  type EncounterOutcome,
+  fleeEncounter,
+  payOffEncounter,
+  fightEncounter,
+  fightRoundHere,
+  closeEncounter,
   buyShipHere,
   buyCannonsHere,
   sellCannonsHere,
@@ -383,7 +390,7 @@ export const useGame = () => {
   /** Time passes only under way: in port and at anchor the world waits for the player. */
   const isUnderWay = game.voyage !== undefined
   const dayFraction = useSeaClock(
-    isUnderWay && !isPaused && !isPortShown && !seaEvent,
+    isUnderWay && !isPaused && !isPortShown && !seaEvent && !game.encounter,
     MS_PER_DAY / speed,
     sailOneDay,
     NO_RESET,
@@ -420,8 +427,39 @@ export const useGame = () => {
     const total = addReports(passage.current.made, outcome.made)
     const days = passage.current.days + outcome.state.day - game.day
     setGame(outcome.state)
+    if (outcome.state.encounter) {
+      passage.current = { days, made: total }
+      return
+    }
     reportArrival(destination, total, days)
     passage.current = NO_PASSAGE
+  }
+
+  const applyEncounter = (outcome: EncounterOutcome, success?: string) => {
+    if (!outcome.ok) return
+    setGame(outcome.state)
+    if (success) setNotice({ tone: 'info', text: success })
+  }
+
+  const pirates = {
+    flee: () => {
+      const outcome = fleeEncounter(game)
+      applyEncounter(
+        outcome,
+        outcome.ok && outcome.escaped ? 'Вдалося відірватися від піратів.' : undefined,
+      )
+    },
+    payOff: () => {
+      const due = tribute(game.player)
+      const paid =
+        due > game.player.gold
+          ? `${formatDucats(game.player.gold)} і частину вантажу`
+          : formatDucats(due)
+      applyEncounter(payOffEncounter(game), `Відкупилися від піратів: ${paid}.`)
+    },
+    fight: () => applyEncounter(fightEncounter(game)),
+    round: (tactic: Tactic) => applyEncounter(fightRoundHere(game, tactic)),
+    close: () => setGame(closeEncounter(game)),
   }
 
   const openPort = () => {
@@ -454,6 +492,7 @@ export const useGame = () => {
       togglePause: () => setPaused((paused) => !paused),
       justArrived,
       event: seaEvent,
+      pirates,
       dismissEvent: () => setSeaEvent(undefined),
       steer,
       anchor,

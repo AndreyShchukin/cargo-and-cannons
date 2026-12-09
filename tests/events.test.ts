@@ -13,7 +13,10 @@ import {
 import { createRng } from '../src/engine/rng.ts'
 import { createShip } from '../src/engine/shipyard.ts'
 import { addToLot, createPlayer } from '../src/engine/trade.ts'
-import { createGame, sailTo, toPort } from '../src/state/game.ts'
+import { createGame as newGame, sailTo, toPort } from '../src/state/game.ts'
+
+/** A new game whose pirates leave the ship alone, for tests about other things. */
+const createGame = (seed: number) => ({ ...newGame(seed), quietUntil: 1e9 })
 
 const BISCAY = { lat: 45.5, lon: -5 }
 const TYRRHENIAN = { lat: 40, lon: 12 }

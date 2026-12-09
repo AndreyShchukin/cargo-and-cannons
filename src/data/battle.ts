@@ -1,0 +1,66 @@
+import type { NpcId } from './fleet.ts'
+
+/** A pirate within this many nautical miles at dusk may attack. */
+export const ENCOUNTER_RANGE = 40
+
+/** Chance a pirate in range attacks on a given day. */
+export const ENCOUNTER_CHANCE = 0.6
+
+/** Days the seas stay quiet after any meeting with a pirate. */
+export const QUIET_DAYS = 6
+
+/** Days a pirate keeps away after being sunk or taken: a new crew must be found. */
+export const BEATEN_PIRATE_REST_DAYS = 25
+
+/** What the pirates sail with: guns run out and men aboard. Fewer than their ships could carry. */
+export type PirateArms = { cannons: number; crew: number; purse: { min: number; max: number } }
+
+export const PIRATE_ARMS = {
+  'sale-rover': { cannons: 6, crew: 40, purse: { min: 300, max: 700 } },
+  'algiers-corsair': { cannons: 8, crew: 50, purse: { min: 400, max: 900 } },
+  dunkirker: { cannons: 14, crew: 70, purse: { min: 700, max: 1500 } },
+} as const satisfies Partial<Record<NpcId, PirateArms>>
+
+export type PirateId = keyof typeof PIRATE_ARMS
+
+/** Rounds a battle lasts at most, before the pirate gives up and sheers off. */
+export const BATTLE_ROUNDS = { min: 3, max: 5 } as const
+
+/** Hull points one cannon knocks off in a plain volley. */
+export const VOLLEY_DAMAGE_PER_CANNON = 4
+
+/** A volley kills one sailor for this many points of damage. */
+export const DAMAGE_PER_SAILOR_KILLED = 10
+
+/** A tactic that wins the exchange hits harder; one that loses it hits softer. */
+export const WIN_FACTOR = 1.5
+export const LOSE_FACTOR = 0.5
+
+/** A volley after a manoeuvre is aimed and hits this much harder. */
+export const AIMED_FACTOR = 1.5
+
+/** Boarders who catch the enemy at the guns fight this much better. */
+export const BOARDING_SURPRISE = 1.25
+
+/** Share of the boarders lost when a boarding is beaten off. */
+export const REPELLED_LOSS = 0.25
+
+/** How a pirate picks a tactic: boarding is what pirates live by. */
+export const PIRATE_TACTICS = { volley: 0.35, boarding: 0.45, manoeuvre: 0.2 } as const
+
+/** Fleeing: the base chance, how much each knot of speed (in nm/day) adds, and the bounds. */
+export const FLEE_BASE = 0.35
+export const FLEE_PER_MILE = 0.005
+export const FLEE_NAVIGATOR = 0.15
+export const FLEE_BOUNDS = { min: 0.1, max: 0.9 } as const
+
+/** Tribute the pirates ask: this share of the player's gold and cargo, never less than the floor. */
+export const TRIBUTE_SHARE = 0.25
+export const TRIBUTE_FLOOR = 50
+
+/** Taken when beaten: this share of each good in the hold, and of the gold. */
+export const DEFEAT_CARGO_SHARE = 0.5
+export const DEFEAT_GOLD_SHARE = 1 / 3
+
+/** Gold fished from a sunk pirate's wreckage, as a share of her purse. */
+export const SUNK_LOOT_SHARE = 0.25

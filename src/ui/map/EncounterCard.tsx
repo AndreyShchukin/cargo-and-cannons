@@ -1,0 +1,381 @@
+import type { ReactNode } from 'react'
+import { PIRATE_ARMS } from '../../data/battle.ts'
+import { NPCS } from '../../data/fleet.ts'
+import { SHIP_TYPES, type ShipTypeId } from '../../data/ships.ts'
+import {
+  fleeChance,
+  tribute,
+  TACTICS,
+  type Battle,
+  type Encounter,
+  type RoundReport,
+  type Tactic,
+} from '../../engine/battle.ts'
+import type { GameState } from '../../state/game.ts'
+import { formatAmount, formatDucats } from '../format.ts'
+import { Coin } from '../GoodIcon.tsx'
+import { ShipFigure } from '../ships/shipFigure.tsx'
+import { NPC_LOOKS, PLAYER_LOOK, type ShipLook } from '../ships/shipLooks.ts'
+import { INK_BUTTON, LOSS_TEXT, GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+
+/** What the player can do when pirates come alongside. */
+export type PirateActions = {
+  flee: () => void
+  payOff: () => void
+  fight: () => void
+  round: (tactic: Tactic) => void
+  close: () => void
+}
+
+type EncounterCardProps = { game: GameState; encounter: Encounter; actions: PirateActions }
+
+/** Pirates alongside: the choice, then the battle round by round, then what came of it. */
+export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) => {
+  const { battle } = encounter
+  return (
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/40 p-3">
+      <article
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="encounter-title"
+        className={`${PARCHMENT_CARD} sea-event-in flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto px-4 py-4 font-serif`}
+      >
+        {!battle && <Challenge game={game} encounter={encounter} actions={actions} />}
+        {battle && !battle.end && (
+          <Fight game={game} battle={battle} fledFailed={encounter.fledFailed} actions={actions} />
+        )}
+        {battle?.end && <Aftermath battle={battle} encounter={encounter} onClose={actions.close} />}
+      </article>
+    </div>
+  )
+}
+
+type ChallengeProps = { game: GameState; encounter: Encounter; actions: PirateActions }
+
+const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
+  const spec = NPCS[encounter.pirate]
+  const chance = fleeChance(encounter.pirate, game.shipSpeed, game.crew)
+  const due = tribute(game.player)
+  return (
+    <>
+      <header className="text-center">
+        <h2 id="encounter-title" className="text-2xl font-bold text-stone-900">
+          Пірати!
+        </h2>
+        <p className="text-stone-700 italic">
+          Чорний прапор на обрії: {spec.crew} наздоганяють тебе. Це {spec.name}.
+        </p>
+      </header>
+      <Ships ours={game.ship.type} theirs={spec.type} />
+      <Compare
+        rows={[
+          ['Гармати', game.ship.cannons, PIRATE_ARMS[encounter.pirate].cannons],
+          ['Команда', game.crew.sailors, PIRATE_ARMS[encounter.pirate].crew],
+          ['Корпус', game.ship.hull, SHIP_TYPES[spec.type].hull],
+          ['Швидкість', game.shipSpeed, spec.speed],
+        ]}
+      />
+      <div className="flex flex-col gap-2 font-sans">
+        <button type="button" onClick={actions.fight} className={`${SEAL_BUTTON} w-full`}>
+          Битися
+        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={actions.flee} className={`${INK_BUTTON} py-2!`}>
+            Тікати · {Math.round(chance * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={actions.payOff}
+            className={`${INK_BUTTON} inline-flex items-center justify-center gap-1 py-2! whitespace-nowrap`}
+          >
+            Відкупитися <Coin className="h-4 w-4" />
+            {formatAmount(due)}
+          </button>
+        </div>
+        <p className="text-center text-xs text-stone-500">
+          {due > game.player.gold
+            ? 'Золота не вистачить: решту пірати візьмуть товаром.'
+            : 'Пірати хочуть чверть твого золота й вантажу.'}
+        </p>
+      </div>
+    </>
+  )
+}
+
+type FightProps = {
+  game: GameState
+  battle: Battle
+  fledFailed: boolean | undefined
+  actions: PirateActions
+}
+
+const TACTIC_NAME = {
+  volley: 'Залп',
+  boarding: 'Абордаж',
+  manoeuvre: 'Маневр',
+} as const satisfies Record<Tactic, string>
+
+const TACTIC_HINT = {
+  volley: 'б’є корпус; сильний проти маневру, слабкий проти абордажу',
+  boarding: 'вирішує команда; сильний проти залпу, від нього ухиляються маневром',
+  manoeuvre: 'ухиляється від абордажу; наступний залп сильніший',
+} as const satisfies Record<Tactic, string>
+
+const Fight = ({ game, battle, fledFailed, actions }: FightProps) => {
+  const spec = NPCS[battle.pirate]
+  const last = battle.log[battle.log.length - 1]
+  return (
+    <>
+      <header className="flex items-baseline justify-between gap-2">
+        <h2 id="encounter-title" className="text-xl font-bold text-stone-900">
+          Бій з піратами
+        </h2>
+        <span className="font-sans text-sm text-stone-600 tabular-nums">
+          Раунд {battle.round + 1} з {battle.maxRounds}
+        </span>
+      </header>
+      <Ships ours={game.ship.type} theirs={spec.type} />
+      <div className="grid grid-cols-2 gap-3 font-sans text-sm">
+        <SideStatus
+          title="Ти"
+          hull={game.ship.hull}
+          maxHull={SHIP_TYPES[game.ship.type].hull}
+          cannons={game.ship.cannons}
+          sailors={game.crew.sailors}
+          aimed={battle.aimed}
+        />
+        <SideStatus
+          title="Пірати"
+          hull={battle.enemy.hull}
+          maxHull={SHIP_TYPES[spec.type].hull}
+          cannons={battle.enemy.cannons}
+          sailors={battle.enemy.sailors}
+          aimed={battle.enemy.aimed}
+        />
+      </div>
+      <p className="min-h-10 rounded border border-amber-900/20 bg-[#fbf5e4]/70 px-3 py-2 font-sans text-sm text-stone-700">
+        {last
+          ? describeRound(last)
+          : fledFailed
+            ? 'Втекти не вдалося: пірати вже поруч.'
+            : 'Пірати йдуть на зближення. Обери тактику.'}
+      </p>
+      <div className="grid grid-cols-3 gap-2 font-sans">
+        {TACTICS.map((tactic) => (
+          <button
+            key={tactic}
+            type="button"
+            onClick={() => actions.round(tactic)}
+            title={TACTIC_HINT[tactic]}
+            className={`${INK_BUTTON} flex flex-col items-center gap-1 py-2!`}
+          >
+            <TacticIcon tactic={tactic} />
+            <span className="font-semibold">{TACTIC_NAME[tactic]}</span>
+          </button>
+        ))}
+      </div>
+      <ul className="flex flex-col gap-0.5 font-sans text-xs text-stone-500">
+        {TACTICS.map((tactic) => (
+          <li key={tactic}>
+            <span className="font-semibold text-stone-600">{TACTIC_NAME[tactic]}</span>{' '}
+            {TACTIC_HINT[tactic]}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+const describeRound = (report: RoundReport): string => {
+  const parts = [
+    `Ти: ${TACTIC_NAME[report.ours].toLowerCase()}. Пірати: ${TACTIC_NAME[report.theirs].toLowerCase()}.`,
+  ]
+  if (report.hullDealt > 0) parts.push(`Твій залп: −${report.hullDealt} корпусу піратам.`)
+  if (report.hullTaken > 0) parts.push(`Їхній залп: −${report.hullTaken} твоєму корпусу.`)
+  if (report.boarding?.by === 'us')
+    parts.push(report.boarding.carried ? 'Абордаж вдався!' : 'Абордаж відбили.')
+  if (report.boarding?.by === 'them')
+    parts.push(
+      report.boarding.carried ? 'Пірати взяли тебе на абордаж.' : 'Абордаж піратів відбито.',
+    )
+  if (report.ours === 'boarding' && !report.boarding) parts.push('Пірати вивернулися від абордажу.')
+  if (report.theirs === 'boarding' && !report.boarding)
+    parts.push('Ти вивернувся від їхнього абордажу.')
+  if (report.lost > 0 || report.killed > 0)
+    parts.push(`Втрати: твої ${report.lost}, піратів ${report.killed}.`)
+  return parts.join(' ')
+}
+
+type AftermathProps = { battle: Battle; encounter: Encounter; onClose: () => void }
+
+const ENDINGS = {
+  sunk: {
+    title: 'Пірата потоплено',
+    story: 'Шебека йде на дно, а з уламків виловлюють, що можна.',
+    won: true,
+  },
+  captured: {
+    title: 'Корабель захоплено',
+    story: 'Пірати здалися. Їхня скарбниця тепер твоя.',
+    won: true,
+  },
+  beaten: {
+    title: 'Поразка',
+    story: 'Пірати перебралися на борт і забрали, що хотіли. Добре, що живий.',
+    won: false,
+  },
+  withdrew: {
+    title: 'Пірат відступив',
+    story: 'Не здобувши свого, пірати повертають і зникають за обрієм.',
+    won: true,
+  },
+} as const
+
+const Aftermath = ({ battle, encounter, onClose }: AftermathProps) => {
+  const ending = battle.end ? ENDINGS[battle.end] : ENDINGS.withdrew
+  const story =
+    battle.end === 'sunk'
+      ? ending.story.replace(
+          'Шебека',
+          capitalized(NPCS[battle.pirate].name.split(' ')[0] ?? 'Корабель'),
+        )
+      : ending.story
+  const { spoils } = encounter
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <h2
+        id="encounter-title"
+        className={`text-2xl font-bold ${ending.won ? GAIN_TEXT : LOSS_TEXT}`}
+      >
+        {ending.title}
+      </h2>
+      <p className="text-stone-700 italic">{story}</p>
+      <ul className="flex flex-col gap-1 font-sans text-sm font-semibold text-stone-800">
+        {spoils && spoils.gold > 0 && <li>Здобич: {formatDucats(spoils.gold)}</li>}
+        {spoils?.cargoTaken && <li>Пірати забрали половину вантажу і третину золота</li>}
+        <li className="font-normal text-stone-600">
+          Раундів: {battle.log.length}. Втрати команди:{' '}
+          {battle.log.reduce((sum, round) => sum + round.lost, 0)}.
+        </li>
+      </ul>
+      <button type="button" onClick={onClose} autoFocus className={`${SEAL_BUTTON} w-40`}>
+        Далі
+      </button>
+    </div>
+  )
+}
+
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** The two ships facing each other on a strip of sea. */
+const Ships = ({ ours, theirs }: { ours: ShipTypeId; theirs: ShipTypeId }) => (
+  <svg viewBox="-60 -30 120 38" className="h-20 w-full" aria-hidden="true">
+    <rect x="-60" y="0" width="120" height="8" fill="#bfc3ab" />
+    <path d="M-60 0 H60" stroke="#5a3c20" strokeWidth="0.4" opacity="0.6" />
+    <Ship x={-28} look={PLAYER_LOOK} type={ours} flip={false} />
+    <Ship x={28} look={NPC_LOOKS.pirate} type={theirs} flip />
+    <path d="M-6 -14 l4 2 l-4 2 M6 -14 l-4 2 l4 2" fill="none" stroke="#2f1e0f" strokeWidth="0.8" />
+  </svg>
+)
+
+const Ship = ({
+  x,
+  look,
+  type,
+  flip,
+}: {
+  x: number
+  look: ShipLook
+  type: ShipTypeId
+  flip: boolean
+}) => (
+  <g transform={`translate(${x} 0) scale(${flip ? -0.8 : 0.8} 0.8)`}>
+    <ShipFigure type={type} look={look} />
+  </g>
+)
+
+type CompareProps = { rows: [string, number, number][] }
+
+const Compare = ({ rows }: CompareProps) => (
+  <table className="w-full font-sans text-sm">
+    <thead>
+      <tr className="text-xs tracking-wide text-stone-500 uppercase">
+        <th className="text-left font-normal" />
+        <th className="text-right font-normal">Ти</th>
+        <th className="text-right font-normal">Пірати</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map(([label, ours, theirs]) => (
+        <tr key={label} className="border-t border-amber-900/15">
+          <td className="py-0.5 text-stone-600">{label}</td>
+          <td
+            className={`text-right font-semibold tabular-nums ${ours >= theirs ? GAIN_TEXT : LOSS_TEXT}`}
+          >
+            {formatAmount(ours)}
+          </td>
+          <td className="text-right tabular-nums">{formatAmount(theirs)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+)
+
+type SideStatusProps = {
+  title: string
+  hull: number
+  maxHull: number
+  cannons: number
+  sailors: number
+  aimed: boolean
+}
+
+const SideStatus = ({ title, hull, maxHull, cannons, sailors, aimed }: SideStatusProps) => (
+  <div className="flex flex-col gap-1">
+    <p className="font-serif font-semibold text-stone-900">
+      {title}
+      {aimed && <span className="ml-1 text-xs font-normal text-stone-500 italic">приціл</span>}
+    </p>
+    <span className="h-2 overflow-hidden rounded-full bg-stone-300/70">
+      <span
+        className="block h-full rounded-full bg-[#7a4a22] transition-[width] duration-300"
+        style={{ width: `${Math.round((hull / maxHull) * 100)}%` }}
+      />
+    </span>
+    <p className="text-xs text-stone-600 tabular-nums">
+      Корпус {formatAmount(hull)} · Гармат {cannons} · Команда {sailors}
+    </p>
+  </div>
+)
+
+/** Small ink marks for the three tactics. */
+const TacticIcon = ({ tactic }: { tactic: Tactic }) => (
+  <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
+    <g fill="none" stroke="#2f1e0f" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      {TACTIC_ICONS[tactic]}
+    </g>
+  </svg>
+)
+
+const TACTIC_ICONS = {
+  volley: (
+    <>
+      <path d="M3 15 L13 11 L14 14 L4 18 Z" fill="#4a3019" />
+      <circle cx="18" cy="9" r="2.2" fill="#2f1e0f" />
+      <path d="M15 5 l1 2 M20 4 l-1 2 M22 9 h-2" />
+    </>
+  ),
+  boarding: (
+    <>
+      <path d="M5 19 L17 7 M15 5 L19 9" />
+      <path d="M19 19 L7 7 M9 5 L5 9" />
+    </>
+  ),
+  manoeuvre: (
+    <>
+      <path d="M4 16 Q12 4 20 12" />
+      <path d="M17 9 L20 12 L16 13" />
+      <path d="M3 20 q3 -2 6 0 t6 0 t6 0" stroke="#3f5a66" />
+    </>
+  ),
+} as const satisfies Record<Tactic, ReactNode>
