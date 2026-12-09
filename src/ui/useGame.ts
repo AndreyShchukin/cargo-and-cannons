@@ -375,8 +375,10 @@ export const useGame = () => {
     passage.current = NO_PASSAGE
   }
 
+  /** Time passes only under way: in port and at anchor the world waits for the player. */
+  const isUnderWay = game.voyage !== undefined
   const dayFraction = useSeaClock(
-    !isPaused && !isPortShown,
+    isUnderWay && !isPaused && !isPortShown,
     MS_PER_DAY / speed,
     sailOneDay,
     NO_RESET,
