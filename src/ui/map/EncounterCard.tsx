@@ -279,11 +279,7 @@ const endingOf = (end: Battle['end'], kind: NpcKind, ship: string): Ending => {
         won: true,
       }
     case 'beaten':
-      return {
-        title: 'Поразка',
-        story: `${they} перебралися на борт і забрали, що хотіли. Добре, що живий.`,
-        won: false,
-      }
+      return { title: 'Поразка', story: DEFEAT_STORY[kind], won: false }
     default:
       return {
         title: 'Бій скінчився',
@@ -295,6 +291,20 @@ const endingOf = (end: Battle['end'], kind: NpcKind, ship: string): Ending => {
       }
   }
 }
+
+/** What a lost battle looks like, by who won it: pirates plunder, merchants punish, warships confiscate. */
+const DEFEAT_STORY = {
+  pirate: 'Пірати перебралися на борт і забрали, що хотіли. Добре, що живий.',
+  trader:
+    'Купці відбили напад і самі кинулися на твій борт. Забрали своє за зухвалість і відпустили.',
+  navy: 'Військові взяли тебе на абордаж і конфіскували частину вантажу й скарбниці. Добре, що не повісили.',
+} as const satisfies Record<NpcKind, string>
+
+const DEFEAT_LOSS = {
+  pirate: 'Пірати забрали половину вантажу і третину золота',
+  trader: 'Купці забрали половину вантажу і третину золота як плату за напад',
+  navy: 'Конфісковано половину вантажу і третину золота',
+} as const satisfies Record<NpcKind, string>
 
 const Aftermath = ({ battle, encounter, onClose }: AftermathProps) => {
   const spec = NPCS[battle.foe]
@@ -317,9 +327,7 @@ const Aftermath = ({ battle, encounter, onClose }: AftermathProps) => {
             У трюм: {formatAmount(spoils.prize.quantity)} од. «{GOODS[spoils.prize.goodId].name}»
           </li>
         )}
-        {spoils?.cargoTaken && (
-          <li>{FOE_WORDS[kind].they} забрали половину вантажу і третину золота</li>
-        )}
+        {spoils?.cargoTaken && <li>{DEFEAT_LOSS[kind]}</li>}
         {encounter.ourAttack && kind !== 'pirate' && (
           <li className={LOSS_TEXT}>Військові полюватимуть на тебе {WANTED_DAYS} днів</li>
         )}
