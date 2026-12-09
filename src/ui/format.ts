@@ -55,3 +55,16 @@ const PEOPLE_FORMS = {
 /** «1 особа», «3 особи», «7 осіб». */
 export const formatPeople = (value: number): string =>
   `${amountFormat.format(value)} ${PEOPLE_FORMS[pluralRules.select(value)]}`
+
+const SAILOR_FORMS = {
+  one: 'матрос',
+  few: 'матроси',
+  many: 'матросів',
+  other: 'матроса',
+  zero: 'матросів',
+  two: 'матроси',
+} as const satisfies Record<Intl.LDMLPluralRule, string>
+
+/** «1 матрос», «3 матроси», «12 матросів». */
+export const formatSailors = (value: number): string =>
+  `${amountFormat.format(value)} ${SAILOR_FORMS[pluralRules.select(value)]}`

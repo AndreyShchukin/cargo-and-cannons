@@ -5,7 +5,7 @@ const DAYS = Number(process.env.DAYS ?? 365)
 const base: Policy = {
   name: 'trader',
   pirates: 'flee',
-  tactic: 'manoeuvre-volley',
+  tactic: 'gunner',
   upgrade: false,
   cannons: 0,
   officers: false,

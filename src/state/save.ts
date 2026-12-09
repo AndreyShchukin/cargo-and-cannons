@@ -92,6 +92,26 @@ const looksLikeGame = (state: Record<string, unknown>): state is GameState =>
   isRecord(state.location) &&
   isRecord(state.ship)
 
+/**
+ * A battle saved mid-fight before ranges and rigging came in: it carries on at
+ * musket shot with whole sails and a fresh log, since old rounds cannot be told.
+ */
+const withRangedBattle = (state: Record<string, unknown>): Record<string, unknown> => {
+  const encounter = state.encounter
+  if (!isRecord(encounter) || !isRecord(encounter.battle) || 'range' in encounter.battle)
+    return state
+  const { aimed: _aimed, ...battle } = encounter.battle
+  const enemy = isRecord(battle.enemy) ? battle.enemy : {}
+  const { aimed: _enemyAimed, ...side } = enemy
+  return {
+    ...state,
+    encounter: {
+      ...encounter,
+      battle: { ...battle, range: 'near', rigging: 1, enemy: { ...side, rigging: 1 }, log: [] },
+    },
+  }
+}
+
 /** The saved game, brought up to date, or undefined when there is none or it cannot be read. */
 export const loadGame = (storage: SaveStorage | undefined): GameState | undefined => {
   try {
@@ -99,7 +119,8 @@ export const loadGame = (storage: SaveStorage | undefined): GameState | undefine
     if (!text) return undefined
     const saved: unknown = JSON.parse(text)
     if (!isRecord(saved)) return undefined
-    const state = upgrade(saved)
+    const upgraded = upgrade(saved)
+    const state = upgraded && withRangedBattle(upgraded)
     return state && looksLikeGame(state) ? state : undefined
   } catch {
     return undefined

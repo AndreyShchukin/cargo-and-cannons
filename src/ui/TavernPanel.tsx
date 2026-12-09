@@ -212,7 +212,7 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
           −
         </button>
         <span
-          className={`min-w-16 text-center font-semibold tabular-nums ${isShort ? LOSS_TEXT : ''}`}
+          className={`min-w-16 px-1 text-center font-semibold whitespace-nowrap tabular-nums ${isShort ? LOSS_TEXT : ''}`}
         >
           {crew.sailors}/{max}
         </span>

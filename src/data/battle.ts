@@ -79,21 +79,42 @@ export const BEATEN_NAVY_REST_DAYS = 15
 /** Goods found in a captured merchant's hold, as many as the player's hold can take. */
 export const PRIZE_CARGO = { min: 10, max: 30 } as const
 
-/** Rounds a battle lasts at most, before the pirate gives up and sheers off. */
-export const BATTLE_ROUNDS = { min: 3, max: 5 } as const
+/** Rounds a battle lasts at most, before the other ship gives up and sheers off. */
+export const BATTLE_ROUNDS = { min: 8, max: 11 } as const
 
-/** Hull points one cannon knocks off in a plain volley. */
+/** How far apart the ships lie: out of easy reach, within musket shot, or hull to hull. */
+export const RANGES = ['far', 'near', 'alongside'] as const
+
+export type Range = (typeof RANGES)[number]
+
+/** Hull points one cannon knocks off with round shot within musket shot. */
 export const VOLLEY_DAMAGE_PER_CANNON = 4
 
 /** A volley kills one sailor for this many points of damage. */
 export const DAMAGE_PER_SAILOR_KILLED = 10
 
-/** A tactic that wins the exchange hits harder; one that loses it hits softer. */
-export const WIN_FACTOR = 1.5
-export const LOSE_FACTOR = 0.5
+/** Round shot carries less far than it hits close: by range. */
+export const RANGE_FACTOR = { far: 0.5, near: 1, alongside: 1.25 } as const satisfies Record<
+  Range,
+  number
+>
 
-/** A volley after a manoeuvre is aimed and hits this much harder. */
-export const AIMED_FACTOR = 1.5
+/** Chain shot: a quarter of the hull damage, but each gun tears this share of the rigging. */
+export const CHAIN_HULL_SHARE = 0.25
+export const CHAIN_RIGGING_PER_CANNON = 0.03
+/** No ship loses more than this share of her rigging to one volley. */
+export const CHAIN_RIGGING_CAP = 0.4
+/** A ship never sails slower than this share of her speed, however torn her rigging. */
+export const RIGGING_FLOOR = 0.3
+
+/** Grapeshot sweeps the deck: sailors killed per cannon, by range (none from afar). */
+export const GRAPE_PER_CANNON = { far: 0, near: 0.6, alongside: 1 } as const satisfies Record<
+  Range,
+  number
+>
+
+/** A ship under way, closing or opening the range, is harder to hit. */
+export const MOVING_TARGET = 0.75
 
 /** Boarders who catch the enemy at the guns fight this much better. */
 export const BOARDING_SURPRISE = 1.25
@@ -101,15 +122,60 @@ export const BOARDING_SURPRISE = 1.25
 /** Share of the boarders lost when a boarding is beaten off. */
 export const REPELLED_LOSS = 0.25
 
-/**
- * How each kind of ship picks a tactic: boarding is what pirates live by,
- * merchants try to slip away, warships trust their guns.
- */
-export const FOE_TACTICS = {
-  pirate: { volley: 0.35, boarding: 0.45, manoeuvre: 0.2 },
-  trader: { volley: 0.35, boarding: 0.15, manoeuvre: 0.5 },
-  navy: { volley: 0.55, boarding: 0.25, manoeuvre: 0.2 },
-} as const satisfies Record<NpcKind, Record<'volley' | 'boarding' | 'manoeuvre', number>>
+/** A ship that pulls away from boarders slips them this often, scaled by her share of the speed. */
+export const SLIP_BOARDERS = 0.6
+
+/** Escaping from afar: the base chance, each mile a day of speed over the enemy, and the bounds. */
+export const ESCAPE_BASE = 0.45
+export const ESCAPE_PER_MILE = 0.006
+/** The enemy closing as you run makes it harder. */
+export const ESCAPE_CHASED = 0.15
+export const ESCAPE_BOUNDS = { min: 0.1, max: 0.9 } as const
+
+/** Aiming on the roll: a volley fired at the worst moment hits this hard, at the best this hard. */
+export const AIM_FACTOR = { worst: 0.7, best: 1.3 } as const
+
+/** The lookout reads the other ship's next move right this often; otherwise he guesses wrong. */
+export const LOOKOUT_ACCURACY = 0.7
+
+/** Patching up instead of fighting: share of the hull mended, share of the rigging spliced. */
+export const REPAIR_HULL_SHARE = 0.08
+export const REPAIR_RIGGING = 0.15
+/** Spare timber and canvas run out: this many patch-ups a battle. */
+export const REPAIR_LIMIT = 2
+
+/** A pirate whose hull or crew has fallen below this share of what she started with runs for it. */
+export const PIRATE_BREAK = 0.3
+
+/** What each kind of ship orders at each range: weights, renormalised over the orders allowed. */
+export type OrderWeights = Partial<
+  Record<'round' | 'chain' | 'grape' | 'close' | 'open' | 'board' | 'flee' | 'repair', number>
+>
+
+export const FOE_ORDERS = {
+  pirate: {
+    far: { close: 0.75, round: 0.25 },
+    near: { close: 0.55, grape: 0.25, round: 0.2 },
+    alongside: { board: 0.7, grape: 0.3 },
+  },
+  trader: {
+    far: { flee: 0.7, round: 0.3 },
+    near: { open: 0.55, chain: 0.25, round: 0.2 },
+    alongside: { open: 0.5, grape: 0.25, board: 0.1, round: 0.15 },
+  },
+  navy: {
+    far: { close: 0.5, round: 0.5 },
+    near: { round: 0.5, close: 0.25, chain: 0.15, grape: 0.1 },
+    alongside: { board: 0.45, grape: 0.3, round: 0.25 },
+  },
+} as const satisfies Record<NpcKind, Record<Range, OrderWeights>>
+
+/** A beaten pirate or a merchant tries to get away. */
+export const BREAKING_ORDERS = {
+  far: { flee: 0.8, round: 0.2 },
+  near: { open: 0.7, round: 0.3 },
+  alongside: { open: 0.7, grape: 0.3 },
+} as const satisfies Record<Range, OrderWeights>
 
 /** Fleeing: the base chance, how much each knot of speed (in nm/day) adds, and the bounds. */
 export const FLEE_BASE = 0.5

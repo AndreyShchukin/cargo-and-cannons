@@ -1,32 +1,51 @@
 import {
-  AIMED_FACTOR,
+  AIM_FACTOR,
   BATTLE_ROUNDS,
   BOARDING_SURPRISE,
+  BREAKING_ORDERS,
+  CATCH_RANGE,
+  CHAIN_HULL_SHARE,
+  CHAIN_RIGGING_CAP,
+  CHAIN_RIGGING_PER_CANNON,
+  CHASE_DAYS,
   DAMAGE_PER_SAILOR_KILLED,
   DEFEAT_CARGO_SHARE,
   DEFEAT_GOLD_SHARE,
-  CATCH_RANGE,
-  CHASE_DAYS,
+  ESCAPE_BASE,
+  ESCAPE_BOUNDS,
+  ESCAPE_CHASED,
+  ESCAPE_PER_MILE,
   FLEE_BASE,
   FLEE_BOUNDS,
   FLEE_NAVIGATOR,
   FLEE_PER_MILE,
-  LOSE_FACTOR,
+  FOE_ORDERS,
+  GRAPE_PER_CANNON,
+  LOOKOUT_ACCURACY,
   LOST_SIGHT,
-  FOE_TACTICS,
+  MOVING_TARGET,
+  PIRATE_BREAK,
   PIRATE_IDS,
   PIRATE_SIGHT,
   PRIZE_CARGO,
-  SHIP_ARMS,
+  RANGE_FACTOR,
+  RANGES,
+  REPAIR_HULL_SHARE,
+  REPAIR_LIMIT,
+  REPAIR_RIGGING,
   REPELLED_LOSS,
+  RIGGING_FLOOR,
+  SHIP_ARMS,
+  SLIP_BOARDERS,
   SPOT_CHANCE,
   SUNK_LOOT_SHARE,
   TRIBUTE_CAP,
   TRIBUTE_FLOOR,
   TRIBUTE_SHARE,
   VOLLEY_DAMAGE_PER_CANNON,
-  WIN_FACTOR,
+  type OrderWeights,
   type PirateId,
+  type Range,
 } from '../data/battle.ts'
 import { NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
@@ -39,40 +58,88 @@ import type { OwnedShip } from './shipyard.ts'
 import { addToLot, freeHoldSpace, removeFromLot, type Cargo, type Player } from './trade.ts'
 import { distanceBetween } from './travel.ts'
 
-export const TACTICS = ['volley', 'boarding', 'manoeuvre'] as const
+/** What the captain can order in a round: a volley of one kind of shot, a move, the boarders away, or patching up. */
+export const ORDERS = [
+  'round',
+  'chain',
+  'grape',
+  'close',
+  'open',
+  'board',
+  'flee',
+  'repair',
+] as const
 
-export type Tactic = (typeof TACTICS)[number]
+export type Order = (typeof ORDERS)[number]
 
-/** One side of a fight: her hull, her guns and the men who work them. */
-export type Side = { hull: number; cannons: number; sailors: number; aimed: boolean }
+/** The three kinds of shot: round for the hull, chain for the rigging, grape for the men. */
+export const SHOTS = ['round', 'chain', 'grape'] as const satisfies readonly Order[]
+
+export type Shot = (typeof SHOTS)[number]
+
+const isShot = (order: Order): order is Shot => (SHOTS as readonly Order[]).includes(order)
+
+const isMove = (order: Order): boolean => order === 'close' || order === 'open' || order === 'flee'
+
+/** What makes sense at this range: no grape from afar, no closing hull to hull, boarding only alongside, running only from afar. */
+export const ordersAt = (range: Range): readonly Order[] =>
+  ORDERS.filter((order) => {
+    if (order === 'grape') return range !== 'far'
+    if (order === 'close') return range !== 'alongside'
+    if (order === 'board') return range === 'alongside'
+    if (order === 'open') return range !== 'far'
+    if (order === 'flee') return range === 'far'
+    if (order === 'repair') return range !== 'alongside'
+    return true
+  })
+
+/** One side of a fight: her hull, her guns, the men who work them and how much of her rigging is left. */
+export type Side = { hull: number; cannons: number; sailors: number; rigging: number }
 
 /** What happened in one round. */
 export type RoundReport = {
-  ours: Tactic
-  theirs: Tactic
+  ours: Order
+  theirs: Order
+  /** The range when the round began and when it ended. */
+  from: Range
+  to: Range
   /** Hull points each side lost. */
   hullDealt: number
   hullTaken: number
   /** Sailors each side lost. */
   killed: number
   lost: number
+  /** Share of the rigging each side lost to chain shot. */
+  riggingDealt: number
+  riggingTaken: number
   /** Set when a boarding was tried this round: who tried, and whether it carried. */
-  /** `melee` when both crews boarded at once and fought it out hand to hand. */
-  boarding?: { by: 'us' | 'them'; carried: boolean; melee?: boolean }
+  /** `melee` when both crews boarded at once; `slipped` when the other ship pulled away in time. */
+  boarding?: { by: 'us' | 'them'; carried: boolean; melee?: boolean; slipped?: boolean }
+  /** Set when someone tried to run for it: who, and whether she got away. */
+  escape?: { by: 'us' | 'them'; made: boolean }
+  /** Hull points the carpenters mended, when the captain ordered a patch-up. */
+  repaired?: number
 }
 
-export type BattleEnd = 'sunk' | 'captured' | 'beaten' | 'withdrew'
+export type BattleEnd = 'sunk' | 'captured' | 'beaten' | 'withdrew' | 'escaped'
 
 export type Battle = {
   /** The ship the player fights. */
   foe: NpcId
   round: number
   maxRounds: number
+  range: Range
   enemy: Side
-  /** The player's aim carries over from a manoeuvre; hull and crew live on the ship. */
-  aimed: boolean
+  /** The player's rigging; her hull and crew live on the ship. */
+  rigging: number
   log: readonly RoundReport[]
   end?: BattleEnd
+  /** What the other captain will order next round, decided as the last one ended. */
+  intent?: Order
+  /** What the lookout reckons she will do: right most of the time, not always. */
+  hint?: Order
+  /** Patch-ups made so far this battle. */
+  repairs?: number
 }
 
 /**
@@ -196,66 +263,184 @@ export const payTribute = (player: Player): Player => {
   return { ...player, gold: 0, cargo: takeCargo(player.cargo, share) }
 }
 
-export const startBattle = (foe: NpcId, rng: Rng): Battle => {
-  const arms = SHIP_ARMS[foe]
-  return {
-    foe,
-    round: 0,
-    maxRounds: randomInt(rng, BATTLE_ROUNDS.min, BATTLE_ROUNDS.max),
-    enemy: {
-      hull: SHIP_TYPES[NPCS[foe].type].hull,
-      cannons: arms.cannons,
-      sailors: arms.crew,
-      aimed: false,
+/** The other ship as she comes into battle: whole hull and sails, all her guns and men. */
+const freshSide = (foe: NpcId): Side => ({
+  hull: SHIP_TYPES[NPCS[foe].type].hull,
+  cannons: SHIP_ARMS[foe].cannons,
+  sailors: SHIP_ARMS[foe].crew,
+  rigging: 1,
+})
+
+export const startBattle = (foe: NpcId, rng: Rng): Battle =>
+  withIntent(
+    {
+      foe,
+      round: 0,
+      maxRounds: randomInt(rng, BATTLE_ROUNDS.min, BATTLE_ROUNDS.max),
+      range: 'near',
+      enemy: freshSide(foe),
+      rigging: 1,
+      log: [],
+      repairs: 0,
     },
-    aimed: false,
-    log: [],
+    rng,
+  )
+
+/** A pirate or merchant badly hurt stops fighting for the prize and runs; warships never do. */
+const isBreaking = (battle: Battle): boolean => {
+  const kind = kindOf(battle.foe)
+  if (kind === 'navy') return false
+  const start = freshSide(battle.foe)
+  return (
+    battle.enemy.hull < start.hull * PIRATE_BREAK ||
+    battle.enemy.sailors < start.sailors * PIRATE_BREAK
+  )
+}
+
+/** The other captain's order, by the kind of ship she is and the range. */
+export const foeOrder = (battle: Battle, rng: Rng): Order => {
+  const weights: OrderWeights = isBreaking(battle)
+    ? BREAKING_ORDERS[battle.range]
+    : FOE_ORDERS[kindOf(battle.foe)][battle.range]
+  const allowed = ordersAt(battle.range).filter((order) => (weights[order] ?? 0) > 0)
+  const total = allowed.reduce((sum, order) => sum + (weights[order] ?? 0), 0)
+  let roll = rng() * total
+  for (const order of allowed) {
+    roll -= weights[order] ?? 0
+    if (roll < 0) return order
   }
+  return allowed[allowed.length - 1] ?? 'round'
 }
 
-const BEATS = {
-  volley: 'manoeuvre',
-  boarding: 'volley',
-  manoeuvre: 'boarding',
-} as const satisfies Record<Tactic, Tactic>
-
-const foeTactic = (foe: NpcId, rng: Rng): Tactic => {
-  const odds = FOE_TACTICS[kindOf(foe)]
-  const roll = rng()
-  if (roll < odds.volley) return 'volley'
-  if (roll < odds.volley + odds.boarding) return 'boarding'
-  return 'manoeuvre'
+/**
+ * The other captain makes up her mind for the next round, and the lookout
+ * tries to read it from her deck: right most of the time, else a wrong guess.
+ */
+const withIntent = (battle: Battle, rng: Rng): Battle => {
+  const intent = foeOrder(battle, rng)
+  const others = ordersAt(battle.range).filter((order) => order !== intent && order !== 'repair')
+  const hint =
+    rng() < LOOKOUT_ACCURACY || others.length === 0
+      ? intent
+      : (others[Math.floor(rng() * others.length)] ?? intent)
+  return { ...battle, intent, hint }
 }
 
-const exchangeFactor = (mine: Tactic, theirs: Tactic): number => {
-  if (BEATS[mine] === theirs) return WIN_FACTOR
-  if (BEATS[theirs] === mine) return LOSE_FACTOR
-  return 1
+/** A volley's strength for a shot fired at the given moment of the roll: 0 the worst, 1 the best. */
+export const aimFactor = (aim: number): number =>
+  AIM_FACTOR.worst + (AIM_FACTOR.best - AIM_FACTOR.worst) * Math.min(1, Math.max(0, aim))
+
+/** A ship's speed in battle: torn rigging slows her, but never below a floor. */
+const battleSpeed = (speed: number, rigging: number): number =>
+  speed * Math.max(RIGGING_FLOOR, rigging)
+
+/** What one side's volley does: hull knocked off, men killed and rigging torn. */
+type Volley = { hull: number; killed: number; rigging: number }
+
+const NO_VOLLEY: Volley = { hull: 0, killed: 0, rigging: 0 }
+
+const volleyOf = (
+  side: Side,
+  order: Order,
+  range: Range,
+  targetMoves: boolean,
+  aimed = 1,
+): Volley => {
+  if (!isShot(order) || side.cannons === 0) return NO_VOLLEY
+  const aim = (targetMoves ? MOVING_TARGET : 1) * aimed
+  const roundShot = side.cannons * VOLLEY_DAMAGE_PER_CANNON * RANGE_FACTOR[range] * aim
+  if (order === 'round') {
+    const hull = Math.round(roundShot)
+    return { hull, killed: Math.round(hull / DAMAGE_PER_SAILOR_KILLED), rigging: 0 }
+  }
+  if (order === 'chain')
+    return {
+      hull: Math.round(roundShot * CHAIN_HULL_SHARE),
+      killed: 0,
+      rigging: Math.min(
+        CHAIN_RIGGING_CAP,
+        side.cannons * CHAIN_RIGGING_PER_CANNON * RANGE_FACTOR[range] * aim,
+      ),
+    }
+  return { hull: 0, killed: Math.round(side.cannons * GRAPE_PER_CANNON[range] * aim), rigging: 0 }
 }
 
-/** Hull points a volley knocks off, or 0 if this side did not fire. */
-const volley = (side: Side, mine: Tactic, theirs: Tactic): number =>
-  mine === 'volley'
-    ? Math.round(
-        side.cannons *
-          VOLLEY_DAMAGE_PER_CANNON *
-          exchangeFactor(mine, theirs) *
-          (side.aimed ? AIMED_FACTOR : 1),
-      )
-    : 0
+/** Steps along RANGES: closing moves toward `alongside`, opening toward `far`. */
+const RANGE_STEP = { close: 1, open: -1 } as const
 
-/** Whether boarders get across: a manoeuvre slips away from them. */
-const boards = (mine: Tactic, theirs: Tactic): boolean =>
-  mine === 'boarding' && theirs !== 'manoeuvre'
+const shifted = (range: Range, steps: number): Range => {
+  const index = Math.min(RANGES.length - 1, Math.max(0, RANGES.indexOf(range) + steps))
+  return RANGES[index] ?? range
+}
+
+/** Chance of running clear from afar, by the speeds after the rigging is torn. */
+export const escapeChance = (
+  runner: number,
+  chaser: number,
+  isChased: boolean,
+  navigator: boolean,
+): number => {
+  const raw =
+    ESCAPE_BASE +
+    (runner - chaser) * ESCAPE_PER_MILE +
+    (navigator ? FLEE_NAVIGATOR : 0) -
+    (isChased ? ESCAPE_CHASED : 0)
+  return Math.min(ESCAPE_BOUNDS.max, Math.max(ESCAPE_BOUNDS.min, raw))
+}
+
+type Movement = { range: Range; escape?: RoundReport['escape'] }
+
+/**
+ * Where the ships lie after both have moved. A ship that closes while the
+ * other opens wins the race by her share of the speed; one that runs from
+ * afar may get clean away.
+ */
+const moveShips = (
+  range: Range,
+  ours: Order,
+  theirs: Order,
+  speeds: { ours: number; theirs: number },
+  navigator: boolean,
+  rng: Rng,
+): Movement => {
+  const step = (order: Order): number =>
+    order === 'close'
+      ? RANGE_STEP.close
+      : order === 'open' || order === 'flee'
+        ? RANGE_STEP.open
+        : 0
+  const runner = ours === 'flee' ? 'us' : theirs === 'flee' ? 'them' : undefined
+  if (runner) {
+    const runs = runner === 'us' ? speeds.ours : speeds.theirs
+    const chases = runner === 'us' ? speeds.theirs : speeds.ours
+    const other = runner === 'us' ? theirs : ours
+    const helped = other === 'open' || other === 'flee'
+    const made =
+      helped || rng() < escapeChance(runs, chases, other === 'close', runner === 'us' && navigator)
+    return made
+      ? { range, escape: { by: runner, made } }
+      : { range: other === 'close' ? shifted(range, 1) : range, escape: { by: runner, made } }
+  }
+  const a = step(ours)
+  const b = step(theirs)
+  if (a !== 0 && b !== 0 && a !== b) {
+    // One closes, the other pulls away: the faster is likelier to have her way.
+    const closer = a > 0 ? speeds.ours : speeds.theirs
+    const opener = a > 0 ? speeds.theirs : speeds.ours
+    return { range: shifted(range, rng() < closer / (closer + opener) ? 1 : -1) }
+  }
+  return { range: shifted(range, a + b) }
+}
 
 /** Boarders carry the ship by numbers, better when they catch the enemy at the guns. */
 const boardingCarries = (
   attackers: number,
   defenders: number,
-  theirs: Tactic,
+  theirs: Order,
   rng: Rng,
 ): boolean => {
-  const weight = attackers * (theirs === 'volley' ? BOARDING_SURPRISE : 1)
+  const surprised = theirs === 'round' || theirs === 'chain'
+  const weight = attackers * (surprised ? BOARDING_SURPRISE : 1)
   return weight + defenders > 0 && rng() < weight / (weight + defenders)
 }
 
@@ -263,72 +448,130 @@ const boardingCarries = (
 const meleeWon = (ours: number, theirs: number, rng: Rng): boolean =>
   ours + theirs > 0 && rng() < ours / (ours + theirs)
 
-export type RoundInput = { battle: Battle; ship: OwnedShip; crew: Crew; tactic: Tactic }
+export type RoundInput = {
+  battle: Battle
+  ship: OwnedShip
+  crew: Crew
+  order: Order
+  /** The player's speed at sea today, in miles a day, before the rigging is torn. */
+  speed: number
+  /** When on the roll the guns were fired, 0 (worst) to 1 (best); half-way when not aimed. */
+  aim?: number
+}
 
 export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
 
-/** One round: both sides choose, volleys fly, boarders cross, and maybe it is over. */
-export const fightRound = ({ battle, ship, crew, tactic }: RoundInput, rng: Rng): RoundResult => {
+/**
+ * One round: both captains give an order. Guns fire first (grape thins the
+ * boarders before they cross), then the ships move, then boarders cross, and
+ * maybe it is over.
+ */
+export const fightRound = (
+  { battle, ship, crew, order, speed, aim = 0.5 }: RoundInput,
+  rng: Rng,
+): RoundResult => {
   if (battle.end) return { battle, ship, crew }
-  const theirs = foeTactic(battle.foe, rng)
+  const from = battle.range
+  const repairs = battle.repairs ?? 0
+  const canRepair = order !== 'repair' || repairs < REPAIR_LIMIT
+  const ours: Order = ordersAt(from).includes(order) && canRepair ? order : 'round'
+  const theirs =
+    battle.intent && ordersAt(from).includes(battle.intent) ? battle.intent : foeOrder(battle, rng)
   const us: Side = {
     hull: ship.hull,
     cannons: ship.cannons,
     sailors: crew.sailors,
-    aimed: battle.aimed,
+    rigging: battle.rigging,
   }
-  const hullDealt = volley(us, tactic, theirs)
-  const hullTaken = volley(battle.enemy, theirs, tactic)
-  let killed = Math.round(hullDealt / DAMAGE_PER_SAILOR_KILLED)
-  let lost = Math.round(hullTaken / DAMAGE_PER_SAILOR_KILLED)
+  const dealt = volleyOf(us, ours, from, isMove(theirs), aimFactor(aim))
+  const taken = volleyOf(battle.enemy, theirs, from, isMove(ours))
+  let killed = Math.min(battle.enemy.sailors, dealt.killed)
+  let lost = Math.min(crew.sailors, taken.killed)
+  const torn = Math.max(0, battle.rigging - taken.rigging)
+  const ourRigging = ours === 'repair' ? Math.min(1, torn + REPAIR_RIGGING) : torn
+  const theirRigging = Math.max(0, battle.enemy.rigging - dealt.rigging)
+  const speeds = {
+    ours: battleSpeed(speed, ourRigging),
+    theirs: battleSpeed(NPCS[battle.foe].speed, theirRigging),
+  }
+  const moved = moveShips(from, ours, theirs, speeds, crew.navigator !== undefined, rng)
+  let range = moved.range
+  const ourMen = crew.sailors - lost
+  const theirMen = battle.enemy.sailors - killed
   let boarding: RoundReport['boarding']
   let end: BattleEnd | undefined
-  if (tactic === 'boarding' && theirs === 'boarding') {
+  if (ours === 'board' && theirs === 'board') {
     // Both crews swarm across at once: hand to hand, the bigger crew is likelier to win.
-    const won = meleeWon(us.sailors, battle.enemy.sailors, rng)
+    const won = meleeWon(ourMen, theirMen, rng)
     boarding = { by: won ? 'us' : 'them', carried: true, melee: true }
     end = won ? 'captured' : 'beaten'
-  } else if (boards(tactic, theirs)) {
-    const carried = boardingCarries(us.sailors, battle.enemy.sailors, theirs, rng)
-    boarding = { by: 'us', carried }
-    if (carried) end = 'captured'
-    else lost += Math.ceil(us.sailors * REPELLED_LOSS)
-  } else if (boards(theirs, tactic)) {
-    const carried = boardingCarries(battle.enemy.sailors, us.sailors, tactic, rng)
-    boarding = { by: 'them', carried }
-    if (carried) end = 'beaten'
-    else killed += Math.ceil(battle.enemy.sailors * REPELLED_LOSS)
+  } else if (ours === 'board' || theirs === 'board') {
+    const by = ours === 'board' ? 'us' : 'them'
+    const defence = by === 'us' ? theirs : ours
+    const attackers = by === 'us' ? ourMen : theirMen
+    const defenders = by === 'us' ? theirMen : ourMen
+    const runnerSpeed = by === 'us' ? speeds.theirs : speeds.ours
+    const boarderSpeed = by === 'us' ? speeds.ours : speeds.theirs
+    const slipped =
+      defence === 'open' && rng() < SLIP_BOARDERS * (runnerSpeed / (runnerSpeed + boarderSpeed)) * 2
+    if (slipped) {
+      boarding = { by, carried: false, slipped: true }
+      range = 'near'
+    } else {
+      const carried = boardingCarries(attackers, defenders, defence, rng)
+      boarding = { by, carried }
+      if (carried) end = by === 'us' ? 'captured' : 'beaten'
+      else if (by === 'us') lost += Math.ceil(attackers * REPELLED_LOSS)
+      else killed += Math.ceil(attackers * REPELLED_LOSS)
+    }
+    if (!slipped && defence === 'open') range = 'alongside'
   }
   const enemy: Side = {
     ...battle.enemy,
-    hull: Math.max(0, battle.enemy.hull - hullDealt),
+    hull: Math.max(0, battle.enemy.hull - dealt.hull),
     sailors: Math.max(0, battle.enemy.sailors - killed),
-    aimed: theirs === 'manoeuvre',
+    rigging: theirRigging,
   }
-  const hull = Math.max(1, ship.hull - hullTaken)
+  const battered = Math.max(1, ship.hull - taken.hull)
+  const maxHull = SHIP_TYPES[ship.type].hull
+  const repaired =
+    ours === 'repair' && battered > 1
+      ? Math.min(maxHull - battered, Math.round(maxHull * REPAIR_HULL_SHARE))
+      : 0
+  const hull = battered + repaired
   const sailors = Math.max(0, crew.sailors - lost)
   const round = battle.round + 1
   if (!end && enemy.hull === 0) end = 'sunk'
-  if (!end && hull === 1 && hullTaken > 0) end = 'beaten'
+  if (!end && battered === 1 && taken.hull > 0) end = 'beaten'
+  if (!end && moved.escape?.made) end = moved.escape.by === 'us' ? 'escaped' : 'withdrew'
   if (!end && round >= battle.maxRounds) end = 'withdrew'
   const report: RoundReport = {
-    ours: tactic,
+    ours,
     theirs,
-    hullDealt,
-    hullTaken,
+    from,
+    to: range,
+    hullDealt: dealt.hull,
+    hullTaken: taken.hull,
     killed,
     lost,
+    riggingDealt: battle.enemy.rigging - theirRigging,
+    riggingTaken: battle.rigging - torn,
     ...(boarding && { boarding }),
+    ...(moved.escape && { escape: moved.escape }),
+    ...(ours === 'repair' && { repaired }),
   }
+  const next: Battle = {
+    ...battle,
+    round,
+    range,
+    enemy,
+    rigging: ourRigging,
+    log: [...battle.log, report],
+    repairs: repairs + (ours === 'repair' ? 1 : 0),
+  }
+  const { intent: _spent, hint: _read, ...settled } = next
   return {
-    battle: {
-      ...battle,
-      round,
-      enemy,
-      aimed: tactic === 'manoeuvre',
-      log: [...battle.log, report],
-      ...(end && { end }),
-    },
+    battle: end ? { ...settled, end } : withIntent(next, rng),
     ship: { ...ship, hull },
     crew: { ...crew, sailors },
   }
@@ -378,3 +621,12 @@ export const settleBattle = (player: Player, spoils: Spoils): Player => {
   const { goodId } = spoils.prize
   return { ...won, cargo: { ...won.cargo, [goodId]: addToLot(won.cargo[goodId], stowed, 0) } }
 }
+
+/** The chance of running clear this round if the enemy does not close, as the card shows it. */
+export const escapeOdds = (battle: Battle, speed: number, crew: Crew): number =>
+  escapeChance(
+    battleSpeed(speed, battle.rigging),
+    battleSpeed(NPCS[battle.foe].speed, battle.enemy.rigging),
+    false,
+    crew.navigator !== undefined,
+  )

@@ -11,7 +11,7 @@ const SHIPS = (
 const base: Policy = {
   name: 'x',
   pirates: 'flee',
-  tactic: 'manoeuvre-volley',
+  tactic: 'gunner',
   upgrade: false,
   cannons: 0,
   officers: false,
