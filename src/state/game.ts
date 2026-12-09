@@ -1,6 +1,7 @@
 import {
   deliverErrands,
   errandIn,
+  huntDone,
   lapseErrands,
   supplyErrand,
   takeErrand,
@@ -1037,7 +1038,7 @@ export const toPort = (portId: PortId): Location => ({ kind: 'port', portId })
 export type EncounterError = 'no-encounter' | 'already-fighting' | 'not-fighting'
 
 export type EncounterOutcome =
-  | { ok: true; state: GameState; escaped?: boolean }
+  | { ok: true; state: GameState; escaped?: boolean; hunted?: ErrandResult[] }
   | { ok: false; error: EncounterError }
 
 /** The pirate goes back to her station to rest, and may not show herself for a while. */
@@ -1135,15 +1136,21 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
   })
   const { ship, crew } = result
   const isBeaten = result.battle.end === 'sunk' || result.battle.end === 'captured'
+  const afterSpoils = spoils ? settleBattle(state.player, spoils) : state.player
+  const hunt = isBeaten
+    ? huntDone(afterSpoils, state.reputation, battle.foe)
+    : { player: afterSpoils, reputation: state.reputation, results: [] }
   return {
     ok: true,
+    ...(hunt.results.length > 0 && { hunted: hunt.results }),
     state: {
       ...state,
       rngState,
       ship,
       crew,
       shipSpeed: shipSpeedWith(crew, ship.type),
-      player: spoils ? settleBattle(state.player, spoils) : state.player,
+      player: hunt.player,
+      reputation: hunt.reputation,
       fleet: isBeaten ? sendBeatenAway(state.fleet, battle.foe) : state.fleet,
       encounter: { ...encounter, battle: result.battle, ...(spoils && { spoils }) },
     },
