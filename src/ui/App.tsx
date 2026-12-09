@@ -5,7 +5,7 @@ import { MapScreen } from './map/MapScreen.tsx'
 import { PortScreen } from './PortScreen.tsx'
 import { useGame } from './useGame.ts'
 
-/** The quill and anchor pointers, handed to the stylesheet so cards and dialogs share them. */
+/** The quill and arrow pointers, handed to the stylesheet so cards and dialogs share them. */
 const CURSORS = {
   '--cursor-quill': MAP_CURSOR,
   '--cursor-pick': PICK_CURSOR,
