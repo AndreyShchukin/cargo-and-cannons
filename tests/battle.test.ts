@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { NEWCOMER_QUIET_DAYS, PIRATE_ARMS, QUIET_DAYS, TRIBUTE_CAP } from '../src/data/battle.ts'
+import {
+  CATCH_RANGE,
+  CHASE_DAYS,
+  NEWCOMER_QUIET_DAYS,
+  PIRATE_ARMS,
+  QUIET_DAYS,
+  TRIBUTE_CAP,
+} from '../src/data/battle.ts'
 import { NPCS } from '../src/data/fleet.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import {
@@ -8,14 +15,17 @@ import {
   fightRound,
   fleeChance,
   payTribute,
-  pirateNearby,
+  pursuePlayer,
   settleBattle,
   startBattle,
   tribute,
   type Battle,
   type Tactic,
 } from '../src/engine/battle.ts'
+import { advanceFleet, headFor, type Fleet } from '../src/engine/fleet.ts'
 import { createRng } from '../src/engine/rng.ts'
+import { distanceBetween } from '../src/engine/travel.ts'
+import { fixAlong } from '../src/engine/voyage.ts'
 import { createShip } from '../src/engine/shipyard.ts'
 import { addToLot, createPlayer, type Player } from '../src/engine/trade.ts'
 import {
@@ -24,6 +34,7 @@ import {
   fightEncounter,
   fightRoundHere,
   fleeEncounter,
+  milesToday,
   payOffEncounter,
   sailDay,
   setCourse,
@@ -53,21 +64,104 @@ const fightOut = (seed: number, tactic: Tactic, cannons: number, sailors: number
 }
 
 describe('meeting a pirate', () => {
-  it('happens only near a pirate that is not resting', () => {
-    const game = createGame(3)
-    const rover = game.fleet.find((ship) => ship.id === 'sale-rover')
+  /** The Salé rover alone on the sea, lying still at a point. */
+  const roverAt = (at: { lat: number; lon: number }): Fleet => {
+    const rover = createGame(3).fleet.find((ship) => ship.id === 'sale-rover')
     if (!rover) throw new Error('no rover')
-    const fleet = game.fleet.map((ship) =>
-      ship.id === 'sale-rover' ? { ...ship, restDays: 0 } : ship,
+    const { course: _none, ...still } = rover
+    return [{ ...still, at, restDays: 0 }]
+  }
+
+  /** Open Atlantic west of Morocco: the player sails due north at `speed` miles a day. */
+  const north = (start: number, days: number, speed: number) => ({
+    lat: start + (days * speed) / 60,
+    lon: -14,
+  })
+
+  /** Days of a straight run north with the rover hunting from 50 miles astern; undefined if she gives up. */
+  const chaseWith = (speed: number, seed: number): number | undefined => {
+    const rng = createRng(seed)
+    // She has just seen the sail and set off after it.
+    let fleet: Fleet = roverAt({ lat: 34.2, lon: -14 }).map((ship) =>
+      headFor({ ...ship, chase: { target: 'player' as const, days: 0 } }, north(35, 1, speed)),
     )
+    for (let day = 0; day < 12; day++) {
+      fleet = advanceFleet(fleet, rng)
+      const quarry = {
+        at: north(35, day + 1, speed),
+        next: north(35, day + 2, speed),
+        canBeSpotted: true,
+      }
+      const pursuit = pursuePlayer(fleet, quarry, rng)
+      if (pursuit.caught) return day
+      fleet = pursuit.fleet
+      if (fleet[0]?.chase === undefined) return undefined
+    }
+    return undefined
+  }
+
+  it('start a chase only when they see the player and the seas are not quiet', () => {
+    const fleet = roverAt({ lat: 35, lon: -14 })
+    const near = { at: { lat: 35.5, lon: -14 }, next: { lat: 36, lon: -14 }, canBeSpotted: true }
     const rng = createRng(1)
-    const tries = Array.from({ length: 50 }, () => pirateNearby(fleet, rover.at, rng))
-    expect(tries).toContain('sale-rover')
-    expect(pirateNearby(fleet, { lat: 60, lon: 20 }, rng)).toBeUndefined()
-    const resting = fleet.map((ship) =>
-      ship.id === 'sale-rover' ? { ...ship, restDays: 3 } : ship,
+    const tries = Array.from({ length: 20 }, () => pursuePlayer(fleet, near, rng).fleet[0])
+    const hunter = tries.find((ship) => ship?.chase)
+    expect(hunter?.chase).toEqual({ target: 'player', days: 0 })
+    expect(hunter?.course).toBeDefined()
+    const far = { ...near, at: { lat: 40, lon: -14 }, next: { lat: 41, lon: -14 } }
+    expect(pursuePlayer(fleet, far, rng).fleet[0]?.chase).toBeUndefined()
+    const quiet = { ...near, canBeSpotted: false }
+    expect(pursuePlayer(fleet, quiet, rng).fleet[0]?.chase).toBeUndefined()
+  })
+
+  it('come alongside only once they have closed in', () => {
+    const fleet = roverAt({ lat: 35, lon: -14 }).map((ship) => ({
+      ...ship,
+      chase: { target: 'player' as const, days: 1 },
+    }))
+    const close = { at: { lat: 35 + (CATCH_RANGE - 2) / 60, lon: -14 }, canBeSpotted: true }
+    const caught = pursuePlayer(fleet, { ...close, next: close.at }, createRng(1))
+    expect(caught.caught).toBe('sale-rover')
+    expect(caught.fleet[0]?.chase).toBeUndefined()
+    const off = { at: { lat: 35.5, lon: -14 }, next: { lat: 36, lon: -14 }, canBeSpotted: true }
+    expect(pursuePlayer(fleet, off, createRng(1)).caught).toBeUndefined()
+  })
+
+  it('give up after a few days, or when the player reaches port', () => {
+    const tired = roverAt({ lat: 35, lon: -14 }).map((ship) => ({
+      ...ship,
+      chase: { target: 'player' as const, days: CHASE_DAYS - 1 },
+    }))
+    const ahead = { at: { lat: 35.5, lon: -14 }, next: { lat: 36, lon: -14 }, canBeSpotted: true }
+    expect(pursuePlayer(tired, ahead, createRng(1)).fleet[0]?.chase).toBeUndefined()
+    const fresh = tired.map((ship) => ({ ...ship, chase: { target: 'player' as const, days: 0 } }))
+    const docked = { at: ahead.at, canBeSpotted: true }
+    expect(pursuePlayer(fresh, docked, createRng(1)).fleet[0]?.chase).toBeUndefined()
+  })
+
+  it('run down a slower ship but lose a faster one', () => {
+    const slow = SHIP_TYPES.hoy.speed
+    const fast = 135
+    expect(NPCS['sale-rover'].speed).toBeGreaterThan(slow)
+    expect(NPCS['sale-rover'].speed).toBeLessThan(fast)
+    const seeds = [1, 2, 3, 4, 5, 6]
+    expect(seeds.every((seed) => chaseWith(slow, seed) !== undefined)).toBe(true)
+    expect(seeds.every((seed) => chaseWith(fast, seed) === undefined)).toBe(true)
+  })
+
+  it('sail towards where the player will be', () => {
+    const fleet = roverAt({ lat: 35, lon: -14 }).map((ship) => ({
+      ...ship,
+      chase: { target: 'player' as const, days: 0 },
+    }))
+    const next = { lat: 36, lon: -14 }
+    const turned = pursuePlayer(
+      fleet,
+      { at: { lat: 35.5, lon: -14 }, next, canBeSpotted: true },
+      createRng(1),
     )
-    expect(pirateNearby(resting, rover.at, createRng(1))).toBeUndefined()
+    const end = turned.fleet[0]?.course?.path.points.at(-1)
+    expect(end && distanceBetween(end, next)).toBeLessThan(5)
   })
 
   it('lets a faster ship with a navigator flee more often', () => {
@@ -158,12 +252,16 @@ describe('pirates in the game', () => {
     // Past the newcomer's quiet days, so the privateer may attack at once.
     let state: GameState = { ...set.state, fleet, quietUntil: 0 }
     for (let day = 0; day < 20 && !state.encounter; day++) {
-      const pinned = state.fleet.map((ship) =>
-        ship.id === 'dunkirker' && state.location.kind === 'sea'
-          ? { ...ship, at: state.location.at, restDays: 0 }
-          : ship,
-      )
-      state = sailDay({ ...state, fleet: pinned }).state
+      // The privateer lies in wait, already hunting, right where the ship will be at dusk.
+      const { voyage } = state
+      if (!voyage) throw new Error('not sailing')
+      const dusk = fixAlong(voyage.course.path, voyage.course.sailed + milesToday(state)).at
+      const waiting = state.fleet.map((ship) => {
+        if (ship.id !== 'dunkirker') return ship
+        const { course: _none, ...still } = ship
+        return { ...still, at: dusk, chase: { target: 'player' as const, days: 0 } }
+      })
+      state = sailDay({ ...state, fleet: waiting }).state
     }
     if (!state.encounter) throw new Error('no pirate came')
     return state

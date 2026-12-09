@@ -28,7 +28,14 @@ export type NpcShip = {
   port?: PortId
   /** Days she still waits before sailing on. */
   restDays: number
+  /** Set while she hunts someone: who, and for how many days so far. */
+  chase?: Chase
 }
+
+/** Whom a ship is hunting. Only the player for now. */
+export type ChaseTarget = 'player'
+
+export type Chase = { target: ChaseTarget; days: number }
 
 export type Fleet = readonly NpcShip[]
 
@@ -108,17 +115,31 @@ export const createFleet = (rng: Rng): Fleet =>
     return { id, at, restDays: randomInt(rng, CRUISER_REST_DAYS.min, CRUISER_REST_DAYS.max) }
   })
 
-/** One ship's day: rest, or set out, or sail on and perhaps arrive. */
+const isUnderWay = (course: Course | undefined): course is Course =>
+  course !== undefined && !isCourseDone(course)
+
+/**
+ * One ship's day: rest, or set out, or sail on and perhaps arrive. A cruiser
+ * keeps her finished course while she drifts, so she still faces the way she
+ * came instead of swinging round; a hunter never rests, her prey sets her course.
+ */
 const shipDay = (ship: NpcShip, rng: Rng): NpcShip => {
   const spec: NpcSpec = NPCS[ship.id]
+  if (ship.chase) {
+    if (!isUnderWay(ship.course)) return ship
+    const course = sailCourse(ship.course, spec.speed)
+    return { ...ship, course, at: courseFix(course).at }
+  }
   if (ship.restDays > 0) return { ...ship, restDays: ship.restDays - 1 }
-  const leg = ship.course ? { course: ship.course } : nextLeg(spec, ship, rng)
+  const leg = isUnderWay(ship.course) ? { course: ship.course } : nextLeg(spec, ship, rng)
   if (!leg) return { ...ship, restDays: 1 }
   const course = sailCourse(leg.course, spec.speed)
   const at = courseFix(course).at
   if (!isCourseDone(course)) return { ...ship, ...leg, course, at }
+  const restDays = restAfterLeg(spec, rng)
+  if (spec.kind !== 'trader') return { ...ship, ...leg, course, at, restDays }
   const { course: _arrived, ...rest } = { ...ship, ...leg }
-  return { ...rest, at, restDays: restAfterLeg(spec, rng) }
+  return { ...rest, at, restDays }
 }
 
 /** A day passes for every other ship on the map. */
@@ -127,3 +148,16 @@ export const advanceFleet = (fleet: Fleet, rng: Rng): Fleet =>
 
 /** Miles a ship sails each day. */
 export const npcSpeed = (ship: NpcShip): number => NPCS[ship.id].speed
+
+/** Turns a hunter towards where her prey will be: a fresh sea path from where she is. */
+export const headFor = (ship: NpcShip, to: GeoPoint): NpcShip => {
+  const path = findSeaPath(ship.at, to)
+  return path ? { ...ship, course: startCourse(path), restDays: 0 } : ship
+}
+
+/** The hunt is over: she turns for a fresh spot on her station. */
+export const giveUpChase = (ship: NpcShip, rng: Rng): NpcShip => {
+  const { chase: _over, course: _dropped, ...rest } = ship
+  const leg = nextLeg(NPCS[ship.id], rest, rng)
+  return leg ? { ...rest, ...leg, restDays: 0 } : { ...rest, restDays: 0 }
+}

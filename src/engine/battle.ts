@@ -5,16 +5,19 @@ import {
   DAMAGE_PER_SAILOR_KILLED,
   DEFEAT_CARGO_SHARE,
   DEFEAT_GOLD_SHARE,
-  ENCOUNTER_CHANCE,
-  ENCOUNTER_RANGE,
+  CATCH_RANGE,
+  CHASE_DAYS,
   FLEE_BASE,
   FLEE_BOUNDS,
   FLEE_NAVIGATOR,
   FLEE_PER_MILE,
   LOSE_FACTOR,
+  LOST_SIGHT,
   PIRATE_ARMS,
+  PIRATE_SIGHT,
   PIRATE_TACTICS,
   REPELLED_LOSS,
+  SPOT_CHANCE,
   SUNK_LOOT_SHARE,
   TRIBUTE_CAP,
   TRIBUTE_FLOOR,
@@ -28,7 +31,7 @@ import { GOOD_IDS } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import type { Crew } from './crew.ts'
-import type { Fleet } from './fleet.ts'
+import { giveUpChase, headFor, type Fleet, type NpcShip } from './fleet.ts'
 import { randomInt, type Rng } from './rng.ts'
 import type { OwnedShip } from './shipyard.ts'
 import { removeFromLot, type Cargo, type Player } from './trade.ts'
@@ -82,19 +85,63 @@ export type Encounter = {
 
 export const isPirate = (id: string): id is PirateId => id in PIRATE_ARMS
 
-/** A pirate close enough to attack, if the dice say so: the nearest one in range, not resting. */
-export const pirateNearby = (fleet: Fleet, at: GeoPoint, rng: Rng): PirateId | undefined => {
-  const near = fleet
+/** Where the player is at dusk, and where she will be at dusk tomorrow if she sails on. */
+export type Quarry = {
+  at: GeoPoint
+  /** Tomorrow's dusk position; undefined when she is safe in port. */
+  next?: GeoPoint
+  /** False while the seas are quiet: no pirate starts a new chase. */
+  canBeSpotted: boolean
+}
+
+export type PursuitOutcome = {
+  fleet: Fleet
+  /** The pirate who has come alongside, if one has caught up. */
+  caught?: PirateId
+}
+
+const isChasingPlayer = (ship: NpcShip): boolean => ship.chase?.target === 'player'
+
+/** Every pirate hunting the player turns for home. */
+export const callOffChases = (fleet: Fleet, rng: Rng): Fleet =>
+  fleet.map((ship) => (isChasingPlayer(ship) ? giveUpChase(ship, rng) : ship))
+
+/** One pirate's choice at dusk: keep hunting, give up, or catch sight of the player and start. */
+const pirateDusk = (ship: NpcShip, quarry: Quarry, rng: Rng): NpcShip => {
+  if (!isPirate(ship.id)) return ship
+  const { next } = quarry
+  const miles = distanceBetween(ship.at, quarry.at)
+  if (ship.chase) {
+    const days = ship.chase.days + 1
+    if (!next || days >= CHASE_DAYS || miles > LOST_SIGHT) return giveUpChase(ship, rng)
+    return headFor({ ...ship, chase: { ...ship.chase, days } }, next)
+  }
+  if (!next || !quarry.canBeSpotted || miles > PIRATE_SIGHT) return ship
+  if (rng() >= SPOT_CHANCE) return ship
+  return headFor({ ...ship, chase: { target: 'player', days: 0 } }, next)
+}
+
+/**
+ * Dusk at sea for the pirates. A hunter who has closed to within hailing
+ * distance brings the player to; the others keep after her, give up, or
+ * catch sight of her and set a course for where she will be tomorrow.
+ */
+export const pursuePlayer = (fleet: Fleet, quarry: Quarry, rng: Rng): PursuitOutcome => {
+  const caught = fleet
     .flatMap((ship) =>
-      isPirate(ship.id) && ship.restDays === 0
-        ? [{ id: ship.id, miles: distanceBetween(ship.at, at) }]
+      isPirate(ship.id) && isChasingPlayer(ship)
+        ? [{ id: ship.id, miles: distanceBetween(ship.at, quarry.at) }]
         : [],
     )
-    .filter(({ miles }) => miles <= ENCOUNTER_RANGE)
+    .filter(({ miles }) => miles <= CATCH_RANGE)
     .sort((a, b) => a.miles - b.miles)[0]
-  if (!near) return undefined
-  return rng() < ENCOUNTER_CHANCE ? near.id : undefined
+  if (caught) return { fleet: callOffChases(fleet, rng), caught: caught.id }
+  return { fleet: fleet.map((ship) => pirateDusk(ship, quarry, rng)) }
 }
+
+/** The pirates hunting the player now. */
+export const huntersOf = (fleet: Fleet): PirateId[] =>
+  fleet.flatMap((ship) => (isPirate(ship.id) && isChasingPlayer(ship) ? [ship.id] : []))
 
 /** Chance of getting away: a faster ship and a navigator help. */
 export const fleeChance = (pirate: PirateId, ourSpeed: number, crew: Crew): number => {
