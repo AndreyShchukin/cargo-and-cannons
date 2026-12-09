@@ -1,7 +1,7 @@
 import type { GeoPoint } from '../../data/map.ts'
 
-/** Map area: from the Atlantic west of Madeira to the Levant, from the Sahara coast to Scandinavia. */
-export const MAP_BOUNDS = { west: -19, east: 33, south: 29.5, north: 59 } as const
+/** Map area: from the Azores to the Caspian, from the Sahara and the Red Sea to the middle of Scandinavia. */
+export const MAP_BOUNDS = { west: -32, east: 48, south: 24, north: 66 } as const
 
 /** SVG units per degree of latitude. */
 const SCALE = 20
@@ -25,3 +25,9 @@ export const project = ({ lat, lon }: GeoPoint): MapPoint => ({
 /** Heading on the drawn map in degrees clockwise from up. */
 export const mapHeading = (from: MapPoint, to: MapPoint): number =>
   ((Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI + 360) % 360
+
+/** The inverse of `project`: a point on the drawn map back to degrees. */
+export const unproject = ({ x, y }: MapPoint): GeoPoint => ({
+  lat: MAP_BOUNDS.north - y / SCALE,
+  lon: MAP_BOUNDS.west + x / LON_SCALE,
+})
