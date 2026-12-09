@@ -32,6 +32,7 @@ import {
   fitCrew,
   hireOfficer,
   hireSailors,
+  isShortHanded,
   payWages,
   shipSpeedWith,
   tradeTerms,
@@ -193,7 +194,8 @@ export type MarketSighting = { day: number; stocks: PortStocks }
 /** Where a ship is, or where it is going: a port, or any point at sea. */
 export type Location = { kind: 'port'; portId: PortId } | { kind: 'sea'; at: GeoPoint }
 
-export type Voyage = { destination: Location; course: Course }
+/** Under way to a destination; `drifting` when too few hands to steer and the sea carries her to the nearest port. */
+export type Voyage = { destination: Location; course: Course; drifting?: true }
 
 /** A way to a destination before setting sail, for the map. */
 export type VoyagePlan = { destination: Location; path: SeaPath; days: number }
@@ -204,7 +206,7 @@ export type VoyagePlan = { destination: Location; path: SeaPath; days: number }
  */
 export type MidDay = { at: GeoPoint; milesToday: number }
 
-export type SetCourseError = 'already-there' | 'no-sea-path'
+export type SetCourseError = 'already-there' | 'no-sea-path' | 'short-handed' | 'drifting'
 
 export type SetCourseOutcome = { ok: true; state: GameState } | { ok: false; error: SetCourseError }
 
@@ -619,6 +621,49 @@ const atMidDay = (state: GameState, midDay: MidDay | undefined): GameState => {
   }
 }
 
+/** The port nearest by sea to a point, with the way there. */
+const nearestPort = (from: GeoPoint): { portId: PortId; path: SeaPath } | undefined => {
+  let best: { portId: PortId; path: SeaPath } | undefined
+  for (const portId of PORT_IDS) {
+    if (distanceBetween(from, PORT_POSITIONS[portId]) >= (best?.path.distance ?? Infinity)) continue
+    const path = findSeaPath(from, PORT_POSITIONS[portId])
+    if (path && path.distance < (best?.path.distance ?? Infinity)) best = { portId, path }
+  }
+  return best
+}
+
+/**
+ * Too few hands at sea to work the sails: the ship stops answering the helm
+ * and drifts, slowly, to the nearest port. Nothing changes in port, for a
+ * ship already drifting, or one with crew enough.
+ */
+export const driftIfShortHanded = (state: GameState, milesToday = 0): GameState => {
+  if (state.location.kind !== 'sea' || state.voyage?.drifting) return state
+  if (!isShortHanded(state.crew, state.ship.type)) return state
+  const harbour = nearestPort(shipPosition(state))
+  if (!harbour) return state
+  const { chase: _dropped, ...rest } = state
+  return {
+    ...rest,
+    shipSpeed: shipSpeedWith(state.crew, state.ship.type),
+    voyage: {
+      destination: toPort(harbour.portId),
+      course: startCourse(harbour.path, milesToday),
+      drifting: true,
+    },
+  }
+}
+
+/** A course asked of a ship short of hands: she cannot leave port, and at sea she only drifts. */
+const shortHandedCourse = (state: GameState, midDay: MidDay | undefined): SetCourseOutcome => {
+  if (state.location.kind !== 'sea') return { ok: false, error: 'short-handed' }
+  if (state.voyage?.drifting) return { ok: false, error: 'drifting' }
+  return { ok: true, state: driftIfShortHanded(state, midDay?.milesToday ?? 0) }
+}
+
+/** Whether the ship drifts with too few hands to steer her. */
+export const isDrifting = (state: GameState): boolean => state.voyage?.drifting === true
+
 /**
  * Points the ship at a destination. Leaving a port, the player remembers its
  * market as it is today. No time passes until `sailDay`.
@@ -635,6 +680,7 @@ export const setCourse = (
   midDay?: MidDay,
 ): SetCourseOutcome => {
   const here = atMidDay(state, midDay)
+  if (isShortHanded(here.crew, here.ship.type)) return shortHandedCourse(here, midDay)
   if (isSamePlace(here.location, destination)) return { ok: false, error: 'already-there' }
   const plan = planVoyage(here, destination)
   if (!plan) return { ok: false, error: 'no-sea-path' }
@@ -698,10 +744,12 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       run: 1,
       daysAtSea: isHome ? 0 : rest.daysAtSea + 1,
     })
+    // Reaching a point at sea short of hands, she cannot lie at anchor there: the drift begins.
+    const landedState = driftIfShortHanded(settled.state)
     return {
-      state: settled.state,
+      state: landedState,
       made: passed.made,
-      arrived: voyage.destination,
+      arrived: landedState.voyage ? undefined : voyage.destination,
       deserted: passed.deserted,
       event: undefined,
       ...(settled.seized && { seized: settled.seized }),
@@ -731,7 +779,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
   })
   const pirate = pursuit.caught
   return {
-    state: {
+    state: driftIfShortHanded({
       ...sailed,
       ...after,
       fleet: pursuit.fleet,
@@ -739,7 +787,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       run: runAfter(event),
       shipSpeed: shipSpeedWith(after.crew, after.ship.type),
       ...(pirate && { encounter: { foe: pirate }, quietUntil: sailed.day + QUIET_DAYS }),
-    },
+    }),
     made: passed.made,
     arrived: undefined,
     deserted: passed.deserted,
@@ -820,6 +868,7 @@ export type AttackOutcome = { ok: true; state: GameState } | { ok: false; error:
 /** Gives chase to another ship, to fight her once she is run down. */
 export const attackShip = (state: GameState, target: NpcId, midDay?: MidDay): AttackOutcome => {
   if (state.encounter) return { ok: false, error: 'busy' }
+  if (isShortHanded(state.crew, state.ship.type)) return { ok: false, error: 'short-handed' }
   const ship = state.fleet.find(({ id }) => id === target)
   if (!ship) return { ok: false, error: 'unknown-ship' }
   if (isInPort(ship)) return { ok: false, error: 'in-harbour' }
@@ -830,8 +879,16 @@ export const attackShip = (state: GameState, target: NpcId, midDay?: MidDay): At
 
 /** Stops where the ship is, partway through the day if given, and lies at anchor at sea. */
 export const dropAnchor = (state: GameState, midDay?: MidDay): GameState => {
+  if (isDrifting(state)) return state
   const { voyage: _stopped, chase: _off, ...rest } = atMidDay(state, midDay)
   return rest
+}
+
+/** The rest of a drift as a plan: the sea, not the player, chose the port. */
+const driftPlan = (state: GameState): VoyagePlan | undefined => {
+  const { voyage } = state
+  if (!voyage) return undefined
+  return { destination: voyage.destination, path: voyage.course.path, days: daysToGo(state) }
 }
 
 /** The longest voyage the game allows, a guard against a course that never ends. */
@@ -842,8 +899,10 @@ const MAX_VOYAGE_DAYS = 365
  * the whole world (workshops included), and the ship arrives.
  */
 export const sailTo = (state: GameState, destination: Location): SailOutcome => {
-  const plan = planVoyage(state, destination)
-  const set = setCourse(state, destination)
+  const plan = isDrifting(state) ? driftPlan(state) : planVoyage(state, destination)
+  const set: SetCourseOutcome = isDrifting(state)
+    ? { ok: true, state }
+    : setCourse(state, destination)
   if (!set.ok) return set
   if (!plan) return { ok: false, error: 'no-sea-path' }
   let atSea = set.state

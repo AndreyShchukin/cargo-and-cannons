@@ -1,5 +1,7 @@
 import { NPCS } from '../../data/fleet.ts'
 import { huntersOf } from '../../engine/battle.ts'
+import { portTo } from '../../data/ports.ts'
+import { SHIP_TYPES } from '../../data/ships.ts'
 import { daysToGo, isWanted, type GameState } from '../../state/game.ts'
 import { formatDays } from '../format.ts'
 import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
@@ -20,7 +22,18 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-serif text-xl font-bold text-stone-900">У відкритому морі</h2>
-      {quarry ? (
+      {voyage?.drifting ? (
+        <p className={LOSS_TEXT}>
+          Дрейф: бракує матросів, на борту {game.crew.sailors} з потрібних{' '}
+          {SHIP_TYPES[game.ship.type].crew.min}. Течія несе{' '}
+          <span className="font-semibold">
+            {voyage.destination.kind === 'port'
+              ? portTo(voyage.destination.portId)
+              : 'у відкрите море'}
+          </span>
+          , ще {formatDays(daysToGo(game))}.
+        </p>
+      ) : quarry ? (
         <p className="text-stone-700">
           Женемося за: <span className="font-semibold text-stone-900">{NPCS[quarry].name}</span>.
         </p>
@@ -45,9 +58,11 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
       )}
       {voyage && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={onAnchor} className={INK_BUTTON}>
-            Кинути якір
-          </button>
+          {!voyage.drifting && (
+            <button type="button" onClick={onAnchor} className={INK_BUTTON}>
+              Кинути якір
+            </button>
+          )}
           {!quarry && (
             <button type="button" onClick={sea.skip} className={INK_BUTTON}>
               Пропустити дорогу
@@ -55,9 +70,12 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
           )}
         </div>
       )}
-      <p className="text-sm text-stone-500">
-        Клікни на будь-яке місце в морі або на порт, щоб {voyage ? 'змінити курс' : 'плисти далі'}.
-      </p>
+      {!voyage?.drifting && (
+        <p className="text-sm text-stone-500">
+          Клікни на будь-яке місце в морі або на порт, щоб {voyage ? 'змінити курс' : 'плисти далі'}
+          .
+        </p>
+      )}
       {notice && <p className="text-sm text-stone-700 italic">{notice.text}</p>}
     </div>
   )

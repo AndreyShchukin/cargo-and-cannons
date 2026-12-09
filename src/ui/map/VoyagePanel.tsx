@@ -1,6 +1,7 @@
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
 import { buyCost, sellRevenue } from '../../engine/market.ts'
-import { tradeTerms } from '../../engine/crew.ts'
+import { isShortHanded, tradeTerms } from '../../engine/crew.ts'
+import { SHIP_TYPES } from '../../data/ships.ts'
 import {
   dockedPort,
   type GameState,
@@ -35,7 +36,8 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
       <h2 className="font-serif text-xl font-bold text-stone-900">
         {target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}
       </h2>
-      {plan && (
+      {plan && isShortHanded(game.crew, game.ship.type) && <ShortHanded game={game} />}
+      {plan && !isShortHanded(game.crew, game.ship.type) && (
         <>
           <p className="text-stone-700">
             {formatDays(plan.days)} у морі, {formatAmount(plan.path.distance)} миль
@@ -51,6 +53,17 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
         <SightingTable game={game} sighting={game.seenMarkets[target.portId]} />
       )}
     </div>
+  )
+}
+
+/** Too few hands to sail: the way out is through the tavern. */
+const ShortHanded = ({ game }: { game: GameState }) => {
+  const { min } = SHIP_TYPES[game.ship.type].crew
+  return (
+    <p className={LOSS_TEXT}>
+      Замало матросів, щоб вийти в море: на борту {game.crew.sailors}, потрібно щонайменше {min}.
+      Найми ще {min - game.crew.sailors} у таверні.
+    </p>
   )
 }
 

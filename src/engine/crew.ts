@@ -13,7 +13,8 @@ import {
   SAILOR_HIRE_PRICE,
   SAILOR_POOL,
   SAILOR_WAGE,
-  SHORT_CREW_SPEED,
+  DRIFT_SPEED,
+  SPARE_SAILORS,
   type OfficerRole,
 } from '../data/crew.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
@@ -45,7 +46,11 @@ export type CrewError =
 
 export type CrewResult = { ok: true; player: Player; crew: Crew } | { ok: false; error: CrewError }
 
-export const createCrew = (type: ShipTypeId): Crew => ({ sailors: SHIP_TYPES[type].crew.min })
+/** A new captain's crew: the least the ship needs and a couple of spare hands. */
+export const createCrew = (type: ShipTypeId): Crew => {
+  const { min, max } = SHIP_TYPES[type].crew
+  return { sailors: Math.min(max, min + SPARE_SAILORS) }
+}
 
 const portSeed = (portId: PortId, day: number, salt: number): number =>
   day * 7919 + PORT_IDS.indexOf(portId) * 104_729 + salt
@@ -195,12 +200,14 @@ export const fitCrew = (crew: Crew, type: ShipTypeId): Crew => ({
   sailors: Math.min(crew.sailors, SHIP_TYPES[type].crew.max),
 })
 
-/** Share of her speed a ship makes with this crew: short-handed she is slower, a navigator speeds her. */
+/** Fewer sailors than the ship needs to work her sails: she cannot be steered, only drift. */
+export const isShortHanded = (crew: Crew, type: ShipTypeId): boolean =>
+  crew.sailors < SHIP_TYPES[type].crew.min
+
+/** Share of her speed a ship makes with this crew: a navigator speeds her, short-handed she drifts. */
 export const crewSpeedFactor = (crew: Crew, type: ShipTypeId): number => {
-  const { min } = SHIP_TYPES[type].crew
-  const hands =
-    crew.sailors >= min ? 1 : SHORT_CREW_SPEED + (1 - SHORT_CREW_SPEED) * (crew.sailors / min)
-  return hands * (crew.navigator ? 1 + NAVIGATOR_SPEED_BONUS : 1)
+  if (isShortHanded(crew, type)) return Math.min(1, DRIFT_SPEED / SHIP_TYPES[type].speed)
+  return crew.navigator ? 1 + NAVIGATOR_SPEED_BONUS : 1
 }
 
 /** Nautical miles a day the ship makes with this crew. */

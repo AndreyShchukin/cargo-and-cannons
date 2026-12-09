@@ -1,0 +1,46 @@
+import { memo } from 'react'
+import { MAP_INK } from './palette.ts'
+import { MAP_HEIGHT, MAP_WIDTH, type MapPoint } from './projection.ts'
+import { SIGHT_RADIUS } from './sight.ts'
+
+type SightLayerProps = {
+  /** Where the lookout stands: the ship, or the port she lies in. */
+  sight: MapPoint
+}
+
+/** How soft the edge of the lookout's circle is, in map units. */
+const EDGE_SOFTNESS = 8
+
+/** How thick the haze is beyond the lookout's sight: the chart still reads through it. */
+const HAZE_OPACITY = 0.6
+
+/** The haze is redrawn only once the ship has moved this far, in map units. */
+export const SIGHT_STEP = 3
+
+/**
+ * A light parchment haze over the whole chart except the circle the lookout
+ * sees. Coasts, states and names are always known; only what sails there is
+ * hidden. One gradient fill, no mask or blur, so a phone draws it cheaply.
+ */
+export const SightLayer = memo(({ sight }: SightLayerProps) => {
+  const outer = SIGHT_RADIUS + EDGE_SOFTNESS
+  const clearUntil = (SIGHT_RADIUS - EDGE_SOFTNESS) / outer
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <radialGradient
+          id="sight-haze"
+          gradientUnits="userSpaceOnUse"
+          cx={sight.x}
+          cy={sight.y}
+          r={outer}
+        >
+          <stop offset="0" stopColor={MAP_INK.paper} stopOpacity="0" />
+          <stop offset={clearUntil} stopColor={MAP_INK.paper} stopOpacity="0" />
+          <stop offset="1" stopColor={MAP_INK.paper} stopOpacity={HAZE_OPACITY} />
+        </radialGradient>
+      </defs>
+      <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill="url(#sight-haze)" />
+    </g>
+  )
+})

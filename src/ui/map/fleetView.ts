@@ -1,10 +1,10 @@
 import { NPCS, type NpcId, type NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
-import { isExploredCell } from '../../engine/fog.ts'
 import { isInPort, type Fleet, type NpcShip } from '../../engine/fleet.ts'
 import { fixAlong } from '../../engine/voyage.ts'
 import type { SeaBattle } from '../../engine/patrol.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
+import { isInSight } from './sight.ts'
 
 /** Another ship as the player sees her on the map this frame. */
 export type NpcSighting = {
@@ -34,19 +34,14 @@ const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
 }
 
 /**
- * The other ships the player can see: those out of harbour in waters
- * already explored. Under fog nobody knows who sails there.
+ * The other ships the player can see: those out of harbour within the
+ * lookout's sight. Beyond it nobody knows who sails there.
  */
-export const sightedShips = (
-  fleet: Fleet,
-  explored: Uint8Array,
-  dayFraction: number,
-): NpcSighting[] =>
+export const sightedShips = (fleet: Fleet, lookout: MapPoint, dayFraction: number): NpcSighting[] =>
   fleet
     .filter((ship) => !isInPort(ship))
-    .map((ship) => ({ ship, sighting: sightingOf(ship, dayFraction) }))
-    .filter(({ ship }) => isExploredCell(explored, ship.at))
-    .map(({ sighting }) => sighting)
+    .map((ship) => sightingOf(ship, dayFraction))
+    .filter(({ at }) => isInSight(at, lookout))
 
 export const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
