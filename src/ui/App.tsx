@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dockedPort, type Location } from '../state/game.ts'
+import { dockedPort } from '../state/game.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PortScreen } from './PortScreen.tsx'
 import { useGame } from './useGame.ts'
@@ -9,27 +9,15 @@ type View = 'port' | 'map'
 const VIEW_LABELS = { port: 'Порт', map: 'Карта' } as const satisfies Record<View, string>
 
 export const App = () => {
-  const { game, notice, sailing, buy, sell, buyWorkshop, store, take, nextDay, sail, arrive } =
-    useGame()
+  const { game, notice, sea, buy, sell, buyWorkshop, store, take, nextDay } = useGame()
   const [view, setView] = useState<View>('port')
-  const [justArrived, setJustArrived] = useState(false)
-
   const portId = dockedPort(game)
-
-  const setSail = (destination: Location) => {
-    sail(destination)
-    setJustArrived(false)
-    setView('map')
-  }
-
-  const dock = () => {
-    arrive()
-    setJustArrived(true)
-  }
+  /** At sea there is no port to show. */
+  const shownView: View = portId ? view : 'map'
 
   const openView = (next: View) => {
     setView(next)
-    setJustArrived(false)
+    sea.goAshore()
   }
 
   return (
@@ -41,10 +29,10 @@ export const App = () => {
               key={tab}
               type="button"
               onClick={() => openView(tab)}
-              disabled={sailing !== undefined}
-              aria-current={view === tab ? 'page' : undefined}
+              disabled={tab === 'port' && !portId}
+              aria-current={shownView === tab ? 'page' : undefined}
               className={`-mb-px border-b-2 px-4 py-2 font-medium ${
-                view === tab
+                shownView === tab
                   ? 'border-amber-400 text-amber-100'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
@@ -53,7 +41,7 @@ export const App = () => {
             </button>
           ))}
           <span className="ml-auto text-slate-400 tabular-nums">День {game.day}</span>
-          {view === 'port' && (
+          {shownView === 'port' && (
             <button
               type="button"
               onClick={nextDay}
@@ -63,7 +51,7 @@ export const App = () => {
             </button>
           )}
         </nav>
-        {view === 'port' && portId ? (
+        {shownView === 'port' && portId ? (
           <PortScreen
             game={game}
             portId={portId}
@@ -75,14 +63,7 @@ export const App = () => {
             onTake={take}
           />
         ) : (
-          <MapScreen
-            game={game}
-            sailing={sailing}
-            onSail={setSail}
-            onArrive={dock}
-            arrivalNotice={justArrived ? notice : undefined}
-            onEnterPort={() => openView('port')}
-          />
+          <MapScreen game={game} sea={sea} notice={notice} onEnterPort={() => openView('port')} />
         )}
       </div>
     </main>

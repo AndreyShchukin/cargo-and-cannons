@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
-import { pointAlong, portPoint, voyagePath } from '../src/ui/map/voyagePath.ts'
+import { project, unproject } from '../src/ui/map/projection.ts'
+import { pointAlong, portPoint, remainingPath, voyagePath } from '../src/ui/map/voyagePath.ts'
 
 describe('voyagePath', () => {
   it('starts and ends exactly in the ports', () => {
@@ -44,5 +45,33 @@ describe('pointAlong', () => {
   it('heads along the current stretch, clockwise from up', () => {
     expect(pointAlong(path, 0.25).heading).toBeCloseTo(90)
     expect(pointAlong(path, 0.75).heading).toBeCloseTo(180)
+  })
+})
+
+describe('remainingPath', () => {
+  const path = [
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 10 },
+  ]
+
+  it('starts at the ship and keeps the turns still ahead', () => {
+    expect(remainingPath(path, 0.25)).toEqual([
+      { x: 5, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+    ])
+    expect(remainingPath(path, 0.75)).toEqual([
+      { x: 10, y: 5 },
+      { x: 10, y: 10 },
+    ])
+  })
+})
+
+describe('unproject', () => {
+  it('turns a map point back into the same degrees', () => {
+    const back = unproject(project({ lat: 43.2, lon: 5.4 }))
+    expect(back.lat).toBeCloseTo(43.2)
+    expect(back.lon).toBeCloseTo(5.4)
   })
 })

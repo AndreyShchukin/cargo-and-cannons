@@ -1,48 +1,56 @@
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
-import { PORTS, type PortId } from '../../data/ports.ts'
 import { buyCost, sellRevenue } from '../../engine/market.ts'
 import { TRADE_SPREAD } from '../../engine/trade.ts'
 import {
-  toPort,
+  dockedPort,
   type GameState,
   type Location,
   type MarketSighting,
   type VoyagePlan,
 } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import { placeName } from '../useGame.ts'
 
 type VoyagePanelProps = {
   game: GameState
-  voyage: VoyagePlan | undefined
-  selectedPortId: PortId | undefined
+  /** A port or a point at sea picked on the map. */
+  target: Location | undefined
+  plan: VoyagePlan | undefined
   onSail: (destination: Location) => void
 }
 
-export const VoyagePanel = ({ game, voyage, selectedPortId, onSail }: VoyagePanelProps) => {
-  if (!selectedPortId) {
-    return <p className="text-slate-400">Обери порт на карті, щоб побачити шлях і ціни.</p>
+/** In port: the way to the picked place, and the prices last seen there. */
+export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) => {
+  if (!target) {
+    return (
+      <p className="text-slate-400">
+        Обери порт або будь-яку точку моря на карті, щоб побачити шлях і ціни.
+      </p>
+    )
   }
-  const sighting = game.seenMarkets[selectedPortId]
+  const isHere = target.kind === 'port' && dockedPort(game) === target.portId
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-2xl font-bold text-amber-100">{PORTS[selectedPortId].name}</h2>
-      {voyage ? (
+      <h2 className="text-2xl font-bold text-amber-100">{placeName(target)}</h2>
+      {plan && (
         <>
           <p className="text-slate-300">
-            {formatDays(voyage.days)} у морі, {formatAmount(voyage.path.distance)} миль
+            {formatDays(plan.days)} у морі, {formatAmount(plan.path.distance)} миль
           </p>
           <button
             type="button"
-            onClick={() => onSail(toPort(selectedPortId))}
+            onClick={() => onSail(target)}
             className="rounded bg-amber-500 px-4 py-2 font-semibold text-slate-900 hover:bg-amber-400"
           >
             Відплисти
           </button>
         </>
-      ) : (
-        <p className="text-amber-200">Ти тут.</p>
       )}
-      {voyage && <SightingTable game={game} sighting={sighting} />}
+      {!plan && isHere && <p className="text-amber-200">Ти тут.</p>}
+      {!plan && !isHere && <p className="text-rose-300">Туди морем не дістатись.</p>}
+      {plan && target.kind === 'port' && (
+        <SightingTable game={game} sighting={game.seenMarkets[target.portId]} />
+      )}
     </div>
   )
 }

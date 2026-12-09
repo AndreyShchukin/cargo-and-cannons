@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { PORTS } from '../data/ports.ts'
 import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
@@ -13,13 +13,18 @@ import {
   storeGoodsHere,
   takeGoodsHere,
   type EstateOutcome,
+  dropAnchor,
+  sailDay,
   sailTo,
+  setCourse,
   sellGoods,
   type GameState,
   type Location,
   type TradeOutcome,
-  type VoyagePlan,
+  type SetCourseError,
 } from '../state/game.ts'
+import { addReports } from '../engine/production.ts'
+import { useSeaClock } from './useSeaClock.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 
 export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string }
@@ -75,12 +80,21 @@ const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: num
 
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
 
-/** A voyage being shown on the map; the world only changes when it ends. */
-export type SailingVoyage = VoyagePlan & {
-  from: Location
-  arrival: GameState
-  made: ProductionReport
-}
+/** Real time per day at sea at normal speed. */
+const MS_PER_DAY = 500
+
+export const SAIL_SPEEDS = [1, 2, 4] as const
+export type SailSpeed = (typeof SAIL_SPEEDS)[number]
+
+const COURSE_ERROR_TEXT = {
+  'already-there': 'Корабель уже тут.',
+  'no-sea-path': 'Туди морем не дістатись.',
+} as const satisfies Record<SetCourseError, string>
+
+/** Days and workshop output since the ship last left a port or changed course. */
+type Passage = { days: number; made: ProductionReport }
+
+const NO_PASSAGE: Passage = { days: 0, made: {} }
 
 /** «Лісабон», or «відкрите море» for a point at sea. */
 export const placeName = (location: Location): string =>
@@ -89,7 +103,11 @@ export const placeName = (location: Location): string =>
 export const useGame = () => {
   const [game, setGame] = useState<GameState>(() => createGame(randomSeed()))
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
-  const [sailing, setSailing] = useState<SailingVoyage | undefined>(undefined)
+  const [speed, setSpeed] = useState<SailSpeed>(1)
+  const [isPaused, setPaused] = useState(false)
+  /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
+  const [justArrived, setJustArrived] = useState(false)
+  const passage = useRef<Passage>(NO_PASSAGE)
 
   const applyTrade = (
     outcome: TradeOutcome,
@@ -152,31 +170,98 @@ export const useGame = () => {
     setNotice(production ? { tone: 'info', text: `За день: ${production}.` } : undefined)
   }
 
-  /** Sets sail; the ship is at sea until `arrive` is called. */
-  const sail = (destination: Location) => {
-    if (sailing) return
-    const outcome = sailTo(game, destination)
-    if (!outcome.ok) return
-    setSailing({ ...outcome.plan, from: game.location, arrival: outcome.state, made: outcome.made })
-    setNotice(undefined)
-  }
+  const isUnderWay = game.voyage !== undefined
 
-  const arrive = () => {
-    if (!sailing) return
-    setGame(sailing.arrival)
-    setSailing(undefined)
-    const production = describeProduction(sailing.made)
+  const reportArrival = (arrived: Location, made: ProductionReport, days: number) => {
+    const production = describeProduction(made)
     const reached =
-      sailing.destination.kind === 'port'
-        ? `Прибули: ${placeName(sailing.destination)}.`
+      arrived.kind === 'port'
+        ? `Прибули: ${placeName(arrived)}.`
         : 'Стали на якір у відкритому морі.'
     setNotice({
       tone: 'info',
-      text: `${reached} ${formatDays(sailing.days)} у морі.${
+      text: `${reached} ${formatDays(days)} у морі.${
         production ? ` Поки ти плавав: ${production}.` : ''
       }`,
     })
+    setJustArrived(arrived.kind === 'port')
   }
 
-  return { game, notice, sailing, buy, sell, buyWorkshop, store, take, nextDay, sail, arrive }
+  /** One day at sea, called by the clock. */
+  const sailOneDay = () => {
+    if (!game.voyage) return
+    const { state, made, arrived } = sailDay(game)
+    const sofar = passage.current
+    passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
+    setGame(state)
+    if (!arrived) return
+    reportArrival(arrived, passage.current.made, passage.current.days)
+    passage.current = NO_PASSAGE
+  }
+
+  const dayFraction = useSeaClock(
+    isUnderWay && !isPaused,
+    MS_PER_DAY / speed,
+    sailOneDay,
+    game.voyage?.course.path,
+  )
+
+  /** Heads for a port or a point at sea; from a port this is setting sail. */
+  const steer = (destination: Location) => {
+    const outcome = setCourse(game, destination)
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
+      return
+    }
+    if (game.location.kind === 'port') passage.current = NO_PASSAGE
+    setGame(outcome.state)
+    setNotice(undefined)
+    setJustArrived(false)
+    setPaused(false)
+  }
+
+  /** Stops where the ship is and lies at anchor. */
+  const anchor = () => {
+    if (!game.voyage) return
+    setGame(dropAnchor(game))
+    setNotice({ tone: 'info', text: 'Кинули якір у відкритому морі.' })
+  }
+
+  /** Sails the rest of the way at once. */
+  const skip = () => {
+    const destination = game.voyage?.destination
+    if (!destination) return
+    const outcome = sailTo(dropAnchor(game), destination)
+    if (!outcome.ok) return
+    const total = addReports(passage.current.made, outcome.made)
+    const days = passage.current.days + outcome.state.day - game.day
+    setGame(outcome.state)
+    reportArrival(destination, total, days)
+    passage.current = NO_PASSAGE
+  }
+
+  const goAshore = () => setJustArrived(false)
+
+  return {
+    game,
+    notice,
+    buy,
+    sell,
+    buyWorkshop,
+    store,
+    take,
+    nextDay,
+    sea: {
+      dayFraction,
+      speed,
+      setSpeed,
+      isPaused,
+      togglePause: () => setPaused((paused) => !paused),
+      justArrived,
+      steer,
+      anchor,
+      skip,
+      goAshore,
+    },
+  }
 }

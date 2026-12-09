@@ -112,3 +112,19 @@ export const dockedShip = (portId: PortId): { at: MapPoint; heading: number } =>
   const nudge = heading === 270 ? -3 : 3
   return { at: { x: port.x + nudge, y: port.y }, heading }
 }
+
+/** The part of a drawn path still ahead of a ship at `progress` (0–1), starting at the ship. */
+export const remainingPath = (path: readonly MapPoint[], progress: number): MapPoint[] => {
+  const first = path[0]
+  if (first === undefined) return []
+  const lengths = path.slice(1).map((point, i) => segmentLength(path[i] ?? first, point))
+  const total = lengths.reduce((sum, length) => sum + length, 0)
+  let covered = 0
+  for (let i = 0; i < lengths.length; i++) {
+    covered += lengths[i] ?? 0
+    if (covered >= Math.min(1, Math.max(0, progress)) * total) {
+      return [pointAlong(path, progress).at, ...path.slice(i + 1)]
+    }
+  }
+  return [path.at(-1) ?? first]
+}

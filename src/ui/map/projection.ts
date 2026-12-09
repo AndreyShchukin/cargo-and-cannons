@@ -25,3 +25,9 @@ export const project = ({ lat, lon }: GeoPoint): MapPoint => ({
 /** Heading on the drawn map in degrees clockwise from up. */
 export const mapHeading = (from: MapPoint, to: MapPoint): number =>
   ((Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI + 360) % 360
+
+/** The inverse of `project`: a point on the drawn map back to degrees. */
+export const unproject = ({ x, y }: MapPoint): GeoPoint => ({
+  lat: MAP_BOUNDS.north - y / SCALE,
+  lon: MAP_BOUNDS.west + x / LON_SCALE,
+})

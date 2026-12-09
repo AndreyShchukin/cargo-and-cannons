@@ -2,7 +2,7 @@ import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
-import { useRef, type ReactNode } from 'react'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
 import { screenFraction, viewBoxOf } from './mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { useMapView } from './useMapView.ts'
@@ -23,6 +23,10 @@ type SeaMapProps = {
   path: readonly MapPoint[] | undefined
   ship: { at: MapPoint; heading: number }
   onSelectPort: (portId: PortId) => void
+  /** A click on the map away from ports and the ship, in map units. */
+  onSeaClick?: (point: MapPoint) => void
+  /** A cross on the map: a destination at sea. */
+  mark?: MapPoint | undefined
   /** Port under the pointer; the map shows `renderTooltip` beside it. */
   hoveredPortId?: PortId | undefined
   onHoverPort?: (portId: PortId | undefined) => void
@@ -41,6 +45,8 @@ export const SeaMap = ({
   path,
   ship,
   onSelectPort,
+  onSeaClick,
+  mark,
   hoveredPortId,
   onHoverPort,
   renderTooltip,
@@ -50,6 +56,15 @@ export const SeaMap = ({
   const svgRef = useRef<SVGSVGElement>(null)
   const { view, isZoomed, zoomIn, zoomOut, reset, handlers } = useMapView(svgRef)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
+
+  const clickOnMap = (event: MouseEvent<SVGSVGElement>) => {
+    const box = svgRef.current?.getBoundingClientRect()
+    if (!onSeaClick || !box) return
+    onSeaClick({
+      x: view.x + ((event.clientX - box.left) / box.width) * view.width,
+      y: view.y + ((event.clientY - box.top) / box.height) * view.height,
+    })
+  }
 
   return (
     <div className="relative overflow-hidden rounded-sm shadow-lg shadow-black/40">
@@ -61,6 +76,7 @@ export const SeaMap = ({
         aria-label="Карта морів Європи"
         fontFamily={MAP_FONT}
         {...handlers}
+        onClick={clickOnMap}
       >
         <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
         <image href={basemapUrl} width={MAP_WIDTH} height={MAP_HEIGHT} preserveAspectRatio="none" />
@@ -93,6 +109,7 @@ export const SeaMap = ({
             pointerEvents="none"
           />
         )}
+        {mark && <DestinationMark at={mark} />}
         {PORT_IDS.map((portId) => (
           <PortMarker
             key={portId}
@@ -123,6 +140,20 @@ export const SeaMap = ({
     </div>
   )
 }
+
+/** An inked cross where the ship is bound in open water, as on a chart. */
+const DestinationMark = ({ at }: { at: MapPoint }) => (
+  <g
+    transform={`translate(${at.x} ${at.y})`}
+    stroke={MAP_INK.red}
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    pointerEvents="none"
+  >
+    <path d="M-4 -4 L4 4 M-4 4 L4 -4" />
+    <circle r="7" fill="none" strokeWidth="0.7" strokeDasharray="2 2" />
+  </g>
+)
 
 type ZoomControlsProps = {
   onZoomIn: () => void
@@ -174,7 +205,10 @@ const PortMarker = (props: PortMarkerProps) => {
       aria-label={PORTS[portId].name}
       aria-pressed={isSelected}
       className="cursor-pointer outline-none"
-      onClick={() => onSelect(portId)}
+      onClick={(event) => {
+        event.stopPropagation()
+        onSelect(portId)
+      }}
       onPointerEnter={() => onHover?.(portId)}
       onPointerLeave={() => onHover?.(undefined)}
       onFocus={() => onHover?.(portId)}

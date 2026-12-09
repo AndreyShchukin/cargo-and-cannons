@@ -103,7 +103,11 @@ export const ShipMarker = ({ at, heading, rocking = true, onClick }: ShipMarkerP
       transform={`translate(${at.x} ${at.y}) rotate(${tilt}) scale(${SCALE})`}
       pointerEvents={onClick ? undefined : 'none'}
       className={onClick ? 'cursor-pointer' : undefined}
-      onClick={onClick}
+      onClick={(event) => {
+        if (!onClick) return
+        event.stopPropagation()
+        onClick()
+      }}
       role={onClick ? 'button' : undefined}
       aria-label={onClick ? 'Мій корабель' : undefined}
     >
