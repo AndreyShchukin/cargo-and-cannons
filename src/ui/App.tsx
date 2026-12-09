@@ -4,68 +4,52 @@ import { MapScreen } from './map/MapScreen.tsx'
 import { PortScreen } from './PortScreen.tsx'
 import { useGame } from './useGame.ts'
 
-type View = 'port' | 'map'
-
-const VIEW_LABELS = { port: 'Порт', map: 'Карта' } as const satisfies Record<View, string>
-
+/** The whole game on one sea map; the port opens over it. */
 export const App = () => {
   const { game, notice, sea, buy, sell, buyWorkshop, store, take, nextDay } = useGame()
-  const [view, setView] = useState<View>('port')
+  const [isPortOpen, setPortOpen] = useState(false)
   const portId = dockedPort(game)
-  /** At sea there is no port to show. */
-  const shownView: View = portId ? view : 'map'
 
-  const openView = (next: View) => {
-    setView(next)
+  const openPort = () => {
+    setPortOpen(true)
     sea.goAshore()
   }
 
   return (
-    <main className="min-h-screen bg-slate-900 px-6 py-8 text-slate-200">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6">
-        <nav className="flex items-center gap-2 border-b border-slate-700">
-          {(['port', 'map'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => openView(tab)}
-              disabled={tab === 'port' && !portId}
-              aria-current={shownView === tab ? 'page' : undefined}
-              className={`-mb-px border-b-2 px-4 py-2 font-medium ${
-                shownView === tab
-                  ? 'border-amber-400 text-amber-100'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {VIEW_LABELS[tab]}
-            </button>
-          ))}
-          <span className="ml-auto text-slate-400 tabular-nums">День {game.day}</span>
-          {shownView === 'port' && (
-            <button
-              type="button"
-              onClick={nextDay}
-              className="mb-1 rounded bg-slate-700 px-3 py-1 text-sm text-slate-100 hover:bg-slate-600"
-            >
-              Чекати день у порту
-            </button>
-          )}
-        </nav>
-        {shownView === 'port' && portId ? (
-          <PortScreen
-            game={game}
-            portId={portId}
-            notice={notice}
-            onBuy={buy}
-            onSell={sell}
-            onBuyWorkshop={buyWorkshop}
-            onStore={store}
-            onTake={take}
-          />
-        ) : (
-          <MapScreen game={game} sea={sea} notice={notice} onEnterPort={() => openView('port')} />
-        )}
-      </div>
+    <main className="fixed inset-0 overflow-hidden bg-stone-900">
+      <MapScreen game={game} sea={sea} notice={notice} onEnterPort={openPort} />
+      {isPortOpen && portId && (
+        <div className="fixed inset-0 z-30 overflow-y-auto bg-black/60 p-4">
+          <div className="mx-auto flex max-w-6xl flex-col gap-4 rounded bg-slate-900 p-6 text-slate-200">
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={nextDay}
+                className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-100 hover:bg-slate-600"
+              >
+                Чекати день у порту
+              </button>
+              <button
+                type="button"
+                onClick={() => setPortOpen(false)}
+                className="rounded bg-amber-500 px-3 py-1 text-sm font-semibold text-slate-900 hover:bg-amber-400"
+              >
+                На мапу
+              </button>
+            </div>
+            <PortScreen
+              game={game}
+              portId={portId}
+              notice={notice}
+              onBuy={buy}
+              onSell={sell}
+              onBuyWorkshop={buyWorkshop}
+              onStore={store}
+              onTake={take}
+            />
+          </div>
+        </div>
+      )}
     </main>
   )
 }

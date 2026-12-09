@@ -17,6 +17,8 @@ import { PortTooltip } from './PortTooltip.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
 import { project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
+import { Hud } from './Hud.tsx'
+import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 
 type MapScreenProps = {
   game: GameState
@@ -89,7 +91,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
   }
 
   return (
-    <section className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+    <section className="relative h-full w-full">
       <SeaMap
         currentPortId={currentPortId}
         selectedPortId={portOf(target)}
@@ -97,7 +99,9 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         mark={seaMarkOf(target)}
         explored={game.explored}
         ship={ship}
-        onSelectPort={(portId) => choose(toPort(portId))}
+        onSelectPort={(portId) =>
+          portId === currentPortId ? onEnterPort() : choose(toPort(portId))
+        }
         onSeaClick={(point) => choose({ kind: 'sea', at: unproject(point) })}
         hoveredPortId={hoveredPortId}
         onHoverPort={setHoveredPortId}
@@ -105,33 +109,44 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         onShipClick={() => setHoldOpen((open) => !open)}
         workshopPortIds={workshopPorts(game)}
       />
-      <aside className="flex flex-col gap-6">
+      <Hud
+        game={game}
+        portId={currentPortId}
+        isHoldOpen={isHoldOpen}
+        onToggleHold={() => setHoldOpen((open) => !open)}
+        onOpenPort={onEnterPort}
+      />
+      {isHoldOpen && (
+        <div className="absolute top-20 left-3 w-64 max-w-[calc(100%-1.5rem)]">
+          <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />
+        </div>
+      )}
+      <aside className="pointer-events-none absolute bottom-3 left-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-3">
         {sea.justArrived && currentPortId && notice && (
-          <div className="flex flex-col gap-3 rounded border border-sky-700 bg-sky-950 px-4 py-3 text-sky-100">
-            <p>{notice.text}</p>
-            <button
-              type="button"
-              onClick={onEnterPort}
-              className="rounded bg-amber-500 px-4 py-2 font-semibold text-slate-900 hover:bg-amber-400"
-            >
+          <div className={`${PARCHMENT_CARD} pointer-events-auto flex flex-col gap-3 px-4 py-3`}>
+            <p className="font-serif">{notice.text}</p>
+            <button type="button" onClick={onEnterPort} className={SEAL_BUTTON}>
               Зайти в порт
             </button>
           </div>
         )}
-        {isHoldOpen && <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />}
-        {currentPortId ? (
-          <VoyagePanel
-            game={game}
-            target={selected}
-            plan={plan}
-            onSail={(destination) => {
-              setSelected(undefined)
-              sea.steer(destination)
-            }}
-          />
-        ) : (
-          <SeaPanel game={game} sea={sea} notice={notice} onAnchor={() => sea.anchor(midDay)} />
-        )}
+        <div
+          className={`${PARCHMENT_CARD} pointer-events-auto max-h-[55vh] overflow-y-auto px-4 py-3`}
+        >
+          {currentPortId ? (
+            <VoyagePanel
+              game={game}
+              target={selected}
+              plan={plan}
+              onSail={(destination) => {
+                setSelected(undefined)
+                sea.steer(destination)
+              }}
+            />
+          ) : (
+            <SeaPanel game={game} sea={sea} notice={notice} onAnchor={() => sea.anchor(midDay)} />
+          )}
+        </div>
       </aside>
     </section>
   )

@@ -1,26 +1,81 @@
 import { MAP_HEIGHT, MAP_WIDTH, type MapPoint } from './projection.ts'
 
-/** The part of the map on screen, in map units (an SVG viewBox). */
+/**
+ * The part of the map on screen, in map units (an SVG viewBox). It always
+ * has the screen's proportions, so the map fills the window without bars.
+ */
 export type MapView = { x: number; y: number; width: number; height: number }
 
 export const MAX_ZOOM = 4
 
+/** The map's own proportions; a view this shape shows the whole sheet. */
+export const MAP_ASPECT = MAP_WIDTH / MAP_HEIGHT
+
 export const FULL_VIEW: MapView = { x: 0, y: 0, width: MAP_WIDTH, height: MAP_HEIGHT }
 
-export const zoomOf = (view: MapView): number => MAP_WIDTH / view.width
+const aspectOf = (view: MapView): number => view.width / view.height
 
-/** Keeps the view inside the map, so the sheet never slides off screen. */
+/** Widest view of this shape that still lies wholly on the sheet. */
+const coverWidth = (aspect: number): number => Math.min(MAP_WIDTH, MAP_HEIGHT * aspect)
+
+/** Narrowest view of this shape that shows the whole sheet, with the table around it. */
+const containWidth = (aspect: number): number => Math.max(MAP_WIDTH, MAP_HEIGHT * aspect)
+
+/** How close the view is: 1 fills the screen with map, below 1 shows the table around it. */
+export const zoomOf = (view: MapView): number => coverWidth(aspectOf(view)) / view.width
+
+/** The farthest-out zoom for a screen of this shape: the whole sheet in view. */
+const minZoom = (aspect: number): number => coverWidth(aspect) / containWidth(aspect)
+
+/** Is the whole sheet already in view? */
+export const showsWholeMap = (view: MapView): boolean =>
+  view.width >= MAP_WIDTH - 1e-6 && view.height >= MAP_HEIGHT - 1e-6
+
+/** Share of a screen left empty around the sheet that still opens on the whole map. */
+const MAX_OPENING_MARGIN = 0.3
+
+const clampAxis = (start: number, size: number, sheet: number): number =>
+  size >= sheet ? (sheet - size) / 2 : Math.min(sheet - size, Math.max(0, start))
+
+/** Keeps the view on the map; a view bigger than the sheet keeps the sheet in the middle. */
 const clampToMap = (view: MapView): MapView => ({
   ...view,
-  x: Math.min(MAP_WIDTH - view.width, Math.max(0, view.x)),
-  y: Math.min(MAP_HEIGHT - view.height, Math.max(0, view.y)),
+  x: clampAxis(view.x, view.width, MAP_WIDTH),
+  y: clampAxis(view.y, view.height, MAP_HEIGHT),
 })
+
+const viewAround = (centre: MapPoint, width: number, aspect: number): MapView => {
+  const height = width / aspect
+  return clampToMap({ x: centre.x - width / 2, y: centre.y - height / 2, width, height })
+}
+
+/** The whole sheet on a screen of `aspect` (width / height). */
+export const fullView = (aspect: number): MapView =>
+  viewAround({ x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 }, containWidth(aspect), aspect)
+
+/**
+ * The view the game opens on: the whole sheet when the screen is close to
+ * its shape, else a screen filled with map, centred on `centre` as far as
+ * the edges of the sheet allow (a phone held upright).
+ */
+export const openingView = (aspect: number, centre: MapPoint): MapView =>
+  1 - minZoom(aspect) <= MAX_OPENING_MARGIN
+    ? fullView(aspect)
+    : viewAround(centre, coverWidth(aspect), aspect)
+
+/** The same spot and zoom on a screen of another shape, as after a resize. */
+export const fitView = (view: MapView, aspect: number): MapView => {
+  const zoom = zoomOf(view)
+  const centre = { x: view.x + view.width / 2, y: view.y + view.height / 2 }
+  return viewAround(centre, coverWidth(aspect) / zoom, aspect)
+}
 
 /** Zoom by `factor` (>1 closer) keeping `focus` (map units) under the same screen spot. */
 export const zoomAt = (view: MapView, factor: number, focus: MapPoint): MapView => {
-  const zoom = Math.min(MAX_ZOOM, Math.max(1, zoomOf(view) * factor))
-  const width = MAP_WIDTH / zoom
-  const height = MAP_HEIGHT / zoom
+  const aspect = aspectOf(view)
+  const zoom = Math.min(MAX_ZOOM, Math.max(minZoom(aspect), zoomOf(view) * factor))
+  const width = coverWidth(aspect) / zoom
+  const height = width / aspect
   const fx = (focus.x - view.x) / view.width
   const fy = (focus.y - view.y) / view.height
   return clampToMap({ x: focus.x - fx * width, y: focus.y - fy * height, width, height })

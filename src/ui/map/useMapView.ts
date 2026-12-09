@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
-import { FULL_VIEW, panBy, zoomAt, zoomCentre, zoomOf, type MapView } from './mapView.ts'
+import {
+  FULL_VIEW,
+  fitView,
+  fullView,
+  openingView,
+  showsWholeMap,
+  panBy,
+  zoomAt,
+  zoomCentre,
+  type MapView,
+} from './mapView.ts'
+import type { MapPoint } from './projection.ts'
 
 /** Pixels the pointer must travel before a press counts as a drag, not a click. */
 const DRAG_THRESHOLD = 4
@@ -8,11 +19,42 @@ const BUTTON_STEP = 1.5
 
 type Drag = { startX: number; startY: number; lastX: number; lastY: number; moved: boolean }
 
-/** Wheel and button zoom, drag to pan, and a way to tell a drag from a click. */
-export const useMapView = (svgRef: RefObject<SVGSVGElement | null>) => {
+const aspectOfBox = (element: Element): number | undefined => {
+  const { width, height } = element.getBoundingClientRect()
+  return width > 0 && height > 0 ? width / height : undefined
+}
+
+/**
+ * Wheel and button zoom, drag to pan, and a way to tell a drag from a click.
+ * The view keeps the shape of the map's box on screen, and first opens
+ * centred on `focus`.
+ */
+export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPoint) => {
   const [view, setView] = useState<MapView>(FULL_VIEW)
   const drag = useRef<Drag | undefined>(undefined)
   const justDragged = useRef(false)
+  const focusRef = useRef(focus)
+  const hasOpened = useRef(false)
+
+  // Fit the view to the box: centred on the focus at first, then on every resize.
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const fit = () => {
+      const aspect = aspectOfBox(svg)
+      if (aspect === undefined) return
+      if (hasOpened.current) {
+        setView((current) => fitView(current, aspect))
+        return
+      }
+      hasOpened.current = true
+      setView(openingView(aspect, focusRef.current))
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(svg)
+    return () => observer.disconnect()
+  }, [svgRef])
 
   const toMapUnits = (pixels: number): number => {
     const width = svgRef.current?.getBoundingClientRect().width ?? 1
@@ -50,7 +92,7 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>) => {
 
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     const current = drag.current
-    if (!current || zoomOf(view) === 1) return
+    if (!current) return
     const travelled = Math.hypot(event.clientX - current.startX, event.clientY - current.startY)
     if (!current.moved && travelled < DRAG_THRESHOLD) return
     if (!current.moved) event.currentTarget.setPointerCapture(event.pointerId)
@@ -76,10 +118,10 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>) => {
 
   return {
     view,
-    isZoomed: zoomOf(view) > 1,
+    isZoomed: !showsWholeMap(view),
     zoomIn: () => setView((v) => zoomCentre(v, BUTTON_STEP)),
     zoomOut: () => setView((v) => zoomCentre(v, 1 / BUTTON_STEP)),
-    reset: () => setView(FULL_VIEW),
+    reset: () => setView((current) => fullView(current.width / current.height)),
     handlers: {
       onPointerDown,
       onPointerMove,
