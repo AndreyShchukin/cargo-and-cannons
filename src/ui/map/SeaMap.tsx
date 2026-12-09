@@ -13,6 +13,8 @@ import { ShipMarker } from './ShipMarker.tsx'
 import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './StatesLayer.tsx'
 import { portLabel } from './labels.ts'
 import { MapText } from './MapText.tsx'
+import { FogLayer } from './FogLayer.tsx'
+import { isExplored, type FogMask } from '../../engine/fog.ts'
 
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
 
@@ -27,6 +29,8 @@ type SeaMapProps = {
   onSeaClick?: (point: MapPoint) => void
   /** A cross on the map: a destination at sea. */
   mark?: MapPoint | undefined
+  /** What the player has seen; the rest of the map is under fog. Omitted, there is no fog. */
+  explored?: FogMask | undefined
   /** Port under the pointer; the map shows `renderTooltip` beside it. */
   hoveredPortId?: PortId | undefined
   onHoverPort?: (portId: PortId | undefined) => void
@@ -47,6 +51,7 @@ export const SeaMap = ({
   onSelectPort,
   onSeaClick,
   mark,
+  explored,
   hoveredPortId,
   onHoverPort,
   renderTooltip,
@@ -91,12 +96,13 @@ export const SeaMap = ({
           strokeWidth="0.7"
           strokeLinejoin="round"
         />
-        <CompassRose />
-        <ScaleBar />
-        <Cartouche />
         <NatureLabels />
         <StateLabels />
         <CapitalMarkers />
+        {explored !== undefined && <FogLayer explored={explored} sight={ship.at} />}
+        <CompassRose />
+        <ScaleBar />
+        <Cartouche />
         {path && (
           <polyline
             points={pathPoints(path)}
@@ -117,6 +123,7 @@ export const SeaMap = ({
             isCurrent={portId === currentPortId}
             isSelected={portId === selectedPortId}
             hasWorkshop={workshopPortIds.includes(portId)}
+            isRumour={explored !== undefined && !isExplored(explored, PORT_POSITIONS[portId])}
             onSelect={onSelectPort}
             onHover={onHoverPort}
           />
@@ -191,12 +198,14 @@ type PortMarkerProps = {
   isCurrent: boolean
   isSelected: boolean
   hasWorkshop: boolean
+  /** Known only by hearsay: the player has not seen its waters yet. */
+  isRumour: boolean
   onSelect: (portId: PortId) => void
   onHover: ((portId: PortId | undefined) => void) | undefined
 }
 
 const PortMarker = (props: PortMarkerProps) => {
-  const { portId, isCurrent, isSelected, hasWorkshop, onSelect, onHover } = props
+  const { portId, isCurrent, isSelected, hasWorkshop, isRumour, onSelect, onHover } = props
   const { x, y } = project(PORT_POSITIONS[portId])
   return (
     <g
@@ -205,6 +214,7 @@ const PortMarker = (props: PortMarkerProps) => {
       aria-label={PORTS[portId].name}
       aria-pressed={isSelected}
       className="cursor-pointer outline-none"
+      opacity={isRumour ? 0.6 : 1}
       onClick={(event) => {
         event.stopPropagation()
         onSelect(portId)

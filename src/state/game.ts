@@ -1,6 +1,7 @@
 import type { GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
-import { STARTING_SHIP_SPEED } from '../data/player.ts'
+import { HOME_WATERS_RANGE, SIGHT_RANGE, STARTING_SHIP_SPEED } from '../data/player.ts'
+import { createFog, revealAlong, revealAround, type FogMask } from '../engine/fog.ts'
 import {
   advanceMarketDay,
   createMarket,
@@ -32,6 +33,7 @@ import {
   milesLeft,
   sailCourse,
   startCourse,
+  stretchOf,
   type Course,
 } from '../engine/voyage.ts'
 
@@ -59,6 +61,8 @@ export type GameState = {
    * departure. Prices elsewhere are known only from these, never live.
    */
   seenMarkets: Partial<Record<PortId, MarketSighting>>
+  /** The parts of the map the player has seen; the rest is under fog. */
+  explored: FogMask
   rngState: RngState
 }
 
@@ -114,6 +118,7 @@ export const createGame = (seed: number): GameState => ({
   estate: createEstate(),
   shipSpeed: STARTING_SHIP_SPEED,
   seenMarkets: {},
+  explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
   rngState: seed >>> 0,
 })
 
@@ -247,10 +252,12 @@ export const sailDay = (state: GameState): SailDayOutcome => {
   const { voyage } = state
   if (!voyage) return { ...passed, arrived: undefined }
   const course = sailCourse(voyage.course, state.shipSpeed)
+  const sailedToday = stretchOf(course.path, voyage.course.sailed, course.sailed)
+  const explored = revealAlong(state.explored, sailedToday, SIGHT_RANGE)
   if (isCourseDone(course)) {
     const { voyage: _done, ...rest } = passed.state
     return {
-      state: { ...rest, location: voyage.destination },
+      state: { ...rest, explored, location: voyage.destination },
       made: passed.made,
       arrived: voyage.destination,
     }
@@ -258,6 +265,7 @@ export const sailDay = (state: GameState): SailDayOutcome => {
   return {
     state: {
       ...passed.state,
+      explored,
       location: { kind: 'sea', at: courseFix(course).at },
       voyage: { ...voyage, course },
     },

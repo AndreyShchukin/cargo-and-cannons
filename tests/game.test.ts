@@ -28,6 +28,8 @@ import {
 } from '../src/state/game.ts'
 import type { PortId } from '../src/data/ports.ts'
 import { WORKSHOPS } from '../src/data/workshops.ts'
+import { isExplored } from '../src/engine/fog.ts'
+import { PORT_POSITIONS } from '../src/data/map.ts'
 import { createEstate } from '../src/engine/production.ts'
 
 const expectSailed = (outcome: SailOutcome) => {
@@ -187,6 +189,29 @@ describe('sailing anywhere at sea', () => {
   it('survives a JSON round trip in the middle of a voyage', () => {
     const state = sailDay(expectCourse(setCourse(createGame(1), toPort('genoa')))).state
     expect(JSON.parse(JSON.stringify(state))).toEqual(state)
+  })
+})
+
+describe('fog of the map', () => {
+  it('starts with only the home waters seen', () => {
+    const game = createGame(1)
+    expect(isExplored(game.explored, PORT_POSITIONS.lisbon)).toBe(true)
+    expect(isExplored(game.explored, PORT_POSITIONS.madeira)).toBe(false)
+    expect(isExplored(game.explored, PORT_POSITIONS.gdansk)).toBe(false)
+  })
+
+  it('lifts along the way the ship sailed', () => {
+    const there = sailed(createGame(1), 'gdansk')
+    expect(isExplored(there.explored, PORT_POSITIONS.gdansk)).toBe(true)
+    expect(isExplored(there.explored, { lat: 50.5, lon: 0.5 })).toBe(true) // the Channel
+    expect(isExplored(there.explored, PORT_POSITIONS.genoa)).toBe(false)
+  })
+
+  it('lifts day by day, not ahead of the ship', () => {
+    const under = expectCourse(setCourse(createGame(1), toPort('gdansk')))
+    const dayOne = sailDay(under).state
+    expect(isExplored(dayOne.explored, shipPosition(dayOne))).toBe(true)
+    expect(isExplored(dayOne.explored, PORT_POSITIONS.gdansk)).toBe(false)
   })
 })
 

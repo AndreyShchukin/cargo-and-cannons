@@ -62,3 +62,18 @@ export const sailCourse = (course: Course, miles: number): Course => ({
   ...course,
   sailed: Math.min(course.path.distance, course.sailed + Math.max(0, miles)),
 })
+
+/** The stretch of a path between two distances along it, turns included. */
+export const stretchOf = (path: SeaPath, fromMiles: number, toMiles: number): GeoPoint[] => {
+  const points: GeoPoint[] = [fixAlong(path, fromMiles).at]
+  let covered = 0
+  for (let i = 1; i < path.points.length; i++) {
+    const a = path.points[i - 1]
+    const b = path.points[i]
+    if (!a || !b) continue
+    covered += distanceBetween(a, b)
+    if (covered > fromMiles && covered < toMiles) points.push(b)
+  }
+  points.push(fixAlong(path, toMiles).at)
+  return points
+}

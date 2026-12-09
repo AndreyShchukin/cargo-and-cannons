@@ -83,6 +83,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         selectedPortId={portOf(target)}
         path={path}
         mark={seaMarkOf(target)}
+        explored={game.explored}
         ship={ship}
         onSelectPort={(portId) => choose(toPort(portId))}
         onSeaClick={(point) => choose({ kind: 'sea', at: unproject(point) })}
