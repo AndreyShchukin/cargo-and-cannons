@@ -2,7 +2,7 @@ import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
-import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { screenFraction, viewBoxOf } from './mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { useMapView } from './useMapView.ts'
@@ -15,6 +15,7 @@ import { portLabel } from './labels.ts'
 import { MapText } from './MapText.tsx'
 import { FogLayer } from './FogLayer.tsx'
 import { MapTooltip } from './MapTooltip.tsx'
+import type { Spot } from './tooltipPlacement.ts'
 import { MAP_CURSOR, PICK_CURSOR } from './cursors.ts'
 import { isExplored, type FogMask } from '../../engine/fog.ts'
 
@@ -63,6 +64,16 @@ export const SeaMap = ({
   const svgRef = useRef<SVGSVGElement>(null)
   const { view, isZoomed, zoomIn, zoomOut, reset, handlers } = useMapView(svgRef, ship.at)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
+  /** The mouse over the map, in pixels; kept without re-rendering the chart. */
+  const pointer = useRef<Spot | undefined>(undefined)
+
+  const notePointer = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect()
+    pointer.current =
+      event.pointerType === 'mouse'
+        ? { x: event.clientX - box.left, y: event.clientY - box.top }
+        : undefined
+  }
 
   const clickOnMap = (event: MouseEvent<SVGSVGElement>) => {
     const box = svgRef.current?.getBoundingClientRect()
@@ -74,7 +85,12 @@ export const SeaMap = ({
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#3a2a1c]">
+    <div
+      className="relative h-full w-full overflow-hidden bg-[#3a2a1c]"
+      onPointerMove={notePointer}
+      onPointerDown={notePointer}
+      onPointerLeave={() => (pointer.current = undefined)}
+    >
       <svg
         ref={svgRef}
         viewBox={viewBoxOf(view)}
@@ -149,7 +165,7 @@ export const SeaMap = ({
       </svg>
       <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} canReset={isZoomed} />
       {hoveredPortId && tooltipAt && renderTooltip && (
-        <MapTooltip key={hoveredPortId} at={tooltipAt}>
+        <MapTooltip key={hoveredPortId} at={tooltipAt} pointer={pointer}>
           {renderTooltip(hoveredPortId)}
         </MapTooltip>
       )}
