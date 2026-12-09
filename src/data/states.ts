@@ -174,6 +174,12 @@ const NORWAY_SWEDEN: LatLon[] = [
   [57.72, 11.85],
   [58.3, 12.3],
   [59.4, 12.0],
+  [60.5, 12.5],
+  [61.8, 12.2],
+  [63.0, 12.1],
+  [64.5, 13.9],
+  [65.5, 14.5],
+  [67.0, 16.0],
 ]
 const POLAND_SWEDEN: LatLon[] = [
   [58.0, 24.0],
@@ -407,7 +413,24 @@ export const STATES = {
       outline(
         POLAND_SOUTH,
         [
-          [29.0, 34.0],
+          // the Crimean Khan's steppe, the Caucasus and Mesopotamia
+          [47.5, 38.0],
+          [46.5, 40.0],
+          [44.5, 39.5],
+          [43.0, 41.5],
+          [41.5, 42.7],
+          [39.5, 44.3],
+          [37.0, 44.8],
+          [35.0, 45.8],
+          [33.0, 46.2],
+          [31.0, 47.7],
+          [29.5, 48.5],
+          // round inner Arabia to the Hejaz, then Egypt
+          [28.0, 40.0],
+          [26.0, 38.0],
+          [23.0, 39.5],
+          [23.0, 25.0],
+          [29.0, 25.0],
           [29.0, -1.6],
         ],
         reversed(MOROCCO_ALGIERS).slice(1),
@@ -528,6 +551,9 @@ export const STATES = {
         DENMARK_SWEDEN,
         NORWAY_SWEDEN.slice(1),
         [
+          [67.0, 10.0],
+          [64.0, 6.0],
+          [62.0, 3.5],
           [59.4, 4.0],
           [57.5, 6.5],
           [57.0, 7.5],
@@ -549,6 +575,11 @@ export const STATES = {
       outline(
         NORWAY_SWEDEN,
         [
+          // Finland, the eastern half of the realm
+          [67.0, 30.0],
+          [64.0, 30.5],
+          [62.0, 31.5],
+          [60.6, 28.8],
           [59.4, 28.5],
           [57.9, 28.2],
         ],
@@ -571,6 +602,9 @@ export const STATES = {
     labelAt: at(33.0, -5.0),
     territories: [
       outline(MOROCCO_ALGIERS, [
+        // south over the desert road the Saadians took to Timbuktu
+        [23.5, -1.6],
+        [23.5, -17.0],
         [29.0, -12.0],
         [32.0, -11.0],
         [35.85, -6.3],
@@ -595,6 +629,7 @@ export const CAPITALS: readonly Capital[] = [
   { name: 'Венеція', position: at(45.44, 12.33), stateId: 'venice' },
   { name: 'Рим', position: at(41.9, 12.5), stateId: 'papalStates' },
   { name: 'Копенгаген', position: at(55.68, 12.57), stateId: 'denmark' },
+  { name: 'Стокгольм', position: at(59.33, 18.07), stateId: 'sweden' },
   { name: 'Марракеш', position: at(31.63, -7.99), stateId: 'morocco' },
 ]
 

@@ -102,3 +102,15 @@ describe('findSeaPath', () => {
     expect(days('gdansk')).toBeLessThanOrEqual(14)
   })
 })
+
+describe('the wider map', () => {
+  it('reaches the Black Sea through the Dardanelles and the Bosphorus', () => {
+    const path = findSeaPath(PORT_POSITIONS.genoa, { lat: 43.0, lon: 34.0 })
+    expect(path).toBeDefined()
+  })
+
+  it('sails up the Norwegian coast past the old edge of the map', () => {
+    const path = findSeaPath(PORT_POSITIONS.antwerp, { lat: 64.0, lon: 6.0 })
+    expect(path).toBeDefined()
+  })
+})
