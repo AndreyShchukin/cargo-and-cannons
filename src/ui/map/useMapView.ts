@@ -3,8 +3,7 @@ import {
   FULL_VIEW,
   fitView,
   fullView,
-  openingView,
-  showsWholeMap,
+  zoomOf,
   panBy,
   zoomAt,
   zoomCentre,
@@ -48,7 +47,7 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
         return
       }
       hasOpened.current = true
-      setView(openingView(aspect, focusRef.current))
+      setView(fullView(aspect, focusRef.current))
     }
     fit()
     const observer = new ResizeObserver(fit)
@@ -118,7 +117,7 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
 
   return {
     view,
-    isZoomed: !showsWholeMap(view),
+    isZoomed: zoomOf(view) > 1.001,
     zoomIn: () => setView((v) => zoomCentre(v, BUTTON_STEP)),
     zoomOut: () => setView((v) => zoomCentre(v, 1 / BUTTON_STEP)),
     reset: () => setView((current) => fullView(current.width / current.height)),
