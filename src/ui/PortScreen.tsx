@@ -6,6 +6,8 @@ import { PORT_STATE, STATES } from '../data/states.ts'
 import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
 import { ownsWorkshop, warehouseIn } from '../engine/production.ts'
 import { cargoLoad } from '../engine/trade.ts'
+import { standingWith } from '../engine/reputation.ts'
+import { StandingBadge } from './StandingBadge.tsx'
 import type { GameState } from '../state/game.ts'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
@@ -36,6 +38,8 @@ type PortScreenProps = {
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
   onBoardPassengers: (id: string) => void
+  onTakeErrand: (id: string) => void
+  onSupplyErrand: (id: string) => void
   crewActions: CrewActions
   bankActions: BankActions
   onBuyShip: (type: ShipTypeId) => void
@@ -315,7 +319,10 @@ const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => 
           <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl">
             {PORTS[portId].name}
           </h1>
-          <p className="text-sm text-stone-600 italic">{STATES[stateId].name}</p>
+          <p className="flex items-center gap-2 text-sm text-stone-600 italic">
+            {STATES[stateId].name}
+            <StandingBadge standing={standingWith(game.reputation, stateId)} />
+          </p>
         </div>
         <dl className="flex gap-2 font-sans text-sm sm:text-base">
           <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">

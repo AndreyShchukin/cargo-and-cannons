@@ -1,9 +1,11 @@
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
 import { buyCost, sellRevenue } from '../../engine/market.ts'
-import { isShortHanded, tradeTerms } from '../../engine/crew.ts'
+import { isShortHanded } from '../../engine/crew.ts'
+import type { PortId } from '../../data/ports.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import {
   dockedPort,
+  termsIn,
   type GameState,
   type Location,
   type MarketSighting,
@@ -50,7 +52,11 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
       {!plan && isHere && <p className="text-amber-800">Ти тут.</p>}
       {!plan && !isHere && <p className={LOSS_TEXT}>Туди морем не дістатись.</p>}
       {plan && target.kind === 'port' && (
-        <SightingTable game={game} sighting={game.seenMarkets[target.portId]} />
+        <SightingTable
+          game={game}
+          portId={target.portId}
+          sighting={game.seenMarkets[target.portId]}
+        />
       )}
     </div>
   )
@@ -69,10 +75,11 @@ const ShortHanded = ({ game }: { game: GameState }) => {
 
 type SightingTableProps = {
   game: GameState
+  portId: PortId
   sighting: MarketSighting | undefined
 }
 
-const SightingTable = ({ game, sighting }: SightingTableProps) => {
+const SightingTable = ({ game, portId, sighting }: SightingTableProps) => {
   if (!sighting) {
     return <p className="text-sm text-stone-500">Ти ще не був тут, ціни невідомі.</p>
   }
@@ -94,7 +101,7 @@ const SightingTable = ({ game, sighting }: SightingTableProps) => {
         <tbody>
           {GOOD_IDS.map((goodId) => {
             const stock = sighting.stocks[goodId]
-            const sellPrice = sellRevenue(goodId, stock, 1) * (1 - tradeTerms(game.crew).spread)
+            const sellPrice = sellRevenue(goodId, stock, 1) * (1 - termsIn(game, portId).spread)
             const lot = game.player.cargo[goodId]
             const sellTone =
               lot.quantity === 0 ? '' : sellPrice >= lot.averageCost ? GAIN_TEXT : LOSS_TEXT
@@ -102,7 +109,7 @@ const SightingTable = ({ game, sighting }: SightingTableProps) => {
               <tr key={goodId} className="border-t border-amber-900/20">
                 <td className="py-1 text-stone-900">{GOODS[goodId].name}</td>
                 <td className="px-2 text-right tabular-nums">
-                  {formatPrice(buyCost(goodId, stock, 1) * (1 - tradeTerms(game.crew).buyDiscount))}
+                  {formatPrice(buyCost(goodId, stock, 1) * (1 - termsIn(game, portId).buyDiscount))}
                 </td>
                 <td className={`pl-2 text-right tabular-nums ${sellTone}`}>
                   {formatPrice(sellPrice)}

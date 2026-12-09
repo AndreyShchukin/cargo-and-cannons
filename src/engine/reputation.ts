@@ -1,0 +1,40 @@
+import type { StateId } from '../data/states.ts'
+
+/** How each country's authorities think of the player, from −100 to +100; 0 when absent. */
+export type Reputation = Partial<Record<StateId, number>>
+
+export const REPUTATION_LIMIT = 100
+
+/** From here up a country counts the player a friend: cheaper goods, richer errands. */
+export const FRIENDLY_FROM = 25
+
+/** Below this the authorities give the player no errands. */
+export const HOSTILE_BELOW = -25
+
+/** Share knocked off what a friend of the country pays in its ports. */
+export const FRIEND_DISCOUNT = 0.03
+
+/** Lost with a country for attacking one of its merchant ships. */
+export const ATTACK_PENALTY = 15
+
+export const standingWith = (reputation: Reputation, stateId: StateId): number =>
+  reputation[stateId] ?? 0
+
+/** Moves the standing with a country, kept within the limits. */
+export const changeStanding = (
+  reputation: Reputation,
+  stateId: StateId,
+  change: number,
+): Reputation => {
+  const next = Math.max(
+    -REPUTATION_LIMIT,
+    Math.min(REPUTATION_LIMIT, standingWith(reputation, stateId) + change),
+  )
+  return { ...reputation, [stateId]: next }
+}
+
+export const isFriendly = (reputation: Reputation, stateId: StateId): boolean =>
+  standingWith(reputation, stateId) >= FRIENDLY_FROM
+
+export const isHostile = (reputation: Reputation, stateId: StateId): boolean =>
+  standingWith(reputation, stateId) < HOSTILE_BELOW
