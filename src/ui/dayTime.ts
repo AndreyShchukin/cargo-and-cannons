@@ -28,20 +28,3 @@ export const phaseOf = (hour: number): DayPhase => {
   if (Math.abs(hour - SUNSET) < TWILIGHT) return 'dusk'
   return hour > SUNRISE && hour < SUNSET ? 'day' : 'night'
 }
-
-/** How dark it is, 0 at full day to 1 at full night, easing through twilight. */
-export const darknessAt = (hour: number): number => {
-  const sinceSunrise = (hour - SUNRISE + TWILIGHT) / (2 * TWILIGHT)
-  const sinceSunset = (hour - SUNSET + TWILIGHT) / (2 * TWILIGHT)
-  const ease = (t: number) => {
-    const c = Math.min(1, Math.max(0, t))
-    return c * c * (3 - 2 * c)
-  }
-  return 1 - ease(sinceSunrise) + ease(sinceSunset)
-}
-
-/** How strong the warm light of sunrise or sunset is, 0–1, peaking at the hour itself. */
-export const glowAt = (hour: number): number => {
-  const nearest = Math.min(Math.abs(hour - SUNRISE), Math.abs(hour - SUNSET))
-  return Math.max(0, 1 - nearest / TWILIGHT)
-}
