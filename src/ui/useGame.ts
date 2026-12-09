@@ -53,7 +53,11 @@ import {
   type TradeOutcome,
   type SetCourseError,
   milesToday,
+  attackShip,
+  type AttackError,
+  type ChaseEnd,
 } from '../state/game.ts'
+import { NPCS, type NpcId } from '../data/fleet.ts'
 import { addReports } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
@@ -161,6 +165,19 @@ const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
  * merchantmen of 1600 made.
  */
 export const MS_PER_DAY = 8000
+
+const ATTACK_ERROR_TEXT = {
+  'unknown-ship': 'Цього корабля вже не видно.',
+  'in-harbour': 'Корабель у порту, там на нього не напасти.',
+  busy: 'Спершу розберися з тим, хто вже поруч.',
+  'already-there': 'Ти вже поруч із ним.',
+  'no-sea-path': 'Морем до нього не дістатися.',
+} as const satisfies Record<AttackError, string>
+
+const CHASE_END_TEXT = {
+  harbour: 'Здобич сховалася в порту. Погоню скінчено.',
+  tired: 'Команда втомилася від погоні, здобич пішла.',
+} as const satisfies Record<ChaseEnd, string>
 
 export const SAIL_SPEEDS = [1, 2, 4] as const
 export type SailSpeed = (typeof SAIL_SPEEDS)[number]
@@ -376,8 +393,10 @@ export const useGame = () => {
       if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
-    const { state, made, arrived, deserted, event } = sailDay(game)
+    const { state, made, arrived, deserted, event, chaseEnded } = sailDay(game)
     if (event) setSeaEvent(event)
+    if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
+    if (state.encounter?.ourAttack) setNotice(undefined)
     if (deserted > 0) setNotice(desertionNotice(deserted))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
@@ -407,6 +426,21 @@ export const useGame = () => {
     if (game.location.kind === 'port') passage.current = NO_PASSAGE
     setGame(outcome.state)
     setNotice(undefined)
+    setJustArrived(false)
+    setPaused(false)
+  }
+
+  /** Gives chase to another ship, to fight her when she is run down. */
+  const attack = (target: NpcId, midDay?: MidDay) => {
+    const departure = { at: shipPosition(game), milesToday: dayFraction * milesToday(game) }
+    const outcome = attackShip(game, target, midDay ?? departure)
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: ATTACK_ERROR_TEXT[outcome.error] })
+      return
+    }
+    if (game.location.kind === 'port') passage.current = NO_PASSAGE
+    setGame(outcome.state)
+    setNotice({ tone: 'info', text: `Женемося за: ${NPCS[target].name}.` })
     setJustArrived(false)
     setPaused(false)
   }
@@ -446,7 +480,7 @@ export const useGame = () => {
       const outcome = fleeEncounter(game)
       applyEncounter(
         outcome,
-        outcome.ok && outcome.escaped ? 'Вдалося відірватися від піратів.' : undefined,
+        outcome.ok && outcome.escaped ? 'Вдалося відірватися від погоні.' : undefined,
       )
     },
     payOff: () => {
@@ -455,7 +489,13 @@ export const useGame = () => {
         due > game.player.gold
           ? `${formatDucats(game.player.gold)} і частину вантажу`
           : formatDucats(due)
-      applyEncounter(payOffEncounter(game), `Відкупилися від піратів: ${paid}.`)
+      const isFine = game.encounter && NPCS[game.encounter.foe].kind === 'navy'
+      applyEncounter(
+        payOffEncounter(game),
+        isFine
+          ? `Сплатили штраф: ${paid}. Військові більше не полюють.`
+          : `Відкупилися від піратів: ${paid}.`,
+      )
     },
     fight: () => applyEncounter(fightEncounter(game)),
     round: (tactic: Tactic) => applyEncounter(fightRoundHere(game, tactic)),
@@ -495,6 +535,7 @@ export const useGame = () => {
       pirates,
       dismissEvent: () => setSeaEvent(undefined),
       steer,
+      attack,
       anchor,
       skip,
       isPortShown,

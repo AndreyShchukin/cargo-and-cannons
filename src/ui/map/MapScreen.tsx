@@ -23,6 +23,8 @@ import { hourOf } from '../dayTime.ts'
 import { exploredCells } from '../../engine/fog.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
+import { AttackPrompt } from './AttackPrompt.tsx'
+import type { NpcId } from '../../data/fleet.ts'
 import { SeaEventCard } from './SeaEventCard.tsx'
 import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -91,6 +93,8 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
     ? { at: unproject(ship.at), milesToday: sea.dayFraction * milesToday(game) }
     : undefined
 
+  const [attackTarget, setAttackTarget] = useState<NpcId | undefined>(undefined)
+
   const choose = (destination: Location) => {
     if (currentPortId) {
       setSelected(destination)
@@ -120,6 +124,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         workshopPortIds={workshopPorts(game)}
         npcs={npcs}
         npcLabel={npcLabel}
+        onPickNpc={setAttackTarget}
         renderNpcTooltip={(id) => {
           const npc = game.fleet.find((ship) => ship.id === id)
           return npc && <NpcTooltip ship={npc} />
@@ -166,6 +171,18 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
           )}
         </div>
       </aside>
+      {attackTarget && !sea.event && !game.encounter && (
+        <AttackPrompt
+          game={game}
+          target={attackTarget}
+          onCancel={() => setAttackTarget(undefined)}
+          onAttack={() => {
+            setAttackTarget(undefined)
+            setSelected(undefined)
+            sea.attack(attackTarget, midDay)
+          }}
+        />
+      )}
       {sea.event && <SeaEventCard event={sea.event} onClose={sea.dismissEvent} />}
       {!sea.event && game.encounter && (
         <EncounterCard game={game} encounter={game.encounter} actions={sea.pirates} />

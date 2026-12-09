@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { PIRATE_ARMS } from '../../data/battle.ts'
-import { NPCS } from '../../data/fleet.ts'
+import { SHIP_ARMS } from '../../data/battle.ts'
+import { NPCS, type NpcKind } from '../../data/fleet.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../../data/ships.ts'
 import {
   fleeChance,
+  kindOf,
   tribute,
   TACTICS,
   type Battle,
@@ -11,12 +12,30 @@ import {
   type RoundReport,
   type Tactic,
 } from '../../engine/battle.ts'
+import { WANTED_DAYS } from '../../data/battle.ts'
+import { GOODS } from '../../data/goods.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { Coin } from '../GoodIcon.tsx'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { NPC_LOOKS, PLAYER_LOOK, type ShipLook } from '../ships/shipLooks.ts'
 import { INK_BUTTON, LOSS_TEXT, GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+
+/** How the card names the other side, by who sails her. */
+type FoeWords = {
+  /** «Пірати»: they, at the start of a sentence. */
+  they: string
+  /** «піратів»: of them. */
+  of: string
+  /** «піратам»: to them. */
+  to: string
+}
+
+const FOE_WORDS = {
+  pirate: { they: 'Пірати', of: 'піратів', to: 'піратам' },
+  trader: { they: 'Купці', of: 'купців', to: 'купцям' },
+  navy: { they: 'Військові', of: 'військових', to: 'військовим' },
+} as const satisfies Record<NpcKind, FoeWords>
 
 /** What the player can do when pirates come alongside. */
 export type PirateActions = {
@@ -42,7 +61,13 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
       >
         {!battle && <Challenge game={game} encounter={encounter} actions={actions} />}
         {battle && !battle.end && (
-          <Fight game={game} battle={battle} fledFailed={encounter.fledFailed} actions={actions} />
+          <Fight
+            game={game}
+            battle={battle}
+            fledFailed={encounter.fledFailed}
+            isOurAttack={encounter.ourAttack === true}
+            actions={actions}
+          />
         )}
         {battle?.end && <Aftermath battle={battle} encounter={encounter} onClose={actions.close} />}
       </article>
@@ -53,24 +78,29 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
 type ChallengeProps = { game: GameState; encounter: Encounter; actions: PirateActions }
 
 const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
-  const spec = NPCS[encounter.pirate]
-  const chance = fleeChance(encounter.pirate, game.shipSpeed, game.crew)
+  const spec = NPCS[encounter.foe]
+  const isNavy = spec.kind === 'navy'
+  const chance = fleeChance(encounter.foe, game.shipSpeed, game.crew)
   const due = tribute(game.player)
+  const crew = 'crew' in spec ? spec.crew : FOE_WORDS[spec.kind].they.toLowerCase()
   return (
     <>
       <header className="text-center">
         <h2 id="encounter-title" className="text-2xl font-bold text-stone-900">
-          Пірати!
+          {isNavy ? 'Військовий корабель!' : 'Пірати!'}
         </h2>
         <p className="text-stone-700 italic">
-          Чорний прапор на обрії: {spec.crew} наздоганяють тебе. Це {spec.name}.
+          {isNavy
+            ? `Тебе розшукують за напад на мирні кораблі: ${crew} наказують спустити вітрила. Це ${spec.name}.`
+            : `Чорний прапор на обрії: ${crew} наздоганяють тебе. Це ${spec.name}.`}
         </p>
       </header>
-      <Ships ours={game.ship.type} theirs={spec.type} />
+      <Ships ours={game.ship.type} theirs={spec.type} kind={spec.kind} />
       <Compare
+        foe={FOE_WORDS[spec.kind].they}
         rows={[
-          ['Гармати', game.ship.cannons, PIRATE_ARMS[encounter.pirate].cannons],
-          ['Команда', game.crew.sailors, PIRATE_ARMS[encounter.pirate].crew],
+          ['Гармати', game.ship.cannons, SHIP_ARMS[encounter.foe].cannons],
+          ['Команда', game.crew.sailors, SHIP_ARMS[encounter.foe].crew],
           ['Корпус', game.ship.hull, SHIP_TYPES[spec.type].hull],
           ['Швидкість', game.shipSpeed, spec.speed],
         ]}
@@ -88,14 +118,16 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
             onClick={actions.payOff}
             className={`${INK_BUTTON} inline-flex items-center justify-center gap-1 py-2! whitespace-nowrap`}
           >
-            Відкупитися <Coin className="h-4 w-4" />
+            {isNavy ? 'Штраф' : 'Відкупитися'} <Coin className="h-4 w-4" />
             {formatAmount(due)}
           </button>
         </div>
         <p className="text-center text-xs text-stone-500">
-          {due > game.player.gold
-            ? 'Золота не вистачить: решту пірати візьмуть товаром.'
-            : 'Пірати хочуть чверть твого золота й вантажу, але не більше тисячі.'}
+          {isNavy
+            ? 'Сплатиш штраф, і військові перестануть на тебе полювати.'
+            : due > game.player.gold
+              ? 'Золота не вистачить: решту пірати візьмуть товаром.'
+              : 'Пірати хочуть чверть твого золота й вантажу, але не більше тисячі.'}
         </p>
       </div>
     </>
@@ -106,6 +138,7 @@ type FightProps = {
   game: GameState
   battle: Battle
   fledFailed: boolean | undefined
+  isOurAttack: boolean
   actions: PirateActions
 }
 
@@ -122,20 +155,21 @@ const TACTIC_HINT = {
   manoeuvre: 'ухиляється від абордажу; наступний залп сильніший',
 } as const satisfies Record<Tactic, string>
 
-const Fight = ({ game, battle, fledFailed, actions }: FightProps) => {
-  const spec = NPCS[battle.pirate]
+const Fight = ({ game, battle, fledFailed, isOurAttack, actions }: FightProps) => {
+  const spec = NPCS[battle.foe]
+  const words = FOE_WORDS[spec.kind]
   const last = battle.log[battle.log.length - 1]
   return (
     <>
       <header className="flex items-baseline justify-between gap-2">
         <h2 id="encounter-title" className="text-xl font-bold text-stone-900">
-          Бій з піратами
+          Бій: {spec.name}
         </h2>
         <span className="font-sans text-sm text-stone-600 tabular-nums">
           Раунд {battle.round + 1} з {battle.maxRounds}
         </span>
       </header>
-      <Ships ours={game.ship.type} theirs={spec.type} />
+      <Ships ours={game.ship.type} theirs={spec.type} kind={spec.kind} />
       <div className="grid grid-cols-2 gap-3 font-sans text-sm">
         <SideStatus
           title="Ти"
@@ -146,7 +180,7 @@ const Fight = ({ game, battle, fledFailed, actions }: FightProps) => {
           aimed={battle.aimed}
         />
         <SideStatus
-          title="Пірати"
+          title={words.they}
           hull={battle.enemy.hull}
           maxHull={SHIP_TYPES[spec.type].hull}
           cannons={battle.enemy.cannons}
@@ -156,10 +190,12 @@ const Fight = ({ game, battle, fledFailed, actions }: FightProps) => {
       </div>
       <p className="min-h-10 rounded border border-amber-900/20 bg-[#fbf5e4]/70 px-3 py-2 font-sans text-sm text-stone-700">
         {last
-          ? describeRound(last)
+          ? describeRound(last, words)
           : fledFailed
-            ? 'Втекти не вдалося: пірати вже поруч.'
-            : 'Пірати йдуть на зближення. Обери тактику.'}
+            ? `Втекти не вдалося: ${words.they.toLowerCase()} вже поруч.`
+            : isOurAttack
+              ? `Ти наздогнав їх. ${words.they} готуються до бою. Обери тактику.`
+              : `${words.they} йдуть на зближення. Обери тактику.`}
       </p>
       <div className="grid grid-cols-3 gap-2 font-sans">
         {TACTICS.map((tactic) => (
@@ -187,66 +223,83 @@ const Fight = ({ game, battle, fledFailed, actions }: FightProps) => {
   )
 }
 
-const describeRound = (report: RoundReport): string => {
+const describeRound = (report: RoundReport, words: FoeWords): string => {
+  const they = words.they
   const parts = [
-    `Ти: ${TACTIC_NAME[report.ours].toLowerCase()}. Пірати: ${TACTIC_NAME[report.theirs].toLowerCase()}.`,
+    `Ти: ${TACTIC_NAME[report.ours].toLowerCase()}. ${they}: ${TACTIC_NAME[report.theirs].toLowerCase()}.`,
   ]
-  if (report.hullDealt > 0) parts.push(`Твій залп: −${report.hullDealt} корпусу піратам.`)
+  if (report.hullDealt > 0) parts.push(`Твій залп: −${report.hullDealt} корпусу ${words.to}.`)
   if (report.hullTaken > 0) parts.push(`Їхній залп: −${report.hullTaken} твоєму корпусу.`)
   if (report.boarding?.melee)
     parts.push(
       report.boarding.by === 'us'
         ? 'Обидві команди кинулися на абордаж, і в рукопашній перемогли твої!'
-        : 'Обидві команди кинулися на абордаж, і в рукопашній пірати взяли гору.',
+        : `Обидві команди кинулися на абордаж, і в рукопашній ${they.toLowerCase()} взяли гору.`,
     )
   else if (report.boarding?.by === 'us')
     parts.push(report.boarding.carried ? 'Абордаж вдався!' : 'Абордаж відбили.')
   else if (report.boarding?.by === 'them')
     parts.push(
-      report.boarding.carried ? 'Пірати взяли тебе на абордаж.' : 'Абордаж піратів відбито.',
+      report.boarding.carried ? `${they} взяли тебе на абордаж.` : `Абордаж ${words.of} відбито.`,
     )
-  if (report.ours === 'boarding' && !report.boarding) parts.push('Пірати вивернулися від абордажу.')
+  if (report.ours === 'boarding' && !report.boarding)
+    parts.push(`${they} вивернулися від абордажу.`)
   if (report.theirs === 'boarding' && !report.boarding)
     parts.push('Ти вивернувся від їхнього абордажу.')
   if (report.lost > 0 || report.killed > 0)
-    parts.push(`Втрати: твої ${report.lost}, піратів ${report.killed}.`)
+    parts.push(`Втрати: твої ${report.lost}, ${words.of} ${report.killed}.`)
   return parts.join(' ')
 }
 
-type AftermathProps = { battle: Battle; encounter: Encounter; onClose: () => void }
+type AftermathProps = {
+  battle: Battle
+  encounter: Encounter
+  onClose: () => void
+}
 
-const ENDINGS = {
-  sunk: {
-    title: 'Пірата потоплено',
-    story: 'Шебека йде на дно, а з уламків виловлюють, що можна.',
-    won: true,
-  },
-  captured: {
-    title: 'Корабель захоплено',
-    story: 'Пірати здалися. Їхня скарбниця тепер твоя.',
-    won: true,
-  },
-  beaten: {
-    title: 'Поразка',
-    story: 'Пірати перебралися на борт і забрали, що хотіли. Добре, що живий.',
-    won: false,
-  },
-  withdrew: {
-    title: 'Пірат відступив',
-    story: 'Не здобувши свого, пірати повертають і зникають за обрієм.',
-    won: true,
-  },
-} as const
+type Ending = { title: string; story: string; won: boolean }
+
+/** How a battle ended, told for the kind of ship fought. */
+const endingOf = (end: Battle['end'], kind: NpcKind, ship: string): Ending => {
+  const they = FOE_WORDS[kind].they
+  switch (end) {
+    case 'sunk':
+      return {
+        title: 'Корабель потоплено',
+        story: `${ship} йде на дно, а з уламків виловлюють, що можна.`,
+        won: true,
+      }
+    case 'captured':
+      return {
+        title: 'Корабель захоплено',
+        story:
+          kind === 'trader'
+            ? 'Купці спустили прапор. Їхні гроші й частина вантажу тепер твої.'
+            : `${they} здалися. Їхня скарбниця тепер твоя.`,
+        won: true,
+      }
+    case 'beaten':
+      return {
+        title: 'Поразка',
+        story: `${they} перебралися на борт і забрали, що хотіли. Добре, що живий.`,
+        won: false,
+      }
+    default:
+      return {
+        title: 'Бій скінчився',
+        story:
+          kind === 'pirate'
+            ? 'Не здобувши свого, пірати повертають і зникають за обрієм.'
+            : `${they} вирвалися й зникають за обрієм.`,
+        won: kind === 'pirate',
+      }
+  }
+}
 
 const Aftermath = ({ battle, encounter, onClose }: AftermathProps) => {
-  const ending = battle.end ? ENDINGS[battle.end] : ENDINGS.withdrew
-  const story =
-    battle.end === 'sunk'
-      ? ending.story.replace(
-          'Шебека',
-          capitalized(NPCS[battle.pirate].name.split(' ')[0] ?? 'Корабель'),
-        )
-      : ending.story
+  const spec = NPCS[battle.foe]
+  const kind = kindOf(battle.foe)
+  const ending = endingOf(battle.end, kind, capitalized(spec.name.split(' ')[0] ?? 'Корабель'))
   const { spoils } = encounter
   return (
     <div className="flex flex-col items-center gap-3 text-center">
@@ -256,10 +309,20 @@ const Aftermath = ({ battle, encounter, onClose }: AftermathProps) => {
       >
         {ending.title}
       </h2>
-      <p className="text-stone-700 italic">{story}</p>
+      <p className="text-stone-700 italic">{ending.story}</p>
       <ul className="flex flex-col gap-1 font-sans text-sm font-semibold text-stone-800">
         {spoils && spoils.gold > 0 && <li>Здобич: {formatDucats(spoils.gold)}</li>}
-        {spoils?.cargoTaken && <li>Пірати забрали половину вантажу і третину золота</li>}
+        {spoils?.prize && spoils.prize.quantity > 0 && (
+          <li>
+            У трюм: {formatAmount(spoils.prize.quantity)} од. «{GOODS[spoils.prize.goodId].name}»
+          </li>
+        )}
+        {spoils?.cargoTaken && (
+          <li>{FOE_WORDS[kind].they} забрали половину вантажу і третину золота</li>
+        )}
+        {encounter.ourAttack && kind !== 'pirate' && (
+          <li className={LOSS_TEXT}>Військові полюватимуть на тебе {WANTED_DAYS} днів</li>
+        )}
         <li className="font-normal text-stone-600">
           Раундів: {battle.log.length}. Втрати команди:{' '}
           {battle.log.reduce((sum, round) => sum + round.lost, 0)}.
@@ -275,12 +338,14 @@ const Aftermath = ({ battle, encounter, onClose }: AftermathProps) => {
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** The two ships facing each other on a strip of sea. */
-const Ships = ({ ours, theirs }: { ours: ShipTypeId; theirs: ShipTypeId }) => (
+type ShipsProps = { ours: ShipTypeId; theirs: ShipTypeId; kind: NpcKind }
+
+const Ships = ({ ours, theirs, kind }: ShipsProps) => (
   <svg viewBox="-60 -30 120 38" className="h-20 w-full" aria-hidden="true">
     <rect x="-60" y="0" width="120" height="8" fill="#bfc3ab" />
     <path d="M-60 0 H60" stroke="#5a3c20" strokeWidth="0.4" opacity="0.6" />
     <Ship x={-28} look={PLAYER_LOOK} type={ours} flip={false} />
-    <Ship x={28} look={NPC_LOOKS.pirate} type={theirs} flip />
+    <Ship x={28} look={NPC_LOOKS[kind]} type={theirs} flip />
     <path d="M-6 -14 l4 2 l-4 2 M6 -14 l-4 2 l4 2" fill="none" stroke="#2f1e0f" strokeWidth="0.8" />
   </svg>
 )
@@ -301,15 +366,15 @@ const Ship = ({
   </g>
 )
 
-type CompareProps = { rows: [string, number, number][] }
+type CompareProps = { foe: string; rows: [string, number, number][] }
 
-const Compare = ({ rows }: CompareProps) => (
+export const Compare = ({ foe, rows }: CompareProps) => (
   <table className="w-full font-sans text-sm">
     <thead>
       <tr className="text-xs tracking-wide text-stone-500 uppercase">
         <th className="text-left font-normal" />
         <th className="text-right font-normal">Ти</th>
-        <th className="text-right font-normal">Пірати</th>
+        <th className="text-right font-normal">{foe}</th>
       </tr>
     </thead>
     <tbody>

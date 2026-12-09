@@ -1,6 +1,6 @@
 import { NPCS } from '../../data/fleet.ts'
 import { huntersOf } from '../../engine/battle.ts'
-import { daysToGo, type GameState } from '../../state/game.ts'
+import { daysToGo, isWanted, type GameState } from '../../state/game.ts'
 import { formatDays } from '../format.ts'
 import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
 import { placeName, type Notice, type useGame } from '../useGame.ts'
@@ -16,10 +16,15 @@ type SeaPanelProps = {
 export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
   const { voyage } = game
   const hunter = huntersOf(game.fleet)[0]
+  const quarry = game.chase?.target
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-serif text-xl font-bold text-stone-900">У відкритому морі</h2>
-      {voyage ? (
+      {quarry ? (
+        <p className="text-stone-700">
+          Женемося за: <span className="font-semibold text-stone-900">{NPCS[quarry].name}</span>.
+        </p>
+      ) : voyage ? (
         <p className="text-stone-700">
           Курс на{' '}
           <span className="font-semibold text-stone-900">{placeName(voyage.destination)}</span>, ще{' '}
@@ -27,6 +32,11 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
         </p>
       ) : (
         <p className="text-stone-700">Корабель стоїть на якорі.</p>
+      )}
+      {isWanted(game) && (
+        <p className={`text-sm ${LOSS_TEXT}`}>
+          Тебе розшукують військові ще {formatDays(game.wantedUntil - game.day)}.
+        </p>
       )}
       {hunter && (
         <p role="status" className={`font-semibold ${LOSS_TEXT}`}>
@@ -38,9 +48,11 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
           <button type="button" onClick={onAnchor} className={INK_BUTTON}>
             Кинути якір
           </button>
-          <button type="button" onClick={sea.skip} className={INK_BUTTON}>
-            Пропустити дорогу
-          </button>
+          {!quarry && (
+            <button type="button" onClick={sea.skip} className={INK_BUTTON}>
+              Пропустити дорогу
+            </button>
+          )}
         </div>
       )}
       <p className="text-sm text-stone-500">

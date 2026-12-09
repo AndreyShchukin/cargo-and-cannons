@@ -2,7 +2,7 @@ import type { NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { NPC_LOOKS, SHIP_SCALE } from '../ships/shipLooks.ts'
-import { PICK_CURSOR } from './cursors.ts'
+import { ATTACK_CURSOR } from './cursors.ts'
 import { flipStyle, pose } from './shipPose.ts'
 import type { MapPoint } from './projection.ts'
 
@@ -39,7 +39,7 @@ export const NpcShipMarker = ({
       tabIndex={0}
       aria-label={label}
       className="outline-none"
-      style={{ cursor: PICK_CURSOR }}
+      style={{ cursor: ATTACK_CURSOR }}
       onPointerEnter={() => onHover(true)}
       onPointerLeave={() => onHover(false)}
       onFocus={() => onHover(true)}

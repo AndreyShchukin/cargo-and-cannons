@@ -12,6 +12,7 @@ const KIND_TITLE = {
 /** «Іде до Генуї», «Полюють на купців у цих водах». */
 const errandOf = (ship: NpcShip): string => {
   const spec = NPCS[ship.id]
+  if (ship.chase) return 'Женеться за тобою!'
   if (spec.kind === 'pirate') return `${capitalized(spec.crew)} полюють на купців у цих водах.`
   if (spec.kind === 'navy') return `${capitalized(spec.crew)} вартує свої води.`
   if (!ship.course || !ship.port) return 'Стоїть, чекає вітру.'
@@ -29,6 +30,7 @@ export const NpcTooltip = ({ ship }: { ship: NpcShip }) => (
         {capitalized(NPCS[ship.id].name)}
       </p>
       <p className="mt-1 text-sm text-stone-700 italic">{errandOf(ship)}</p>
+      <p className="mt-1 text-xs text-stone-500">Клікни, щоб напасти.</p>
     </div>
   </div>
 )

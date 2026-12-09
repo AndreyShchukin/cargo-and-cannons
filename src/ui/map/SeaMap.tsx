@@ -49,6 +49,8 @@ type SeaMapProps = {
   npcs?: readonly NpcSighting[]
   npcLabel?: (id: NpcId) => string
   renderNpcTooltip?: (id: NpcId) => ReactNode
+  /** Clicking another ship: offer to give chase. */
+  onPickNpc?: (id: NpcId) => void
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
@@ -71,6 +73,7 @@ export const SeaMap = ({
   npcs = [],
   npcLabel = (id) => id,
   renderNpcTooltip,
+  onPickNpc,
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
@@ -186,7 +189,10 @@ export const SeaMap = ({
               onHover={(isOver) =>
                 setShownNpcId((shown) => (isOver ? id : shown === id ? undefined : shown))
               }
-              onSelect={() => setShownNpcId((shown) => (shown === id ? undefined : id))}
+              onSelect={() => {
+                setShownNpcId(undefined)
+                onPickNpc?.(id)
+              }}
             />
           ))}
           <ShipMarker type={ship.type} at={ship.at} heading={ship.heading} onClick={onShipClick} />
