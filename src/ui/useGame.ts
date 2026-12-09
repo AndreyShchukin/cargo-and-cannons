@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
-import { PORTS } from '../data/ports.ts'
+import { PORT_FROM, PORTS } from '../data/ports.ts'
 import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
+import type { RumourError } from '../engine/rumours.ts'
+import type { PortId } from '../data/ports.ts'
 import {
   type AtSeaError,
   buyGoods,
   buyWorkshopHere,
+  hearRumour,
   createGame,
   passDay,
   storeGoodsHere,
@@ -45,6 +48,13 @@ const BUY_WORKSHOP_ERROR_TEXT = {
   'not-enough-gold': 'Не вистачає грошей на майстерню.',
   'at-sea': 'Майстерню можна купити лише в порту.',
 } as const satisfies Record<BuyWorkshopError | AtSeaError, string>
+
+const RUMOUR_ERROR_TEXT = {
+  'no-such-sailors': 'Моряків звідти сьогодні в таверні немає.',
+  'already-known': 'Ці новини ти вже чув сьогодні.',
+  'not-enough-gold': 'Не вистачає грошей, щоб пригостити моряків.',
+  'at-sea': 'Таверна є лише в порту.',
+} as const satisfies Record<RumourError | AtSeaError, string>
 
 const STORAGE_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
@@ -155,6 +165,13 @@ export const useGame = () => {
       `${WORKSHOPS[workshopId].name} тепер твоя, і склад у цьому порту теж. Вивантаж сировину на склад.`,
     )
 
+  const hearRumourAbout = (about: PortId) =>
+    applyEstate(
+      hearRumour(game, about),
+      RUMOUR_ERROR_TEXT,
+      `Моряки ${PORT_FROM[about]} розповіли, почому там товари. Ціни записано, їх видно й на мапі.`,
+    )
+
   const store = (goodId: GoodId, quantity: number) =>
     applyEstate(
       storeGoodsHere(game, goodId, quantity),
@@ -255,6 +272,7 @@ export const useGame = () => {
     buy,
     sell,
     buyWorkshop,
+    hearRumour: hearRumourAbout,
     store,
     take,
     nextDay,

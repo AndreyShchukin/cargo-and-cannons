@@ -1,0 +1,44 @@
+import type { GoodId } from '../data/goods.ts'
+import { GOOD_IDS } from '../data/goods.ts'
+import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { buyCost, sellRevenue, type PortStocks } from './market.ts'
+import { createRng } from './rng.ts'
+import { TRADE_SPREAD } from './trade.ts'
+
+/** What a round of drinks for a table of sailors costs, in ducats. */
+export const RUMOUR_PRICE = 25
+
+/** How many tables of foreign sailors sit in a tavern on any day. */
+export const SAILOR_TABLES = 2
+
+export type RumourError = 'no-such-sailors' | 'already-known' | 'not-enough-gold'
+
+/**
+ * Which ports' sailors drink in this tavern today. Fixed for the day and
+ * port, so reopening the tavern shows the same faces; tomorrow brings others.
+ */
+export const sailorsIn = (portId: PortId, day: number): PortId[] => {
+  const random = createRng(day * 7919 + PORT_IDS.indexOf(portId) * 104_729)
+  return PORT_IDS.filter((each) => each !== portId)
+    .map((each) => ({ each, key: random() }))
+    .sort((a, b) => a.key - b.key)
+    .slice(0, SAILOR_TABLES)
+    .map(({ each }) => each)
+}
+
+/** One good worth carrying between two ports, at one-unit prices. */
+export type TradeTip = { goodId: GoodId; buyAt: number; sellAt: number; margin: number }
+
+/**
+ * Goods that sell for more at `to` than they cost at `from`, best first.
+ * Prices are for a single unit, after the selling spread.
+ */
+export const tradeTips = (from: PortStocks, to: PortStocks, limit = 3): TradeTip[] =>
+  GOOD_IDS.map((goodId) => {
+    const buyAt = buyCost(goodId, from[goodId], 1)
+    const sellAt = sellRevenue(goodId, to[goodId], 1) * (1 - TRADE_SPREAD)
+    return { goodId, buyAt, sellAt, margin: sellAt / buyAt - 1 }
+  })
+    .filter((tip) => tip.margin > 0)
+    .sort((a, b) => b.margin - a.margin)
+    .slice(0, limit)

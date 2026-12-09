@@ -184,3 +184,36 @@
     animation: none;
   }
 }
+
+/* Waiting a day in port: the hourglass runs, then flips; the bar fills. */
+@keyframes port-hourglass {
+  0%,
+  70% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes port-day-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.port-hourglass {
+  animation: port-hourglass 0.8s ease-in-out infinite;
+}
+.port-day-progress {
+  animation: port-day-progress linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .port-hourglass {
+    animation: none;
+  }
+}

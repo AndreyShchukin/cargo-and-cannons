@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
@@ -15,6 +15,7 @@ import { GoodCard } from './GoodCard.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import type { Notice } from './useGame.ts'
+import { TavernPanel } from './TavernPanel.tsx'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
 
 type PortScreenProps = {
@@ -27,20 +28,22 @@ type PortScreenProps = {
   onBuyWorkshop: (workshopId: WorkshopId) => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
+  onHearRumour: (about: PortId) => void
   onWaitDay: () => void
   onClose: () => void
 }
 
 /** Where the player stands: on the quay choosing, or inside one of the open places. */
-type View = 'quay' | 'market' | 'workshops'
+type View = 'quay' | 'market' | 'workshops' | 'tavern'
 
-const VIEW_TITLES = { market: 'Ринок', workshops: 'Майстерні та склад' } as const satisfies Record<
-  Exclude<View, 'quay'>,
-  string
->
+const VIEW_TITLES = {
+  market: 'Ринок',
+  workshops: 'Майстерні та склад',
+  tavern: 'Таверна',
+} as const satisfies Record<Exclude<View, 'quay'>, string>
 
 const placesIn = (hasWorkshops: boolean): Places => ({
-  tavern: { label: 'Таверна', isOpen: false, note: 'скоро' },
+  tavern: { label: 'Таверна', isOpen: true },
   market: { label: 'Ринок', isOpen: true },
   workshops: hasWorkshops
     ? { label: 'Майстерні та склад', isOpen: true }
@@ -52,8 +55,8 @@ const placesIn = (hasWorkshops: boolean): Places => ({
 /** The phone list leaves out the ship: the footer's "На мапу" already puts to sea. */
 const PLACE_LIST = [
   'market',
-  'workshops',
   'tavern',
+  'workshops',
   'shipyard',
 ] as const satisfies readonly PlaceId[]
 
@@ -68,24 +71,25 @@ const NOTICE_STYLE = {
 export const PortScreen = (props: PortScreenProps) => {
   const { game, portId, notice, onWaitDay, onClose } = props
   const [view, setView] = useState<View>('quay')
+  const { isWaiting, waitDay } = useDayWait(onWaitDay)
   const hasWorkshops =
     workshopsIn(portId).length > 0 || warehouseIn(game.estate, portId) !== undefined
   const places = placesIn(hasWorkshops)
 
   const pick = (place: PlaceId) => {
     if (place === 'harbour') onClose()
-    else if (place === 'market' || place === 'workshops') setView(place)
+    else if (place !== 'shipyard') setView(place)
   }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || isWaiting) return
       if (view === 'quay') onClose()
       else setView('quay')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, view])
+  }, [onClose, view, isWaiting])
 
   return (
     <div
@@ -96,9 +100,11 @@ export const PortScreen = (props: PortScreenProps) => {
         role="dialog"
         aria-modal="true"
         aria-label={`Порт ${PORTS[portId].name}`}
+        aria-busy={isWaiting}
         onClick={(event) => event.stopPropagation()}
-        className="flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
+        className="relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
       >
+        {isWaiting && <DayPassing />}
         <PortHeader game={game} portId={portId} hasVignette={view !== 'quay'} onClose={onClose} />
         {view !== 'quay' && (
           <nav className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5">
@@ -124,11 +130,13 @@ export const PortScreen = (props: PortScreenProps) => {
           {view === 'quay' && <Quay portId={portId} places={places} onPick={pick} />}
           {view === 'market' && <Market {...props} />}
           {view === 'workshops' && <WorkshopPanel {...props} />}
+          {view === 'tavern' && <TavernPanel {...props} />}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3">
           <button
             type="button"
-            onClick={onWaitDay}
+            onClick={waitDay}
+            disabled={isWaiting}
             className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
           >
             <Hourglass />
@@ -149,6 +157,44 @@ export const PortScreen = (props: PortScreenProps) => {
     </div>
   )
 }
+
+/** How long a day ashore takes to pass on screen. */
+const DAY_WAIT_MS = 1600
+
+/** Waiting a day plays a short hourglass first, then the day turns over. */
+const useDayWait = (onWaitDay: () => void) => {
+  const [isWaiting, setWaiting] = useState(false)
+  const latest = useRef(onWaitDay)
+  useEffect(() => {
+    latest.current = onWaitDay
+  }, [onWaitDay])
+  useEffect(() => {
+    if (!isWaiting) return
+    const timer = window.setTimeout(() => {
+      latest.current()
+      setWaiting(false)
+    }, DAY_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [isWaiting])
+  return { isWaiting, waitDay: () => setWaiting(true) }
+}
+
+/** Over the whole ledger while a day passes: an hourglass turning and the sun crossing the sky. */
+const DayPassing = () => (
+  <div
+    role="status"
+    className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-[#f4e9cc]/85 font-serif backdrop-blur-[2px] sm:rounded-md"
+  >
+    <Hourglass className="port-hourglass h-16 w-16" />
+    <p className="text-xl text-stone-800 italic">Минає день у порту…</p>
+    <div className="h-1.5 w-48 overflow-hidden rounded-full border border-amber-900/40 bg-[#efe1bd]">
+      <div
+        className="port-day-progress h-full bg-[#7a4a22]"
+        style={{ animationDuration: `${DAY_WAIT_MS}ms` }}
+      />
+    </div>
+  </div>
+)
 
 type QuayProps = { portId: PortId; places: Places; onPick: (place: PlaceId) => void }
 
