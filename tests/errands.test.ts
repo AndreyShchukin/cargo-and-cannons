@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { PORT_IDS } from '../src/data/ports.ts'
+import { SHIP_TYPES } from '../src/data/ships.ts'
 import {
   deliverErrands,
   ERRAND_FAILURE_PENALTY,
   errandIn,
+  huntDone,
   lapseErrands,
   MAX_ERRANDS,
   supplyErrand,
   takeErrand,
   type Consignment,
   type Dispatch,
+  type Hunt,
   type Errand,
   type Supply,
 } from '../src/engine/errands.ts'
@@ -19,10 +22,13 @@ import {
   buyGoods,
   createGame,
   errandHere,
+  fightEncounter,
+  fightRoundHere,
   sailTo,
   takeErrandHere,
   termsIn,
   toPort,
+  type GameState,
 } from '../src/state/game.ts'
 
 const dispatch: Dispatch = {
@@ -79,7 +85,7 @@ describe('errands', () => {
     const offers = PORT_IDS.flatMap((port) => [1, 2, 3, 4, 5].map((day) => errandIn(port, day)))
     expect(offers.filter(Boolean).length).toBeGreaterThan(60)
     expect(new Set(offers.map((each) => each?.kind))).toEqual(
-      new Set(['dispatch', 'cargo', 'supply']),
+      new Set(['dispatch', 'cargo', 'supply', 'hunt']),
     )
     const plain = errandIn('lisbon', 4)
     const rich = errandIn('lisbon', 4, true)
@@ -130,6 +136,23 @@ describe('errands', () => {
     expect(standingWith(done.settled.reputation, 'poland')).toBeGreaterThan(0)
   })
 
+  it('pays for a pirate beaten in battle, and only for her', () => {
+    const hunt: Hunt = {
+      kind: 'hunt',
+      id: 'h',
+      from: 'genoa',
+      target: 'dunkirker',
+      reward: 700,
+      dueDay: 40,
+    }
+    const player = { ...createPlayer(), errands: [hunt, dispatch] }
+    expect(huntDone(player, {}, 'sale-rover').results).toEqual([])
+    const done = huntDone(player, {}, 'dunkirker')
+    expect(done.player.gold).toBe(player.gold + 700)
+    expect(done.player.errands).toEqual([dispatch])
+    expect(standingWith(done.reputation, 'genoa')).toBe(10)
+  })
+
   it('charges for lost crown goods and lowers standing when late', () => {
     const player = { ...createPlayer(), errands: [consignment, supply] }
     const lapsed = lapseErrands(player, {}, 21)
@@ -150,5 +173,51 @@ describe('errands', () => {
     if (sailed.state.encounter) return
     expect(sailed.delivered?.[0]?.errand.id).toBe(offer.id)
     expect(standingWith(sailed.state.reputation, 'spain')).toBeGreaterThan(0)
+  })
+})
+
+describe('pirate hunt in battle', () => {
+  it('pays the hunt when the pirate is beaten', () => {
+    const hunt: Hunt = {
+      kind: 'hunt',
+      id: 'h',
+      from: 'genoa',
+      target: 'dunkirker',
+      reward: 700,
+      dueDay: 99,
+    }
+    for (let seed = 1; seed < 40; seed++) {
+      const base = createGame(seed)
+      let game: GameState = {
+        ...base,
+        ship: {
+          type: 'galleon',
+          hull: SHIP_TYPES.galleon.hull,
+          cannons: SHIP_TYPES.galleon.gunPorts,
+        },
+        crew: { sailors: SHIP_TYPES.galleon.crew.max },
+        player: { ...base.player, errands: [hunt] },
+        encounter: { foe: 'dunkirker' as const },
+      }
+      const started = fightEncounter(game)
+      if (!started.ok) throw new Error(started.error)
+      game = started.state
+      let hunted
+      for (let round = 0; round < 30 && !game.encounter?.battle?.end; round++) {
+        const outcome = fightRoundHere(game, 'round')
+        if (!outcome.ok) throw new Error(outcome.error)
+        game = outcome.state
+        hunted = outcome.hunted ?? hunted
+      }
+      const end = game.encounter?.battle?.end
+      if (end === 'sunk' || end === 'captured') {
+        expect(hunted?.[0]?.errand.id).toBe('h')
+        expect(game.player.errands).toEqual([])
+        expect(standingWith(game.reputation, 'genoa')).toBe(10)
+        return
+      }
+      expect(game.player.errands).toEqual([hunt])
+    }
+    throw new Error('never won a battle')
   })
 })

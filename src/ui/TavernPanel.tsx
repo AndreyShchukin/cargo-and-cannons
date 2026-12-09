@@ -10,10 +10,13 @@ import {
   sailorsLeft,
   type Officer,
 } from '../engine/crew.ts'
-import { PORT_FROM, PORTS, type PortId } from '../data/ports.ts'
+import { PORT_FROM, PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { passengersIn, type Passage } from '../engine/passengers.ts'
 import { MAX_ERRANDS, type Errand } from '../engine/errands.ts'
+import { NPCS } from '../data/fleet.ts'
+import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
+import { distanceBetween } from '../engine/travel.ts'
 import { isHostile } from '../engine/reputation.ts'
 import { errandHere } from '../state/game.ts'
 import { errandName } from './useGame.ts'
@@ -496,11 +499,25 @@ const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps)
   )
 }
 
+/** The port closest to a point at sea, to tell the player where a pirate cruises. */
+const nearestPort = (at: GeoPoint): PortId =>
+  PORT_IDS.reduce((best, each) =>
+    distanceBetween(PORT_POSITIONS[each], at) < distanceBetween(PORT_POSITIONS[best], at)
+      ? each
+      : best,
+  )
+
 /** What an errand asks for, in a few words. */
 const errandTask = (errand: Errand, isTaken: boolean): string => {
   switch (errand.kind) {
     case 'dispatch':
       return 'Лист, місця не займає'
+    case 'hunt': {
+      const { name, station } = NPCS[errand.target]
+      const type = name.replace(/\s*«.*$/, '')
+      const near = PORT_FROM[nearestPort(station.centre)].replace(/^зі? /, '')
+      return `${type.charAt(0).toUpperCase()}${type.slice(1)}, розбити біля ${near}`
+    }
     case 'cargo':
       return `${GOODS[errand.goodId].name}, ${errand.quantity} од.${isTaken ? '' : `, застава ${formatAmount(errand.value)}`}`
     case 'supply':
@@ -519,10 +536,10 @@ const ErrandRow = ({ errand, day, isTaken = false, action }: ErrandRowProps) => 
         <CoatOfArms stateId={PORT_STATE[errand.from]} x={0} y={0} size={24} />
       </svg>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-stone-900">
+        <p className="text-sm font-semibold text-balance text-stone-900">
           {name.charAt(0).toUpperCase() + name.slice(1)}
         </p>
-        <p className="truncate text-xs text-stone-500">
+        <p className="text-xs text-stone-500">
           {errandTask(errand, isTaken)} · {formatDays(daysLeft)}
         </p>
       </div>

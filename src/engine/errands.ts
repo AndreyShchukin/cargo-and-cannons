@@ -1,3 +1,4 @@
+import { PIRATE_IDS, type PirateId } from '../data/battle.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
@@ -14,7 +15,10 @@ export const MAX_ERRANDS = 2
 export const FRIEND_BONUS = 0.25
 
 /** Standing gained for an errand done, by kind. */
-export const ERRAND_CREDIT = { dispatch: 4, cargo: 6, supply: 6 } as const
+export const ERRAND_CREDIT = { dispatch: 4, cargo: 6, supply: 6, hunt: 10 } as const
+
+/** Days a pirate hunt allows. */
+export const HUNT_DAYS = 40
 
 /** Standing lost for an errand missed. */
 export const ERRAND_FAILURE_PENALTY = 10
@@ -52,7 +56,10 @@ export type Consignment = ErrandBase & {
 /** Goods the town wants brought in, bought wherever the player likes. */
 export type Supply = ErrandBase & { kind: 'supply'; goodId: GoodId; quantity: number }
 
-export type Errand = Dispatch | Consignment | Supply
+/** A pirate the authorities want beaten: sunk or taken, it counts the same. */
+export type Hunt = ErrandBase & { kind: 'hunt'; target: PirateId }
+
+export type Errand = Dispatch | Consignment | Supply | Hunt
 
 export type ErrandError =
   | 'no-such-errand'
@@ -79,7 +86,12 @@ export const errandIn = (portId: PortId, day: number, isFriend = false): Errand 
   const bonus = isFriend ? 1 + FRIEND_BONUS : 1
   const id = `${portId}-${day}`
   const roll = random()
-  if (roll < 1 / 3) {
+  if (roll < 1 / 4) {
+    const target = pick(PIRATE_IDS, random) ?? 'sale-rover'
+    const reward = Math.round((500 + random() * 300) * bonus)
+    return { kind: 'hunt', id, from: portId, target, reward, dueDay: day + HUNT_DAYS }
+  }
+  if (roll < 1 / 2) {
     const goodId = pick(PORTS[portId].consumes, random) ?? 'grain'
     const quantity = between(10, 25, random)
     const reward = Math.round(quantity * GOODS[goodId].basePrice * SUPPLY_MARKUP * bonus)
@@ -92,7 +104,7 @@ export const errandIn = (portId: PortId, day: number, isFriend = false): Errand 
   const miles = to && seaMiles(portId, to)
   if (!to || miles === undefined) return undefined
   const sailDays = Math.ceil(miles / HOY_SPEED)
-  if (roll < 2 / 3) {
+  if (roll < 3 / 4) {
     const reward = Math.round((30 + miles / 12) * bonus)
     return { kind: 'dispatch', id, from: portId, to, reward, dueDay: day + sailDays + 4 }
   }
@@ -139,7 +151,9 @@ const credit = (reputation: Reputation, errand: Errand, change: number): Reputat
 /** Letters and crown goods for this port are handed over and paid for. */
 export const deliverErrands = (player: Player, reputation: Reputation, portId: PortId): Settled => {
   const errands = player.errands ?? []
-  const done = errands.filter((errand) => errand.kind !== 'supply' && errand.to === portId)
+  const done = errands.filter(
+    (errand) => (errand.kind === 'dispatch' || errand.kind === 'cargo') && errand.to === portId,
+  )
   if (done.length === 0) return { player, reputation, results: [] }
   return {
     player: {
@@ -149,6 +163,25 @@ export const deliverErrands = (player: Player, reputation: Reputation, portId: P
     },
     reputation: done.reduce(
       (standing, errand) => credit(standing, errand, ERRAND_CREDIT[errand.kind]),
+      reputation,
+    ),
+    results: done.map((errand) => ({ errand, gold: errand.reward })),
+  }
+}
+
+/** A pirate beaten in battle: every hunt for her is done and paid. */
+export const huntDone = (player: Player, reputation: Reputation, foe: string): Settled => {
+  const errands = player.errands ?? []
+  const done = errands.filter((errand) => errand.kind === 'hunt' && errand.target === foe)
+  if (done.length === 0) return { player, reputation, results: [] }
+  return {
+    player: {
+      ...player,
+      gold: done.reduce((sum, errand) => sum + errand.reward, player.gold),
+      errands: errands.filter((errand) => !done.includes(errand)),
+    },
+    reputation: done.reduce(
+      (standing, errand) => credit(standing, errand, ERRAND_CREDIT.hunt),
       reputation,
     ),
     results: done.map((errand) => ({ errand, gold: errand.reward })),

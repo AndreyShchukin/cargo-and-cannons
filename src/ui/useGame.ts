@@ -138,6 +138,8 @@ export const errandName = (errand: Errand): string => {
       return `казенний вантаж ${portTo(errand.to)}`
     case 'supply':
       return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORTS[errand.from].name}`
+    case 'hunt':
+      return `пірат ${NPCS[errand.target].name.replace(/^[^«]*/, '')}`
   }
 }
 
@@ -714,6 +716,7 @@ export const useGame = (initial: GameState) => {
     if (!outcome.ok) return
     setGame(outcome.state)
     if (success) setNotice({ tone: 'info', text: success })
+    if (outcome.hunted) setNotice({ tone: 'info', text: describeDelivered(outcome.hunted).trim() })
   }
 
   const pirates = {
