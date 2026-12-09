@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { SHIP_TYPE_IDS, SHIP_TYPES, SHIPYARD_TYPES } from '../src/data/ships.ts'
+import { CANNON_PRICE, SHIP_TYPE_IDS, SHIP_TYPES, SHIPYARD_TYPES } from '../src/data/ships.ts'
 import { PORT_IDS } from '../src/data/ports.ts'
 import { createRng } from '../src/engine/rng.ts'
 import {
   advanceYards,
   buildDays,
+  buyCannons,
+  dailyUpkeep,
+  payUpkeep,
+  repairCost,
+  repairShip,
+  sellCannons,
   buyReadyShip,
   collectOrder,
   createShip,
@@ -159,5 +165,49 @@ describe('the shipyard in the game', () => {
     if (!collected.ok) throw new Error(collected.error)
     expect(collected.state.ship.type).toBe('galleon')
     expect(collected.state.order).toBeUndefined()
+  })
+})
+
+describe('cannons, repairs and upkeep', () => {
+  it('fills gun ports, never the hold, and sells back at half price', () => {
+    const player = rich(1000)
+    const ship = createShip('caravel')
+    const bought = buyCannons(player, ship, 4)
+    if (!bought.ok) throw new Error(bought.error)
+    expect(bought.ship.cannons).toBe(4)
+    expect(bought.player.holdCapacity).toBe(player.holdCapacity)
+    expect(bought.player.gold).toBe(1000 - 4 * CANNON_PRICE)
+    expect(buyCannons(bought.player, bought.ship, 3)).toEqual({
+      ok: false,
+      error: 'no-free-gun-ports',
+    })
+    const sold = sellCannons(bought.player, bought.ship, 2)
+    if (!sold.ok) throw new Error(sold.error)
+    expect(sold.player.gold).toBe(bought.player.gold + CANNON_PRICE)
+    expect(sellCannons(sold.player, sold.ship, 5)).toEqual({
+      ok: false,
+      error: 'not-enough-cannons',
+    })
+  })
+
+  it('repairs a quarter of the price for a whole hull, or what the purse allows', () => {
+    const wreck = { type: 'galleon' as const, hull: 0, cannons: 0 }
+    expect(repairCost(wreck)).toBe(Math.ceil(SHIP_TYPES.galleon.price / 4))
+    const partial = repairShip(rich(1000), wreck)
+    if (!partial.ok) throw new Error(partial.error)
+    expect(partial.ship.hull).toBeGreaterThan(0)
+    expect(partial.ship.hull).toBeLessThan(SHIP_TYPES.galleon.hull)
+    expect(partial.player.gold).toBeGreaterThanOrEqual(0)
+    expect(repairShip(rich(), createShip())).toEqual({ ok: false, error: 'hull-sound' })
+  })
+
+  it('charges upkeep every day and wears the hull when the purse is empty', () => {
+    const ship = createShip('galleon')
+    const paid = payUpkeep(rich(1000), ship)
+    expect(paid.player.gold).toBe(1000 - dailyUpkeep('galleon'))
+    const broke = payUpkeep(rich(0), ship)
+    expect(broke.ship.hull).toBe(SHIP_TYPES.galleon.hull - 1)
+    const game = createGame(3)
+    expect(passDay(game).state.player.gold).toBe(game.player.gold - dailyUpkeep('hoy'))
   })
 })

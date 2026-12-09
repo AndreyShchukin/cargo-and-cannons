@@ -1,19 +1,29 @@
 import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import {
+  CANNON_BUYBACK_SHARE,
+  CANNON_PRICE,
   ROLE_NAME,
   SHIP_TYPES,
   SHIPYARD_TYPES,
   type ShipType,
   type ShipTypeId,
 } from '../data/ships.ts'
-import { buildDays, orderDeposit, shipDeal, tradeInValue } from '../engine/shipyard.ts'
+import {
+  buildDays,
+  dailyUpkeep,
+  orderDeposit,
+  repairCost,
+  repairCostPerPoint,
+  shipDeal,
+  tradeInValue,
+} from '../engine/shipyard.ts'
 import { cargoLoad } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
 import { ShipFigure } from './ships/shipFigure.tsx'
 import { PLAYER_LOOK } from './ships/shipLooks.ts'
-import { GAIN_TEXT, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
+import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
 type ShipyardPanelProps = {
   game: GameState
@@ -21,6 +31,9 @@ type ShipyardPanelProps = {
   onBuyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void
+  onBuyCannons: (quantity: number) => void
+  onSellCannons: (quantity: number) => void
+  onRepair: () => void
 }
 
 const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
@@ -35,9 +48,9 @@ export const ShipyardPanel = (props: ShipyardPanelProps) => {
     <section className="flex flex-col gap-4 font-sans">
       <p className="font-serif text-stone-700 italic">
         Пахне свіжою смолою й дубовою стружкою, на стапелях стукають сокири. Кораблі тут продають
-        голими: гармати купуються окремо.
+        голими: гармати купуються окремо й стають у гарматні порти, трюм лишається для товарів.
       </p>
-      <OwnShip game={game} />
+      <OwnShip {...props} />
       {game.order && <OrderCard {...props} />}
       <div className="flex flex-col gap-2">
         <h3 className={SECTION_TITLE}>Готові до продажу</h3>
@@ -134,7 +147,7 @@ const ShipPicture = ({ type, className }: { type: ShipTypeId; className: string 
   </svg>
 )
 
-const OwnShip = ({ game }: { game: GameState }) => {
+const OwnShip = ({ game, onBuyCannons, onSellCannons, onRepair }: ShipyardPanelProps) => {
   const type: ShipType = SHIP_TYPES[game.ship.type]
   return (
     <article className={`${CARD} flex-row items-start sm:items-center`}>
@@ -145,12 +158,84 @@ const OwnShip = ({ game }: { game: GameState }) => {
           <h3 className="font-serif text-xl font-bold text-stone-900">{type.name}</h3>
         </div>
         <HullBar hull={game.ship.hull} max={type.hull} />
-        <Stats type={type} cannons={game.ship.cannons} />
+        <Stats type={type} />
+        <Refit
+          game={game}
+          onBuyCannons={onBuyCannons}
+          onSellCannons={onSellCannons}
+          onRepair={onRepair}
+        />
         <p className="text-xs text-stone-500">
-          Верф дасть за нього в залік {formatAmount(tradeInValue(game.ship))} дукатів.
+          Утримання {formatAmount(dailyUpkeep(type.id))} дукатів на день. Верф дасть за нього в
+          залік {formatAmount(tradeInValue(game.ship))} дукатів.
         </p>
       </div>
     </article>
+  )
+}
+
+type RefitProps = Pick<ShipyardPanelProps, 'game' | 'onBuyCannons' | 'onSellCannons' | 'onRepair'>
+
+const SMALL_BUTTON = `inline-flex h-9 min-w-9 items-center justify-center gap-1 whitespace-nowrap ${INK_BUTTON}`
+
+/** Cannons in and out of the gun ports, and the hull mended: one row each. */
+const Refit = ({ game, onBuyCannons, onSellCannons, onRepair }: RefitProps) => {
+  const { ship, player } = game
+  const ports = SHIP_TYPES[ship.type].gunPorts
+  const repair = repairCost(ship)
+  const refund = Math.round(CANNON_PRICE * CANNON_BUYBACK_SHARE)
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-14 shrink-0 text-stone-500">Гармати</span>
+        <button
+          type="button"
+          onClick={() => onSellCannons(1)}
+          disabled={ship.cannons === 0}
+          aria-label={`Продати гармату за ${refund}`}
+          title={`Продати за ${refund}`}
+          className={SMALL_BUTTON}
+        >
+          −
+        </button>
+        <span className="w-12 text-center font-semibold tabular-nums">
+          {ship.cannons}/{ports}
+        </span>
+        <button
+          type="button"
+          onClick={() => onBuyCannons(1)}
+          disabled={ship.cannons >= ports || player.gold < CANNON_PRICE}
+          aria-label={`Купити гармату за ${CANNON_PRICE}`}
+          className={SMALL_BUTTON}
+        >
+          +
+          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+            <Coin className="h-3.5 w-3.5" />
+            {CANNON_PRICE}
+          </span>
+        </button>
+        <span className="text-xs text-stone-500">продаж назад за {refund}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-14 shrink-0 text-stone-500">Ремонт</span>
+        {repair === 0 ? (
+          <span className="text-stone-600 italic">Корпус цілий</span>
+        ) : (
+          <button
+            type="button"
+            onClick={onRepair}
+            disabled={player.gold < repairCostPerPoint(ship.type)}
+            className={SMALL_BUTTON}
+          >
+            Полагодити
+            <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+              <Coin className="h-3.5 w-3.5" />
+              {formatAmount(repair)}
+            </span>
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -178,7 +263,7 @@ const Stats = ({ type, cannons, compare }: StatsProps) => (
     <Stat label="Миль/день" value={type.speed} base={compare?.speed} />
     <Stat label="Корпус" value={type.hull} base={compare?.hull} />
     <Stat
-      label="Гармати"
+      label="Гармат, макс."
       value={type.gunPorts}
       base={compare?.gunPorts}
       shown={cannons === undefined ? undefined : `${cannons}/${type.gunPorts}`}

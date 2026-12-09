@@ -34,6 +34,9 @@ type PortScreenProps = {
   onBuyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void
+  onBuyCannons: (quantity: number) => void
+  onSellCannons: (quantity: number) => void
+  onRepair: () => void
   onWaitDay: () => void
   onClose: () => void
 }

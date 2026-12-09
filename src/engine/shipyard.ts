@@ -3,6 +3,8 @@ import {
   BUILD_DAYS,
   CANNON_BUYBACK_SHARE,
   CANNON_PRICE,
+  DAILY_UPKEEP_SHARE,
+  FULL_REPAIR_SHARE,
   ORDER_DEPOSIT_SHARE,
   SHIP_TYPES,
   SHIPYARD_TYPES,
@@ -189,4 +191,85 @@ export const collectOrder = ({
   if (!order || order.portId !== portId) return { ok: false, error: 'no-order-here' }
   if (day < order.readyDay) return { ok: false, error: 'not-ready' }
   return swapShip(player, ship, order.type, order.paid)
+}
+
+export type CannonError =
+  | 'invalid-quantity'
+  | 'no-free-gun-ports'
+  | 'not-enough-cannons'
+  | 'not-enough-gold'
+
+export type CannonResult =
+  | { ok: true; player: Player; ship: OwnedShip }
+  | { ok: false; error: CannonError }
+
+const isCount = (quantity: number): boolean => Number.isInteger(quantity) && quantity > 0
+
+/** Buys cannons into the ship's empty gun ports; they never take hold space. */
+export const buyCannons = (player: Player, ship: OwnedShip, quantity: number): CannonResult => {
+  if (!isCount(quantity)) return { ok: false, error: 'invalid-quantity' }
+  if (ship.cannons + quantity > SHIP_TYPES[ship.type].gunPorts)
+    return { ok: false, error: 'no-free-gun-ports' }
+  const cost = quantity * CANNON_PRICE
+  if (player.gold < cost) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    player: { ...player, gold: player.gold - cost },
+    ship: { ...ship, cannons: ship.cannons + quantity },
+  }
+}
+
+/** Sells cannons back to the yard at half price. */
+export const sellCannons = (player: Player, ship: OwnedShip, quantity: number): CannonResult => {
+  if (!isCount(quantity)) return { ok: false, error: 'invalid-quantity' }
+  if (quantity > ship.cannons) return { ok: false, error: 'not-enough-cannons' }
+  const refund = Math.round(quantity * CANNON_PRICE * CANNON_BUYBACK_SHARE)
+  return {
+    ok: true,
+    player: { ...player, gold: player.gold + refund },
+    ship: { ...ship, cannons: ship.cannons - quantity },
+  }
+}
+
+/** Ducats to mend one point of hull: bigger, dearer ships cost more to repair. */
+export const repairCostPerPoint = (type: ShipTypeId): number =>
+  (SHIP_TYPES[type].price * FULL_REPAIR_SHARE) / SHIP_TYPES[type].hull
+
+export const repairCost = (ship: OwnedShip): number =>
+  Math.ceil((SHIP_TYPES[ship.type].hull - ship.hull) * repairCostPerPoint(ship.type))
+
+export type RepairError = 'hull-sound' | 'not-enough-gold'
+
+export type RepairResult =
+  | { ok: true; player: Player; ship: OwnedShip; points: number; cost: number }
+  | { ok: false; error: RepairError }
+
+/** Mends the hull, all of it or as much as the player can pay for. */
+export const repairShip = (player: Player, ship: OwnedShip): RepairResult => {
+  const missing = SHIP_TYPES[ship.type].hull - ship.hull
+  if (missing <= 0) return { ok: false, error: 'hull-sound' }
+  const perPoint = repairCostPerPoint(ship.type)
+  const points = Math.min(missing, Math.floor(player.gold / perPoint))
+  if (points <= 0) return { ok: false, error: 'not-enough-gold' }
+  const cost = points === missing ? repairCost(ship) : Math.ceil(points * perPoint)
+  return {
+    ok: true,
+    player: { ...player, gold: player.gold - cost },
+    ship: { ...ship, hull: ship.hull + points },
+    points,
+    cost,
+  }
+}
+
+export const dailyUpkeep = (type: ShipTypeId): number =>
+  Math.round(SHIP_TYPES[type].price * DAILY_UPKEEP_SHARE)
+
+/**
+ * A day's upkeep is paid from the purse. When the purse cannot cover it,
+ * the ship goes untended and her hull wears by a point.
+ */
+export const payUpkeep = (player: Player, ship: OwnedShip): Swap => {
+  const due = dailyUpkeep(ship.type)
+  if (player.gold >= due) return { player: { ...player, gold: player.gold - due }, ship }
+  return { player: { ...player, gold: 0 }, ship: { ...ship, hull: Math.max(1, ship.hull - 1) } }
 }
