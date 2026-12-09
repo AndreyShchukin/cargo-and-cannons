@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STARTING_GOLD } from '../src/data/player.ts'
 import { createMarket } from '../src/engine/market.ts'
-import { quoteBuy } from '../src/engine/trade.ts'
+import { emptyCargo, quoteBuy } from '../src/engine/trade.ts'
 import {
   GAME_STATE_VERSION,
   STARTING_PORT,
@@ -79,7 +79,11 @@ describe('buyGoods and sellGoods', () => {
 
   it('carry goods to another port and sell them there', () => {
     const bought = expectOk(buyGoods(createGame(1), 'wine', 10))
-    const sold = expectOk(sellGoods(sailed(bought.state, 'gdansk'), 'wine', 10))
+    const arrived = sailed(bought.state, 'gdansk')
+    // A storm on the way may wash some of it overboard.
+    const left = arrived.player.cargo.wine.quantity
+    expect(left).toBeGreaterThan(0)
+    const sold = expectOk(sellGoods(arrived, 'wine', left))
     expect(sold.profit).toBeGreaterThan(0)
     expect(sold.state.player.cargo.wine.quantity).toBe(0)
   })
@@ -253,7 +257,9 @@ describe('workshops in the game', () => {
   /** A rich player in Gdansk who owns the distillery and has 100 grain in the hold. */
   const distilleryOwner = (): GameState => {
     const inGdansk = { ...sailed(createGame(5), 'gdansk') }
-    const rich = { ...inGdansk, player: { ...inGdansk.player, gold: 10_000 } }
+    // An empty hold: a wreck on the way may have filled it with free goods.
+    const player = { ...inGdansk.player, gold: 10_000, cargo: emptyCargo() }
+    const rich = { ...inGdansk, player }
     const owner = expectDone(buyWorkshopHere(rich, 'distillery'))
     return expectOk(buyGoods(owner, 'grain', 100)).state
   }

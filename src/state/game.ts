@@ -64,6 +64,7 @@ import type { WorkshopId } from '../data/workshops.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
 import { travelDays } from '../engine/travel.ts'
+import { applySeaEvent, rollSeaEvent, runAfter, type SeaEvent } from '../engine/events.ts'
 import {
   courseFix,
   isCourseDone,
@@ -75,7 +76,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 8
+export const GAME_STATE_VERSION = 9
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -97,6 +98,10 @@ export type GameState = {
   shipSpeed: number
   /** Sailors and officers aboard. */
   crew: Crew
+  /** Days since the ship last left a port; long voyages breed sickness. */
+  daysAtSea: number
+  /** Share of a day's run she makes today: less after a storm, more with a fair wind. */
+  run: number
   /** Ships ready for sale at each port's yard. */
   yards: Yards
   /** A ship being built for the player, if any. */
@@ -141,6 +146,8 @@ export type SailDayOutcome = {
   arrived: Location | undefined
   /** Sailors who walked off unpaid that day. */
   deserted: number
+  /** What happened at sea at the end of the day, if anything. */
+  event: SeaEvent | undefined
 }
 
 export type SailOutcome =
@@ -186,6 +193,8 @@ export const createGame = (seed: number): GameState => {
     ship,
     shipSpeed: shipSpeedWith(crew, ship.type),
     crew,
+    daysAtSea: 0,
+    run: 1,
     yards,
     seenMarkets: {},
     explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
@@ -495,6 +504,9 @@ export const setCourse = (
   }
 }
 
+/** Miles the ship makes today: her speed, cut by a storm or helped by a fair wind. */
+export const milesToday = (state: GameState): number => state.shipSpeed * state.run
+
 /** Days still to sail on the current voyage; 0 when not under way. */
 export const daysToGo = (state: GameState): number =>
   state.voyage ? travelDays(milesLeft(state.voyage.course), state.shipSpeed) : 0
@@ -507,29 +519,49 @@ export const daysToGo = (state: GameState): number =>
 export const sailDay = (state: GameState): SailDayOutcome => {
   const passed = passDay(state)
   const { voyage } = state
-  if (!voyage) return { ...passed, arrived: undefined }
-  const course = sailCourse(voyage.course, state.shipSpeed)
+  if (!voyage) return { ...passed, arrived: undefined, event: undefined }
+  const course = sailCourse(voyage.course, milesToday(state))
   const sailedToday = stretchOf(course.path, voyage.course.sailed, course.sailed)
   const explored = revealAlong(state.explored, sailedToday, SIGHT_RANGE)
   if (isCourseDone(course)) {
     const { voyage: _done, ...rest } = passed.state
+    const isHome = voyage.destination.kind === 'port'
     return {
-      state: { ...rest, explored, location: voyage.destination },
+      state: {
+        ...rest,
+        explored,
+        location: voyage.destination,
+        run: 1,
+        daysAtSea: isHome ? 0 : rest.daysAtSea + 1,
+      },
       made: passed.made,
       arrived: voyage.destination,
       deserted: passed.deserted,
+      event: undefined,
     }
   }
+  const at = courseFix(course).at
+  const sailed: GameState = {
+    ...passed.state,
+    explored,
+    location: { kind: 'sea', at },
+    voyage: { ...voyage, course },
+    daysAtSea: passed.state.daysAtSea + 1,
+  }
+  const [event, rngState] = withRng(sailed.rngState, (rng) => rollSeaEvent({ ...sailed, at }, rng))
+  const after = event ? applySeaEvent(sailed, event) : sailed
   return {
     state: {
-      ...passed.state,
-      explored,
-      location: { kind: 'sea', at: courseFix(course).at },
-      voyage: { ...voyage, course },
+      ...sailed,
+      ...after,
+      rngState,
+      run: runAfter(event),
+      shipSpeed: shipSpeedWith(after.crew, after.ship.type),
     },
     made: passed.made,
     arrived: undefined,
     deserted: passed.deserted,
+    event,
   }
 }
 

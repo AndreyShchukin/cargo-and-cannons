@@ -280,3 +280,24 @@
     animation: none;
   }
 }
+
+@keyframes sea-event-in {
+  0% {
+    transform: scale(0.94) translateY(0.5rem);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.sea-event-in {
+  animation: sea-event-in 0.3s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sea-event-in {
+    animation: none;
+  }
+}

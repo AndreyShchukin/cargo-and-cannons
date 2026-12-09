@@ -7,6 +7,7 @@ import {
   type GameState,
   type Location,
   type MidDay,
+  milesToday,
 } from '../../state/game.ts'
 import type { Notice, useGame } from '../useGame.ts'
 import { dockedShip, pointAlong, remainingPath, voyagePath } from './voyagePath.ts'
@@ -22,6 +23,7 @@ import { hourOf } from '../dayTime.ts'
 import { exploredCells } from '../../engine/fog.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
+import { SeaEventCard } from './SeaEventCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 
 type MapScreenProps = {
@@ -67,7 +69,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
   let path: MapPoint[] | undefined
   if (voyage && drawnCourse) {
     const { course } = voyage
-    const sailed = course.sailed + sea.dayFraction * game.shipSpeed
+    const sailed = course.sailed + sea.dayFraction * milesToday(game)
     const progress = Math.min(1, sailed / course.path.distance)
     ship = pointAlong(drawnCourse, progress)
     path = remainingPath(drawnCourse, progress)
@@ -85,7 +87,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
 
   /** Under way, where the player sees the ship now: a new course or the anchor starts there. */
   const midDay: MidDay | undefined = voyage
-    ? { at: unproject(ship.at), milesToday: sea.dayFraction * game.shipSpeed }
+    ? { at: unproject(ship.at), milesToday: sea.dayFraction * milesToday(game) }
     : undefined
 
   const choose = (destination: Location) => {
@@ -163,6 +165,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
           )}
         </div>
       </aside>
+      {sea.event && <SeaEventCard event={sea.event} onClose={sea.dismissEvent} />}
     </section>
   )
 }
