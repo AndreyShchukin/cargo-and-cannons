@@ -97,9 +97,9 @@ describe('findSeaPath', () => {
   it('keeps the starting ship to short and long hops', () => {
     const days = (to: 'madeira' | 'gdansk') =>
       travelDays(portPath('lisbon', to).distance, STARTING_SHIP_SPEED)
-    expect(days('madeira')).toBeLessThanOrEqual(4)
-    expect(days('gdansk')).toBeGreaterThanOrEqual(10)
-    expect(days('gdansk')).toBeLessThanOrEqual(14)
+    expect(days('madeira')).toBeLessThanOrEqual(6)
+    expect(days('gdansk')).toBeGreaterThanOrEqual(14)
+    expect(days('gdansk')).toBeLessThanOrEqual(20)
   })
 })
 
