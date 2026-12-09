@@ -126,6 +126,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         isHoldOpen={isHoldOpen}
         onToggleHold={() => setHoldOpen((open) => !open)}
         onOpenPort={onEnterPort}
+        clock={sea}
       />
       {isHoldOpen && (
         <div className="absolute top-20 left-3 w-64 max-w-[calc(100%-1.5rem)]">

@@ -1,7 +1,7 @@
 import { daysToGo, type GameState } from '../../state/game.ts'
 import { formatDays } from '../format.ts'
-import { INK_BUTTON, INK_BUTTON_ACTIVE } from '../theme.ts'
-import { placeName, SAIL_SPEEDS, type Notice, type useGame } from '../useGame.ts'
+import { INK_BUTTON } from '../theme.ts'
+import { placeName, type Notice, type useGame } from '../useGame.ts'
 
 type SeaPanelProps = {
   game: GameState
@@ -24,24 +24,6 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
         </p>
       ) : (
         <p className="text-stone-700">Корабель стоїть на якорі.</p>
-      )}
-      {voyage && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={sea.togglePause} className={INK_BUTTON}>
-            {sea.isPaused ? '▶ Далі' : '❚❚ Пауза'}
-          </button>
-          {SAIL_SPEEDS.map((speed) => (
-            <button
-              key={speed}
-              type="button"
-              onClick={() => sea.setSpeed(speed)}
-              aria-pressed={sea.speed === speed}
-              className={sea.speed === speed ? INK_BUTTON_ACTIVE : INK_BUTTON}
-            >
-              ×{speed}
-            </button>
-          ))}
-        </div>
       )}
       {voyage && (
         <div className="flex flex-wrap gap-2">
