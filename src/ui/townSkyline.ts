@@ -1,0 +1,56 @@
+import type { PortId } from '../data/ports.ts'
+
+/** A port's row of houses and towers, the same on every visit. */
+
+type Skyline = 'spires' | 'domes'
+
+/** Northern and Catholic towns bristle with spires; Alexandria rises in domes and minarets. */
+const SKYLINE = {
+  lisbon: 'spires',
+  antwerp: 'spires',
+  genoa: 'spires',
+  gdansk: 'spires',
+  madeira: 'spires',
+  alexandria: 'domes',
+} as const satisfies Record<PortId, Skyline>
+
+/** A small seeded sequence, so every port keeps its own skyline from visit to visit. */
+const sequence = (seed: number) => {
+  let state = seed * 9301 + 49297
+  return () => {
+    state = (state * 9301 + 49297) % 233280
+    return state / 233280
+  }
+}
+
+const PORT_SEEDS = {
+  lisbon: 3,
+  antwerp: 7,
+  genoa: 11,
+  gdansk: 5,
+  madeira: 13,
+  alexandria: 17,
+} as const satisfies Record<PortId, number>
+
+export type Building = {
+  x: number
+  width: number
+  height: number
+  tower: 'none' | 'spire' | 'dome' | 'minaret'
+}
+
+export const buildingsOf = (portId: PortId): Building[] => {
+  const next = sequence(PORT_SEEDS[portId])
+  const skyline = SKYLINE[portId]
+  const buildings: Building[] = []
+  let x = 150
+  while (x < 590) {
+    const width = 14 + next() * 18
+    const roll = next()
+    const tower =
+      roll < 0.22 ? (skyline === 'spires' ? 'spire' : 'minaret') : roll < 0.34 ? 'dome' : 'none'
+    buildings.push({ x, width, height: 14 + next() * 22, tower })
+    x += width - 2
+  }
+  return buildings
+}

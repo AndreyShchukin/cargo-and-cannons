@@ -1,3 +1,4 @@
+import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import type { GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
 import { HOME_WATERS_RANGE, SIGHT_RANGE, STARTING_SHIP_SPEED } from '../data/player.ts'
@@ -197,6 +198,33 @@ const storage =
       move({ estate: state.estate, player: state.player, portId, goodId, quantity }),
     )
   }
+
+export type RumourOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: RumourError | AtSeaError }
+
+/**
+ * Buy a round for sailors from another port in this tavern and hear what
+ * goods cost there now. The news goes into the player's record of prices.
+ */
+export const hearRumour = (state: GameState, about: PortId): RumourOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  if (!sailorsIn(portId, state.day).includes(about)) return { ok: false, error: 'no-such-sailors' }
+  if (state.seenMarkets[about]?.day === state.day) return { ok: false, error: 'already-known' }
+  if (state.player.gold < RUMOUR_PRICE) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      player: { ...state.player, gold: state.player.gold - RUMOUR_PRICE },
+      seenMarkets: {
+        ...state.seenMarkets,
+        [about]: { day: state.day, stocks: state.market[about] },
+      },
+    },
+  }
+}
 
 /** Unload from the hold into the player's warehouse in this port. */
 export const storeGoodsHere = storage(storeGoods)

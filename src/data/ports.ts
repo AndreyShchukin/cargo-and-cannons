@@ -18,7 +18,12 @@ export const PORTS = {
   lisbon: { id: 'lisbon', name: 'Лісабон', produces: ['wine'], consumes: ['spices', 'sugar'] },
   antwerp: { id: 'antwerp', name: 'Антверпен', produces: ['cloth'], consumes: ['wine', 'sugar'] },
   genoa: { id: 'genoa', name: 'Генуя', produces: ['cloth', 'wine'], consumes: ['wood'] },
-  gdansk: { id: 'gdansk', name: 'Гданськ', produces: ['wood', 'grain'], consumes: ['wine', 'cloth'] },
+  gdansk: {
+    id: 'gdansk',
+    name: 'Гданськ',
+    produces: ['wood', 'grain'],
+    consumes: ['wine', 'cloth'],
+  },
   madeira: { id: 'madeira', name: 'Мадейра', produces: ['sugar'], consumes: ['grain', 'cloth'] },
   alexandria: {
     id: 'alexandria',
@@ -45,3 +50,13 @@ export const goodRole = (portId: PortId, goodId: GoodId): GoodRole => {
 /** Stock the port's market drifts back to each day. */
 export const targetStock = (portId: PortId, goodId: GoodId): number =>
   Math.round(GOODS[goodId].referenceStock * TARGET_STOCK_FACTOR[goodRole(portId, goodId)])
+
+/** «Моряки з Генуї»: each port's name after «з», for the tavern. */
+export const PORT_FROM = {
+  lisbon: 'з Лісабона',
+  antwerp: 'з Антверпена',
+  genoa: 'з Генуї',
+  gdansk: 'з Гданська',
+  madeira: 'з Мадейри',
+  alexandria: 'з Александрії',
+} as const satisfies Record<PortId, string>
