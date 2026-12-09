@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SHIP_TYPES } from '../src/data/ships.ts'
 import { WORKSHOP_IDS, WORKSHOPS, type Workshop, type WorkshopId } from '../src/data/workshops.ts'
 import {
   buyGoods,
@@ -14,8 +15,14 @@ import {
   type GameState,
 } from '../src/state/game.ts'
 
-/** A new game whose pirates leave the ship alone, for tests about other things. */
-const createGame = (seed: number) => ({ ...newGame(seed), quietUntil: 1e9 })
+/**
+ * A new game whose pirates leave the ship alone and whose crew is full, so a
+ * storm or sickness on the way never leaves her drifting to another port.
+ */
+const createGame = (seed: number) => {
+  const game = newGame(seed)
+  return { ...game, quietUntil: 1e9, crew: { sailors: SHIP_TYPES[game.ship.type].crew.max } }
+}
 
 type Outcome = { ok: true; state: GameState } | { ok: false; error: string }
 

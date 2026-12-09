@@ -20,8 +20,8 @@ import { project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
 import { Hud } from './Hud.tsx'
 import { hourOf } from '../dayTime.ts'
-import { exploredCells, isExploredCell } from '../../engine/fog.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
+import { isInSight } from './sight.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
 import { AttackPrompt } from './AttackPrompt.tsx'
 import type { NpcId } from '../../data/fleet.ts'
@@ -85,8 +85,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
   }
   const target = voyage?.destination ?? selected
   const hour = hourOf(sea.dayFraction)
-  const explored = useMemo(() => exploredCells(game.explored), [game.explored])
-  const npcs = sightedShips(game.fleet, explored, sea.dayFraction)
+  const npcs = sightedShips(game.fleet, ship.at, sea.dayFraction)
 
   /** Under way, where the player sees the ship now: a new course or the anchor starts there. */
   const midDay: MidDay | undefined = voyage
@@ -112,7 +111,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         selectedPortId={portOf(target)}
         path={path}
         mark={seaMarkOf(target)}
-        explored={game.explored}
+        hasSight
         ship={{ ...ship, type: game.ship.type }}
         onSelectPort={(portId) =>
           portId === currentPortId ? onEnterPort() : choose(toPort(portId))
@@ -127,8 +126,8 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         npcLabel={npcLabel}
         onPickNpc={setAttackTarget}
         battles={game.seaBattles
-          .filter(({ at }) => isExploredCell(explored, at))
-          .map(({ at }) => project(at))}
+          .map(({ at }) => project(at))
+          .filter((at) => isInSight(at, ship.at))}
         renderNpcTooltip={(id) => {
           const npc = game.fleet.find((ship) => ship.id === id)
           return npc && <NpcTooltip ship={npc} />

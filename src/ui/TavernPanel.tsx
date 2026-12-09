@@ -232,7 +232,7 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
       </div>
       <p className="text-xs text-stone-500">
         {isShort
-          ? `Потрібно щонайменше ${min}, інакше корабель іде повільніше. `
+          ? `Потрібно щонайменше ${min}, інакше корабель не вийде з порту. `
           : `Мінімум для корабля ${min}. `}
         Охочих у таверні сьогодні: {left}.
       </p>

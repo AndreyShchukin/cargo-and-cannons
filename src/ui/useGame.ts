@@ -70,8 +70,9 @@ import { daysToDue, loanDue } from '../engine/bank.ts'
 import type { Seizure } from '../engine/debt.ts'
 import { WARN_DAYS } from '../data/bank.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
-import { isExplored } from '../engine/fog.ts'
 import { battleNews } from './map/fleetView.ts'
+import { project } from './map/projection.ts'
+import { isInSight } from './map/sight.ts'
 import { addReports } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import {
@@ -249,6 +250,8 @@ const ATTACK_ERROR_TEXT = {
   busy: 'Спершу розберися з тим, хто вже поруч.',
   'already-there': 'Ти вже поруч із ним.',
   'no-sea-path': 'Морем до нього не дістатися.',
+  'short-handed': 'Замало матросів, щоб гнатися за кимось.',
+  drifting: 'Корабель дрейфує, кермувати нема кому.',
 } as const satisfies Record<AttackError, string>
 
 const CHASE_END_TEXT = {
@@ -262,7 +265,20 @@ export type SailSpeed = (typeof SAIL_SPEEDS)[number]
 const COURSE_ERROR_TEXT = {
   'already-there': 'Корабель уже тут.',
   'no-sea-path': 'Туди морем не дістатись.',
+  'short-handed': 'Замало матросів, щоб вийти в море. Найми їх у таверні.',
+  drifting: 'Корабель дрейфує до найближчого порту: кермувати нема кому.',
 } as const satisfies Record<SetCourseError, string>
+
+/** The drift has begun: too few hands, and where the sea is carrying the ship. */
+const driftNotice = (state: GameState): Notice => {
+  const destination = state.voyage?.destination
+  const short = SHIP_TYPES[state.ship.type].crew.min - state.crew.sailors
+  const where = destination?.kind === 'port' ? ` ${portTo(destination.portId)}` : ''
+  return {
+    tone: 'error',
+    text: `Бракує матросів (ще ${short}), кермувати нема кому. Корабель дрейфує${where}.`,
+  }
+}
 
 /** Days and workshop output since the ship last left a port or changed course. */
 type Passage = { days: number; made: ProductionReport }
@@ -544,9 +560,11 @@ export const useGame = (initial: GameState) => {
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
-    const seen = state.seaBattles.find(({ at }) => isExplored(state.explored, at))
+    const lookout = project(shipPosition(state))
+    const seen = state.seaBattles.find(({ at }) => isInSight(project(at), lookout))
     if (seen && !chaseEnded && deserted === 0) setNotice({ tone: 'info', text: battleNews(seen) })
     if (deserted > 0) setNotice(desertionNotice(deserted))
+    if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
     setGame(state)
@@ -596,7 +614,7 @@ export const useGame = (initial: GameState) => {
 
   /** Stops where the ship is and lies at anchor. */
   const anchor = (midDay?: MidDay) => {
-    if (!game.voyage) return
+    if (!game.voyage || game.voyage.drifting) return
     setGame(dropAnchor(game, midDay))
     setNotice({ tone: 'info', text: 'Кинули якір у відкритому морі.' })
   }
