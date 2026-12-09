@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { placeTooltip } from '../src/ui/map/tooltipPlacement.ts'
+import { placeTooltip, POINTER_GAP } from '../src/ui/map/tooltipPlacement.ts'
 
 const map = { width: 800, height: 500 }
 const tooltip = { width: 220, height: 160 }
@@ -35,5 +35,9 @@ describe('placing a port tooltip', () => {
     const spot = placeTooltip({ x: 150, y: 100 }, tooltip, small)
     expect(spot.y).toBeGreaterThanOrEqual(8)
     expect(spot.y + tooltip.height).toBeLessThanOrEqual(200)
+  })
+
+  it('keeps a wider gap from the mouse pointer when asked', () => {
+    expect(placeTooltip({ x: 400, y: 100 }, tooltip, map, POINTER_GAP).y).toBe(100 + POINTER_GAP)
   })
 })

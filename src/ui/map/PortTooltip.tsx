@@ -1,48 +1,160 @@
-import { GOOD_IDS, GOODS } from '../../data/goods.ts'
-import { workshopsIn } from '../../data/workshops.ts'
-import { dailyOutput, daysOfInputLeft, ownsWorkshop, warehouseIn } from '../../engine/production.ts'
+import type { ReactNode } from 'react'
+import { GOOD_IDS, GOODS, type GoodId } from '../../data/goods.ts'
 import { PORTS, type PortId } from '../../data/ports.ts'
+import { PORT_STATE, STATES } from '../../data/states.ts'
+import { workshopsIn } from '../../data/workshops.ts'
+import { buyCost, sellRevenue, type PortStocks } from '../../engine/market.ts'
+import { dailyOutput, daysOfInputLeft, ownsWorkshop, warehouseIn } from '../../engine/production.ts'
+import { TRADE_SPREAD } from '../../engine/trade.ts'
 import { dockedPort, planVoyage, toPort, type GameState } from '../../state/game.ts'
-import { formatAmount, formatDays } from '../format.ts'
+import { formatAmount, formatDays, formatPrice, formatSignedDucats } from '../format.ts'
+import { Coin, GoodIcon } from '../GoodIcon.tsx'
+import { GAIN_TEXT, LOSS_TEXT } from '../theme.ts'
+import { WorkshopIcon } from '../WorkshopIcon.tsx'
+import { CoatOfArms } from './CoatOfArms.tsx'
 
 type PortTooltipProps = { game: GameState; portId: PortId }
 
-const goodNames = (ids: readonly (keyof typeof GOODS)[]): string =>
-  ids.map((id) => GOODS[id].name.toLowerCase()).join(', ')
-
-/** Quick facts about a port, shown while the pointer is over it. */
+/** A port's card while the pointer is over it: a small chart note in ink on parchment. */
 export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
   const port = PORTS[portId]
+  const stateId = PORT_STATE[portId]
   const isHere = dockedPort(game) === portId
-  const voyage = planVoyage(game, toPort(portId))
-  const sighting = game.seenMarkets[portId]
+  const prices = knownPrices(game, portId, isHere)
   return (
-    <div className="flex flex-col gap-1 font-serif">
-      <p className="text-base font-bold text-stone-900">{port.name}</p>
-      <p>
-        {voyage
-          ? `${formatDays(voyage.days)} у морі, ${formatAmount(voyage.path.distance)} миль`
-          : isHere
-            ? 'Твій корабель тут'
-            : 'Шляху морем немає'}
-      </p>
-      <p>
-        <span className="text-stone-500">Дешево: </span>
-        {goodNames(port.produces)}
-      </p>
-      <p>
-        <span className="text-stone-500">Дорого: </span>
-        {goodNames(port.consumes)}
-      </p>
-      <WorkshopLines game={game} portId={portId} />
-      {!isHere && (
-        <p className="text-stone-500 italic">
-          {sighting
-            ? `Ціни бачив ${game.day === sighting.day ? 'сьогодні' : `${formatDays(game.day - sighting.day)} тому`}`
-            : 'Ще не був тут'}
+    <div className="rounded-md bg-[#f4e9cc] p-1 font-serif text-stone-800 shadow-xl shadow-black/40 ring-1 ring-amber-950/60">
+      <div className="rounded-sm border border-amber-900/50 px-3 pt-2 pb-2.5">
+        <header className="flex items-center gap-2.5">
+          <svg
+            viewBox="-12 -13 24 26"
+            className="h-10 w-9 shrink-0 drop-shadow-sm"
+            aria-hidden="true"
+          >
+            <CoatOfArms stateId={stateId} x={0} y={0} size={20} />
+          </svg>
+          <div className="min-w-0">
+            <p className="truncate text-lg leading-tight font-bold text-stone-900">{port.name}</p>
+            {STATES[stateId].name !== port.name && (
+              <p className="text-xs text-stone-600 italic">{STATES[stateId].name}</p>
+            )}
+          </div>
+        </header>
+        <RouteLine game={game} portId={portId} isHere={isHere} />
+        <Divider />
+        <GoodsLine label="Купити дешево" goods={port.produces} price={prices?.buy} />
+        <GoodsLine label="Продати дорого" goods={port.consumes} price={prices?.sell} />
+        <HoldLine game={game} sell={prices?.sell} />
+        <WorkshopLines game={game} portId={portId} />
+        <Divider />
+        <p className="text-xs text-stone-500 italic">
+          {prices ? prices.note : 'Ще не був тут: ціни відомі лише з чуток'}
         </p>
-      )}
+        <p className="mt-0.5 text-xs font-semibold text-amber-900">
+          {isHere ? 'Клацни, щоб зайти в порт' : 'Клацни, щоб прокласти курс'}
+        </p>
+      </div>
     </div>
+  )
+}
+
+type Prices = { buy: (goodId: GoodId) => number; sell: (goodId: GoodId) => number; note: string }
+
+/** Prices today when docked here, else as seen on the last visit, else none. */
+const knownPrices = (game: GameState, portId: PortId, isHere: boolean): Prices | undefined => {
+  const sighting = game.seenMarkets[portId]
+  const stocks: PortStocks | undefined = isHere ? game.market[portId] : sighting?.stocks
+  if (!stocks) return undefined
+  const daysAgo = isHere || !sighting ? 0 : game.day - sighting.day
+  return {
+    buy: (goodId) => buyCost(goodId, stocks[goodId], 1),
+    sell: (goodId) => sellRevenue(goodId, stocks[goodId], 1) * (1 - TRADE_SPREAD),
+    note: isHere
+      ? 'Ціни сьогоднішні'
+      : `Ціни з останнього візиту: ${daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`}`,
+  }
+}
+
+const Divider = () => (
+  <div className="my-2 flex items-center gap-1.5 text-amber-900/50" aria-hidden="true">
+    <span className="h-px flex-1 bg-current" />
+    <span className="text-[0.6rem]">◆</span>
+    <span className="h-px flex-1 bg-current" />
+  </div>
+)
+
+type RouteLineProps = PortTooltipProps & { isHere: boolean }
+
+const RouteLine = ({ game, portId, isHere }: RouteLineProps) => {
+  const voyage = planVoyage(game, toPort(portId))
+  return (
+    <p className="mt-2 flex items-center gap-1.5 text-sm">
+      <SailIcon />
+      {isHere ? (
+        <span className="font-semibold">Твій корабель тут</span>
+      ) : voyage ? (
+        <span>
+          <span className="font-semibold">{formatDays(voyage.days)}</span> у морі ·{' '}
+          {formatAmount(voyage.path.distance)} миль
+        </span>
+      ) : (
+        <span className="text-stone-500">Морем не дістатись</span>
+      )}
+    </p>
+  )
+}
+
+type GoodsLineProps = {
+  label: string
+  goods: readonly GoodId[]
+  price: ((goodId: GoodId) => number) | undefined
+}
+
+/** One trade tip: the goods as small drawings, each with its price when known. */
+const GoodsLine = ({ label, goods, price }: GoodsLineProps) => (
+  <div className="mb-1.5">
+    <p className="text-[0.65rem] tracking-wider text-stone-500 uppercase">{label}</p>
+    <ul className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1">
+      {goods.map((goodId) => (
+        <li key={goodId} className="flex items-center gap-1 text-sm">
+          <GoodIcon goodId={goodId} className="h-7 w-7 shrink-0" />
+          <span className="leading-tight">
+            {GOODS[goodId].name}
+            {price && (
+              <span className="flex items-center gap-0.5 font-sans text-xs font-semibold text-amber-900 tabular-nums">
+                <Coin className="h-3 w-3" />
+                {formatPrice(price(goodId))}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  </div>
+)
+
+type HoldLineProps = { game: GameState; sell: ((goodId: GoodId) => number) | undefined }
+
+/** What the cargo in the hold would fetch here, set against what it cost. */
+const HoldLine = ({ game, sell }: HoldLineProps) => {
+  const carried = GOOD_IDS.filter((goodId) => game.player.cargo[goodId].quantity > 0)
+  if (carried.length === 0 || !sell) return null
+  return (
+    <Section title="Твій вантаж, якщо продати тут">
+      {carried.map((goodId) => {
+        const lot = game.player.cargo[goodId]
+        const profit = (sell(goodId) - lot.averageCost) * lot.quantity
+        return (
+          <IconRow key={goodId} icon={<GoodIcon goodId={goodId} className="h-6 w-6" />}>
+            {GOODS[goodId].name} ×{formatAmount(lot.quantity)}
+            <span
+              className={`ml-auto font-sans text-xs font-semibold tabular-nums ${profit >= 0 ? GAIN_TEXT : LOSS_TEXT}`}
+            >
+              {formatSignedDucats(Math.round(profit))}
+            </span>
+          </IconRow>
+        )
+      })}
+    </Section>
   )
 }
 
@@ -53,17 +165,24 @@ const WorkshopLines = ({ game, portId }: PortTooltipProps) => {
   const owned = workshopsIn(portId).filter((workshop) => ownsWorkshop(game.estate, workshop.id))
   const stored = GOOD_IDS.filter((goodId) => warehouse[goodId].quantity > 0)
   return (
-    <div className="border-t border-amber-900/30 pt-1">
+    <Section title="Твоє господарство">
       {owned.map((workshop) => (
-        <p key={workshop.id}>
-          <span className="font-semibold">{workshop.name}</span>
-          {dailyOutput(workshop, warehouse) > 0
-            ? `: працює ще ${formatDays(daysOfInputLeft(workshop, warehouse))}`
-            : ': простоює, немає сировини'}
-        </p>
+        <IconRow
+          key={workshop.id}
+          icon={<WorkshopIcon workshopId={workshop.id} className="h-6 w-6" />}
+        >
+          <span>
+            <span className="font-semibold">{workshop.name}</span>
+            <span className="block text-xs text-stone-600">
+              {dailyOutput(workshop, warehouse) > 0
+                ? `працює ще ${formatDays(daysOfInputLeft(workshop, warehouse))}`
+                : 'простоює, немає сировини'}
+            </span>
+          </span>
+        </IconRow>
       ))}
-      <p>
-        <span className="text-stone-500">На складі: </span>
+      <p className="text-xs text-stone-600">
+        Склад:{' '}
         {stored.length === 0
           ? 'порожньо'
           : stored
@@ -73,6 +192,32 @@ const WorkshopLines = ({ game, portId }: PortTooltipProps) => {
               )
               .join(', ')}
       </p>
-    </div>
+    </Section>
   )
 }
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="mt-1 rounded-sm bg-amber-900/[0.07] px-2 py-1.5">
+    <p className="text-[0.65rem] tracking-wider text-stone-500 uppercase">{title}</p>
+    <div className="mt-0.5 flex flex-col gap-1">{children}</div>
+  </div>
+)
+
+const IconRow = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
+  <div className="flex items-center gap-1.5 text-sm">
+    <span className="shrink-0">{icon}</span>
+    {children}
+  </div>
+)
+
+/** A small inked sail, for the voyage line. */
+const SailIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
+    <g fill="none" stroke="#2f1e0f" strokeWidth="1.1" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M8 1.5 V11" />
+      <path d="M8 2.5 Q12.5 6 8.5 9.5 Z" fill="#f4e9cc" />
+      <path d="M7.5 3.5 Q4 6.5 7.5 9.5 Z" fill="#e7d6ad" />
+      <path d="M2.5 11 H13.5 L12 13.5 H4 Z" fill="#7a4a22" />
+    </g>
+  </svg>
+)
