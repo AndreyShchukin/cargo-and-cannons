@@ -3,6 +3,7 @@ import type { ShipTypeId } from '../../data/ships.ts'
 import { isExploredCell } from '../../engine/fog.ts'
 import { isInPort, type Fleet, type NpcShip } from '../../engine/fleet.ts'
 import { fixAlong } from '../../engine/voyage.ts'
+import type { SeaBattle } from '../../engine/patrol.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
 
 /** Another ship as the player sees her on the map this frame. */
@@ -51,3 +52,10 @@ export const capitalized = (text: string): string => text.charAt(0).toUpperCase(
 
 /** «Флейт «Свята Анна»», for screen readers. */
 export const npcLabel = (id: NpcId): string => capitalized(NPCS[id].name)
+
+/** «шебеку «Морський вовк»»: a ship's name as the one beaten. */
+const accusative = (name: string): string => name.replace(/^шебека/, 'шебеку')
+
+/** The news of a sea fight, as a line in the log. */
+export const battleNews = ({ winner, loser }: SeaBattle): string =>
+  `Морський бій на обрії: ${NPCS[winner].name} розбиває ${accusative(NPCS[loser].name)}.`

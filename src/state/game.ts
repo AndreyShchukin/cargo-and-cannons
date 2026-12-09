@@ -25,7 +25,7 @@ import {
   type MarketState,
   type PortStocks,
 } from '../engine/market.ts'
-import { withRng, type RngState } from '../engine/rng.ts'
+import { withRng, type Rng, type RngState } from '../engine/rng.ts'
 import {
   advanceFleet,
   createFleet,
@@ -71,6 +71,7 @@ import { buy, createPlayer, sell, type Player, type TradeError } from '../engine
 import type { WorkshopId } from '../data/workshops.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
+import { patrol, type SeaBattle } from '../engine/patrol.ts'
 import { distanceBetween, travelDays } from '../engine/travel.ts'
 import { applySeaEvent, rollSeaEvent, runAfter, type SeaEvent } from '../engine/events.ts'
 import {
@@ -109,7 +110,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 11
+export const GAME_STATE_VERSION = 12
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -156,6 +157,8 @@ export type GameState = {
   explored: FogMask
   /** Merchants, pirates and warships sailing the same seas. */
   fleet: Fleet
+  /** Fights between warships and pirates at the end of the last day. */
+  seaBattles: readonly SeaBattle[]
   rngState: RngState
 }
 
@@ -253,6 +256,7 @@ export const createGame = (seed: number): GameState => {
     seenMarkets: {},
     explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
     fleet,
+    seaBattles: [],
     rngState,
   }
 }
@@ -290,14 +294,19 @@ export const buyGoods = trade(buy)
 /** Sell in the port the player is in now. */
 export const sellGoods = trade(sell)
 
+const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattle[] } => {
+  const outcome = patrol(fleet, rng)
+  return { fleet: outcome.fleet, seaBattles: outcome.battles }
+}
+
 /** One day passes for the whole world: markets recover, workshops work, other ships sail. */
 export const passDay = (state: GameState): DayOutcome => {
   const [market, afterMarket] = withRng(state.rngState, (rng) =>
     advanceMarketDay(state.market, rng),
   )
   const day = state.day + 1
-  const [{ fleet, yards }, rngState] = withRng(afterMarket, (rng) => ({
-    fleet: advanceFleet(state.fleet, rng),
+  const [{ fleet, seaBattles, yards }, rngState] = withRng(afterMarket, (rng) => ({
+    ...patrolled(advanceFleet(state.fleet, rng), rng),
     yards: advanceYards(state.yards, day, rng),
   }))
   const { estate, made } = produceDay(state.estate)
@@ -305,7 +314,19 @@ export const passDay = (state: GameState): DayOutcome => {
   const { ship } = upkept
   const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
   const { player, crew, deserted } = paid
-  const next = { ...state, day, market, fleet, yards, rngState, estate, player, ship, crew }
+  const next = {
+    ...state,
+    day,
+    market,
+    fleet,
+    seaBattles,
+    yards,
+    rngState,
+    estate,
+    player,
+    ship,
+    crew,
+  }
   return { state: { ...next, shipSpeed: shipSpeedWith(crew, ship.type) }, made, deserted }
 }
 

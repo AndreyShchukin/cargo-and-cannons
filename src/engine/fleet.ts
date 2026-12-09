@@ -32,8 +32,8 @@ export type NpcShip = {
   chase?: Chase
 }
 
-/** Whom a ship is hunting. Only the player for now. */
-export type ChaseTarget = 'player'
+/** Whom a ship is hunting: the player, or (for a warship) a pirate. */
+export type ChaseTarget = 'player' | NpcId
 
 export type Chase = { target: ChaseTarget; days: number }
 

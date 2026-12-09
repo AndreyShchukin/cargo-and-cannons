@@ -58,6 +58,8 @@ import {
   type ChaseEnd,
 } from '../state/game.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
+import { isExplored } from '../engine/fog.ts'
+import { battleNews } from './map/fleetView.ts'
 import { addReports } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
@@ -397,6 +399,8 @@ export const useGame = () => {
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
+    const seen = state.seaBattles.find(({ at }) => isExplored(state.explored, at))
+    if (seen && !chaseEnded && deserted === 0) setNotice({ tone: 'info', text: battleNews(seen) })
     if (deserted > 0) setNotice(desertionNotice(deserted))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }

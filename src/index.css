@@ -385,3 +385,25 @@
     animation: none;
   }
 }
+
+/* A sea fight seen from afar: the gun flash winks between the puffs of smoke. */
+@keyframes battle-flash {
+  0%,
+  70%,
+  100% {
+    opacity: 0;
+  }
+  75%,
+  85% {
+    opacity: 1;
+  }
+}
+.battle-flash {
+  animation: battle-flash 1.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .battle-flash {
+    animation: none;
+    opacity: 0;
+  }
+}

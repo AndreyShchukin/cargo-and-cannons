@@ -110,3 +110,15 @@ export const DEFEAT_GOLD_SHARE = 1 / 3
 
 /** Gold fished from a sunk pirate's wreckage, as a share of her purse. */
 export const SUNK_LOOT_SHARE = 0.25
+
+/** A warship hears of a pirate this many miles off (lookouts, fishermen, signals) and goes after her. */
+export const NAVY_SIGHT = 200
+
+/** Chance a warship with a pirate in sight sets off after her that day. */
+export const NAVY_SPOT_CHANCE = 0.8
+
+/** Days a warship keeps after a pirate before going back to her station. */
+export const NAVY_CHASE_DAYS = 8
+
+/** A warship this close to her pirate at dusk brings her to battle: her long guns reach far. */
+export const NAVY_CATCH_RANGE = 25

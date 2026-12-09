@@ -20,7 +20,7 @@ import { project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
 import { Hud } from './Hud.tsx'
 import { hourOf } from '../dayTime.ts'
-import { exploredCells } from '../../engine/fog.ts'
+import { exploredCells, isExploredCell } from '../../engine/fog.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
 import { AttackPrompt } from './AttackPrompt.tsx'
@@ -125,6 +125,9 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         npcs={npcs}
         npcLabel={npcLabel}
         onPickNpc={setAttackTarget}
+        battles={game.seaBattles
+          .filter(({ at }) => isExploredCell(explored, at))
+          .map(({ at }) => project(at))}
         renderNpcTooltip={(id) => {
           const npc = game.fleet.find((ship) => ship.id === id)
           return npc && <NpcTooltip ship={npc} />
