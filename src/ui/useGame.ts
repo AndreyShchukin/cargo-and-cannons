@@ -124,10 +124,11 @@ const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: num
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
 
 /**
- * Real time per day at sea at normal speed: Lisbon to Madeira (5 days) takes 15 s,
- * Lisbon to Gdansk (17 days) about 50 s.
+ * Real time per day at normal speed: the old hoy takes 7 days (about a minute)
+ * from Lisbon to Madeira and 13 days (under two minutes) to Antwerp, near what
+ * merchantmen of 1600 made.
  */
-const MS_PER_DAY = 3000
+const MS_PER_DAY = 8000
 
 export const SAIL_SPEEDS = [1, 2, 4] as const
 export type SailSpeed = (typeof SAIL_SPEEDS)[number]
