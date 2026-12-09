@@ -108,7 +108,7 @@ import {
   settleBattle,
   startBattle,
   type Encounter,
-  type Tactic,
+  type Order,
 } from '../engine/battle.ts'
 import {
   BEATEN_NAVY_REST_DAYS,
@@ -940,14 +940,17 @@ export const fightEncounter = (state: GameState): EncounterOutcome => {
   return { ok: true, state: { ...state, rngState, encounter: { ...encounter, battle } } }
 }
 
-/** One round of the battle with the chosen tactic; the last one settles the spoils. */
-export const fightRoundHere = (state: GameState, tactic: Tactic): EncounterOutcome => {
+/** One round of the battle with the captain's order; the last one settles the spoils. */
+export const fightRoundHere = (state: GameState, order: Order): EncounterOutcome => {
   const { encounter } = state
   if (!encounter) return { ok: false, error: 'no-encounter' }
   const { battle } = encounter
   if (!battle || battle.end) return { ok: false, error: 'not-fighting' }
   const [{ result, spoils }, rngState] = withRng(state.rngState, (rng) => {
-    const result = fightRound({ battle, ship: state.ship, crew: state.crew, tactic }, rng)
+    const result = fightRound(
+      { battle, ship: state.ship, crew: state.crew, order, speed: state.shipSpeed },
+      rng,
+    )
     const won = result.battle.end ? battleSpoils(result.battle, rng) : undefined
     // Only what fits in the hold is taken; the card shows what was stowed.
     const prize = won?.prize && { ...won.prize, quantity: prizeStowed(state.player, won) }

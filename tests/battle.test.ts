@@ -19,8 +19,9 @@ import {
   settleBattle,
   startBattle,
   tribute,
+  ordersAt,
   type Battle,
-  type Tactic,
+  type Order,
 } from '../src/engine/battle.ts'
 import { advanceFleet, headFor, type Fleet } from '../src/engine/fleet.ts'
 import { createRng } from '../src/engine/rng.ts'
@@ -51,15 +52,15 @@ const withWine = (gold: number, quantity: number): Player => {
   }
 }
 
-/** Fights the same tactic every round until the battle ends. */
-const fightOut = (seed: number, tactic: Tactic, cannons: number, sailors: number) => {
+/** Fights the same order every round (round shot where it is not allowed) until the battle ends. */
+const fightOut = (seed: number, order: Order, cannons: number, sailors: number) => {
   const rng = createRng(seed)
   let state = {
     battle: startBattle('sale-rover', rng),
     ship: { ...createShip('caravel'), cannons },
     crew: { sailors },
   }
-  while (!state.battle.end) state = fightRound({ ...state, tactic }, rng)
+  while (!state.battle.end) state = fightRound({ ...state, order, speed: 120 }, rng)
   return state
 }
 
@@ -214,13 +215,15 @@ describe('the battle', () => {
     const battle = startBattle('dunkirker', createRng(2))
     expect(battle.enemy.hull).toBe(SHIP_TYPES[NPCS.dunkirker.type].hull)
     expect(battle.enemy.cannons).toBe(SHIP_ARMS.dunkirker.cannons)
-    expect(battle.maxRounds).toBeGreaterThanOrEqual(3)
-    expect(battle.maxRounds).toBeLessThanOrEqual(5)
+    expect(battle.maxRounds).toBeGreaterThanOrEqual(8)
+    expect(battle.maxRounds).toBeLessThanOrEqual(11)
+    expect(battle.range).toBe('near')
+    expect(battle.enemy.rigging).toBe(1)
   })
 
   it('always ends within its rounds, and never sinks the player', () => {
     for (let seed = 1; seed < 40; seed++) {
-      const { battle, ship } = fightOut(seed, 'volley', 6, 25)
+      const { battle, ship } = fightOut(seed, 'round', 6, 25)
       expect(battle.log.length).toBeLessThanOrEqual(battle.maxRounds)
       expect(ship.hull).toBeGreaterThanOrEqual(1)
       expect(battle.end).toBeDefined()
@@ -228,25 +231,69 @@ describe('the battle', () => {
   })
 
   it('rewards guns and men: a well-armed crew wins more often than a bare one', () => {
-    const wins = (cannons: number, sailors: number, tactic: Tactic) =>
-      Array.from({ length: 60 }, (_, seed) => fightOut(seed, tactic, cannons, sailors)).filter(
+    const wins = (cannons: number, sailors: number, order: Order) =>
+      Array.from({ length: 60 }, (_, seed) => fightOut(seed, order, cannons, sailors)).filter(
         ({ battle }) => battle.end === 'sunk' || battle.end === 'captured',
       ).length
-    expect(wins(0, 6, 'volley')).toBe(0)
-    expect(wins(6, 120, 'boarding')).toBeGreaterThan(wins(6, 10, 'boarding'))
+    expect(wins(0, 6, 'round')).toBe(0)
+    expect(wins(6, 120, 'board')).toBeGreaterThan(wins(6, 10, 'board'))
   })
 
-  it('aims the volley after a manoeuvre', () => {
-    const battle: Battle = { ...startBattle('sale-rover', createRng(5)), aimed: true }
-    const ship = { ...createShip('caravel'), cannons: 6 }
-    const reports = Array.from(
-      { length: 40 },
-      (_, seed) =>
-        fightRound({ battle, ship, crew: { sailors: 25 }, tactic: 'volley' }, createRng(seed))
-          .battle.log[0],
-    )
-    const plainDamage = 6 * 4
-    expect(reports.some((report) => report && report.hullDealt > plainDamage)).toBe(true)
+  it('allows grape only within reach, boarding only alongside, running only from afar', () => {
+    expect(ordersAt('far')).toEqual(['round', 'chain', 'close', 'flee'])
+    expect(ordersAt('near')).toEqual(['round', 'chain', 'grape', 'close', 'open'])
+    expect(ordersAt('alongside')).toEqual(['round', 'chain', 'grape', 'open', 'board'])
+  })
+
+  const oneRound = (battle: Battle, order: Order, seed: number) =>
+    fightRound(
+      {
+        battle,
+        ship: { ...createShip('caravel'), cannons: 6 },
+        crew: { sailors: 25 },
+        order,
+        speed: 120,
+      },
+      createRng(seed),
+    ).battle
+
+  it('hits harder close in than from afar', () => {
+    const near = startBattle('sale-rover', createRng(5))
+    const far: Battle = { ...near, range: 'far' }
+    const dealt = (battle: Battle) =>
+      Array.from(
+        { length: 30 },
+        (_, seed) => oneRound(battle, 'round', seed).log[0]?.hullDealt ?? 0,
+      )
+    expect(Math.max(...dealt(far))).toBeLessThan(Math.max(...dealt(near)))
+  })
+
+  it('tears the rigging with chain shot and sweeps the deck with grape', () => {
+    const battle = startBattle('sale-rover', createRng(5))
+    const chained = oneRound(battle, 'chain', 1)
+    expect(chained.enemy.rigging).toBeLessThan(1)
+    expect(chained.log[0]?.riggingDealt).toBeGreaterThan(0)
+    const graped = Array.from({ length: 20 }, (_, seed) => oneRound(battle, 'grape', seed))
+    expect(graped.some((after) => after.enemy.sailors < battle.enemy.sailors)).toBe(true)
+    expect(graped.every((after) => after.enemy.hull === battle.enemy.hull)).toBe(true)
+  })
+
+  it('closes the range when the captain closes and the pirate closes too', () => {
+    const battle = startBattle('sale-rover', createRng(5))
+    const after = Array.from({ length: 30 }, (_, seed) => oneRound(battle, 'close', seed))
+    expect(after.some((b) => b.range === 'alongside')).toBe(true)
+    expect(after.every((b) => b.range !== 'far' || b.log[0]?.theirs === 'open')).toBe(true)
+  })
+
+  it('may run clear from afar, and ends the battle as escaped', () => {
+    const far: Battle = { ...startBattle('fortuna', createRng(5)), range: 'far' }
+    const ends = Array.from({ length: 40 }, (_, seed) => oneRound(far, 'flee', seed).end)
+    expect(ends).toContain('escaped')
+  })
+
+  it('turns an order the range forbids into round shot', () => {
+    const battle = startBattle('sale-rover', createRng(5))
+    expect(oneRound(battle, 'board', 1).log[0]?.ours).toBe('round')
   })
 
   it('pays plunder for a victory and takes cargo and gold for a defeat', () => {
@@ -316,8 +363,8 @@ describe('pirates in the game', () => {
     const fought = fightEncounter(ambushed())
     if (!fought.ok) throw new Error(fought.error)
     let state = fought.state
-    for (let round = 0; round < 6 && !state.encounter?.battle?.end; round++) {
-      const next = fightRoundHere(state, 'manoeuvre')
+    for (let round = 0; round < 12 && !state.encounter?.battle?.end; round++) {
+      const next = fightRoundHere(state, 'round')
       if (!next.ok) throw new Error(next.error)
       state = next.state
     }
@@ -331,17 +378,23 @@ describe('balance fixes', () => {
   it('a boarding met by a boarding is a melee the bigger crew usually wins', () => {
     const rng = createRng(9)
     let won = 0
+    let melees = 0
     for (let i = 0; i < 2000; i++) {
-      const battle = startBattle('sale-rover', rng)
+      const battle: Battle = { ...startBattle('sale-rover', rng), range: 'alongside' }
       const ship = { type: 'hoy' as const, hull: 60, cannons: 0 }
-      const result = fightRound({ battle, ship, crew: { sailors: 6 }, tactic: 'boarding' }, rng)
+      const result = fightRound(
+        { battle, ship, crew: { sailors: 6 }, order: 'board', speed: 85 },
+        rng,
+      )
       const boarding = result.battle.log[0]?.boarding
+      if (boarding?.melee) melees++
       if (boarding?.melee && boarding.by === 'us') won++
       if (boarding?.melee)
         expect(result.battle.end).toBe(boarding.by === 'us' ? 'captured' : 'beaten')
     }
-    // 6 sailors against 40: about 6/46 of the melees, which are about 45% of rounds.
-    expect(won / 2000).toBeLessThan(0.1)
+    // 6 sailors against 40 (fewer after grape): a small share of the melees.
+    expect(melees).toBeGreaterThan(0)
+    expect(won / melees).toBeLessThan(0.25)
   })
 
   it('caps the tribute, however rich the ship', () => {

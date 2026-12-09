@@ -8,7 +8,7 @@ import { unitPrice } from '../src/engine/market.ts'
 import { tradeTerms, officerInTavern, sailorsLeft } from '../src/engine/crew.ts'
 import { travelDays } from '../src/engine/travel.ts'
 import { orderDeposit, tradeInValue, shipDeal, repairCost } from '../src/engine/shipyard.ts'
-import type { Tactic } from '../src/engine/battle.ts'
+import { ordersAt, type Battle, type Order } from '../src/engine/battle.ts'
 import { totalUnits } from '../src/engine/trade.ts'
 import {
   buyCannonsHere,
@@ -39,7 +39,8 @@ import {
 } from '../src/state/game.ts'
 
 export type PiratePolicy = 'flee' | 'pay' | 'fight' | 'smart'
-export type TacticPolicy = 'manoeuvre-volley' | 'volley' | 'boarding' | 'manoeuvre' | 'random'
+/** How the bot fights: keep the range and fire, run, close and board, or anything at random. */
+export type TacticPolicy = 'gunner' | 'runner' | 'brawler' | 'random'
 
 export type Policy = {
   name: string
@@ -165,19 +166,18 @@ const planFor = (
   return { dest, buys: bought, profit, days: daysBetween(here, dest, s.shipSpeed) }
 }
 
-const tacticFor = (p: TacticPolicy, round: number, r: () => number): Tactic => {
+const tacticFor = (p: TacticPolicy, battle: Battle, r: () => number): Order => {
+  const { range } = battle
   switch (p) {
-    case 'volley':
-      return 'volley'
-    case 'boarding':
-      return 'boarding'
-    case 'manoeuvre':
-      return 'manoeuvre'
-    case 'manoeuvre-volley':
-      return round % 2 === 0 ? 'manoeuvre' : 'volley'
+    case 'gunner':
+      return range === 'alongside' ? 'open' : 'round'
+    case 'runner':
+      return range === 'far' ? 'flee' : 'open'
+    case 'brawler':
+      return range === 'far' ? 'close' : range === 'near' ? 'grape' : 'board'
     case 'random': {
-      const x = r()
-      return x < 1 / 3 ? 'volley' : x < 2 / 3 ? 'boarding' : 'manoeuvre'
+      const orders = ordersAt(range)
+      return orders[Math.floor(r() * orders.length)] ?? 'round'
     }
   }
 }
@@ -202,9 +202,8 @@ const resolveEncounter = (s: GameState, p: Policy, st: Stats, r: () => number): 
     st.fleeFailed++
     s = must(o, s)
   } else s = must(fightEncounter(s), s)
-  let round = 0
   while (s.encounter?.battle && !s.encounter.battle.end) {
-    s = must(fightRoundHere(s, tacticFor(p.tactic, round++, r)), s)
+    s = must(fightRoundHere(s, tacticFor(p.tactic, s.encounter.battle, r)), s)
   }
   const end = s.encounter?.battle?.end ?? 'none'
   st.battles[end] = (st.battles[end] ?? 0) + 1

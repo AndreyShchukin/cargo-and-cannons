@@ -9,7 +9,7 @@ import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
 import type { CrewError } from '../engine/crew.ts'
 import type { SeaEvent } from '../engine/events.ts'
-import { tribute, type Tactic } from '../engine/battle.ts'
+import { tribute, type Order } from '../engine/battle.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -647,7 +647,7 @@ export const useGame = (initial: GameState) => {
       )
     },
     fight: () => applyEncounter(fightEncounter(game)),
-    round: (tactic: Tactic) => applyEncounter(fightRoundHere(game, tactic)),
+    round: (order: Order) => applyEncounter(fightRoundHere(game, order)),
     close: () => setGame(closeEncounter(game)),
   }
 

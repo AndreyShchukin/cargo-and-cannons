@@ -3,16 +3,19 @@ import { SHIP_ARMS } from '../../data/battle.ts'
 import { NPCS, type NpcKind } from '../../data/fleet.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import {
+  escapeOdds,
   fleeChance,
   kindOf,
+  ordersAt,
+  SHOTS,
   tribute,
-  TACTICS,
   type Battle,
   type Encounter,
+  type Order,
   type RoundReport,
-  type Tactic,
+  type Shot,
 } from '../../engine/battle.ts'
-import { WANTED_DAYS } from '../../data/battle.ts'
+import { RANGES, WANTED_DAYS, type Range } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
@@ -42,7 +45,7 @@ export type PirateActions = {
   flee: () => void
   payOff: () => void
   fight: () => void
-  round: (tactic: Tactic) => void
+  round: (order: Order) => void
   close: () => void
 }
 
@@ -98,6 +101,7 @@ const ourShip = (game: GameState): SceneShip => ({
   type: game.ship.type,
   look: PLAYER_LOOK,
   hullShare: game.ship.hull / SHIP_TYPES[game.ship.type].hull,
+  rigging: game.encounter?.battle?.rigging ?? 1,
   cannons: game.ship.cannons,
 })
 
@@ -109,6 +113,7 @@ const theirShip = (battle: Battle | undefined, foe: Encounter['foe']): SceneShip
     type: spec.type,
     look: NPC_LOOKS[spec.kind],
     hullShare: battle ? battle.enemy.hull / maxHull : 1,
+    rigging: battle ? battle.enemy.rigging : 1,
     cannons: battle ? battle.enemy.cannons : SHIP_ARMS[foe].cannons,
   }
 }
@@ -133,7 +138,7 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
             : `Чорний прапор на обрії: ${crew} наздоганяють тебе. Це ${spec.name}.`}
         </p>
       </header>
-      <BattleScene ours={ourShip(game)} theirs={theirShip(undefined, encounter.foe)} />
+      <BattleScene ours={ourShip(game)} theirs={theirShip(undefined, encounter.foe)} range="near" />
       <Compare
         foe={FOE_WORDS[spec.kind].they}
         rows={[
@@ -181,23 +186,60 @@ type FightProps = {
   actions: PirateActions
 }
 
-const TACTIC_NAME = {
-  volley: 'Залп',
-  boarding: 'Абордаж',
-  manoeuvre: 'Маневр',
-} as const satisfies Record<Tactic, string>
+const RANGE_NAME = {
+  far: 'далеко',
+  near: 'близько',
+  alongside: 'борт до борту',
+} as const satisfies Record<Range, string>
 
-const TACTIC_HINT = {
-  volley: 'б’є корпус; сильний проти маневру, слабкий проти абордажу',
-  boarding:
-    'вирішує команда; сильний проти залпу, від нього ухиляються маневром; абордаж на абордаж — рукопашна',
-  manoeuvre: 'ухиляється від абордажу; наступний залп сильніший',
-} as const satisfies Record<Tactic, string>
+const ORDER_NAME = {
+  round: 'Ядра',
+  chain: 'Книпелі',
+  grape: 'Картеч',
+  close: 'Зблизитися',
+  open: 'Відійти',
+  board: 'Абордаж',
+  flee: 'Тікати',
+} as const satisfies Record<Order, string>
+
+const ORDER_HINT = {
+  round: 'б’ють корпус; зблизька сильніше, здалеку слабше',
+  chain: 'рвуть вітрила: ворог повільніший, йому важче втекти чи наздогнати',
+  grape: 'косить команду перед абордажем; лише зблизька',
+  close: 'на крок ближче; хто швидший, той і вирішує',
+  open: 'на крок далі; корабель у русі не стріляє, але в нього важче влучити',
+  board: 'лише борт до борту; вирішує команда, легше, коли ворог біля гармат',
+  flee: 'лише здалеку; шанс залежить від швидкості й цілих вітрил',
+} as const satisfies Record<Order, string>
+
+/** What the player did, said to her: «ти б’єш ядрами». */
+const OUR_DEED = {
+  round: 'б’єш ядрами',
+  chain: 'б’єш книпелями по вітрилах',
+  grape: 'сиплеш картеччю',
+  close: 'йдеш на зближення',
+  open: 'відходиш',
+  board: 'кидаєш команду на абордаж',
+  flee: 'тікаєш',
+} as const satisfies Record<Order, string>
+
+/** What the other crew did: «пірати йдуть на зближення». */
+const THEIR_DEED = {
+  round: 'б’ють ядрами',
+  chain: 'б’ють книпелями по вітрилах',
+  grape: 'сиплють картеччю',
+  close: 'йдуть на зближення',
+  open: 'відходять',
+  board: 'кидаються на абордаж',
+  flee: 'тікають',
+} as const satisfies Record<Order, string>
 
 const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: FightProps) => {
   const spec = NPCS[battle.foe]
   const words = FOE_WORDS[spec.kind]
   const last = battle.log[battle.log.length - 1]
+  const allowed = ordersAt(battle.range)
+  const escape = escapeOdds(battle, game.shipSpeed, game.crew)
   return (
     <>
       <header className="flex items-baseline justify-between gap-2">
@@ -205,15 +247,17 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
           Бій: {spec.name}
         </h2>
         <span className="shrink-0 font-sans text-sm whitespace-nowrap text-stone-600 tabular-nums">
-          Раунд {battle.round + 1} з {battle.maxRounds}
+          Раунд {Math.min(battle.round + 1, battle.maxRounds)} з {battle.maxRounds}
         </span>
       </header>
       <BattleScene
         key={battle.log.length}
         ours={ourShip(game)}
         theirs={theirShip(battle, battle.foe)}
+        range={battle.range}
         round={last}
       />
+      <RangeBar range={isPlaying && last ? last.from : battle.range} />
       <div className="grid grid-cols-2 gap-3 font-sans text-sm">
         <SideStatus
           title={`«${game.captain.shipName}»`}
@@ -221,7 +265,7 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
           maxHull={SHIP_TYPES[game.ship.type].hull}
           cannons={game.ship.cannons}
           sailors={game.crew.sailors}
-          aimed={battle.aimed}
+          rigging={battle.rigging}
         />
         <SideStatus
           title={words.they}
@@ -229,79 +273,167 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
           maxHull={SHIP_TYPES[spec.type].hull}
           cannons={battle.enemy.cannons}
           sailors={battle.enemy.sailors}
-          aimed={battle.enemy.aimed}
+          rigging={battle.enemy.rigging}
         />
       </div>
       <p className="min-h-10 rounded border border-amber-900/20 bg-[#fbf5e4]/70 px-3 py-2 font-sans text-sm text-stone-700">
         {last
           ? isPlaying
-            ? describeTactics(last, words)
+            ? describeOrders(last, words)
             : describeRound(last, words)
           : fledFailed
             ? `Втекти не вдалося: ${words.they.toLowerCase()} вже поруч.`
             : isOurAttack
-              ? `Ти наздогнав їх. ${words.they} готуються до бою. Обери тактику.`
-              : `${words.they} йдуть на зближення. Обери тактику.`}
+              ? `Ти наздогнав їх. ${words.they} готуються до бою. Твій наказ?`
+              : `${words.they} йдуть на зближення. Твій наказ?`}
       </p>
-      <div className="grid grid-cols-3 gap-2 font-sans">
-        {TACTICS.map((tactic) => (
-          <button
-            key={tactic}
-            type="button"
-            onClick={() => actions.round(tactic)}
-            disabled={isPlaying}
-            title={TACTIC_HINT[tactic]}
-            className={`${INK_BUTTON} flex flex-col items-center gap-1 py-2!`}
-          >
-            <TacticIcon tactic={tactic} />
-            <span className="font-semibold">{TACTIC_NAME[tactic]}</span>
-          </button>
-        ))}
-      </div>
+      <section className="flex flex-col gap-1.5 font-sans" aria-label="Вогонь">
+        <h3 className="text-xs tracking-wide text-stone-500 uppercase">Вогонь</h3>
+        <div className="grid grid-cols-3 gap-2">
+          {SHOTS.map((shot) => (
+            <OrderButton
+              key={shot}
+              order={shot}
+              disabled={isPlaying || !allowed.includes(shot) || game.ship.cannons === 0}
+              onClick={() => actions.round(shot)}
+            />
+          ))}
+        </div>
+      </section>
+      <section className="flex flex-col gap-1.5 font-sans" aria-label="Маневр">
+        <h3 className="text-xs tracking-wide text-stone-500 uppercase">Рух</h3>
+        <div className="grid grid-cols-2 gap-2">
+          {battle.range === 'alongside' ? (
+            <OrderButton
+              order="board"
+              disabled={isPlaying}
+              onClick={() => actions.round('board')}
+            />
+          ) : (
+            <OrderButton
+              order="close"
+              disabled={isPlaying}
+              onClick={() => actions.round('close')}
+            />
+          )}
+          {battle.range === 'far' ? (
+            <OrderButton
+              order="flee"
+              disabled={isPlaying}
+              onClick={() => actions.round('flee')}
+              note={`${Math.round(escape * 100)}%`}
+            />
+          ) : (
+            <OrderButton order="open" disabled={isPlaying} onClick={() => actions.round('open')} />
+          )}
+        </div>
+      </section>
       <details className="font-sans text-xs text-stone-500">
-        <summary className="cursor-pointer text-stone-600">Як діють тактики</summary>
+        <summary className="cursor-pointer text-stone-600">Як це працює</summary>
         <ul className="mt-1 flex flex-col gap-0.5">
-          {TACTICS.map((tactic) => (
-            <li key={tactic}>
-              <span className="font-semibold text-stone-600">{TACTIC_NAME[tactic]}</span>{' '}
-              {TACTIC_HINT[tactic]}
+          {(Object.keys(ORDER_HINT) as Order[]).map((order) => (
+            <li key={order}>
+              <span className="font-semibold text-stone-600">{ORDER_NAME[order]}</span>{' '}
+              {ORDER_HINT[order]}
             </li>
           ))}
+          <li>
+            Спершу стріляють гармати, потім кораблі рухаються, потім іде абордаж. Хто рухається, той
+            не стріляє.
+          </li>
         </ul>
       </details>
     </>
   )
 }
 
+/** The three ranges as a strip of marks, the current one inked in. */
+const RangeBar = ({ range }: { range: Range }) => (
+  <div className="font-sans text-xs text-stone-600">
+    <ol className="grid grid-cols-3 gap-1" aria-label="Відстань">
+      {RANGES.map((step) => (
+        <li
+          key={step}
+          className={`rounded px-1 py-0.5 text-center whitespace-nowrap ${
+            step === range
+              ? 'bg-[#5a3a1c] font-semibold text-amber-100'
+              : 'border border-amber-900/20 text-stone-500'
+          }`}
+        >
+          {RANGE_NAME[step]}
+        </li>
+      ))}
+    </ol>
+  </div>
+)
+
+type OrderButtonProps = {
+  order: Order
+  disabled: boolean
+  onClick: () => void
+  /** A short figure beside the name, such as the chance of getting away. */
+  note?: string
+}
+
+const OrderButton = ({ order, disabled, onClick, note }: OrderButtonProps) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    title={ORDER_HINT[order]}
+    className={`${order === 'board' ? SEAL_BUTTON : INK_BUTTON} flex items-center justify-center gap-1.5 px-2! py-2! whitespace-nowrap`}
+  >
+    <OrderIcon order={order} light={order === 'board'} />
+    <span className="font-semibold">{ORDER_NAME[order]}</span>
+    {note && <span className="text-xs tabular-nums opacity-80">{note}</span>}
+  </button>
+)
+
 /** Who did what, told while the round still plays out. */
-const describeTactics = (report: RoundReport, words: FoeWords): string =>
-  `Ти: ${TACTIC_NAME[report.ours].toLowerCase()}. ${words.they}: ${TACTIC_NAME[report.theirs].toLowerCase()}.`
+const describeOrders = (report: RoundReport, words: FoeWords): string =>
+  `Ти ${OUR_DEED[report.ours]}. ${words.they} ${THEIR_DEED[report.theirs]}.`
 
 const describeRound = (report: RoundReport, words: FoeWords): string => {
   const they = words.they
-  const parts = [describeTactics(report, words)]
-  if (report.hullDealt > 0) parts.push(`Твій залп: −${report.hullDealt} корпусу ${words.to}.`)
-  if (report.hullTaken > 0) parts.push(`Їхній залп: −${report.hullTaken} твоєму корпусу.`)
-  if (report.boarding?.melee)
+  const parts = [describeOrders(report, words)]
+  const dealt = [
+    report.hullDealt > 0 ? `−${report.hullDealt} корпусу` : '',
+    report.riggingDealt > 0 ? `−${Math.round(report.riggingDealt * 100)}% вітрил` : '',
+  ].filter(Boolean)
+  const taken = [
+    report.hullTaken > 0 ? `−${report.hullTaken} корпусу` : '',
+    report.riggingTaken > 0 ? `−${Math.round(report.riggingTaken * 100)}% вітрил` : '',
+  ].filter(Boolean)
+  if (dealt.length > 0) parts.push(`Твої влучання: ${dealt.join(', ')}.`)
+  if (taken.length > 0) parts.push(`Їхні влучання: ${taken.join(', ')}.`)
+  if (isShotOrder(report.ours) && dealt.length === 0 && report.killed === 0)
+    parts.push('Твій залп пішов у воду.')
+  const { boarding, escape } = report
+  if (boarding?.melee)
     parts.push(
-      report.boarding.by === 'us'
+      boarding.by === 'us'
         ? 'Обидві команди кинулися на абордаж, і в рукопашній перемогли твої!'
         : `Обидві команди кинулися на абордаж, і в рукопашній ${they.toLowerCase()} взяли гору.`,
     )
-  else if (report.boarding?.by === 'us')
-    parts.push(report.boarding.carried ? 'Абордаж вдався!' : 'Абордаж відбили.')
-  else if (report.boarding?.by === 'them')
+  else if (boarding?.slipped)
     parts.push(
-      report.boarding.carried ? `${they} взяли тебе на абордаж.` : `Абордаж ${words.of} відбито.`,
+      boarding.by === 'us'
+        ? `${they} вивернулися з-під абордажу.`
+        : 'Ти вивернувся з-під абордажу.',
     )
-  if (report.ours === 'boarding' && !report.boarding)
-    parts.push(`${they} вивернулися від абордажу.`)
-  if (report.theirs === 'boarding' && !report.boarding)
-    parts.push('Ти вивернувся від їхнього абордажу.')
+  else if (boarding?.by === 'us')
+    parts.push(boarding.carried ? 'Абордаж вдався!' : 'Абордаж відбили.')
+  else if (boarding?.by === 'them')
+    parts.push(boarding.carried ? `${they} взяли тебе на абордаж.` : `Абордаж ${words.of} відбито.`)
+  if (escape && !escape.made)
+    parts.push(escape.by === 'us' ? 'Відірватися не вдалося.' : `${they} не змогли відірватися.`)
   if (report.lost > 0 || report.killed > 0)
     parts.push(`Втрати: твої ${report.lost}, ${words.of} ${report.killed}.`)
+  if (report.to !== report.from) parts.push(`Тепер ${RANGE_NAME[report.to]}.`)
   return parts.join(' ')
 }
+
+const isShotOrder = (order: Order): order is Shot => (SHOTS as readonly Order[]).includes(order)
 
 type AftermathProps = {
   game: GameState
@@ -333,6 +465,12 @@ const endingOf = (end: Battle['end'], kind: NpcKind, ship: string): Ending => {
       }
     case 'beaten':
       return { title: 'Поразка', story: DEFEAT_STORY[kind], won: false }
+    case 'escaped':
+      return {
+        title: 'Відірвався',
+        story: `Вітрила напнулися, і ${they.toLowerCase()} лишилися за кормою.`,
+        won: true,
+      }
     default:
       return {
         title: 'Бій скінчився',
@@ -369,6 +507,7 @@ const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
       <BattleScene
         ours={ourShip(game)}
         theirs={theirShip(battle, battle.foe)}
+        range={battle.range}
         finale={battle.end}
       />
       <h2
@@ -436,55 +575,74 @@ type SideStatusProps = {
   maxHull: number
   cannons: number
   sailors: number
-  aimed: boolean
+  rigging: number
 }
 
-const SideStatus = ({ title, hull, maxHull, cannons, sailors, aimed }: SideStatusProps) => (
+const SideStatus = ({ title, hull, maxHull, cannons, sailors, rigging }: SideStatusProps) => (
   <div className="flex flex-col gap-1">
-    <p className="font-serif font-semibold text-stone-900">
-      {title}
-      {aimed && <span className="ml-1 text-xs font-normal text-stone-500 italic">приціл</span>}
-    </p>
+    <p className="font-serif font-semibold text-stone-900">{title}</p>
     <span className="h-2 overflow-hidden rounded-full bg-stone-300/70">
       <span
         className="block h-full rounded-full bg-[#7a4a22] transition-[width] duration-300"
         style={{ width: `${Math.round((hull / maxHull) * 100)}%` }}
       />
     </span>
-    <p className="text-xs text-stone-600 tabular-nums">
-      Корпус {formatAmount(hull)} · Гармат {cannons} · Команда {sailors}
+    <p className="flex flex-wrap gap-x-2 text-xs text-stone-600 tabular-nums">
+      <span className="whitespace-nowrap">Корпус {formatAmount(hull)}</span>
+      <span className="whitespace-nowrap">Вітрила {Math.round(rigging * 100)}%</span>
+      <span className="whitespace-nowrap">Гармат {cannons}</span>
+      <span className="whitespace-nowrap">Команда {sailors}</span>
     </p>
   </div>
 )
 
-/** Small ink marks for the three tactics. */
-const TacticIcon = ({ tactic }: { tactic: Tactic }) => (
-  <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
-    <g fill="none" stroke="#2f1e0f" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      {TACTIC_ICONS[tactic]}
+/** Small ink marks for the orders. */
+const OrderIcon = ({ order, light }: { order: Order; light: boolean }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
+    <g
+      fill="none"
+      stroke={light ? '#f3e3b0' : '#2f1e0f'}
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {ORDER_ICONS[order]}
     </g>
   </svg>
 )
 
-const TACTIC_ICONS = {
-  volley: (
+const ORDER_ICONS = {
+  round: <circle cx="12" cy="12" r="5" fill="#2f1e0f" />,
+  chain: (
     <>
-      <path d="M3 15 L13 11 L14 14 L4 18 Z" fill="#4a3019" />
-      <circle cx="18" cy="9" r="2.2" fill="#2f1e0f" />
-      <path d="M15 5 l1 2 M20 4 l-1 2 M22 9 h-2" />
+      <circle cx="6" cy="12" r="3" fill="#2f1e0f" />
+      <circle cx="18" cy="12" r="3" fill="#2f1e0f" />
+      <path d="M9 12 q 3 -3 6 0" />
     </>
   ),
-  boarding: (
+  grape: (
+    <g fill="#2f1e0f" stroke="none">
+      <circle cx="8" cy="8" r="2" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="11" cy="13" r="2" />
+      <circle cx="17" cy="14" r="2" />
+      <circle cx="7" cy="16" r="2" />
+      <circle cx="13" cy="19" r="2" />
+    </g>
+  ),
+  close: <path d="M3 12 H 10 M7 9 L10 12 L7 15 M21 12 H 14 M17 9 L14 12 L17 15" />,
+  open: <path d="M10 12 H 3 M6 9 L3 12 L6 15 M14 12 H 21 M18 9 L21 12 L18 15" />,
+  board: (
     <>
       <path d="M5 19 L17 7 M15 5 L19 9" />
       <path d="M19 19 L7 7 M9 5 L5 9" />
     </>
   ),
-  manoeuvre: (
+  flee: (
     <>
       <path d="M4 16 Q12 4 20 12" />
       <path d="M17 9 L20 12 L16 13" />
       <path d="M3 20 q3 -2 6 0 t6 0 t6 0" stroke="#3f5a66" />
     </>
   ),
-} as const satisfies Record<Tactic, ReactNode>
+} as const satisfies Record<Order, ReactNode>

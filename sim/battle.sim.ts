@@ -1,71 +1,96 @@
 import { it } from 'vitest'
-import { startBattle, fightRound, fleeChance, type Tactic } from '../src/engine/battle.ts'
-import { createRng } from '../src/engine/rng.ts'
-import { PIRATE_IDS, SHIP_ARMS } from '../src/data/battle.ts'
+import { PIRATE_IDS } from '../src/data/battle.ts'
+import type { NpcId } from '../src/data/fleet.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
-const pol: Record<string, (r: number, rng: () => number) => Tactic> = {
-  volley: () => 'volley',
-  boarding: () => 'boarding',
-  manoeuvre: () => 'manoeuvre',
-  'man-volley': (r) => (r % 2 ? 'volley' : 'manoeuvre'),
-  random: (_, rng) => (['volley', 'boarding', 'manoeuvre'] as const)[Math.floor(rng() * 3)]!,
+import { fightRound, ordersAt, startBattle, type Battle, type Order } from '../src/engine/battle.ts'
+import { createRng } from '../src/engine/rng.ts'
+
+type Policy = (b: Battle, crew: number, rng: () => number) => Order
+
+/** Order policies a player might follow, each picking only what the range allows. */
+const ALL: Record<string, Policy> = {
+  gunner: (b) => (b.range === 'alongside' ? 'open' : 'round'),
+  runner: (b) => (b.range === 'far' ? 'flee' : 'open'),
+  kite: (b) =>
+    b.range === 'far'
+      ? b.enemy.rigging > 0.6
+        ? 'chain'
+        : 'round'
+      : b.range === 'near'
+        ? 'open'
+        : 'open',
+  hunter: (b) => (b.range === 'alongside' ? 'board' : b.enemy.rigging > 0.5 ? 'chain' : 'close'),
+  brawler: (b) => (b.range === 'far' ? 'close' : b.range === 'near' ? 'grape' : 'board'),
+  smart: (b, crew) => {
+    const strong = crew > b.enemy.sailors * 1.2
+    if (strong) return b.range === 'far' ? 'close' : b.range === 'near' ? 'grape' : 'board'
+    if (b.range === 'alongside') return 'open'
+    return b.enemy.rigging > 0.6 ? 'chain' : 'round'
+  },
+  random: (b, _, rng) => {
+    const orders = ordersAt(b.range)
+    return orders[Math.floor(rng() * orders.length)] ?? 'round'
+  },
 }
+
+const POLICIES: Record<string, Policy> = process.env.POL
+  ? Object.fromEntries(process.env.POL.split(',').map((k) => [k, ALL[k] as Policy]))
+  : ALL
+
+const FOES: NpcId[] = (process.env.FOES?.split(',') as NpcId[] | undefined) ?? [
+  ...PIRATE_IDS,
+  'fortuna',
+  'royal-navy',
+]
+
 it('battles', () => {
   const rng = createRng(42)
   const cases: [ShipTypeId, number, number][] = [
     ['hoy', 0, 6],
-    ['hoy', 2, 6],
     ['hoy', 2, 12],
     ['caravel', 6, 12],
     ['caravel', 6, 25],
-    ['flyboat', 4, 8],
-    ['fluyt', 0, 12],
-    ['fluyt', 6, 12],
     ['fluyt', 6, 25],
-    ['pinnace', 12, 25],
     ['pinnace', 12, 50],
-    ['xebec', 20, 60],
     ['xebec', 20, 120],
     ['frigate', 24, 130],
     ['galleon', 36, 220],
   ]
-  for (const pirate of PIRATE_IDS) {
-    console.log(`\n--- vs ${pirate} ${JSON.stringify(SHIP_ARMS[pirate])}`)
+  for (const foe of FOES) {
+    console.log(`\n--- vs ${foe}`)
     console.log(
-      'ship/guns/crew'.padEnd(22) +
-        'flee%'.padStart(6) +
-        Object.keys(pol)
-          .map((k) => k.padStart(24))
+      'ship/guns/crew'.padEnd(20) +
+        Object.keys(POLICIES)
+          .map((k) => k.padStart(26))
           .join(''),
     )
     for (const [type, cannons, sailors] of cases) {
-      const cols = Object.entries(pol).map(([, f]) => {
-        const N = 4000
+      const cols = Object.values(POLICIES).map((policy) => {
+        const N = 3000
         const ends: Record<string, number> = {}
         let hullLost = 0
+        let rounds = 0
         for (let i = 0; i < N; i++) {
-          let b = startBattle(pirate, rng)
+          let battle = startBattle(foe, rng)
           let ship = { type, hull: SHIP_TYPES[type].hull, cannons }
           let crew = { sailors }
-          let r = 0
-          while (!b.end) {
-            const o = fightRound({ battle: b, ship, crew, tactic: f(r++, rng) }, rng)
-            b = o.battle
+          while (!battle.end) {
+            const order = policy(battle, crew.sailors, rng)
+            const o = fightRound({ battle, ship, crew, order, speed: SHIP_TYPES[type].speed }, rng)
+            battle = o.battle
             ship = o.ship
             crew = o.crew
           }
-          ends[b.end!] = (ends[b.end!] ?? 0) + 1
+          ends[battle.end ?? 'none'] = (ends[battle.end ?? 'none'] ?? 0) + 1
           hullLost += SHIP_TYPES[type].hull - ship.hull
+          rounds += battle.log.length
         }
         const p = (k: string) => Math.round(((ends[k] ?? 0) / N) * 100)
-        return `W${p('captured') + p('sunk')}/L${p('beaten')}/D${p('withdrew')} h${Math.round((hullLost / N / SHIP_TYPES[type].hull) * 100)}%`.padStart(
-          24,
+        return `W${p('captured') + p('sunk')}/L${p('beaten')}/D${p('withdrew')}/E${p('escaped')} h${Math.round((hullLost / N / SHIP_TYPES[type].hull) * 100)} r${(rounds / N).toFixed(1)}`.padStart(
+          26,
         )
       })
-      const fc = Math.round(fleeChance(pirate, SHIP_TYPES[type].speed, { sailors }) * 100)
-      console.log(
-        `${type}/${cannons}/${sailors}`.padEnd(22) + String(fc).padStart(6) + cols.join(''),
-      )
+      console.log(`${type}/${cannons}/${sailors}`.padEnd(20) + cols.join(''))
     }
   }
 })

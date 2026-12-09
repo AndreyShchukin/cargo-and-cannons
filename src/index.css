@@ -392,6 +392,31 @@
 }
 
 /* A sea fight seen from afar: the gun flash winks between the puffs of smoke. */
+@keyframes battle-shift {
+  0%,
+  40% {
+    transform: translateX(0);
+  }
+  80%,
+  100% {
+    transform: translateX(var(--dx));
+  }
+}
+@keyframes battle-spin {
+  to {
+    transform: rotate(720deg);
+  }
+}
+@keyframes battle-sail-away-left {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-130px);
+    opacity: 0;
+  }
+}
 @keyframes battle-flash {
   0%,
   70%,
@@ -437,30 +462,6 @@
   }
   to {
     transform: translateX(30px);
-  }
-}
-@keyframes battle-advance {
-  0% {
-    transform: translateX(0);
-  }
-  30%,
-  72% {
-    transform: translateX(var(--dx));
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-@keyframes battle-dodge {
-  0% {
-    transform: translate(0, 0);
-  }
-  32%,
-  60% {
-    transform: translate(var(--dx), 3px);
-  }
-  100% {
-    transform: translate(0, 0);
   }
 }
 @keyframes battle-flash {
@@ -640,11 +641,16 @@
 .battle-cloud {
   animation: battle-cloud 30s ease-in-out infinite alternate;
 }
-.battle-advance {
-  animation: battle-advance 2.2s ease-in-out both;
+.battle-shift {
+  animation: battle-shift 2.2s ease-in-out both;
 }
-.battle-dodge {
-  animation: battle-dodge 2.2s ease-in-out both;
+.battle-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: battle-spin 0.5s linear infinite;
+}
+.battle-sail-away-left {
+  animation: battle-sail-away-left 4s ease-in 0.3s both;
 }
 .battle-flash,
 .battle-smoke {
@@ -707,8 +713,9 @@
   .battle-rock,
   .battle-swell,
   .battle-cloud,
-  .battle-advance,
-  .battle-dodge,
+  .battle-shift,
+  .battle-spin,
+  .battle-sail-away-left,
   .battle-smoke-rise,
   .battle-sink,
   .battle-sail-away,
@@ -717,6 +724,9 @@
   }
   .battle-fx {
     display: none;
+  }
+  .battle-shift {
+    transform: translateX(var(--dx));
   }
   .battle-float {
     animation: none;

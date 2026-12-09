@@ -167,3 +167,30 @@ describe('saves from before the bigger fleet', () => {
     expect(loaded?.fleet.map((ship) => ship.id)).toContain('royal-navy')
   })
 })
+
+describe('saves from before ranged battles', () => {
+  it('carries a battle saved mid-fight on at musket shot with whole sails', () => {
+    const game = createGame(6)
+    const oldBattle = {
+      foe: 'sale-rover',
+      round: 2,
+      maxRounds: 4,
+      aimed: true,
+      enemy: { hull: 50, cannons: 6, sailors: 30, aimed: false },
+      log: [
+        { ours: 'volley', theirs: 'manoeuvre', hullDealt: 10, hullTaken: 0, killed: 1, lost: 0 },
+      ],
+    }
+    const storage = memoryStorage()
+    storage.setItem(
+      SAVE_KEY,
+      JSON.stringify({ ...game, encounter: { foe: 'sale-rover', battle: oldBattle } }),
+    )
+    const battle = loadGame(storage)?.encounter?.battle
+    expect(battle?.range).toBe('near')
+    expect(battle?.rigging).toBe(1)
+    expect(battle?.enemy).toEqual({ hull: 50, cannons: 6, sailors: 30, rigging: 1 })
+    expect(battle?.log).toEqual([])
+    expect(battle?.round).toBe(2)
+  })
+})
