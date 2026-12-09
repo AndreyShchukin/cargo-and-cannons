@@ -69,6 +69,11 @@
   animation: map-port-pulse 2.2s ease-out infinite;
 }
 
+/* Under the port the map is hidden: nothing on it needs to move. */
+.map-still * {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-wave,
   .map-cloud,

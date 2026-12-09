@@ -2,9 +2,18 @@ import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
-import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import {
+  memo,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { screenFraction, viewBoxOf } from './mapView.ts'
-import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
+import { MAP_HEIGHT, MAP_WIDTH, project, unproject, type MapPoint } from './projection.ts'
+import { WAVE_SPOTS } from './seaDecor.ts'
 import { useMapView } from './useMapView.ts'
 import { MapAmbience } from './MapAmbience.tsx'
 import { Cartouche, CompassRose, Graticule, RhumbLines, ScaleBar } from './MapDecor.tsx'
@@ -13,11 +22,11 @@ import { ShipMarker } from './ShipMarker.tsx'
 import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './StatesLayer.tsx'
 import { portLabel } from './labels.ts'
 import { MapText } from './MapText.tsx'
-import { FogLayer } from './FogLayer.tsx'
+import { FogLayer, SIGHT_STEP } from './FogLayer.tsx'
 import { MapTooltip } from './MapTooltip.tsx'
 import type { Spot } from './tooltipPlacement.ts'
 import { MAP_CURSOR, PICK_CURSOR } from './cursors.ts'
-import { isExplored, type FogMask } from '../../engine/fog.ts'
+import { exploredCells, isExploredCell, type FogMask } from '../../engine/fog.ts'
 import type { NpcId } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
@@ -53,6 +62,14 @@ type SeaMapProps = {
   onPickNpc?: (id: NpcId) => void
   /** Where warships and pirates fought at the end of the day, in sight of the player. */
   battles?: readonly MapPoint[]
+  /** Hidden under the port: every animation on the map holds still. */
+  isStill?: boolean
+}
+
+/** Wave marks only in waters the player has seen; with no fog, all of them. */
+const visibleWaves = (cells: Uint8Array | undefined): readonly MapPoint[] => {
+  if (cells === undefined) return WAVE_SPOTS
+  return WAVE_SPOTS.filter((spot) => isExploredCell(cells, unproject(spot)))
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
@@ -77,6 +94,7 @@ export const SeaMap = ({
   renderNpcTooltip,
   onPickNpc,
   battles = [],
+  isStill = false,
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
@@ -85,6 +103,14 @@ export const SeaMap = ({
   const { view, isZoomed, zoomIn, zoomOut, reset, handlers } = useMapView(svgRef, ship.at)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
   const npcTooltipAt = shownNpc && screenFraction(view, shownNpc.at)
+  const sightX = Math.round(ship.at.x / SIGHT_STEP) * SIGHT_STEP
+  const sightY = Math.round(ship.at.y / SIGHT_STEP) * SIGHT_STEP
+  const sight = useMemo(() => ({ x: sightX, y: sightY }), [sightX, sightY])
+  const cells = useMemo(
+    () => (explored !== undefined ? exploredCells(explored) : undefined),
+    [explored],
+  )
+  const waves = useMemo(() => visibleWaves(cells), [cells])
   /** The mouse over the map, in pixels; kept without re-rendering the chart. */
   const pointer = useRef<Spot | undefined>(undefined)
 
@@ -108,16 +134,17 @@ export const SeaMap = ({
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden bg-[#3a2a1c]"
+      className={`relative h-full w-full overflow-hidden bg-[#3a2a1c] ${isStill ? 'map-still' : ''}`}
       onPointerMove={notePointer}
       onPointerDown={notePointer}
       onPointerLeave={() => (pointer.current = undefined)}
     >
+      <StaticChart viewBox={viewBoxOf(view)} explored={explored} sight={sight} />
       <svg
         ref={svgRef}
         viewBox={viewBoxOf(view)}
-        className="block h-full w-full touch-none select-none"
-        style={{ cursor: MAP_CURSOR }}
+        className="absolute inset-0 block h-full w-full touch-none select-none"
+        style={{ cursor: MAP_CURSOR, willChange: 'transform' }}
         role="img"
         aria-label="Карта морів Європи"
         fontFamily={MAP_FONT}
@@ -125,37 +152,12 @@ export const SeaMap = ({
         onClick={clickOnMap}
       >
         <defs>
-          <clipPath id={SHEET_CLIP}>
+          <clipPath id={LIVE_CLIP}>
             <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
           </clipPath>
         </defs>
-        {/* the sheet: nothing drawn on it spills onto the table around it */}
-        <g clipPath={`url(#${SHEET_CLIP})`}>
-          <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
-          <image
-            href={basemapUrl}
-            width={MAP_WIDTH}
-            height={MAP_HEIGHT}
-            preserveAspectRatio="none"
-          />
-          <Graticule />
-          <RhumbLines />
-          <StatesLayer />
-          <MapAmbience />
-          <path
-            d={COASTLINE_PATH}
-            fill="none"
-            stroke={MAP_INK.brown}
-            strokeWidth="0.7"
-            strokeLinejoin="round"
-          />
-          <NatureLabels />
-          <StateLabels />
-          <CapitalMarkers />
-          {explored !== undefined && <FogLayer explored={explored} sight={ship.at} />}
-          <CompassRose />
-          <ScaleBar />
-          <Cartouche />
+        <g clipPath={`url(#${LIVE_CLIP})`}>
+          <MapAmbience waves={waves} />
           {path && (
             <polyline
               points={pathPoints(path)}
@@ -176,7 +178,7 @@ export const SeaMap = ({
               isCurrent={portId === currentPortId}
               isSelected={portId === selectedPortId}
               hasWorkshop={workshopPortIds.includes(portId)}
-              isRumour={explored !== undefined && !isExplored(explored, PORT_POSITIONS[portId])}
+              isRumour={cells !== undefined && !isExploredCell(cells, PORT_POSITIONS[portId])}
               onSelect={onSelectPort}
               onHover={onHoverPort}
             />
@@ -220,9 +222,58 @@ export const SeaMap = ({
   )
 }
 
-/** An inked cross where the ship is bound in open water, as on a chart. */
 const SHEET_CLIP = 'map-sheet'
+const LIVE_CLIP = 'map-live'
 
+type StaticChartProps = {
+  viewBox: string
+  explored: FogMask | undefined
+  sight: MapPoint | undefined
+}
+
+/**
+ * Everything on the chart that does not move: the sheet, coasts, borders,
+ * names and fog. It sits under the live layer and is redrawn only when the
+ * view or the fog changes, never because a wave or the ship moved.
+ */
+const StaticChart = memo(({ viewBox, explored, sight }: StaticChartProps) => (
+  <svg
+    viewBox={viewBox}
+    className="pointer-events-none absolute inset-0 block h-full w-full select-none"
+    aria-hidden="true"
+    fontFamily={MAP_FONT}
+  >
+    <defs>
+      <clipPath id={SHEET_CLIP}>
+        <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
+      </clipPath>
+    </defs>
+    {/* the sheet: nothing drawn on it spills onto the table around it */}
+    <g clipPath={`url(#${SHEET_CLIP})`}>
+      <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
+      <image href={basemapUrl} width={MAP_WIDTH} height={MAP_HEIGHT} preserveAspectRatio="none" />
+      <Graticule />
+      <RhumbLines />
+      <StatesLayer />
+      <path
+        d={COASTLINE_PATH}
+        fill="none"
+        stroke={MAP_INK.brown}
+        strokeWidth="0.7"
+        strokeLinejoin="round"
+      />
+      <NatureLabels />
+      <StateLabels />
+      <CapitalMarkers />
+      {explored !== undefined && <FogLayer explored={explored} sight={sight} />}
+      <CompassRose />
+      <ScaleBar />
+      <Cartouche />
+    </g>
+  </svg>
+))
+
+/** An inked cross where the ship is bound in open water, as on a chart. */
 const DestinationMark = ({ at }: { at: MapPoint }) => (
   <g
     transform={`translate(${at.x} ${at.y})`}

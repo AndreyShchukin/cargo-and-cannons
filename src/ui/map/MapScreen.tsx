@@ -107,6 +107,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
   return (
     <section className="relative h-full w-full">
       <SeaMap
+        isStill={sea.isPortShown}
         currentPortId={currentPortId}
         selectedPortId={portOf(target)}
         path={path}
