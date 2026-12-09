@@ -1,26 +1,47 @@
+import type { ReactNode } from 'react'
+import { OFFICER_ROLES, OFFICERS, SAILOR_HIRE_PRICE, type OfficerRole } from '../data/crew.ts'
 import { GOODS } from '../data/goods.ts'
+import { SHIP_TYPES } from '../data/ships.ts'
+import {
+  dailyWages,
+  maxHirable,
+  officerAdvance,
+  officerInTavern,
+  sailorsLeft,
+  type Officer,
+} from '../engine/crew.ts'
 import { PORT_FROM, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { RUMOUR_PRICE, sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
 import type { GameState } from '../state/game.ts'
-import { formatDays, formatPercent, formatPrice } from './format.ts'
+import { formatAmount, formatDays, formatPercent, formatPrice } from './format.ts'
 import { Coin, GoodIcon } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
-import { GAIN_TEXT, SEAL_BUTTON } from './theme.ts'
+import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
+
+/** What the player can do about the crew in a tavern. */
+export type CrewActions = {
+  hireSailors: (quantity: number) => void
+  dismissSailors: (quantity: number) => void
+  hireOfficer: () => void
+  dismissOfficer: (role: OfficerRole) => void
+}
 
 type TavernPanelProps = {
   game: GameState
   portId: PortId
   onHearRumour: (about: PortId) => void
+  crewActions: CrewActions
 }
 
 /** Foreign sailors at their tables: buy them a round and hear what goods cost back home. */
-export const TavernPanel = ({ game, portId, onHearRumour }: TavernPanelProps) => (
+export const TavernPanel = ({ game, portId, onHearRumour, crewActions }: TavernPanelProps) => (
   <section className="flex flex-col gap-3 font-sans">
     <p className="font-serif text-stone-700 italic">
-      У задимленій залі гамір, пахне вином і смолою. За столами сидять моряки з інших портів.
-      Пригости їх, і вони розкажуть, почому там товари.
+      У задимленій залі гамір, пахне вином і смолою. Тут наймають матросів, а за столами сидять
+      моряки з інших портів: пригости їх, і вони розкажуть, почому там товари.
     </p>
+    <CrewCard game={game} portId={portId} actions={crewActions} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {sailorsIn(portId, game.day).map((about) => (
         <SailorTable
@@ -136,4 +157,159 @@ const TipList = ({ title, tips, empty }: TipListProps) => (
       </ul>
     )}
   </div>
+)
+
+const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
+
+const SMALL_BUTTON = `inline-flex h-9 min-w-9 items-center justify-center gap-1 whitespace-nowrap ${INK_BUTTON}`
+
+type CrewCardProps = { game: GameState; portId: PortId; actions: CrewActions }
+
+/** Hands aboard and in the tavern, the officers, and the daily wages. */
+const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
+  const { crew, ship, player, day } = game
+  const { min, max } = SHIP_TYPES[ship.type].crew
+  const left = sailorsLeft(crew, portId, day)
+  const hirable = maxHirable(player, crew, ship.type, portId, day)
+  const isShort = crew.sailors < min
+  const candidate = officerInTavern(portId, day)
+  return (
+    <article className={CARD}>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="font-serif text-lg font-semibold text-stone-900">Команда</h3>
+        <p className="text-xs text-stone-500">
+          Платня {formatAmount(dailyWages(crew))} дукатів на день
+        </p>
+      </header>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="w-16 shrink-0 text-stone-500">Матроси</span>
+        <button
+          type="button"
+          onClick={() => actions.dismissSailors(1)}
+          disabled={crew.sailors === 0}
+          aria-label="Списати матроса на берег"
+          className={SMALL_BUTTON}
+        >
+          −
+        </button>
+        <span className={`w-12 text-center font-semibold tabular-nums ${isShort ? LOSS_TEXT : ''}`}>
+          {crew.sailors}/{max}
+        </span>
+        <button
+          type="button"
+          onClick={() => actions.hireSailors(1)}
+          disabled={hirable < 1}
+          aria-label={`Найняти матроса за ${SAILOR_HIRE_PRICE}`}
+          className={SMALL_BUTTON}
+        >
+          +
+          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+            <Coin className="h-3.5 w-3.5" />
+            {SAILOR_HIRE_PRICE}
+          </span>
+        </button>
+        {isShort && hirable > 0 && (
+          <button
+            type="button"
+            onClick={() => actions.hireSailors(Math.min(hirable, min - crew.sailors))}
+            className={SMALL_BUTTON}
+          >
+            До {Math.min(min, crew.sailors + hirable)}
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-stone-500">
+        {isShort
+          ? `Потрібно щонайменше ${min}, інакше корабель іде повільніше. `
+          : `Мінімум для корабля ${min}. `}
+        Охочих у таверні сьогодні: {left}.
+      </p>
+      <ul className="flex flex-col gap-2 empty:hidden">
+        {OFFICER_ROLES.map((role) => {
+          const aboard = crew[role]
+          return aboard ? (
+            <OfficerRow
+              key={role}
+              officer={aboard}
+              action={
+                <button
+                  type="button"
+                  onClick={() => actions.dismissOfficer(role)}
+                  className={SMALL_BUTTON}
+                >
+                  Звільнити
+                </button>
+              }
+            />
+          ) : null
+        })}
+        {candidate && !crew[candidate.role] && (
+          <OfficerRow
+            officer={candidate}
+            isCandidate
+            action={
+              <button
+                type="button"
+                onClick={actions.hireOfficer}
+                disabled={player.gold < officerAdvance(candidate.role)}
+                className={SMALL_BUTTON}
+              >
+                Найняти
+                <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+                  <Coin className="h-3.5 w-3.5" />
+                  {officerAdvance(candidate.role)}
+                </span>
+              </button>
+            }
+          />
+        )}
+      </ul>
+      {!candidate && (
+        <p className="text-xs text-stone-500 italic">
+          Штурманів і купців, що шукають корабель, сьогодні тут немає. Завтра можуть з’явитися.
+        </p>
+      )}
+    </article>
+  )
+}
+
+type OfficerRowProps = { officer: Officer; isCandidate?: boolean; action: ReactNode }
+
+const OfficerRow = ({ officer, isCandidate = false, action }: OfficerRowProps) => {
+  const spec = OFFICERS[officer.role]
+  return (
+    <li className="flex items-center gap-3 rounded border border-amber-900/20 bg-[#f4e9cc]/60 p-2">
+      <OfficerIcon role={officer.role} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm">
+          <span className="font-semibold text-stone-900">{spec.title}</span>{' '}
+          <span className="text-stone-600">{officer.name}</span>
+        </p>
+        <p className="text-xs text-stone-500">
+          {isCandidate ? 'Шукає корабель. ' : ''}
+          {spec.effect}. {spec.wage} дукатів на день.
+        </p>
+      </div>
+      {action}
+    </li>
+  )
+}
+
+/** A compass for the navigator, scales for the merchant, in walnut ink. */
+const OfficerIcon = ({ role }: { role: OfficerRole }) => (
+  <svg viewBox="-12 -12 24 24" className="h-9 w-9 shrink-0" aria-hidden="true">
+    <circle r="11" fill="#efe1bd" stroke="#5a3a1c" strokeWidth="1" />
+    {role === 'navigator' ? (
+      <g stroke="#5a3a1c" strokeWidth="1" fill="none">
+        <circle r="7" />
+        <path d="M0 -8 L2 0 L0 8 L-2 0 Z" fill="#5a3a1c" />
+        <path d="M-8 0 L0 -2 L8 0 L0 2 Z" fill="#a0784a" stroke="none" />
+      </g>
+    ) : (
+      <g stroke="#5a3a1c" strokeWidth="1" fill="none" strokeLinecap="round">
+        <path d="M0 -7 V7 M-5 7 H5 M-7 -4 H7" />
+        <path d="M-7 -4 L-9 2 H-5 Z M7 -4 L5 2 H9 Z" fill="#a0784a" />
+      </g>
+    )}
+  </svg>
 )

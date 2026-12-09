@@ -1,3 +1,4 @@
+import { OFFICER_ROLES, OFFICERS } from '../data/crew.ts'
 import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import {
   CANNON_BUYBACK_SHARE,
@@ -165,12 +166,33 @@ const OwnShip = ({ game, onBuyCannons, onSellCannons, onRepair }: ShipyardPanelP
           onSellCannons={onSellCannons}
           onRepair={onRepair}
         />
+        <CrewLine game={game} />
         <p className="text-xs text-stone-500">
           Утримання {formatAmount(dailyUpkeep(type.id))} дукатів на день. Верф дасть за нього в
           залік {formatAmount(tradeInValue(game.ship))} дукатів.
         </p>
       </div>
     </article>
+  )
+}
+
+/** Who sails her and how fast that makes her; the crew is hired in the tavern. */
+const CrewLine = ({ game }: { game: GameState }) => {
+  const { crew, ship } = game
+  const { min, max } = SHIP_TYPES[ship.type].crew
+  const officers = OFFICER_ROLES.flatMap((role) => {
+    const officer = crew[role]
+    return officer ? [`${OFFICERS[role].title.toLowerCase()} ${officer.name}`] : []
+  })
+  return (
+    <p className="text-sm text-stone-700">
+      <span className="text-stone-500">Команда </span>
+      <span className={`font-semibold tabular-nums ${crew.sailors < min ? LOSS_TEXT : ''}`}>
+        {crew.sailors}
+      </span>{' '}
+      з {min}–{max} матросів{officers.length > 0 ? `, ${officers.join(', ')}` : ''}. Іде{' '}
+      {formatAmount(game.shipSpeed)} миль на день.
+    </p>
   )
 }
 

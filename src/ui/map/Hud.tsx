@@ -2,7 +2,9 @@ import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
-import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../../data/crew.ts'
+import { SHIP_TYPES } from '../../data/ships.ts'
 import { DayClock } from './DayClock.tsx'
 import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
 
@@ -69,6 +71,19 @@ export const Hud = ({
           {formatAmount(cargoLoad(player))}/{formatAmount(player.holdCapacity)}
         </span>
       </button>
+      <p className={ITEM} title={crewTitle(game)}>
+        <span className={LABEL}>Команда</span>
+        <span className={`text-lg font-bold tabular-nums ${isShortHanded(game) ? LOSS_TEXT : ''}`}>
+          {game.crew.sailors}
+        </span>
+        {OFFICER_ROLES.map((role) =>
+          game.crew[role] ? (
+            <span key={role} className="text-xs text-stone-600">
+              {OFFICER_MARK[role]}
+            </span>
+          ) : null,
+        )}
+      </p>
       {portId && (
         <button type="button" onClick={onOpenPort} className={`${SEAL_BUTTON} px-3! py-1! text-sm`}>
           ⚓ {PORTS[portId].name}: зайти в порт
@@ -108,3 +123,21 @@ const TimeControls = ({ clock }: { clock: Clock }) => (
     </button>
   </span>
 )
+
+/** Short marks for the officers aboard, beside the crew count. */
+const OFFICER_MARK = { navigator: 'штурм.', merchant: 'купець' } as const satisfies Record<
+  OfficerRole,
+  string
+>
+
+const isShortHanded = (game: GameState): boolean =>
+  game.crew.sailors < SHIP_TYPES[game.ship.type].crew.min
+
+const crewTitle = (game: GameState): string => {
+  const { min, max } = SHIP_TYPES[game.ship.type].crew
+  const officers = OFFICER_ROLES.flatMap((role) => {
+    const officer = game.crew[role]
+    return officer ? [`${OFFICERS[role].title}: ${officer.name}`] : []
+  })
+  return [`Матросів ${game.crew.sailors} з ${min}–${max}`, ...officers].join('. ')
+}

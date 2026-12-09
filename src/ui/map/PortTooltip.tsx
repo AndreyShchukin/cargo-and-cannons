@@ -5,7 +5,7 @@ import { PORT_STATE, STATES } from '../../data/states.ts'
 import { workshopsIn } from '../../data/workshops.ts'
 import { buyCost, sellRevenue, type PortStocks } from '../../engine/market.ts'
 import { dailyOutput, daysOfInputLeft, ownsWorkshop, warehouseIn } from '../../engine/production.ts'
-import { TRADE_SPREAD } from '../../engine/trade.ts'
+import { tradeTerms } from '../../engine/crew.ts'
 import { dockedPort, planVoyage, toPort, type GameState } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice, formatSignedDucats } from '../format.ts'
 import { Coin, GoodIcon } from '../GoodIcon.tsx'
@@ -69,9 +69,10 @@ const knownPrices = (game: GameState, portId: PortId, isHere: boolean): Prices |
   const stocks: PortStocks | undefined = isHere ? game.market[portId] : sighting?.stocks
   if (!stocks) return undefined
   const daysAgo = isHere || !sighting ? 0 : game.day - sighting.day
+  const terms = tradeTerms(game.crew)
   return {
-    buy: (goodId) => buyCost(goodId, stocks[goodId], 1),
-    sell: (goodId) => sellRevenue(goodId, stocks[goodId], 1) * (1 - TRADE_SPREAD),
+    buy: (goodId) => buyCost(goodId, stocks[goodId], 1) * (1 - terms.buyDiscount),
+    sell: (goodId) => sellRevenue(goodId, stocks[goodId], 1) * (1 - terms.spread),
     note: isHere
       ? 'Ціни сьогоднішні'
       : `Ціни з останнього візиту: ${daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`}`,

@@ -143,6 +143,7 @@ describe('the shipyard in the game', () => {
     game = {
       ...game,
       player: { ...game.player, gold: 100_000 },
+      crew: { sailors: SHIP_TYPES.caravel.crew.min },
       yards: { ...game.yards, lisbon: { stock: ['caravel'], restockDay: 50 } },
     }
     const bought = buyShipHere(game, 'caravel')
@@ -208,6 +209,7 @@ describe('cannons, repairs and upkeep', () => {
     const broke = payUpkeep(rich(0), ship)
     expect(broke.ship.hull).toBe(SHIP_TYPES.galleon.hull - 1)
     const game = createGame(3)
-    expect(passDay(game).state.player.gold).toBe(game.player.gold - dailyUpkeep('hoy'))
+    const wages = game.crew.sailors
+    expect(passDay(game).state.player.gold).toBe(game.player.gold - dailyUpkeep('hoy') - wages)
   })
 })

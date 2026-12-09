@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { buyCost, sellRevenue } from '../engine/market.ts'
-import { TRADE_SPREAD, maxBuyable, maxSellable, quoteBuy, quoteSell } from '../engine/trade.ts'
+import { maxBuyable, maxSellable, quoteBuy, quoteSell } from '../engine/trade.ts'
+import { tradeTerms } from '../engine/crew.ts'
 import type { PortId } from '../data/ports.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatPercent, formatPrice } from './format.ts'
@@ -71,10 +72,11 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
   const lot = player.cargo[goodId]
   const good = GOODS[goodId]
 
-  const unitBuyPrice = buyCost(goodId, stock, 1)
-  const unitSellPrice = sellRevenue(goodId, stock, 1) * (1 - TRADE_SPREAD)
+  const terms = tradeTerms(game.crew)
+  const unitBuyPrice = buyCost(goodId, stock, 1) * (1 - terms.buyDiscount)
+  const unitSellPrice = sellRevenue(goodId, stock, 1) * (1 - terms.spread)
   const quantity = parseQuantity(quantityText)
-  const buyLimit = maxBuyable(market, player, portId, goodId)
+  const buyLimit = maxBuyable(market, player, portId, goodId, terms)
   const sellLimit = maxSellable(player, goodId)
   const canBuy = quantity > 0 && quantity <= buyLimit
   const canSell = quantity > 0 && quantity <= sellLimit
@@ -174,7 +176,7 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
             {canBuy && (
               <span className="inline-flex items-center gap-1 text-xs opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
-                {formatPrice(quoteBuy(market, portId, goodId, quantity))}
+                {formatPrice(quoteBuy(market, portId, goodId, quantity, terms))}
               </span>
             )}
           </span>
@@ -190,7 +192,7 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
             {canSell && (
               <span className="inline-flex items-center gap-1 text-xs opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
-                {formatPrice(quoteSell(market, portId, goodId, quantity))}
+                {formatPrice(quoteSell(market, portId, goodId, quantity, terms))}
               </span>
             )}
           </span>

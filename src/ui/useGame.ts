@@ -5,6 +5,8 @@ import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
+import type { CrewError } from '../engine/crew.ts'
+import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import type { PortId } from '../data/ports.ts'
@@ -13,6 +15,11 @@ import {
   buyGoods,
   buyWorkshopHere,
   hearRumour,
+  hireSailorsHere,
+  dismissSailorsHere,
+  hireOfficerHere,
+  dismissOfficerHere,
+  type CrewOutcome,
   buyShipHere,
   buyCannonsHere,
   sellCannonsHere,
@@ -87,6 +94,22 @@ const REFIT_ERROR_TEXT = {
   'hull-sound': 'Корпус цілий, лагодити нічого.',
   'at-sea': 'Верф є лише в порту.',
 } as const satisfies Record<CannonError | RepairError | AtSeaError, string>
+
+const CREW_ERROR_TEXT = {
+  'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
+  'no-berths': 'На кораблі немає стільки вільних місць для матросів.',
+  'no-sailors-left': 'Стільки охочих у таверні сьогодні немає.',
+  'not-enough-sailors': 'Стільки матросів на борту немає.',
+  'not-enough-gold': 'Не вистачає грошей.',
+  'no-such-officer': 'Такого офіцера тут немає.',
+  'already-aboard': 'Такий офіцер у тебе вже є.',
+  'at-sea': 'Таверна є лише в порту.',
+} as const satisfies Record<CrewError | AtSeaError, string>
+
+const desertionNotice = (deserted: number): Notice => ({
+  tone: 'loss',
+  text: `Платні немає: ${formatAmount(deserted)} матр. зійшли на берег, а офіцери пішли.`,
+})
 
 const STORAGE_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
@@ -278,6 +301,37 @@ export const useGame = () => {
       ),
   }
 
+  const applyCrew = (outcome: CrewOutcome, success: (state: GameState) => string) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: CREW_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state)
+    setNotice({ tone: 'info', text: success(outcome.state) })
+  }
+
+  const crew = {
+    hireSailors: (quantity: number) =>
+      applyCrew(
+        hireSailorsHere(game, quantity),
+        (state) => `Найнято ${formatAmount(quantity)}. Матросів на борту: ${state.crew.sailors}.`,
+      ),
+    dismissSailors: (quantity: number) =>
+      applyCrew(
+        dismissSailorsHere(game, quantity),
+        (state) => `Списано на берег. Матросів на борту: ${state.crew.sailors}.`,
+      ),
+    hireOfficer: () =>
+      applyCrew(hireOfficerHere(game), (state) => {
+        const officer = OFFICER_ROLES.map((role) => state.crew[role]).find(
+          (each) => each && !game.crew[each.role],
+        )
+        return `${officer?.name ?? 'Офіцер'} тепер у твоїй команді.`
+      }),
+    dismissOfficer: (role: OfficerRole) =>
+      applyCrew(dismissOfficerHere(game, role), () => `${OFFICERS[role].title} зійшов на берег.`),
+  }
+
   const nextDay = () => {
     const { state, made } = passDay(game)
     setGame(state)
@@ -306,10 +360,13 @@ export const useGame = () => {
   /** One day for the world, called by the clock; under way the ship sails it too. */
   const sailOneDay = () => {
     if (!game.voyage) {
-      setGame(passDay(game).state)
+      const day = passDay(game)
+      setGame(day.state)
+      if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
-    const { state, made, arrived } = sailDay(game)
+    const { state, made, arrived, deserted } = sailDay(game)
+    if (deserted > 0) setNotice(desertionNotice(deserted))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
     setGame(state)
@@ -381,6 +438,7 @@ export const useGame = () => {
     take,
     nextDay,
     shipyard,
+    crew,
     sea: {
       dayFraction,
       speed,

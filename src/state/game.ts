@@ -1,7 +1,22 @@
 import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import type { GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
-import { HOME_WATERS_RANGE, SIGHT_RANGE, STARTING_SHIP_SPEED } from '../data/player.ts'
+import { HOME_WATERS_RANGE, SIGHT_RANGE } from '../data/player.ts'
+import type { OfficerRole } from '../data/crew.ts'
+import {
+  createCrew,
+  dismissOfficer,
+  dismissSailors,
+  fitCrew,
+  hireOfficer,
+  hireSailors,
+  payWages,
+  shipSpeedWith,
+  tradeTerms,
+  type Crew,
+  type CrewError,
+  type CrewResult,
+} from '../engine/crew.ts'
 import { createFog, revealAlong, revealAround, type FogMask } from '../engine/fog.ts'
 import {
   advanceMarketDay,
@@ -30,7 +45,7 @@ import {
   type ShipyardError,
   type Yards,
 } from '../engine/shipyard.ts'
-import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
+import type { ShipTypeId } from '../data/ships.ts'
 import {
   addReports,
   buyWorkshop,
@@ -60,7 +75,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 7
+export const GAME_STATE_VERSION = 8
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -78,8 +93,10 @@ export type GameState = {
   estate: Estate
   /** The player's ship; her speed and hold are copied into `shipSpeed` and the player's hold. */
   ship: OwnedShip
-  /** Nautical miles per day at sea. */
+  /** Nautical miles per day at sea, for this ship with this crew. */
   shipSpeed: number
+  /** Sailors and officers aboard. */
+  crew: Crew
   /** Ships ready for sale at each port's yard. */
   yards: Yards
   /** A ship being built for the player, if any. */
@@ -122,6 +139,8 @@ export type SailDayOutcome = {
   made: ProductionReport
   /** Set on the day the ship reaches its destination. */
   arrived: Location | undefined
+  /** Sailors who walked off unpaid that day. */
+  deserted: number
 }
 
 export type SailOutcome =
@@ -143,13 +162,20 @@ export type TradeOutcome =
 
 export type EstateOutcome<E> = { ok: true; state: GameState } | { ok: false; error: E | AtSeaError }
 
-export type DayOutcome = { state: GameState; made: ProductionReport }
+export type DayOutcome = {
+  state: GameState
+  made: ProductionReport
+  /** Sailors who walked off unpaid that day. */
+  deserted: number
+}
 
 export const createGame = (seed: number): GameState => {
   const [{ fleet, yards }, rngState] = withRng(seed >>> 0, (rng) => ({
     fleet: createFleet(rng),
     yards: createYards(1, rng),
   }))
+  const ship = createShip()
+  const crew = createCrew(ship.type)
   return {
     version: GAME_STATE_VERSION,
     day: 1,
@@ -157,8 +183,9 @@ export const createGame = (seed: number): GameState => {
     market: createMarket(),
     player: createPlayer(),
     estate: createEstate(),
-    ship: createShip(),
-    shipSpeed: STARTING_SHIP_SPEED,
+    ship,
+    shipSpeed: shipSpeedWith(crew, ship.type),
+    crew,
     yards,
     seenMarkets: {},
     explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
@@ -183,7 +210,8 @@ const trade =
     const portId = dockedPort(state)
     if (!portId) return { ok: false, error: 'at-sea' }
     const { market, player } = state
-    const result = execute({ market, player, portId, goodId, quantity })
+    const terms = tradeTerms(state.crew)
+    const result = execute({ market, player, portId, goodId, quantity, terms })
     if (!result.ok) return result
     return {
       ok: true,
@@ -210,11 +238,12 @@ export const passDay = (state: GameState): DayOutcome => {
     yards: advanceYards(state.yards, day, rng),
   }))
   const { estate, made } = produceDay(state.estate)
-  const { player, ship } = payUpkeep(state.player, state.ship)
-  return {
-    state: { ...state, day, market, fleet, yards, rngState, estate, player, ship },
-    made,
-  }
+  const upkept = payUpkeep(state.player, state.ship)
+  const { ship } = upkept
+  const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
+  const { player, crew, deserted } = paid
+  const next = { ...state, day, market, fleet, yards, rngState, estate, player, ship, crew }
+  return { state: { ...next, shipSpeed: shipSpeedWith(crew, ship.type) }, made, deserted }
 }
 
 export const advanceDay = (state: GameState): GameState => passDay(state).state
@@ -279,12 +308,54 @@ export type ShipyardOutcome =
   | { ok: true; state: GameState; deal?: ShipDeal }
   | { ok: false; error: ShipyardError | AtSeaError }
 
-const withShip = (state: GameState, player: Player, ship: OwnedShip): GameState => ({
-  ...state,
-  player,
-  ship,
-  shipSpeed: SHIP_TYPES[ship.type].speed,
-})
+const withShip = (state: GameState, player: Player, ship: OwnedShip): GameState => {
+  const crew = fitCrew(state.crew, ship.type)
+  return { ...state, player, ship, crew, shipSpeed: shipSpeedWith(crew, ship.type) }
+}
+
+export type CrewOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: CrewError | AtSeaError }
+
+const withCrew = (state: GameState, result: CrewResult): CrewOutcome =>
+  result.ok
+    ? {
+        ok: true,
+        state: {
+          ...state,
+          player: result.player,
+          crew: result.crew,
+          shipSpeed: shipSpeedWith(result.crew, state.ship.type),
+        },
+      }
+    : result
+
+/** Sign on sailors from this port's tavern. */
+export const hireSailorsHere = (state: GameState, quantity: number): CrewOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const { player, crew, ship, day } = state
+  return withCrew(state, hireSailors({ player, crew, type: ship.type, portId, day, quantity }))
+}
+
+/** Put sailors ashore in this port. */
+export const dismissSailorsHere = (state: GameState, quantity: number): CrewOutcome => {
+  if (!dockedPort(state)) return { ok: false, error: 'at-sea' }
+  return withCrew(state, dismissSailors(state.player, state.crew, quantity))
+}
+
+/** Sign on the officer sitting in this port's tavern today. */
+export const hireOfficerHere = (state: GameState): CrewOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  return withCrew(state, hireOfficer(state.player, state.crew, portId, state.day))
+}
+
+/** Let an officer go in this port. */
+export const dismissOfficerHere = (state: GameState, role: OfficerRole): CrewOutcome => {
+  if (!dockedPort(state)) return { ok: false, error: 'at-sea' }
+  return withCrew(state, dismissOfficer(state.player, state.crew, role))
+}
 
 /** Buy a ship this port's yard has ready, trading in the old one. */
 export const buyShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome => {
@@ -446,6 +517,7 @@ export const sailDay = (state: GameState): SailDayOutcome => {
       state: { ...rest, explored, location: voyage.destination },
       made: passed.made,
       arrived: voyage.destination,
+      deserted: passed.deserted,
     }
   }
   return {
@@ -457,6 +529,7 @@ export const sailDay = (state: GameState): SailDayOutcome => {
     },
     made: passed.made,
     arrived: undefined,
+    deserted: passed.deserted,
   }
 }
 

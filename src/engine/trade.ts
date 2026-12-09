@@ -9,6 +9,16 @@ import { buyCost, sellRevenue, setStock, type MarketState } from './market.ts'
  */
 export const TRADE_SPREAD = 0.05
 
+/** The prices a player gets: a merchant aboard buys cheaper and loses less when selling. */
+export type TradeTerms = {
+  /** Share knocked off what the player pays. */
+  buyDiscount: number
+  /** Share the port keeps when it buys from the player. */
+  spread: number
+}
+
+export const STANDARD_TERMS: TradeTerms = { buyDiscount: 0, spread: TRADE_SPREAD }
+
 export type CargoLot = {
   quantity: number
   /** Weighted average price paid per unit; 0 when the lot is empty. */
@@ -36,6 +46,7 @@ export type TradeOrder = {
   portId: PortId
   goodId: GoodId
   quantity: number
+  terms?: TradeTerms
 }
 
 export type TradeResult =
@@ -97,7 +108,8 @@ export const quoteBuy = (
   portId: PortId,
   goodId: GoodId,
   quantity: number,
-): number => Math.ceil(buyCost(goodId, market[portId][goodId], quantity))
+  terms: TradeTerms = STANDARD_TERMS,
+): number => Math.ceil(buyCost(goodId, market[portId][goodId], quantity) * (1 - terms.buyDiscount))
 
 /** Gold the player receives for `quantity` units, after the spread, rounded down. */
 export const quoteSell = (
@@ -105,7 +117,8 @@ export const quoteSell = (
   portId: PortId,
   goodId: GoodId,
   quantity: number,
-): number => Math.floor(sellRevenue(goodId, market[portId][goodId], quantity) * (1 - TRADE_SPREAD))
+  terms: TradeTerms = STANDARD_TERMS,
+): number => Math.floor(sellRevenue(goodId, market[portId][goodId], quantity) * (1 - terms.spread))
 
 export const isValidQuantity = (quantity: number): boolean =>
   Number.isInteger(quantity) && quantity > 0
@@ -116,13 +129,14 @@ export const maxBuyable = (
   player: Player,
   portId: PortId,
   goodId: GoodId,
+  terms: TradeTerms = STANDARD_TERMS,
 ): number => {
   let low = 0
   let high = Math.min(freeHoldSpace(player), availableStock(market, portId, goodId))
   // Cost grows with quantity, so binary-search the largest affordable lot.
   while (low < high) {
     const mid = Math.ceil((low + high) / 2)
-    if (quoteBuy(market, portId, goodId, mid) <= player.gold) low = mid
+    if (quoteBuy(market, portId, goodId, mid, terms) <= player.gold) low = mid
     else high = mid - 1
   }
   return low
@@ -140,8 +154,8 @@ const buyError = (order: TradeOrder, total: number): TradeError | undefined => {
 }
 
 export const buy = (order: TradeOrder): TradeResult => {
-  const { market, player, portId, goodId, quantity } = order
-  const total = isValidQuantity(quantity) ? quoteBuy(market, portId, goodId, quantity) : 0
+  const { market, player, portId, goodId, quantity, terms } = order
+  const total = isValidQuantity(quantity) ? quoteBuy(market, portId, goodId, quantity, terms) : 0
   const error = buyError(order, total)
   if (error) return { ok: false, error }
 
@@ -156,12 +170,12 @@ export const buy = (order: TradeOrder): TradeResult => {
 }
 
 export const sell = (order: TradeOrder): TradeResult => {
-  const { market, player, portId, goodId, quantity } = order
+  const { market, player, portId, goodId, quantity, terms } = order
   if (!isValidQuantity(quantity)) return { ok: false, error: 'invalid-quantity' }
   const lot = player.cargo[goodId]
   if (quantity > lot.quantity) return { ok: false, error: 'not-enough-cargo' }
 
-  const total = quoteSell(market, portId, goodId, quantity)
+  const total = quoteSell(market, portId, goodId, quantity, terms)
   const newLot = removeFromLot(lot, quantity)
   return {
     ok: true,
