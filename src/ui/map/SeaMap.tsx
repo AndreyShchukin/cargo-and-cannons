@@ -21,6 +21,7 @@ import { isExplored, type FogMask } from '../../engine/fog.ts'
 import type { NpcId } from '../../data/fleet.ts'
 import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
+import { DaylightLayer } from './DaylightLayer.tsx'
 
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
 
@@ -48,6 +49,8 @@ type SeaMapProps = {
   npcs?: readonly NpcSighting[]
   npcLabel?: (id: NpcId) => string
   renderNpcTooltip?: (id: NpcId) => ReactNode
+  /** Hour of the day, 0–24: the chart dims at night. Omitted, it is always day. */
+  hour?: number
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
@@ -70,6 +73,7 @@ export const SeaMap = ({
   npcs = [],
   npcLabel = (id) => id,
   renderNpcTooltip,
+  hour,
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
@@ -191,6 +195,7 @@ export const SeaMap = ({
           <MapFrame />
         </g>
       </svg>
+      {hour !== undefined && <DaylightLayer hour={hour} />}
       <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} canReset={isZoomed} />
       {hoveredPortId && tooltipAt && renderTooltip && (
         <MapTooltip key={hoveredPortId} at={tooltipAt} pointer={pointer}>

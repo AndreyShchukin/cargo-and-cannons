@@ -3,6 +3,7 @@ import { cargoLoad } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { DayClock } from './DayClock.tsx'
 import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
 
 type HudProps = {
@@ -13,6 +14,8 @@ type HudProps = {
   onToggleHold: () => void
   onOpenPort: () => void
   clock: Clock
+  /** Hour of the day, 0–24. */
+  hour: number
 }
 
 /** The controls of time: the world goes on while the map is open. */
@@ -27,7 +30,15 @@ const ITEM = 'flex items-baseline gap-1.5 whitespace-nowrap'
 const LABEL = 'text-xs uppercase tracking-wide text-stone-500'
 
 /** The strip along the top of the map: the date, the purse, the hold and the port. */
-export const Hud = ({ game, portId, isHoldOpen, onToggleHold, onOpenPort, clock }: HudProps) => {
+export const Hud = ({
+  game,
+  portId,
+  isHoldOpen,
+  onToggleHold,
+  onOpenPort,
+  clock,
+  hour,
+}: HudProps) => {
   const { player } = game
   return (
     <header
@@ -35,7 +46,10 @@ export const Hud = ({ game, portId, isHoldOpen, onToggleHold, onOpenPort, clock 
     >
       <p className={ITEM}>
         <span className={LABEL}>День</span>
-        <span className="text-lg font-bold tabular-nums">{game.day}</span>
+        <span key={game.day} className="hud-day-turn text-lg font-bold tabular-nums">
+          {game.day}
+        </span>
+        <DayClock hour={hour} />
         <TimeControls clock={clock} />
       </p>
       <p className={ITEM}>

@@ -18,6 +18,7 @@ import { SeaPanel } from './SeaPanel.tsx'
 import { project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
 import { Hud } from './Hud.tsx'
+import { hourOf } from '../dayTime.ts'
 import { exploredCells } from '../../engine/fog.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
@@ -78,6 +79,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
     path = previewPlan ? voyagePath(previewPlan.path.points) : undefined
   }
   const target = voyage?.destination ?? selected
+  const hour = hourOf(sea.dayFraction)
   const explored = useMemo(() => exploredCells(game.explored), [game.explored])
   const npcs = sightedShips(game.fleet, explored, sea.dayFraction)
 
@@ -114,6 +116,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         onShipClick={() => setHoldOpen((open) => !open)}
         workshopPortIds={workshopPorts(game)}
         npcs={npcs}
+        hour={hour}
         npcLabel={npcLabel}
         renderNpcTooltip={(id) => {
           const npc = game.fleet.find((ship) => ship.id === id)
@@ -127,6 +130,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         onToggleHold={() => setHoldOpen((open) => !open)}
         onOpenPort={onEnterPort}
         clock={sea}
+        hour={hour}
       />
       {isHoldOpen && (
         <div className="absolute top-20 left-3 w-64 max-w-[calc(100%-1.5rem)]">
