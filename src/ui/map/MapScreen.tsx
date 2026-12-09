@@ -108,7 +108,15 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         )}
         {isHoldOpen && <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />}
         {currentPortId ? (
-          <VoyagePanel game={game} target={selected} plan={plan} onSail={sea.steer} />
+          <VoyagePanel
+            game={game}
+            target={selected}
+            plan={plan}
+            onSail={(destination) => {
+              setSelected(undefined)
+              sea.steer(destination)
+            }}
+          />
         ) : (
           <SeaPanel game={game} sea={sea} notice={notice} />
         )}

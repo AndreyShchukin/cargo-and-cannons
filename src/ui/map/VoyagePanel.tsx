@@ -31,7 +31,9 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
   const isHere = target.kind === 'port' && dockedPort(game) === target.portId
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-2xl font-bold text-amber-100">{placeName(target)}</h2>
+      <h2 className="text-2xl font-bold text-amber-100">
+        {target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}
+      </h2>
       {plan && (
         <>
           <p className="text-slate-300">

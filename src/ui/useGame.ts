@@ -80,8 +80,11 @@ const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: num
 
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
 
-/** Real time per day at sea at normal speed. */
-const MS_PER_DAY = 500
+/**
+ * Real time per day at sea at normal speed: Lisbon to Madeira takes 4 s,
+ * Lisbon to Gdansk 12 s, the longest voyage on the map about 24 s.
+ */
+const MS_PER_DAY = 1000
 
 export const SAIL_SPEEDS = [1, 2, 4] as const
 export type SailSpeed = (typeof SAIL_SPEEDS)[number]
