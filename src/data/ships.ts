@@ -209,6 +209,14 @@ export const SHIPYARD_TYPES = {
   gdansk: ['flyboat', 'hulk'],
   madeira: ['caravel'],
   alexandria: ['xebec'],
+  amsterdam: ['hoy', 'fluyt', 'pinnace', 'frigate'],
+  london: ['pinnace', 'galleon', 'frigate'],
+  seville: ['galleon', 'caravel', 'carrack'],
+  venice: ['galleass', 'nava'],
+  marseille: ['xebec', 'nava'],
+  lubeck: ['hulk', 'flyboat'],
+  bergen: ['hoy'],
+  istanbul: ['xebec', 'galleass'],
 } as const satisfies Record<PortId, readonly ShipTypeId[]>
 
 /** The player's old barge at the start of the game. */

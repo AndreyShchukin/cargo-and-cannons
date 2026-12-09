@@ -11,4 +11,12 @@ export const PORT_POSITIONS = {
   gdansk: { lat: 54.4, lon: 18.67 },
   madeira: { lat: 32.65, lon: -16.91 },
   alexandria: { lat: 31.2, lon: 29.92 },
+  amsterdam: { lat: 52.38, lon: 4.9 },
+  london: { lat: 51.5, lon: -0.08 },
+  seville: { lat: 37.38, lon: -6.0 },
+  venice: { lat: 45.43, lon: 12.34 },
+  marseille: { lat: 43.3, lon: 5.37 },
+  lubeck: { lat: 53.87, lon: 10.69 },
+  bergen: { lat: 60.39, lon: 5.32 },
+  istanbul: { lat: 41.01, lon: 28.97 },
 } as const satisfies Record<PortId, GeoPoint>

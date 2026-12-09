@@ -49,7 +49,18 @@ const PORT_LABEL_SIDE = {
   gdansk: 'right',
   madeira: 'right',
   alexandria: 'left',
+  amsterdam: 'right',
+  london: 'right',
+  seville: 'right',
+  venice: 'right',
+  marseille: 'right',
+  lubeck: 'right',
+  bergen: 'right',
+  istanbul: 'right',
 } as const satisfies Record<PortId, 'left' | 'right'>
+
+/** Which side a port's name sits on, for the ship in harbour to turn its stern that way. */
+export const portLabelSide = (portId: PortId): 'left' | 'right' => PORT_LABEL_SIDE[portId]
 
 export const PORT_FONT_SIZE = 13
 
@@ -68,6 +79,26 @@ export const portLabel = (portId: PortId): MapLabel => {
 }
 
 // Capitals
+
+/** Capitals closer than this to a port, in map units, would crowd its mark and name. */
+const CAPITAL_PORT_GAP = 24
+
+/**
+ * Capitals that are ports too (London, Venice, Istanbul), or sit right
+ * beside one (The Hague by Amsterdam): the port's mark and name stand for them.
+ */
+export const isPortCity = ({ name, position }: Capital): boolean =>
+  PORT_IDS.some((portId) => {
+    if (PORTS[portId].name === name) return true
+    const port = project(PORT_POSITIONS[portId])
+    const capital = project(position)
+    return Math.hypot(port.x - capital.x, port.y - capital.y) < CAPITAL_PORT_GAP
+  })
+
+/** Capitals drawn with their own small castle mark. */
+export const INLAND_CAPITALS: readonly Capital[] = CAPITALS.filter(
+  (capital) => !isPortCity(capital),
+)
 
 /** Capitals whose name would repeat the state's own label, or that would crowd a port. */
 const NAMELESS_CAPITALS = new Set(['Венеція'])
@@ -96,7 +127,8 @@ const small = (...lines: string[]): StateStyle => ({ lines, fontSize: 6, armsSiz
 
 /**
  * How each state's name is set. Small states get a small two-line name;
- * Genoa shows only its arms, since the port of the same name is labelled.
+ * Genoa and the Dutch Republic show only their arms: Genoa's and Amsterdam's
+ * port names stand beside them, with no room for a state's name too.
  */
 const STATE_STYLE = {
   spain: large('ІСПАНІЯ'),
@@ -105,7 +137,7 @@ const STATE_STYLE = {
   scotland: large('ШОТЛАНДІЯ'),
   empire: { lines: ['СВЯЩЕННА РИМСЬКА', 'ІМПЕРІЯ'], fontSize: 8.5, armsSize: 15 },
   spanishNetherlands: small('ІСПАНСЬКІ', 'НІДЕРЛАНДИ'),
-  dutchRepublic: small('СПОЛУЧЕНІ', 'ПРОВІНЦІЇ'),
+  dutchRepublic: { lines: [], fontSize: 6, armsSize: 10 },
   poland: large('РІЧ ПОСПОЛИТА'),
   ottoman: large('ОСМАНСЬКА ІМПЕРІЯ'),
   venice: small('ВЕНЕЦІЯ'),
@@ -187,7 +219,7 @@ export const NATURE_LABELS: readonly MapLabel[] = [
 
 export const allLabels = (): MapLabel[] => [
   ...PORT_IDS.map(portLabel),
-  ...CAPITALS.flatMap((capital) => capitalLabel(capital) ?? []),
+  ...INLAND_CAPITALS.flatMap((capital) => capitalLabel(capital) ?? []),
   ...STATE_IDS.map((stateId) => stateMark(stateId).label).filter((label) => label.lines.length > 0),
   ...NATURE_LABELS,
 ]
@@ -268,7 +300,7 @@ export const labelBoxes = (): Box[] => [
     return markBox(`arms-${stateId}`, arms, armsSize / 2)
   }),
   ...PORT_IDS.map((portId) => markBox(`port-mark-${portId}`, project(PORT_POSITIONS[portId]), 6)),
-  ...CAPITALS.map((capital) =>
+  ...INLAND_CAPITALS.map((capital) =>
     markBox(`capital-mark-${capital.name}`, project(capital.position), 3.5),
   ),
 ]

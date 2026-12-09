@@ -1,8 +1,8 @@
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import type { GeoPoint } from '../../data/map.ts'
-import { CAPITALS, STATE_IDS, STATES, type StateId } from '../../data/states.ts'
+import { STATE_IDS, STATES, type StateId } from '../../data/states.ts'
 import { CoatOfArms } from './CoatOfArms.tsx'
-import { capitalLabel, NATURE_LABELS, stateMark } from './labels.ts'
+import { capitalLabel, INLAND_CAPITALS, NATURE_LABELS, stateMark } from './labels.ts'
 import { MapText } from './MapText.tsx'
 import { MAP_INK } from './palette.ts'
 import { project } from './projection.ts'
@@ -97,7 +97,7 @@ export const StateLabels = () => (
 /** Capitals: a small castle mark, smaller than ports so they never look like a place to sail. */
 export const CapitalMarkers = () => (
   <g pointerEvents="none" aria-hidden="true">
-    {CAPITALS.map((capital) => {
+    {INLAND_CAPITALS.map((capital) => {
       const { x, y } = project(capital.position)
       const label = capitalLabel(capital)
       return (

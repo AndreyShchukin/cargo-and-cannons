@@ -22,6 +22,19 @@ export const SEA_CHANNELS: Record<string, readonly GeoPoint[]> = {
     { lat: 51.33, lon: 4.25 },
     { lat: 51.22, lon: 4.4 },
   ],
+  thames: [
+    { lat: 51.48, lon: 1.0 },
+    { lat: 51.47, lon: 0.6 },
+    { lat: 51.5, lon: 0.3 },
+    { lat: 51.49, lon: 0.05 },
+    { lat: 51.5, lon: -0.08 },
+  ],
+  guadalquivir: [
+    { lat: 36.78, lon: -6.4 },
+    { lat: 36.95, lon: -6.25 },
+    { lat: 37.15, lon: -6.08 },
+    { lat: 37.38, lon: -6.0 },
+  ],
   tagus: [
     { lat: 38.68, lon: -9.4 },
     { lat: 38.7, lon: -9.14 },
