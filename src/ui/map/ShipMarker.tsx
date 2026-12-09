@@ -13,6 +13,8 @@ type ShipMarkerProps = {
   /** Gently sways on the swell; on by default. */
   rocking?: boolean
   onClick?: (() => void) | undefined
+  /** Reach of a tap around the ship, in map units; only when she can be clicked. */
+  hitRadius?: number
 }
 
 const SCALE = 0.65
@@ -23,11 +25,19 @@ const INK = '#2f1e0f'
  * from the side: she faces east or west by her course and tilts a little
  * when it runs north or south.
  */
-export const ShipMarker = ({ type, at, heading, rocking = true, onClick }: ShipMarkerProps) => {
+export const ShipMarker = ({
+  type,
+  at,
+  heading,
+  rocking = true,
+  onClick,
+  hitRadius = 0,
+}: ShipMarkerProps) => {
   const { facing, tilt } = pose(heading)
+  const scale = SCALE * SHIP_SCALE[type]
   return (
     <g
-      transform={`translate(${at.x} ${at.y}) rotate(${tilt}) scale(${SCALE * SHIP_SCALE[type]})`}
+      transform={`translate(${at.x} ${at.y}) rotate(${tilt}) scale(${scale})`}
       pointerEvents={onClick ? undefined : 'none'}
       style={onClick ? { cursor: PICK_CURSOR } : undefined}
       onClick={(event) => {
@@ -38,6 +48,7 @@ export const ShipMarker = ({ type, at, heading, rocking = true, onClick }: ShipM
       role={onClick ? 'button' : undefined}
       aria-label={onClick ? 'Мій корабель' : undefined}
     >
+      {onClick && hitRadius > 0 && <circle cy="-10" r={hitRadius / scale} fill="transparent" />}
       <ellipse cx="0" cy="2.6" rx="18" ry="2.6" fill={INK} opacity="0.22" stroke="none" />
       <g className={rocking ? 'map-ship-rock' : undefined}>
         <g style={flipStyle(facing)}>

@@ -32,6 +32,12 @@ import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
 
+/** Half a fingertip, in screen pixels: a tap this close to a port or ship hits it. */
+const TOUCH_RADIUS = 22
+
+/** The smallest reach of a port or ship, in map units, as with a mouse up close. */
+const MIN_HIT_UNITS = 14
+
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
 
 type SeaMapProps = {
@@ -100,7 +106,12 @@ export const SeaMap = ({
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
   const shownNpc = hoveredPortId ? undefined : npcs.find(({ id }) => id === shownNpcId)
   const svgRef = useRef<SVGSVGElement>(null)
-  const { view, isZoomed, zoomIn, zoomOut, reset, handlers } = useMapView(svgRef, ship.at)
+  const { view, isZoomed, zoomIn, zoomOut, reset, handlers, unitsPerPixel } = useMapView(
+    svgRef,
+    ship.at,
+  )
+  /** How far around a port or ship a tap still hits it: a fingertip's size at any zoom. */
+  const hitRadius = Math.max(MIN_HIT_UNITS, TOUCH_RADIUS * unitsPerPixel)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
   const npcTooltipAt = shownNpc && screenFraction(view, shownNpc.at)
   const sightX = Math.round(ship.at.x / SIGHT_STEP) * SIGHT_STEP
@@ -125,6 +136,11 @@ export const SeaMap = ({
   const clickOnMap = (event: MouseEvent<SVGSVGElement>) => {
     const box = svgRef.current?.getBoundingClientRect()
     if (shownNpcId) setShownNpcId(undefined)
+    // On a touch screen a tapped port keeps its note open; the next tap elsewhere only closes it.
+    if (hoveredPortId && !pointer.current) {
+      onHoverPort?.(undefined)
+      return
+    }
     if (!onSeaClick || !box) return
     onSeaClick({
       x: view.x + ((event.clientX - box.left) / box.width) * view.width,
@@ -171,6 +187,25 @@ export const SeaMap = ({
             />
           )}
           {mark && <DestinationMark at={mark} />}
+          {/* other ships under the ports, so a tap near a port always reaches the port */}
+          {npcs.map(({ id, kind, type, at, heading }) => (
+            <NpcShipMarker
+              key={id}
+              kind={kind}
+              type={type}
+              label={npcLabel(id)}
+              at={at}
+              heading={heading}
+              hitRadius={hitRadius}
+              onHover={(isOver) =>
+                setShownNpcId((shown) => (isOver ? id : shown === id ? undefined : shown))
+              }
+              onSelect={() => {
+                setShownNpcId(undefined)
+                onPickNpc?.(id)
+              }}
+            />
+          ))}
           {PORT_IDS.map((portId) => (
             <PortMarker
               key={portId}
@@ -181,29 +216,19 @@ export const SeaMap = ({
               isRumour={cells !== undefined && !isExploredCell(cells, PORT_POSITIONS[portId])}
               onSelect={onSelectPort}
               onHover={onHoverPort}
-            />
-          ))}
-          {npcs.map(({ id, kind, type, at, heading }) => (
-            <NpcShipMarker
-              key={id}
-              kind={kind}
-              type={type}
-              label={npcLabel(id)}
-              at={at}
-              heading={heading}
-              onHover={(isOver) =>
-                setShownNpcId((shown) => (isOver ? id : shown === id ? undefined : shown))
-              }
-              onSelect={() => {
-                setShownNpcId(undefined)
-                onPickNpc?.(id)
-              }}
+              hitRadius={hitRadius}
             />
           ))}
           {battles.map((at) => (
             <BattleSmoke key={`${at.x},${at.y}`} at={at} />
           ))}
-          <ShipMarker type={ship.type} at={ship.at} heading={ship.heading} onClick={onShipClick} />
+          <ShipMarker
+            type={ship.type}
+            at={ship.at}
+            heading={ship.heading}
+            onClick={onShipClick}
+            hitRadius={currentPortId ? 0 : hitRadius}
+          />
           <MapFrame />
         </g>
       </svg>
@@ -295,7 +320,7 @@ type ZoomControlsProps = {
 }
 
 const CONTROL_STYLE =
-  'flex h-8 w-8 items-center justify-center rounded border border-amber-900/50 bg-amber-50/90 text-lg leading-none text-stone-800 shadow hover:bg-amber-100 disabled:opacity-40'
+  'flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded border border-amber-900/50 bg-amber-50/90 text-lg leading-none text-stone-800 shadow hover:bg-amber-100 disabled:opacity-40'
 
 const ZoomControls = ({ onZoomIn, onZoomOut, onReset, canReset }: ZoomControlsProps) => (
   <div className="absolute top-1/2 right-3 flex -translate-y-1/2 flex-col gap-1">
@@ -327,10 +352,14 @@ type PortMarkerProps = {
   isRumour: boolean
   onSelect: (portId: PortId) => void
   onHover: ((portId: PortId | undefined) => void) | undefined
+  /** Reach of a tap around the port, in map units. */
+  hitRadius: number
 }
 
 const PortMarker = (props: PortMarkerProps) => {
-  const { portId, isCurrent, isSelected, hasWorkshop, isRumour, onSelect, onHover } = props
+  const { portId, isCurrent, isSelected, hasWorkshop, isRumour, onSelect, onHover, hitRadius } =
+    props
+  const isTouch = useRef(false)
   const { x, y } = project(PORT_POSITIONS[portId])
   return (
     <g
@@ -341,19 +370,22 @@ const PortMarker = (props: PortMarkerProps) => {
       className="outline-none"
       style={{ cursor: PICK_CURSOR }}
       opacity={isRumour ? 0.6 : 1}
+      onPointerDown={(event) => (isTouch.current = event.pointerType !== 'mouse')}
       onClick={(event) => {
         event.stopPropagation()
         onSelect(portId)
+        // no hover on a touch screen: the tap itself opens the port's note
+        if (isTouch.current) onHover?.(portId)
       }}
-      onPointerEnter={() => onHover?.(portId)}
-      onPointerLeave={() => onHover?.(undefined)}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && onHover?.(portId)}
+      onPointerLeave={(event) => event.pointerType === 'mouse' && onHover?.(undefined)}
       onFocus={() => onHover?.(portId)}
       onBlur={() => onHover?.(undefined)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') onSelect(portId)
       }}
     >
-      <circle cx={x} cy={y} r="14" fill="transparent" />
+      <circle cx={x} cy={y} r={hitRadius} fill="transparent" />
       {hasWorkshop && <WorkshopHouse x={x} y={y} />}
       {isCurrent && (
         <circle
