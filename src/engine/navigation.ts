@@ -182,6 +182,28 @@ export const findSeaPath = (
   to: GeoPoint,
   grid: SeaGrid = seaGrid(),
 ): SeaPath | undefined => {
+  const key = `${from.lat},${from.lon}>${to.lat},${to.lon}`
+  const cache = cacheFor(grid)
+  if (cache.has(key)) return cache.get(key)
+  const path = searchPath(from, to, grid)
+  if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value ?? '')
+  cache.set(key, path)
+  return path
+}
+
+/** Recent paths per grid: the map asks for the same ones on every hover and redraw. */
+const CACHE_SIZE = 64
+const caches = new WeakMap<SeaGrid, Map<string, SeaPath | undefined>>()
+
+const cacheFor = (grid: SeaGrid): Map<string, SeaPath | undefined> => {
+  const existing = caches.get(grid)
+  if (existing) return existing
+  const created = new Map<string, SeaPath | undefined>()
+  caches.set(grid, created)
+  return created
+}
+
+const searchPath = (from: GeoPoint, to: GeoPoint, grid: SeaGrid): SeaPath | undefined => {
   const start = nearestWaterCell(grid, from)
   const goal = nearestWaterCell(grid, to)
   if (start === undefined || goal === undefined) return undefined

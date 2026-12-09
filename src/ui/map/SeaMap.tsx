@@ -3,11 +3,9 @@ import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import { useRef, type ReactNode } from 'react'
-import { findRoute } from '../../engine/travel.ts'
 import { screenFraction, viewBoxOf } from './mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { useMapView } from './useMapView.ts'
-import { voyagePath } from './voyagePath.ts'
 import { MapAmbience } from './MapAmbience.tsx'
 import { Cartouche, CompassRose, Graticule, RhumbLines, ScaleBar } from './MapDecor.tsx'
 import { MAP_INK } from './palette.ts'
@@ -19,7 +17,8 @@ import { MapText } from './MapText.tsx'
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
 
 type SeaMapProps = {
-  currentPortId: PortId
+  /** The port the ship lies in; undefined at sea. */
+  currentPortId: PortId | undefined
   selectedPortId: PortId | undefined
   path: readonly MapPoint[] | undefined
   ship: { at: MapPoint; heading: number }
@@ -32,14 +31,6 @@ type SeaMapProps = {
   /** Ports where the player owns a workshop; their markers get a small house. */
   workshopPortIds?: readonly PortId[]
 }
-
-/** Every port-to-port voyage, drawn faintly so the player sees where ships can go. */
-const ALL_ROUTE_PATHS = PORT_IDS.flatMap((from) =>
-  PORT_IDS.filter((to) => from < to).map((to) => ({
-    id: `${from}-${to}`,
-    path: voyagePath(findRoute(from, to)),
-  })),
-)
 
 const pathPoints = (path: readonly MapPoint[]): string =>
   path.map(({ x, y }) => `${x},${y}`).join(' ')
@@ -90,19 +81,6 @@ export const SeaMap = ({
         <NatureLabels />
         <StateLabels />
         <CapitalMarkers />
-        <g
-          fill="none"
-          stroke={MAP_INK.brown}
-          strokeWidth="0.7"
-          strokeDasharray="1 3"
-          strokeLinecap="round"
-          opacity="0.45"
-          pointerEvents="none"
-        >
-          {ALL_ROUTE_PATHS.map(({ id, path: lane }) => (
-            <polyline key={id} points={pathPoints(lane)} />
-          ))}
-        </g>
         {path && (
           <polyline
             points={pathPoints(path)}

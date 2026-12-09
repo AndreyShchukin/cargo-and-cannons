@@ -2,14 +2,20 @@ import { GOOD_IDS, GOODS } from '../../data/goods.ts'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { buyCost, sellRevenue } from '../../engine/market.ts'
 import { TRADE_SPREAD } from '../../engine/trade.ts'
-import type { GameState, MarketSighting, Voyage } from '../../state/game.ts'
+import {
+  toPort,
+  type GameState,
+  type Location,
+  type MarketSighting,
+  type VoyagePlan,
+} from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
 
 type VoyagePanelProps = {
   game: GameState
-  voyage: Voyage | undefined
+  voyage: VoyagePlan | undefined
   selectedPortId: PortId | undefined
-  onSail: (portId: PortId) => void
+  onSail: (destination: Location) => void
 }
 
 export const VoyagePanel = ({ game, voyage, selectedPortId, onSail }: VoyagePanelProps) => {
@@ -23,11 +29,11 @@ export const VoyagePanel = ({ game, voyage, selectedPortId, onSail }: VoyagePane
       {voyage ? (
         <>
           <p className="text-slate-300">
-            {formatDays(voyage.days)} у морі, {formatAmount(voyage.route.distance)} миль
+            {formatDays(voyage.days)} у морі, {formatAmount(voyage.path.distance)} миль
           </p>
           <button
             type="button"
-            onClick={() => onSail(selectedPortId)}
+            onClick={() => onSail(toPort(selectedPortId))}
             className="rounded bg-amber-500 px-4 py-2 font-semibold text-slate-900 hover:bg-amber-400"
           >
             Відплисти

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { PortId } from '../data/ports.ts'
+import { dockedPort, type Location } from '../state/game.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PortScreen } from './PortScreen.tsx'
 import { useGame } from './useGame.ts'
@@ -14,8 +14,10 @@ export const App = () => {
   const [view, setView] = useState<View>('port')
   const [justArrived, setJustArrived] = useState(false)
 
-  const setSail = (portId: PortId) => {
-    sail(portId)
+  const portId = dockedPort(game)
+
+  const setSail = (destination: Location) => {
+    sail(destination)
     setJustArrived(false)
     setView('map')
   }
@@ -61,9 +63,10 @@ export const App = () => {
             </button>
           )}
         </nav>
-        {view === 'port' ? (
+        {view === 'port' && portId ? (
           <PortScreen
             game={game}
+            portId={portId}
             notice={notice}
             onBuy={buy}
             onSell={sell}

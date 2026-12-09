@@ -14,8 +14,14 @@ import {
   type EstateOutcome,
   createGame,
   planVoyage,
+  daysToGo,
+  dropAnchor,
+  sailDay,
   sailTo,
   sellGoods,
+  setCourse,
+  shipPosition,
+  toPort,
   type GameState,
   type SailOutcome,
   type TradeOutcome,
@@ -29,7 +35,13 @@ const expectSailed = (outcome: SailOutcome) => {
   return outcome
 }
 
-const sailed = (state: GameState, to: PortId): GameState => expectSailed(sailTo(state, to)).state
+const sailed = (state: GameState, to: PortId): GameState =>
+  expectSailed(sailTo(state, toPort(to))).state
+
+const expectCourse = (outcome: ReturnType<typeof setCourse>): GameState => {
+  if (!outcome.ok) throw new Error(`course failed: ${outcome.error}`)
+  return outcome.state
+}
 
 const expectOk = (outcome: TradeOutcome) => {
   if (!outcome.ok) throw new Error(`trade failed: ${outcome.error}`)
@@ -41,7 +53,7 @@ describe('createGame', () => {
     const game = createGame(1)
     expect(game.version).toBe(GAME_STATE_VERSION)
     expect(game.day).toBe(1)
-    expect(game.portId).toBe(STARTING_PORT)
+    expect(game.location).toEqual(toPort(STARTING_PORT))
     expect(game.market).toEqual(createMarket())
     expect(game.player.gold).toBe(STARTING_GOLD)
   })
@@ -94,11 +106,12 @@ describe('advanceDay', () => {
 describe('sailTo', () => {
   it('takes the planned number of days and arrives in the destination', () => {
     const game = createGame(3)
-    const { days } = planVoyage(game, 'madeira')
-    const { state, voyage } = expectSailed(sailTo(game, 'madeira'))
-    expect(voyage.days).toBe(days)
+    const days = planVoyage(game, toPort('madeira'))?.days ?? 0
+    const { state, plan } = expectSailed(sailTo(game, toPort('madeira')))
+    expect(plan.days).toBe(days)
     expect(state.day).toBe(game.day + days)
-    expect(state.portId).toBe('madeira')
+    expect(state.location).toEqual(toPort('madeira'))
+    expect(state.voyage).toBeUndefined()
   })
 
   it('lets markets recover while the ship is at sea', () => {
@@ -122,7 +135,58 @@ describe('sailTo', () => {
   })
 
   it('refuses to sail to the port it is in', () => {
-    expect(sailTo(createGame(1), 'lisbon')).toEqual({ ok: false, error: 'already-in-port' })
+    expect(sailTo(createGame(1), toPort('lisbon'))).toEqual({ ok: false, error: 'already-there' })
+  })
+})
+
+describe('sailing anywhere at sea', () => {
+  const openSea = { kind: 'sea', at: { lat: 45, lon: -12 } } as const
+
+  it('sets a course without passing time, remembering the market left behind', () => {
+    const game = createGame(1)
+    const state = expectCourse(setCourse(game, openSea))
+    expect(state.day).toBe(game.day)
+    expect(state.location).toEqual({ kind: 'sea', at: shipPosition(game) })
+    expect(state.voyage?.destination).toEqual(openSea)
+    expect(state.seenMarkets.lisbon).toEqual({ day: 1, stocks: game.market.lisbon })
+  })
+
+  it('moves a day of sailing each day and lies at anchor at the destination', () => {
+    let state = expectCourse(setCourse(createGame(1), openSea))
+    const days = daysToGo(state)
+    expect(days).toBeGreaterThan(1)
+    const first = sailDay(state)
+    expect(first.arrived).toBeUndefined()
+    expect(first.state.location.kind).toBe('sea')
+    expect(shipPosition(first.state)).not.toEqual(shipPosition(state))
+    expect(daysToGo(first.state)).toBe(days - 1)
+    state = first.state
+    for (let day = 1; day < days - 1; day++) state = sailDay(state).state
+    const last = sailDay(state)
+    expect(last.arrived).toEqual(openSea)
+    expect(last.state.location).toEqual(openSea)
+    expect(last.state.voyage).toBeUndefined()
+  })
+
+  it('can stop at sea, refuses to trade there, and sails on to a port', () => {
+    const under = expectCourse(setCourse(createGame(1), toPort('antwerp')))
+    const stopped = dropAnchor(sailDay(under).state)
+    expect(stopped.voyage).toBeUndefined()
+    expect(stopped.location.kind).toBe('sea')
+    expect(buyGoods(stopped, 'wine', 1)).toEqual({ ok: false, error: 'at-sea' })
+    expect(passDay(stopped).state.location).toEqual(stopped.location)
+    const there = expectSailed(sailTo(stopped, toPort('antwerp'))).state
+    expect(there.location).toEqual(toPort('antwerp'))
+  })
+
+  it('refuses a destination far inland', () => {
+    const madrid = { kind: 'sea', at: { lat: 40.4, lon: -3.7 } } as const
+    expect(setCourse(createGame(1), madrid)).toEqual({ ok: false, error: 'no-sea-path' })
+  })
+
+  it('survives a JSON round trip in the middle of a voyage', () => {
+    const state = sailDay(expectCourse(setCourse(createGame(1), toPort('genoa')))).state
+    expect(JSON.parse(JSON.stringify(state))).toEqual(state)
   })
 })
 
@@ -163,8 +227,8 @@ describe('workshops in the game', () => {
 
   it('keeps producing while the ship is away and reports the total on arrival', () => {
     const stocked = expectDone(storeGoodsHere(distilleryOwner(), 'grain', 100))
-    const { state, made, voyage } = expectSailed(sailTo(stocked, 'lisbon'))
-    const expected = Math.min(50, voyage.days * WORKSHOPS.distillery.outputPerDay)
+    const { state, made, plan } = expectSailed(sailTo(stocked, toPort('lisbon')))
+    const expected = Math.min(50, plan.days * WORKSHOPS.distillery.outputPerDay)
     expect(made).toEqual({ distillery: expected })
     expect(state.estate.warehouses.gdansk?.brandy.quantity).toBe(expected)
   })

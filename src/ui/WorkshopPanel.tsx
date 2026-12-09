@@ -15,11 +15,13 @@ import {
   warehouseIn,
 } from '../engine/production.ts'
 import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
+import type { PortId } from '../data/ports.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDays, formatDucats } from './format.ts'
 
 type WorkshopPanelProps = {
   game: GameState
+  portId: PortId
   onBuyWorkshop: (workshopId: WorkshopId) => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
@@ -29,9 +31,15 @@ const recipe = (workshop: Workshop): string =>
   `${GOODS[workshop.input].name} ×${workshop.inputPerOutput} → ${GOODS[workshop.output].name} ×1, до ${formatAmount(workshop.outputPerDay)} на день`
 
 /** Workshops that can be bought in this port, and the player's warehouse here. */
-export const WorkshopPanel = ({ game, onBuyWorkshop, onStore, onTake }: WorkshopPanelProps) => {
-  const workshops = workshopsIn(game.portId)
-  const warehouse = warehouseIn(game.estate, game.portId)
+export const WorkshopPanel = ({
+  game,
+  portId,
+  onBuyWorkshop,
+  onStore,
+  onTake,
+}: WorkshopPanelProps) => {
+  const workshops = workshopsIn(portId)
+  const warehouse = warehouseIn(game.estate, portId)
   if (workshops.length === 0 && !warehouse) return null
 
   return (
@@ -64,7 +72,7 @@ type WorkshopOfferProps = {
 }
 
 const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
-  const payback = paybackDays(workshop, game.market[game.portId])
+  const payback = paybackDays(workshop, game.market[workshop.portId])
   const canAfford = game.player.gold >= workshop.price
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">

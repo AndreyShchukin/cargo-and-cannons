@@ -23,10 +23,20 @@ import {
 } from '../engine/production.ts'
 import { buy, createPlayer, sell, type Player, type TradeError } from '../engine/trade.ts'
 import type { WorkshopId } from '../data/workshops.ts'
-import { findRoute, travelDays, type Route } from '../engine/travel.ts'
+import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
+import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
+import { travelDays } from '../engine/travel.ts'
+import {
+  courseFix,
+  isCourseDone,
+  milesLeft,
+  sailCourse,
+  startCourse,
+  type Course,
+} from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 3
+export const GAME_STATE_VERSION = 4
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -34,7 +44,10 @@ export const STARTING_PORT: PortId = 'lisbon'
 export type GameState = {
   version: typeof GAME_STATE_VERSION
   day: number
-  portId: PortId
+  /** In harbour, or somewhere at sea. */
+  location: Location
+  /** Where the ship is sailing; undefined in port or lying at anchor at sea. */
+  voyage?: Voyage
   market: MarketState
   player: Player
   /** Workshops and warehouses the player owns in ports. */
@@ -51,30 +64,51 @@ export type GameState = {
 
 export type MarketSighting = { day: number; stocks: PortStocks }
 
-export type Voyage = { from: PortId; to: PortId; route: Route; days: number }
+/** Where a ship is, or where it is going: a port, or any point at sea. */
+export type Location = { kind: 'port'; portId: PortId } | { kind: 'sea'; at: GeoPoint }
+
+export type Voyage = { destination: Location; course: Course }
+
+/** A way to a destination before setting sail, for the map. */
+export type VoyagePlan = { destination: Location; path: SeaPath; days: number }
+
+export type SetCourseError = 'already-there' | 'no-sea-path'
+
+export type SetCourseOutcome = { ok: true; state: GameState } | { ok: false; error: SetCourseError }
+
+export type SailDayOutcome = {
+  state: GameState
+  /** What the player's workshops made that day. */
+  made: ProductionReport
+  /** Set on the day the ship reaches its destination. */
+  arrived: Location | undefined
+}
 
 export type SailOutcome =
   | {
       ok: true
       state: GameState
-      voyage: Voyage
+      plan: VoyagePlan
       /** What the player's workshops made while the ship was at sea. */
       made: ProductionReport
     }
-  | { ok: false; error: 'already-in-port' }
+  | { ok: false; error: SetCourseError }
+
+/** Trading and the estate work only in harbour. */
+export type AtSeaError = 'at-sea'
 
 export type TradeOutcome =
   | { ok: true; state: GameState; total: number; profit: number }
-  | { ok: false; error: TradeError }
+  | { ok: false; error: TradeError | AtSeaError }
 
-export type EstateOutcome<E> = { ok: true; state: GameState } | { ok: false; error: E }
+export type EstateOutcome<E> = { ok: true; state: GameState } | { ok: false; error: E | AtSeaError }
 
 export type DayOutcome = { state: GameState; made: ProductionReport }
 
 export const createGame = (seed: number): GameState => ({
   version: GAME_STATE_VERSION,
   day: 1,
-  portId: STARTING_PORT,
+  location: { kind: 'port', portId: STARTING_PORT },
   market: createMarket(),
   player: createPlayer(),
   estate: createEstate(),
@@ -83,10 +117,22 @@ export const createGame = (seed: number): GameState => ({
   rngState: seed >>> 0,
 })
 
+/** The port the ship lies in, or undefined at sea. */
+export const dockedPort = (state: GameState): PortId | undefined =>
+  state.location.kind === 'port' ? state.location.portId : undefined
+
+const positionOf = (location: Location): GeoPoint =>
+  location.kind === 'port' ? PORT_POSITIONS[location.portId] : location.at
+
+/** Where the ship is now, in port or at sea. */
+export const shipPosition = (state: GameState): GeoPoint => positionOf(state.location)
+
 const trade =
   (execute: typeof buy) =>
   (state: GameState, goodId: GoodId, quantity: number): TradeOutcome => {
-    const { market, player, portId } = state
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    const { market, player } = state
     const result = execute({ market, player, portId, goodId, quantity })
     if (!result.ok) return result
     return {
@@ -121,19 +167,25 @@ const applyEstate = <E>(state: GameState, result: EstateResult<E>): EstateOutcom
 export const buyWorkshopHere = (
   state: GameState,
   workshopId: WorkshopId,
-): EstateOutcome<BuyWorkshopError> =>
-  applyEstate(
+): EstateOutcome<BuyWorkshopError> => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  return applyEstate(
     state,
-    buyWorkshop({ estate: state.estate, player: state.player, portId: state.portId, workshopId }),
+    buyWorkshop({ estate: state.estate, player: state.player, portId, workshopId }),
   )
+}
 
 const storage =
   (move: typeof storeGoods) =>
-  (state: GameState, goodId: GoodId, quantity: number): EstateOutcome<StorageError> =>
-    applyEstate(
+  (state: GameState, goodId: GoodId, quantity: number): EstateOutcome<StorageError> => {
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    return applyEstate(
       state,
-      move({ estate: state.estate, player: state.player, portId: state.portId, goodId, quantity }),
+      move({ estate: state.estate, player: state.player, portId, goodId, quantity }),
     )
+  }
 
 /** Unload from the hold into the player's warehouse in this port. */
 export const storeGoodsHere = storage(storeGoods)
@@ -141,33 +193,107 @@ export const storeGoodsHere = storage(storeGoods)
 /** Load from the player's warehouse in this port onto the ship. */
 export const takeGoodsHere = storage(takeGoods)
 
-/** Route and days at sea from the current port, for the map before setting sail. */
-export const planVoyage = (state: GameState, to: PortId): Voyage => {
-  const route = findRoute(state.portId, to)
-  return { from: state.portId, to, route, days: travelDays(route.distance, state.shipSpeed) }
+const isSamePlace = (a: Location, b: Location): boolean =>
+  a.kind === 'port' && b.kind === 'port'
+    ? a.portId === b.portId
+    : positionOf(a).lat === positionOf(b).lat && positionOf(a).lon === positionOf(b).lon
+
+/**
+ * The way by sea from where the ship is to any port or point at sea, and
+ * the days it takes. Undefined when the ship is already there, or the point
+ * is inland.
+ */
+export const planVoyage = (state: GameState, destination: Location): VoyagePlan | undefined => {
+  if (isSamePlace(state.location, destination)) return undefined
+  const path = findSeaPath(shipPosition(state), positionOf(destination))
+  if (!path) return undefined
+  return { destination, path, days: travelDays(path.distance, state.shipSpeed) }
 }
 
 /**
- * Sail to another port: the player remembers the market they leave, every
- * day at sea passes for the whole world (workshops included), and the ship
- * arrives in `to`.
+ * Points the ship at a destination. Leaving a port, the player remembers its
+ * market as it is today. No time passes until `sailDay`.
  */
-export const sailTo = (state: GameState, to: PortId): SailOutcome => {
-  if (to === state.portId) return { ok: false, error: 'already-in-port' }
-  const voyage = planVoyage(state, to)
-  const departed: GameState = {
-    ...state,
-    seenMarkets: {
-      ...state.seenMarkets,
-      [state.portId]: { day: state.day, stocks: state.market[state.portId] },
+export const setCourse = (state: GameState, destination: Location): SetCourseOutcome => {
+  if (isSamePlace(state.location, destination)) return { ok: false, error: 'already-there' }
+  const plan = planVoyage(state, destination)
+  if (!plan) return { ok: false, error: 'no-sea-path' }
+  const portId = dockedPort(state)
+  const seenMarkets = portId
+    ? { ...state.seenMarkets, [portId]: { day: state.day, stocks: state.market[portId] } }
+    : state.seenMarkets
+  return {
+    ok: true,
+    state: {
+      ...state,
+      seenMarkets,
+      location: { kind: 'sea', at: shipPosition(state) },
+      voyage: { destination, course: startCourse(plan.path) },
     },
   }
-  let atSea = departed
-  let made: ProductionReport = {}
-  for (let day = 0; day < voyage.days; day++) {
-    const passed = passDay(atSea)
-    atSea = passed.state
-    made = addReports(made, passed.made)
-  }
-  return { ok: true, state: { ...atSea, portId: to }, voyage, made }
 }
+
+/** Days still to sail on the current voyage; 0 when not under way. */
+export const daysToGo = (state: GameState): number =>
+  state.voyage ? travelDays(milesLeft(state.voyage.course), state.shipSpeed) : 0
+
+/**
+ * One day passes for the whole world while the ship sails a day's distance
+ * along its course. On the last day it reaches the destination: a port to
+ * dock in, or a point at sea to lie at anchor.
+ */
+export const sailDay = (state: GameState): SailDayOutcome => {
+  const passed = passDay(state)
+  const { voyage } = state
+  if (!voyage) return { ...passed, arrived: undefined }
+  const course = sailCourse(voyage.course, state.shipSpeed)
+  if (isCourseDone(course)) {
+    const { voyage: _done, ...rest } = passed.state
+    return {
+      state: { ...rest, location: voyage.destination },
+      made: passed.made,
+      arrived: voyage.destination,
+    }
+  }
+  return {
+    state: {
+      ...passed.state,
+      location: { kind: 'sea', at: courseFix(course).at },
+      voyage: { ...voyage, course },
+    },
+    made: passed.made,
+    arrived: undefined,
+  }
+}
+
+/** Stops where the ship is and lies at anchor at sea. */
+export const dropAnchor = (state: GameState): GameState => {
+  const { voyage: _stopped, ...rest } = state
+  return rest
+}
+
+/** The longest voyage the game allows, a guard against a course that never ends. */
+const MAX_VOYAGE_DAYS = 365
+
+/**
+ * Sails all the way to a destination at once: every day at sea passes for
+ * the whole world (workshops included), and the ship arrives.
+ */
+export const sailTo = (state: GameState, destination: Location): SailOutcome => {
+  const plan = planVoyage(state, destination)
+  const set = setCourse(state, destination)
+  if (!set.ok) return set
+  if (!plan) return { ok: false, error: 'no-sea-path' }
+  let atSea = set.state
+  let made: ProductionReport = {}
+  for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
+    const sailed = sailDay(atSea)
+    atSea = sailed.state
+    made = addReports(made, sailed.made)
+    if (sailed.arrived) break
+  }
+  return { ok: true, state: atSea, plan, made }
+}
+
+/** Shorthand for a port as a destination. */
+export const toPort = (portId: PortId): Location => ({ kind: 'port', portId })

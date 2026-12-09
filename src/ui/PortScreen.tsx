@@ -1,5 +1,5 @@
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
-import { PORTS } from '../data/ports.ts'
+import { PORTS, type PortId } from '../data/ports.ts'
 import { cargoLoad } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDucats } from './format.ts'
@@ -10,6 +10,8 @@ import type { WorkshopId } from '../data/workshops.ts'
 
 type PortScreenProps = {
   game: GameState
+  /** The port the ship lies in. */
+  portId: PortId
   notice: Notice | undefined
   onBuy: (goodId: GoodId, quantity: number) => void
   onSell: (goodId: GoodId, quantity: number) => void
@@ -28,12 +30,12 @@ const NOTICE_STYLE = {
 const COLUMNS = ['Товар', 'Купити', 'Продати', 'Запас', 'У трюмі', 'Закупівля', 'Угода'] as const
 
 export const PortScreen = (props: PortScreenProps) => {
-  const { game, notice, onBuy, onSell, onBuyWorkshop, onStore, onTake } = props
+  const { game, portId, notice, onBuy, onSell, onBuyWorkshop, onStore, onTake } = props
   const { player } = game
   return (
     <section className="flex flex-col gap-4">
       <header className="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-bold text-amber-100">{PORTS[game.portId].name}</h1>
+        <h1 className="text-3xl font-bold text-amber-100">{PORTS[portId].name}</h1>
         <dl className="flex gap-6 text-right">
           <div>
             <dt className="text-xs uppercase tracking-wide text-slate-400">Гаманець</dt>
@@ -73,7 +75,14 @@ export const PortScreen = (props: PortScreenProps) => {
           </thead>
           <tbody>
             {GOOD_IDS.map((goodId) => (
-              <GoodRow key={goodId} game={game} goodId={goodId} onBuy={onBuy} onSell={onSell} />
+              <GoodRow
+                key={goodId}
+                game={game}
+                portId={portId}
+                goodId={goodId}
+                onBuy={onBuy}
+                onSell={onSell}
+              />
             ))}
           </tbody>
         </table>
@@ -82,7 +91,13 @@ export const PortScreen = (props: PortScreenProps) => {
         Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди — на кнопці. «Закупівля» —
         середня ціна, за яку ти купив товар, і різниця з ціною продажу тут.
       </p>
-      <WorkshopPanel game={game} onBuyWorkshop={onBuyWorkshop} onStore={onStore} onTake={onTake} />
+      <WorkshopPanel
+        game={game}
+        portId={portId}
+        onBuyWorkshop={onBuyWorkshop}
+        onStore={onStore}
+        onTake={onTake}
+      />
     </section>
   )
 }

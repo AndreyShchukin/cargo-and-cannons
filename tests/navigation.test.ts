@@ -1,24 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { PORT_POSITIONS, type GeoPoint } from '../src/data/map.ts'
-import { SEA_CHANNELS } from '../src/data/seaChannels.ts'
 import { STARTING_SHIP_SPEED } from '../src/data/player.ts'
 import { PORT_IDS } from '../src/data/ports.ts'
 import { findSeaPath, type SeaPath } from '../src/engine/navigation.ts'
 import { isAtSea, nearestWaterCell, seaGrid } from '../src/engine/seaGrid.ts'
 import { travelDays } from '../src/engine/travel.ts'
 import { project, type MapPoint } from '../src/ui/map/projection.ts'
-import { isOnLand, samples } from './coast.ts'
+import { inCarvedChannel, isOnLand, samples } from './coast.ts'
 
 /** Ports sit on the coast or up an estuary, so the first and last stretch may touch land. */
 const HARBOUR_RADIUS = 9
-
-/** Straits and estuaries carved by hand are narrower than the drawn coastline shows. */
-const CHANNEL_RADIUS = 3
-
-const inCarvedChannel = (p: MapPoint): boolean =>
-  Object.values(SEA_CHANNELS).some((line) =>
-    samples(line.map(project)).some((c) => Math.hypot(p.x - c.x, p.y - c.y) < CHANNEL_RADIUS),
-  )
 
 const pathBetween = (from: GeoPoint, to: GeoPoint): SeaPath => {
   const path = findSeaPath(from, to)

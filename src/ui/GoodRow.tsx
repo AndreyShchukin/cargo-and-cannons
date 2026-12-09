@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { buyCost, sellRevenue } from '../engine/market.ts'
 import { TRADE_SPREAD, maxBuyable, maxSellable, quoteBuy, quoteSell } from '../engine/trade.ts'
+import type { PortId } from '../data/ports.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDucats, formatPercent, formatPrice } from './format.ts'
 
 type GoodRowProps = {
   game: GameState
+  portId: PortId
   goodId: GoodId
   onBuy: (goodId: GoodId, quantity: number) => void
   onSell: (goodId: GoodId, quantity: number) => void
@@ -17,9 +19,9 @@ const parseQuantity = (text: string): number => {
   return Number.isInteger(value) && value > 0 ? value : 0
 }
 
-export const GoodRow = ({ game, goodId, onBuy, onSell }: GoodRowProps) => {
+export const GoodRow = ({ game, portId, goodId, onBuy, onSell }: GoodRowProps) => {
   const [quantityText, setQuantityText] = useState('10')
-  const { market, player, portId } = game
+  const { market, player } = game
   const stock = market[portId][goodId]
   const lot = player.cargo[goodId]
 

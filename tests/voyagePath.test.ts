@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { findRoute } from '../src/engine/travel.ts'
+import { PORT_POSITIONS } from '../src/data/map.ts'
+import { findSeaPath } from '../src/engine/navigation.ts'
 import { pointAlong, portPoint, voyagePath } from '../src/ui/map/voyagePath.ts'
 
 describe('voyagePath', () => {
   it('starts and ends exactly in the ports', () => {
-    const path = voyagePath(findRoute('lisbon', 'genoa'))
+    const path = voyagePath(findSeaPath(PORT_POSITIONS.lisbon, PORT_POSITIONS.genoa)?.points ?? [])
     expect(path[0]).toEqual(portPoint('lisbon'))
     expect(path.at(-1)).toEqual(portPoint('genoa'))
   })
 
   it('has no sharp turns', () => {
-    const path = voyagePath(findRoute('lisbon', 'gdansk'))
+    const path = voyagePath(findSeaPath(PORT_POSITIONS.lisbon, PORT_POSITIONS.gdansk)?.points ?? [])
     const headings = path.slice(1).map((p, i) => {
       const a = path[i] ?? p
       return (Math.atan2(p.x - a.x, a.y - p.y) * 180) / Math.PI

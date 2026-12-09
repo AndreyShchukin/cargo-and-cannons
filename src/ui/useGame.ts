@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
-import { PORTS, type PortId } from '../data/ports.ts'
+import { PORTS } from '../data/ports.ts'
 import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
 import {
+  type AtSeaError,
   buyGoods,
   buyWorkshopHere,
   createGame,
@@ -15,8 +16,9 @@ import {
   sailTo,
   sellGoods,
   type GameState,
+  type Location,
   type TradeOutcome,
-  type Voyage,
+  type VoyagePlan,
 } from '../state/game.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 
@@ -28,13 +30,15 @@ const TRADE_ERROR_TEXT = {
   'not-enough-hold-space': 'У трюмі немає стільки місця.',
   'not-enough-stock': 'У порту немає стільки товару.',
   'not-enough-cargo': 'У трюмі немає стільки товару.',
-} as const satisfies Record<TradeError, string>
+  'at-sea': 'Торгувати можна лише в порту.',
+} as const satisfies Record<TradeError | AtSeaError, string>
 
 const BUY_WORKSHOP_ERROR_TEXT = {
   'wrong-port': 'Цю майстерню можна купити лише в її порту.',
   'already-owned': 'Ця майстерня вже твоя.',
   'not-enough-gold': 'Не вистачає грошей на майстерню.',
-} as const satisfies Record<BuyWorkshopError, string>
+  'at-sea': 'Майстерню можна купити лише в порту.',
+} as const satisfies Record<BuyWorkshopError | AtSeaError, string>
 
 const STORAGE_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
@@ -43,7 +47,8 @@ const STORAGE_ERROR_TEXT = {
   'not-enough-warehouse-space': 'На складі немає стільки місця.',
   'not-enough-stored': 'На складі немає стільки товару.',
   'not-enough-hold-space': 'У трюмі немає стільки місця.',
-} as const satisfies Record<StorageError, string>
+  'at-sea': 'Склад доступний лише в порту.',
+} as const satisfies Record<StorageError | AtSeaError, string>
 
 /** «Винокурня зробила 10 од. бренді», or undefined when nothing was made. */
 export const describeProduction = (made: ProductionReport): string | undefined => {
@@ -71,7 +76,15 @@ const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: num
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
 
 /** A voyage being shown on the map; the world only changes when it ends. */
-export type SailingVoyage = Voyage & { arrival: GameState; made: ProductionReport }
+export type SailingVoyage = VoyagePlan & {
+  from: Location
+  arrival: GameState
+  made: ProductionReport
+}
+
+/** «Лісабон», or «відкрите море» for a point at sea. */
+export const placeName = (location: Location): string =>
+  location.kind === 'port' ? PORTS[location.portId].name : 'відкрите море'
 
 export const useGame = () => {
   const [game, setGame] = useState<GameState>(() => createGame(randomSeed()))
@@ -100,7 +113,7 @@ export const useGame = () => {
 
   const applyEstate = <E extends string>(
     outcome: EstateOutcome<E>,
-    errorText: Record<E, string>,
+    errorText: Record<E | AtSeaError, string>,
     success: string,
   ) => {
     if (!outcome.ok) {
@@ -140,11 +153,11 @@ export const useGame = () => {
   }
 
   /** Sets sail; the ship is at sea until `arrive` is called. */
-  const sail = (portId: PortId) => {
+  const sail = (destination: Location) => {
     if (sailing) return
-    const outcome = sailTo(game, portId)
+    const outcome = sailTo(game, destination)
     if (!outcome.ok) return
-    setSailing({ ...outcome.voyage, arrival: outcome.state, made: outcome.made })
+    setSailing({ ...outcome.plan, from: game.location, arrival: outcome.state, made: outcome.made })
     setNotice(undefined)
   }
 
@@ -153,9 +166,13 @@ export const useGame = () => {
     setGame(sailing.arrival)
     setSailing(undefined)
     const production = describeProduction(sailing.made)
+    const reached =
+      sailing.destination.kind === 'port'
+        ? `Прибули: ${placeName(sailing.destination)}.`
+        : 'Стали на якір у відкритому морі.'
     setNotice({
       tone: 'info',
-      text: `Прибули: ${PORTS[sailing.to].name}. ${formatDays(sailing.days)} у морі.${
+      text: `${reached} ${formatDays(sailing.days)} у морі.${
         production ? ` Поки ти плавав: ${production}.` : ''
       }`,
     })

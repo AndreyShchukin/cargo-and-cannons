@@ -1,5 +1,6 @@
 import { COASTLINE_PATH } from '../src/data/coastline.ts'
-import type { MapPoint } from '../src/ui/map/projection.ts'
+import { SEA_CHANNELS } from '../src/data/seaChannels.ts'
+import { project, type MapPoint } from '../src/ui/map/projection.ts'
 
 const coastRings: MapPoint[][] = COASTLINE_PATH.split('Z')
   .filter((part) => part.trim())
@@ -37,3 +38,11 @@ export const samples = (path: readonly MapPoint[]): MapPoint[] =>
       y: a.y + ((b.y - a.y) * s) / steps,
     }))
   })
+
+/** Straits and estuaries carved by hand are narrower than the drawn coastline shows. */
+const CHANNEL_RADIUS = 3
+
+export const inCarvedChannel = (p: MapPoint): boolean =>
+  Object.values(SEA_CHANNELS).some((line) =>
+    samples(line.map(project)).some((c) => Math.hypot(p.x - c.x, p.y - c.y) < CHANNEL_RADIUS),
+  )

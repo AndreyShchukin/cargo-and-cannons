@@ -1,9 +1,17 @@
 import { useState } from 'react'
 import type { PortId } from '../../data/ports.ts'
-import { planVoyage, type GameState } from '../../state/game.ts'
+import {
+  dockedPort,
+  planVoyage,
+  shipPosition,
+  toPort,
+  type GameState,
+  type Location,
+} from '../../state/game.ts'
 import type { Notice, SailingVoyage } from '../useGame.ts'
 import { SailingMap } from './SailingMap.tsx'
 import { dockedShip, voyagePath } from './voyagePath.ts'
+import { project } from './projection.ts'
 import { SeaMap } from './SeaMap.tsx'
 import { VoyagePanel } from './VoyagePanel.tsx'
 import { HoldCard } from './HoldCard.tsx'
@@ -13,7 +21,7 @@ import { workshopPorts } from './workshopPorts.ts'
 type MapScreenProps = {
   game: GameState
   sailing: SailingVoyage | undefined
-  onSail: (portId: PortId) => void
+  onSail: (destination: Location) => void
   onArrive: () => void
   /** Shown after arriving, until the player enters the port or sails on. */
   arrivalNotice: Notice | undefined
@@ -34,25 +42,26 @@ export const MapScreen = ({
   if (sailing) {
     return (
       <section className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <SailingMap key={sailing.to} voyage={sailing} onArrive={onArrive} />
+        <SailingMap key={sailing.arrival.day} voyage={sailing} onArrive={onArrive} />
       </section>
     )
   }
-  const voyage =
-    selectedPortId && selectedPortId !== game.portId ? planVoyage(game, selectedPortId) : undefined
-  /** Hovering previews a route until a port is chosen. */
+  const currentPortId = dockedPort(game)
+  const voyage = selectedPortId && planVoyage(game, toPort(selectedPortId))
+  /** Hovering previews a way until a port is chosen. */
   const previewPortId = selectedPortId ?? hoveredPortId
-  const shownVoyage =
-    voyage ??
-    (previewPortId && previewPortId !== game.portId ? planVoyage(game, previewPortId) : undefined)
+  const shownVoyage = voyage || (previewPortId && planVoyage(game, toPort(previewPortId)))
+  const ship = currentPortId
+    ? dockedShip(currentPortId)
+    : { at: project(shipPosition(game)), heading: 90 }
 
   return (
     <section className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <SeaMap
-        currentPortId={game.portId}
+        currentPortId={currentPortId}
         selectedPortId={selectedPortId}
-        path={shownVoyage && voyagePath(shownVoyage.route)}
-        ship={dockedShip(game.portId)}
+        path={shownVoyage ? voyagePath(shownVoyage.path.points) : undefined}
+        ship={ship}
         onSelectPort={setSelectedPortId}
         hoveredPortId={hoveredPortId}
         onHoverPort={setHoveredPortId}
@@ -74,7 +83,12 @@ export const MapScreen = ({
           </div>
         )}
         {isHoldOpen && <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />}
-        <VoyagePanel game={game} voyage={voyage} selectedPortId={selectedPortId} onSail={onSail} />
+        <VoyagePanel
+          game={game}
+          voyage={voyage || undefined}
+          selectedPortId={selectedPortId}
+          onSail={onSail}
+        />
       </aside>
     </section>
   )
