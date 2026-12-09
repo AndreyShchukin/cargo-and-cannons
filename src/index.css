@@ -44,3 +44,61 @@
   .map-wave { opacity: 0.35; }
   .map-port-pulse { opacity: 0; }
 }
+
+/* Port scene: chimney smoke drifting up, the ship riding the swell, . */
+@keyframes port-smoke {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px) scale(0.8);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, -16px) scale(1.15);
+  }
+}
+
+@keyframes port-ship-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.6deg);
+  }
+  50% {
+    transform: translateY(2.5px) rotate(0.6deg);
+  }
+}
+
+.port-smoke {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: port-smoke 4.5s ease-out infinite;
+}
+.port-ship-bob {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: port-ship-bob 4s ease-in-out infinite;
+}
+
+/* Themed pointers everywhere over the map: a quill to point, an anchor on anything clickable. */
+.themed-cursors {
+  cursor: var(--cursor-quill);
+}
+.themed-cursors
+  :is(button, a, select, summary, label, [role='button']):not(:disabled, [aria-disabled='true']) {
+  cursor: var(--cursor-pick);
+}
+.themed-cursors :is(input[type='text'], input[type='number'], input:not([type]), textarea) {
+  cursor: text;
+}
+.themed-cursors :is(:disabled, [aria-disabled='true']) {
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .port-smoke,
+  .port-ship-bob {
+    animation: none;
+  }
+}
