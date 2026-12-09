@@ -257,3 +257,26 @@
     animation: none;
   }
 }
+
+/* A new day turns over like a page of the log. */
+@keyframes hud-day-turn {
+  0% {
+    transform: translateY(-0.4em);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.hud-day-turn {
+  display: inline-block;
+  animation: hud-day-turn 0.45s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-day-turn {
+    animation: none;
+  }
+}

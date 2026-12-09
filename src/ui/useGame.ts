@@ -20,6 +20,7 @@ import {
   sailDay,
   sailTo,
   setCourse,
+  shipPosition,
   sellGoods,
   type GameState,
   type Location,
@@ -110,6 +111,9 @@ type Passage = { days: number; made: ProductionReport }
 
 const NO_PASSAGE: Passage = { days: 0, made: {} }
 
+/** The world's clock never starts a day afresh: setting sail mid-day counts the hours gone. */
+const NO_RESET = 'world'
+
 /** «Лісабон», or «відкрите море» for a point at sea. */
 export const placeName = (location: Location): string =>
   location.kind === 'port' ? PORTS[location.portId].name : 'відкрите море'
@@ -124,8 +128,6 @@ export const useGame = () => {
   /** The harbour scene is open over the map; the world waits while the player is ashore. */
   const [isPortOpen, setPortOpen] = useState(false)
   const passage = useRef<Passage>(NO_PASSAGE)
-  /** Counts setting sail from a standstill; turning under way keeps the day going. */
-  const [departures, setDepartures] = useState(0)
 
   const applyTrade = (
     outcome: TradeOutcome,
@@ -232,18 +234,18 @@ export const useGame = () => {
     !isPaused && !isPortShown,
     MS_PER_DAY / speed,
     sailOneDay,
-    departures,
+    NO_RESET,
   )
 
   /** Heads for a port or a point at sea; from a port this is setting sail. */
   const steer = (destination: Location, midDay?: MidDay) => {
-    const outcome = setCourse(game, destination, midDay)
+    const departure = { at: shipPosition(game), milesToday: dayFraction * game.shipSpeed }
+    const outcome = setCourse(game, destination, midDay ?? departure)
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
       return
     }
     if (game.location.kind === 'port') passage.current = NO_PASSAGE
-    if (!game.voyage) setDepartures((count) => count + 1)
     setGame(outcome.state)
     setNotice(undefined)
     setJustArrived(false)

@@ -282,7 +282,9 @@ const atMidDay = (state: GameState, midDay: MidDay | undefined): GameState => {
  *
  * Turning while under way, pass `midDay`: the new course starts where the
  * ship is now, and the miles already sailed today count against today's
- * run, so the ship never jumps back to where it was at dawn.
+ * run, so the ship never jumps back to where it was at dawn. Setting out
+ * partway through a day, `midDay` says how much of it has gone, so the ship
+ * leaves now instead of from where she would have been at dawn.
  */
 export const setCourse = (
   state: GameState,
@@ -297,7 +299,7 @@ export const setCourse = (
   const seenMarkets = portId
     ? { ...here.seenMarkets, [portId]: { day: here.day, stocks: here.market[portId] } }
     : here.seenMarkets
-  const milesToday = here.voyage && midDay ? midDay.milesToday : 0
+  const milesToday = midDay ? midDay.milesToday : 0
   return {
     ok: true,
     state: {
