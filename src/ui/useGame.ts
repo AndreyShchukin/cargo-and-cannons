@@ -647,7 +647,7 @@ export const useGame = (initial: GameState) => {
       )
     },
     fight: () => applyEncounter(fightEncounter(game)),
-    round: (order: Order) => applyEncounter(fightRoundHere(game, order)),
+    round: (order: Order, aim?: number) => applyEncounter(fightRoundHere(game, order, aim)),
     close: () => setGame(closeEncounter(game)),
   }
 

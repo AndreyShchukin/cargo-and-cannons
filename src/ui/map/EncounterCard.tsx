@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SHIP_ARMS } from '../../data/battle.ts'
 import { NPCS, type NpcKind } from '../../data/fleet.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
@@ -15,7 +15,7 @@ import {
   type RoundReport,
   type Shot,
 } from '../../engine/battle.ts'
-import { RANGES, WANTED_DAYS, type Range } from '../../data/battle.ts'
+import { RANGES, REPAIR_LIMIT, WANTED_DAYS, type Range } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
@@ -45,7 +45,8 @@ export type PirateActions = {
   flee: () => void
   payOff: () => void
   fight: () => void
-  round: (order: Order) => void
+  /** One round with the captain's order; a volley carries how well it was timed on the roll. */
+  round: (order: Order, aim?: number) => void
   close: () => void
 }
 
@@ -200,6 +201,7 @@ const ORDER_NAME = {
   open: 'Відійти',
   board: 'Абордаж',
   flee: 'Тікати',
+  repair: 'Латати',
 } as const satisfies Record<Order, string>
 
 const ORDER_HINT = {
@@ -210,6 +212,7 @@ const ORDER_HINT = {
   open: 'на крок далі; корабель у русі не стріляє, але в нього важче влучити',
   board: 'лише борт до борту; вирішує команда, легше, коли ворог біля гармат',
   flee: 'лише здалеку; шанс залежить від швидкості й цілих вітрил',
+  repair: `раунд без стрільби й руху, зате теслі латають корпус і вітрила; ${REPAIR_LIMIT} рази за бій, не борт до борту`,
 } as const satisfies Record<Order, string>
 
 /** What the player did, said to her: «ти б’єш ядрами». */
@@ -221,6 +224,7 @@ const OUR_DEED = {
   open: 'відходиш',
   board: 'кидаєш команду на абордаж',
   flee: 'тікаєш',
+  repair: 'латаєш пробоїни',
 } as const satisfies Record<Order, string>
 
 /** What the other crew did: «пірати йдуть на зближення». */
@@ -232,6 +236,19 @@ const THEIR_DEED = {
   open: 'відходять',
   board: 'кидаються на абордаж',
   flee: 'тікають',
+  repair: 'латають пробоїни',
+} as const satisfies Record<Order, string>
+
+/** What the lookout makes of the other ship's deck: «здається, вони …». */
+const LOOKOUT_SAYS = {
+  round: 'викочують гармати під ядра',
+  chain: 'заряджають книпелі, ціляться у вітрила',
+  grape: 'заряджають картеч',
+  close: 'перекладають кермо до нас',
+  open: 'відвертають',
+  board: 'готують абордажні гаки',
+  flee: 'ставлять усі вітрила, щоб утекти',
+  repair: 'латають пробоїни',
 } as const satisfies Record<Order, string>
 
 const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: FightProps) => {
@@ -240,6 +257,12 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
   const last = battle.log[battle.log.length - 1]
   const allowed = ordersAt(battle.range)
   const escape = escapeOdds(battle, game.shipSpeed, game.crew)
+  const [aiming, setAiming] = useState<Shot | undefined>(undefined)
+  const repairsLeft = REPAIR_LIMIT - (battle.repairs ?? 0)
+  const fire = (shot: Shot, aim: number) => {
+    setAiming(undefined)
+    actions.round(shot, aim)
+  }
   return (
     <>
       <header className="flex items-baseline justify-between gap-2">
@@ -287,47 +310,74 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
               ? `Ти наздогнав їх. ${words.they} готуються до бою. Твій наказ?`
               : `${words.they} йдуть на зближення. Твій наказ?`}
       </p>
-      <section className="flex flex-col gap-1.5 font-sans" aria-label="Вогонь">
-        <h3 className="text-xs tracking-wide text-stone-500 uppercase">Вогонь</h3>
-        <div className="grid grid-cols-3 gap-2">
-          {SHOTS.map((shot) => (
-            <OrderButton
-              key={shot}
-              order={shot}
-              disabled={isPlaying || !allowed.includes(shot) || game.ship.cannons === 0}
-              onClick={() => actions.round(shot)}
-            />
-          ))}
-        </div>
-      </section>
-      <section className="flex flex-col gap-1.5 font-sans" aria-label="Маневр">
-        <h3 className="text-xs tracking-wide text-stone-500 uppercase">Рух</h3>
-        <div className="grid grid-cols-2 gap-2">
-          {battle.range === 'alongside' ? (
-            <OrderButton
-              order="board"
-              disabled={isPlaying}
-              onClick={() => actions.round('board')}
-            />
-          ) : (
-            <OrderButton
-              order="close"
-              disabled={isPlaying}
-              onClick={() => actions.round('close')}
-            />
-          )}
-          {battle.range === 'far' ? (
-            <OrderButton
-              order="flee"
-              disabled={isPlaying}
-              onClick={() => actions.round('flee')}
-              note={`${Math.round(escape * 100)}%`}
-            />
-          ) : (
-            <OrderButton order="open" disabled={isPlaying} onClick={() => actions.round('open')} />
-          )}
-        </div>
-      </section>
+      {battle.hint && !isPlaying && (
+        <p className="font-sans text-sm text-stone-600 italic">
+          Марсовий: «Здається, {words.they.toLowerCase()} {LOOKOUT_SAYS[battle.hint]}».
+        </p>
+      )}
+      {aiming ? (
+        <AimPanel
+          shot={aiming}
+          onFire={(aim) => fire(aiming, aim)}
+          onBack={() => setAiming(undefined)}
+        />
+      ) : (
+        <>
+          <section className="flex flex-col gap-1.5 font-sans" aria-label="Вогонь">
+            <h3 className="text-xs tracking-wide text-stone-500 uppercase">Вогонь</h3>
+            <div className="grid grid-cols-3 gap-2">
+              {SHOTS.map((shot) => (
+                <OrderButton
+                  key={shot}
+                  order={shot}
+                  disabled={isPlaying || !allowed.includes(shot) || game.ship.cannons === 0}
+                  onClick={() => (prefersStillness() ? actions.round(shot) : setAiming(shot))}
+                />
+              ))}
+            </div>
+          </section>
+          <section className="flex flex-col gap-1.5 font-sans" aria-label="Накази">
+            <h3 className="text-xs tracking-wide text-stone-500 uppercase">Накази</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {battle.range === 'alongside' ? (
+                <OrderButton
+                  order="board"
+                  disabled={isPlaying}
+                  onClick={() => actions.round('board')}
+                />
+              ) : (
+                <OrderButton
+                  order="close"
+                  disabled={isPlaying}
+                  onClick={() => actions.round('close')}
+                />
+              )}
+              {battle.range === 'far' ? (
+                <OrderButton
+                  order="flee"
+                  disabled={isPlaying}
+                  onClick={() => actions.round('flee')}
+                  note={`${Math.round(escape * 100)}%`}
+                />
+              ) : (
+                <OrderButton
+                  order="open"
+                  disabled={isPlaying}
+                  onClick={() => actions.round('open')}
+                />
+              )}
+              <div className="col-span-2">
+                <OrderButton
+                  order="repair"
+                  disabled={isPlaying || repairsLeft <= 0 || !allowed.includes('repair')}
+                  onClick={() => actions.round('repair')}
+                  note={`ще ${repairsLeft}`}
+                />
+              </div>
+            </div>
+          </section>
+        </>
+      )}
       <details className="font-sans text-xs text-stone-500">
         <summary className="cursor-pointer text-stone-600">Як це працює</summary>
         <ul className="mt-1 flex flex-col gap-0.5">
@@ -341,11 +391,76 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
             Спершу стріляють гармати, потім кораблі рухаються, потім іде абордаж. Хто рухається, той
             не стріляє.
           </li>
+          <li>
+            Після вибору снаряда тисни «Вогонь!», коли палуба рівна: влучиш на третину сильніше, а в
+            найгірший момент на третину слабше.
+          </li>
+          <li>Марсовий підказує, що задумав ворог, але десь раз на три помиляється.</li>
         </ul>
       </details>
     </>
   )
 }
+
+const prefersStillness = (): boolean =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** One full roll of the deck, port to starboard and back, in milliseconds. */
+const ROLL_MS = 1700
+
+type AimPanelProps = { shot: Shot; onFire: (aim: number) => void; onBack: () => void }
+
+/**
+ * The gun captain waits on the roll: the mark swings with the deck, and a
+ * volley fired as it passes the middle hits hardest.
+ */
+const AimPanel = ({ shot, onFire, onBack }: AimPanelProps) => {
+  const mark = useRef<HTMLSpanElement>(null)
+  const started = useRef(0)
+  useEffect(() => {
+    started.current = performance.now()
+    let frame = 0
+    const swing = () => {
+      const tilt = rollAt(performance.now() - started.current)
+      if (mark.current) mark.current.style.left = `${50 + tilt * 46}%`
+      frame = requestAnimationFrame(swing)
+    }
+    frame = requestAnimationFrame(swing)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  const fire = () => onFire(1 - Math.abs(rollAt(performance.now() - started.current)))
+  return (
+    <section className="flex flex-col gap-2 font-sans" aria-label="Приціл">
+      <p className="text-sm text-stone-700">
+        {ORDER_NAME[shot]}: тисни «Вогонь!», коли палуба рівна.
+      </p>
+      <button
+        type="button"
+        onClick={fire}
+        className="relative h-10 w-full overflow-hidden rounded border border-amber-900/40 bg-[#fbf5e4]"
+        aria-label="Позначка гойдається з палубою"
+      >
+        <span className="absolute inset-y-0 left-[38%] w-[24%] bg-[#4f6b2a]/25" />
+        <span className="absolute inset-y-0 left-1/2 w-px bg-[#4f6b2a]" />
+        <span
+          ref={mark}
+          className="absolute top-1 bottom-1 w-2 -translate-x-1/2 rounded-full bg-[#5a3a1c]"
+        />
+      </button>
+      <div className="grid grid-cols-[1fr_2fr] gap-2">
+        <button type="button" onClick={onBack} className={`${INK_BUTTON} py-2!`}>
+          Назад
+        </button>
+        <button type="button" onClick={fire} autoFocus className={`${SEAL_BUTTON} w-full`}>
+          Вогонь!
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/** How far the deck leans at this moment of the roll: −1 to 1, level at 0. */
+const rollAt = (elapsed: number): number => Math.sin((elapsed / ROLL_MS) * 2 * Math.PI)
 
 /** The three ranges as a strip of marks, the current one inked in. */
 const RangeBar = ({ range }: { range: Range }) => (
@@ -381,7 +496,7 @@ const OrderButton = ({ order, disabled, onClick, note }: OrderButtonProps) => (
     onClick={onClick}
     disabled={disabled}
     title={ORDER_HINT[order]}
-    className={`${order === 'board' ? SEAL_BUTTON : INK_BUTTON} flex items-center justify-center gap-1.5 px-2! py-2! whitespace-nowrap`}
+    className={`${order === 'board' ? SEAL_BUTTON : INK_BUTTON} flex w-full items-center justify-center gap-1.5 px-2! py-2! whitespace-nowrap`}
   >
     <OrderIcon order={order} light={order === 'board'} />
     <span className="font-semibold">{ORDER_NAME[order]}</span>
@@ -429,6 +544,10 @@ const describeRound = (report: RoundReport, words: FoeWords): string => {
     parts.push(escape.by === 'us' ? 'Відірватися не вдалося.' : `${they} не змогли відірватися.`)
   if (report.lost > 0 || report.killed > 0)
     parts.push(`Втрати: твої ${report.lost}, ${words.of} ${report.killed}.`)
+  if (report.repaired !== undefined)
+    parts.push(
+      report.repaired > 0 ? `Теслі залатали ${report.repaired} корпусу.` : 'Латати вже нічого.',
+    )
   if (report.to !== report.from) parts.push(`Тепер ${RANGE_NAME[report.to]}.`)
   return parts.join(' ')
 }
@@ -643,6 +762,12 @@ const ORDER_ICONS = {
       <path d="M4 16 Q12 4 20 12" />
       <path d="M17 9 L20 12 L16 13" />
       <path d="M3 20 q3 -2 6 0 t6 0 t6 0" stroke="#3f5a66" />
+    </>
+  ),
+  repair: (
+    <>
+      <path d="M14 4 l6 6 l-3 3 l-6 -6 Z" fill="#2f1e0f" />
+      <path d="M12 9 L4 17 l3 3 l8 -8" />
     </>
   ),
 } as const satisfies Record<Order, ReactNode>

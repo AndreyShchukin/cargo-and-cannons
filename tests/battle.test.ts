@@ -240,8 +240,8 @@ describe('the battle', () => {
   })
 
   it('allows grape only within reach, boarding only alongside, running only from afar', () => {
-    expect(ordersAt('far')).toEqual(['round', 'chain', 'close', 'flee'])
-    expect(ordersAt('near')).toEqual(['round', 'chain', 'grape', 'close', 'open'])
+    expect(ordersAt('far')).toEqual(['round', 'chain', 'close', 'flee', 'repair'])
+    expect(ordersAt('near')).toEqual(['round', 'chain', 'grape', 'close', 'open', 'repair'])
     expect(ordersAt('alongside')).toEqual(['round', 'chain', 'grape', 'open', 'board'])
   })
 
@@ -289,6 +289,54 @@ describe('the battle', () => {
     const far: Battle = { ...startBattle('fortuna', createRng(5)), range: 'far' }
     const ends = Array.from({ length: 40 }, (_, seed) => oneRound(far, 'flee', seed).end)
     expect(ends).toContain('escaped')
+  })
+
+  it('hits harder for a volley fired on the level deck than at the worst of the roll', () => {
+    const battle = startBattle('sale-rover', createRng(5))
+    const dealt = (aim: number) =>
+      fightRound(
+        {
+          battle,
+          ship: { ...createShip('caravel'), cannons: 6 },
+          crew: { sailors: 25 },
+          order: 'round',
+          speed: 120,
+          aim,
+        },
+        createRng(3),
+      ).battle.log[0]?.hullDealt ?? 0
+    expect(dealt(1)).toBeGreaterThan(dealt(0.5))
+    expect(dealt(0.5)).toBeGreaterThan(dealt(0))
+  })
+
+  it('decides the enemy’s next order ahead, and the lookout mostly reads it right', () => {
+    let right = 0
+    for (let seed = 0; seed < 300; seed++) {
+      const battle = startBattle('dunkirker', createRng(seed))
+      expect(battle.intent).toBeDefined()
+      if (battle.hint === battle.intent) right++
+      expect(oneRound(battle, 'round', seed).log[0]?.theirs).toBe(battle.intent)
+    }
+    expect(right / 300).toBeGreaterThan(0.6)
+    expect(right / 300).toBeLessThan(0.85)
+  })
+
+  it('patches the hull and rigging, but only twice a battle', () => {
+    const battle: Battle = { ...startBattle('fortuna', createRng(5)), rigging: 0.5 }
+    const ship = { ...createShip('caravel'), cannons: 6, hull: 40 }
+    const once = fightRound(
+      { battle, ship, crew: { sailors: 25 }, order: 'repair', speed: 120 },
+      createRng(1),
+    )
+    expect(once.battle.log[0]?.repaired).toBeGreaterThan(0)
+    expect(once.battle.rigging).toBeGreaterThan(0.5 - (once.battle.log[0]?.riggingTaken ?? 0))
+    expect(once.battle.repairs).toBe(1)
+    const spent: Battle = { ...battle, repairs: 2 }
+    const refused = fightRound(
+      { battle: spent, ship, crew: { sailors: 25 }, order: 'repair', speed: 120 },
+      createRng(1),
+    )
+    expect(refused.battle.log[0]?.ours).toBe('round')
   })
 
   it('turns an order the range forbids into round shot', () => {

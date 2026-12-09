@@ -417,6 +417,17 @@
     opacity: 0;
   }
 }
+@keyframes battle-hammer {
+  0%,
+  50%,
+  100% {
+    transform: rotate(-35deg);
+  }
+  25%,
+  75% {
+    transform: rotate(10deg);
+  }
+}
 @keyframes battle-flash {
   0%,
   70%,
@@ -643,6 +654,11 @@
 }
 .battle-shift {
   animation: battle-shift 2.2s ease-in-out both;
+}
+.battle-hammer {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: battle-hammer 0.5s ease-in-out 3 both;
 }
 .battle-spin {
   transform-box: fill-box;

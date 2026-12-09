@@ -132,12 +132,24 @@ export const ESCAPE_PER_MILE = 0.006
 export const ESCAPE_CHASED = 0.15
 export const ESCAPE_BOUNDS = { min: 0.1, max: 0.9 } as const
 
+/** Aiming on the roll: a volley fired at the worst moment hits this hard, at the best this hard. */
+export const AIM_FACTOR = { worst: 0.7, best: 1.3 } as const
+
+/** The lookout reads the other ship's next move right this often; otherwise he guesses wrong. */
+export const LOOKOUT_ACCURACY = 0.7
+
+/** Patching up instead of fighting: share of the hull mended, share of the rigging spliced. */
+export const REPAIR_HULL_SHARE = 0.08
+export const REPAIR_RIGGING = 0.15
+/** Spare timber and canvas run out: this many patch-ups a battle. */
+export const REPAIR_LIMIT = 2
+
 /** A pirate whose hull or crew has fallen below this share of what she started with runs for it. */
 export const PIRATE_BREAK = 0.3
 
 /** What each kind of ship orders at each range: weights, renormalised over the orders allowed. */
 export type OrderWeights = Partial<
-  Record<'round' | 'chain' | 'grape' | 'close' | 'open' | 'board' | 'flee', number>
+  Record<'round' | 'chain' | 'grape' | 'close' | 'open' | 'board' | 'flee' | 'repair', number>
 >
 
 export const FOE_ORDERS = {

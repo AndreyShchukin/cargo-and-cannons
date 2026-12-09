@@ -279,6 +279,9 @@ const RoundEffects = ({ round, ours, theirs, at }: RoundEffectsProps) => {
           hit={round.hullTaken > 0 || round.lost > 0 || round.riggingTaken > 0}
         />
       )}
+      {round.repaired !== undefined && round.repaired > 0 && (
+        <Repair x={at.ours} ship={ours} mended={round.repaired} />
+      )}
       {round.boarding && (
         <Boarding ours={ours} theirs={theirs} at={at} slipped={round.boarding.slipped === true} />
       )}
@@ -582,6 +585,47 @@ const Losses = ({ x, top, hull, men, rigging, delay }: LossesProps) => {
           {line.text}
         </text>
       ))}
+    </g>
+  )
+}
+
+type RepairProps = { x: number; ship: SceneShip; mended: number }
+
+/** Carpenters at work: mallets rising and falling along the hull, and what they mended. */
+const Repair = ({ x, ship, mended }: RepairProps) => {
+  const size = shipSize(ship.type)
+  const deckY = WATERLINE - size.deck * SCALE
+  return (
+    <g>
+      <g className="battle-fx" stroke="#2f1e0f" strokeWidth="1" strokeLinecap="round">
+        {[-0.5, 0, 0.45].map((along, i) => (
+          <g key={along} transform={`translate(${x + along * size.half * SCALE} ${deckY + 4})`}>
+            <g className="battle-hammer" style={{ animationDelay: seconds(0.3 + i * 0.15) }}>
+              <path d="M0 0 V -6" />
+              <path d="M-2.5 -6 H 2.5" strokeWidth="2.2" />
+            </g>
+          </g>
+        ))}
+      </g>
+      <g
+        className="battle-float"
+        style={{ animationDelay: seconds(0.6) }}
+        fontFamily="ui-sans-serif, system-ui, sans-serif"
+        fontWeight="700"
+        textAnchor="middle"
+        paintOrder="stroke"
+        stroke="#f4e9cc"
+        strokeWidth="2.5"
+      >
+        <text
+          x={x}
+          y={Math.max(12, WATERLINE - size.height * SCALE - 4)}
+          fontSize="10"
+          fill="#4f6b2a"
+        >
+          +{mended} корпусу
+        </text>
+      </g>
     </g>
   )
 }

@@ -1,4 +1,5 @@
 import {
+  AIM_FACTOR,
   BATTLE_ROUNDS,
   BOARDING_SURPRISE,
   BREAKING_ORDERS,
@@ -20,6 +21,7 @@ import {
   FLEE_PER_MILE,
   FOE_ORDERS,
   GRAPE_PER_CANNON,
+  LOOKOUT_ACCURACY,
   LOST_SIGHT,
   MOVING_TARGET,
   PIRATE_BREAK,
@@ -28,6 +30,9 @@ import {
   PRIZE_CARGO,
   RANGE_FACTOR,
   RANGES,
+  REPAIR_HULL_SHARE,
+  REPAIR_LIMIT,
+  REPAIR_RIGGING,
   REPELLED_LOSS,
   RIGGING_FLOOR,
   SHIP_ARMS,
@@ -53,8 +58,17 @@ import type { OwnedShip } from './shipyard.ts'
 import { addToLot, freeHoldSpace, removeFromLot, type Cargo, type Player } from './trade.ts'
 import { distanceBetween } from './travel.ts'
 
-/** What the captain can order in a round: a volley of one kind of shot, a move, or the boarders away. */
-export const ORDERS = ['round', 'chain', 'grape', 'close', 'open', 'board', 'flee'] as const
+/** What the captain can order in a round: a volley of one kind of shot, a move, the boarders away, or patching up. */
+export const ORDERS = [
+  'round',
+  'chain',
+  'grape',
+  'close',
+  'open',
+  'board',
+  'flee',
+  'repair',
+] as const
 
 export type Order = (typeof ORDERS)[number]
 
@@ -75,6 +89,7 @@ export const ordersAt = (range: Range): readonly Order[] =>
     if (order === 'board') return range === 'alongside'
     if (order === 'open') return range !== 'far'
     if (order === 'flee') return range === 'far'
+    if (order === 'repair') return range !== 'alongside'
     return true
   })
 
@@ -102,6 +117,8 @@ export type RoundReport = {
   boarding?: { by: 'us' | 'them'; carried: boolean; melee?: boolean; slipped?: boolean }
   /** Set when someone tried to run for it: who, and whether she got away. */
   escape?: { by: 'us' | 'them'; made: boolean }
+  /** Hull points the carpenters mended, when the captain ordered a patch-up. */
+  repaired?: number
 }
 
 export type BattleEnd = 'sunk' | 'captured' | 'beaten' | 'withdrew' | 'escaped'
@@ -117,6 +134,12 @@ export type Battle = {
   rigging: number
   log: readonly RoundReport[]
   end?: BattleEnd
+  /** What the other captain will order next round, decided as the last one ended. */
+  intent?: Order
+  /** What the lookout reckons she will do: right most of the time, not always. */
+  hint?: Order
+  /** Patch-ups made so far this battle. */
+  repairs?: number
 }
 
 /**
@@ -240,29 +263,34 @@ export const payTribute = (player: Player): Player => {
   return { ...player, gold: 0, cargo: takeCargo(player.cargo, share) }
 }
 
-export const startBattle = (foe: NpcId, rng: Rng): Battle => {
-  const arms = SHIP_ARMS[foe]
-  return {
-    foe,
-    round: 0,
-    maxRounds: randomInt(rng, BATTLE_ROUNDS.min, BATTLE_ROUNDS.max),
-    range: 'near',
-    enemy: {
-      hull: SHIP_TYPES[NPCS[foe].type].hull,
-      cannons: arms.cannons,
-      sailors: arms.crew,
+/** The other ship as she comes into battle: whole hull and sails, all her guns and men. */
+const freshSide = (foe: NpcId): Side => ({
+  hull: SHIP_TYPES[NPCS[foe].type].hull,
+  cannons: SHIP_ARMS[foe].cannons,
+  sailors: SHIP_ARMS[foe].crew,
+  rigging: 1,
+})
+
+export const startBattle = (foe: NpcId, rng: Rng): Battle =>
+  withIntent(
+    {
+      foe,
+      round: 0,
+      maxRounds: randomInt(rng, BATTLE_ROUNDS.min, BATTLE_ROUNDS.max),
+      range: 'near',
+      enemy: freshSide(foe),
       rigging: 1,
+      log: [],
+      repairs: 0,
     },
-    rigging: 1,
-    log: [],
-  }
-}
+    rng,
+  )
 
 /** A pirate or merchant badly hurt stops fighting for the prize and runs; warships never do. */
 const isBreaking = (battle: Battle): boolean => {
   const kind = kindOf(battle.foe)
   if (kind === 'navy') return false
-  const start = startBattle(battle.foe, () => 0).enemy
+  const start = freshSide(battle.foe)
   return (
     battle.enemy.hull < start.hull * PIRATE_BREAK ||
     battle.enemy.sailors < start.sailors * PIRATE_BREAK
@@ -284,6 +312,24 @@ export const foeOrder = (battle: Battle, rng: Rng): Order => {
   return allowed[allowed.length - 1] ?? 'round'
 }
 
+/**
+ * The other captain makes up her mind for the next round, and the lookout
+ * tries to read it from her deck: right most of the time, else a wrong guess.
+ */
+const withIntent = (battle: Battle, rng: Rng): Battle => {
+  const intent = foeOrder(battle, rng)
+  const others = ordersAt(battle.range).filter((order) => order !== intent && order !== 'repair')
+  const hint =
+    rng() < LOOKOUT_ACCURACY || others.length === 0
+      ? intent
+      : (others[Math.floor(rng() * others.length)] ?? intent)
+  return { ...battle, intent, hint }
+}
+
+/** A volley's strength for a shot fired at the given moment of the roll: 0 the worst, 1 the best. */
+export const aimFactor = (aim: number): number =>
+  AIM_FACTOR.worst + (AIM_FACTOR.best - AIM_FACTOR.worst) * Math.min(1, Math.max(0, aim))
+
 /** A ship's speed in battle: torn rigging slows her, but never below a floor. */
 const battleSpeed = (speed: number, rigging: number): number =>
   speed * Math.max(RIGGING_FLOOR, rigging)
@@ -293,9 +339,15 @@ type Volley = { hull: number; killed: number; rigging: number }
 
 const NO_VOLLEY: Volley = { hull: 0, killed: 0, rigging: 0 }
 
-const volleyOf = (side: Side, order: Order, range: Range, targetMoves: boolean): Volley => {
+const volleyOf = (
+  side: Side,
+  order: Order,
+  range: Range,
+  targetMoves: boolean,
+  aimed = 1,
+): Volley => {
   if (!isShot(order) || side.cannons === 0) return NO_VOLLEY
-  const aim = targetMoves ? MOVING_TARGET : 1
+  const aim = (targetMoves ? MOVING_TARGET : 1) * aimed
   const roundShot = side.cannons * VOLLEY_DAMAGE_PER_CANNON * RANGE_FACTOR[range] * aim
   if (order === 'round') {
     const hull = Math.round(roundShot)
@@ -403,6 +455,8 @@ export type RoundInput = {
   order: Order
   /** The player's speed at sea today, in miles a day, before the rigging is torn. */
   speed: number
+  /** When on the roll the guns were fired, 0 (worst) to 1 (best); half-way when not aimed. */
+  aim?: number
 }
 
 export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
@@ -413,24 +467,28 @@ export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
  * maybe it is over.
  */
 export const fightRound = (
-  { battle, ship, crew, order, speed }: RoundInput,
+  { battle, ship, crew, order, speed, aim = 0.5 }: RoundInput,
   rng: Rng,
 ): RoundResult => {
   if (battle.end) return { battle, ship, crew }
   const from = battle.range
-  const ours: Order = ordersAt(from).includes(order) ? order : 'round'
-  const theirs = foeOrder(battle, rng)
+  const repairs = battle.repairs ?? 0
+  const canRepair = order !== 'repair' || repairs < REPAIR_LIMIT
+  const ours: Order = ordersAt(from).includes(order) && canRepair ? order : 'round'
+  const theirs =
+    battle.intent && ordersAt(from).includes(battle.intent) ? battle.intent : foeOrder(battle, rng)
   const us: Side = {
     hull: ship.hull,
     cannons: ship.cannons,
     sailors: crew.sailors,
     rigging: battle.rigging,
   }
-  const dealt = volleyOf(us, ours, from, isMove(theirs))
+  const dealt = volleyOf(us, ours, from, isMove(theirs), aimFactor(aim))
   const taken = volleyOf(battle.enemy, theirs, from, isMove(ours))
   let killed = Math.min(battle.enemy.sailors, dealt.killed)
   let lost = Math.min(crew.sailors, taken.killed)
-  const ourRigging = Math.max(0, battle.rigging - taken.rigging)
+  const torn = Math.max(0, battle.rigging - taken.rigging)
+  const ourRigging = ours === 'repair' ? Math.min(1, torn + REPAIR_RIGGING) : torn
   const theirRigging = Math.max(0, battle.enemy.rigging - dealt.rigging)
   const speeds = {
     ours: battleSpeed(speed, ourRigging),
@@ -474,11 +532,17 @@ export const fightRound = (
     sailors: Math.max(0, battle.enemy.sailors - killed),
     rigging: theirRigging,
   }
-  const hull = Math.max(1, ship.hull - taken.hull)
+  const battered = Math.max(1, ship.hull - taken.hull)
+  const maxHull = SHIP_TYPES[ship.type].hull
+  const repaired =
+    ours === 'repair' && battered > 1
+      ? Math.min(maxHull - battered, Math.round(maxHull * REPAIR_HULL_SHARE))
+      : 0
+  const hull = battered + repaired
   const sailors = Math.max(0, crew.sailors - lost)
   const round = battle.round + 1
   if (!end && enemy.hull === 0) end = 'sunk'
-  if (!end && hull === 1 && taken.hull > 0) end = 'beaten'
+  if (!end && battered === 1 && taken.hull > 0) end = 'beaten'
   if (!end && moved.escape?.made) end = moved.escape.by === 'us' ? 'escaped' : 'withdrew'
   if (!end && round >= battle.maxRounds) end = 'withdrew'
   const report: RoundReport = {
@@ -491,20 +555,23 @@ export const fightRound = (
     killed,
     lost,
     riggingDealt: battle.enemy.rigging - theirRigging,
-    riggingTaken: battle.rigging - ourRigging,
+    riggingTaken: battle.rigging - torn,
     ...(boarding && { boarding }),
     ...(moved.escape && { escape: moved.escape }),
+    ...(ours === 'repair' && { repaired }),
   }
+  const next: Battle = {
+    ...battle,
+    round,
+    range,
+    enemy,
+    rigging: ourRigging,
+    log: [...battle.log, report],
+    repairs: repairs + (ours === 'repair' ? 1 : 0),
+  }
+  const { intent: _spent, hint: _read, ...settled } = next
   return {
-    battle: {
-      ...battle,
-      round,
-      range,
-      enemy,
-      rigging: ourRigging,
-      log: [...battle.log, report],
-      ...(end && { end }),
-    },
+    battle: end ? { ...settled, end } : withIntent(next, rng),
     ship: { ...ship, hull },
     crew: { ...crew, sailors },
   }

@@ -941,14 +941,21 @@ export const fightEncounter = (state: GameState): EncounterOutcome => {
 }
 
 /** One round of the battle with the captain's order; the last one settles the spoils. */
-export const fightRoundHere = (state: GameState, order: Order): EncounterOutcome => {
+export const fightRoundHere = (state: GameState, order: Order, aim?: number): EncounterOutcome => {
   const { encounter } = state
   if (!encounter) return { ok: false, error: 'no-encounter' }
   const { battle } = encounter
   if (!battle || battle.end) return { ok: false, error: 'not-fighting' }
   const [{ result, spoils }, rngState] = withRng(state.rngState, (rng) => {
     const result = fightRound(
-      { battle, ship: state.ship, crew: state.crew, order, speed: state.shipSpeed },
+      {
+        battle,
+        ship: state.ship,
+        crew: state.crew,
+        order,
+        speed: state.shipSpeed,
+        ...(aim !== undefined && { aim }),
+      },
       rng,
     )
     const won = result.battle.end ? battleSpoils(result.battle, rng) : undefined
