@@ -19,7 +19,7 @@ export const STARTING_HOLD_CAPACITY = SHIP_TYPES[STARTING_SHIP_TYPE].hold
 export const STARTING_SHIP_SPEED = SHIP_TYPES[STARTING_SHIP_TYPE].speed
 
 /** How far the lookout sees from the masthead, in nautical miles; the fog lifts this far around the ship. */
-export const SIGHT_RANGE = 60
+export const SIGHT_RANGE = 120
 
 /** Waters the player knows from the start, in nautical miles around the home port. */
 export const HOME_WATERS_RANGE = 200
