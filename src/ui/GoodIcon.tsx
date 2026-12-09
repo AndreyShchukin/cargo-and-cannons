@@ -105,6 +105,56 @@ const DRAWINGS = {
       </g>
     </>
   ),
+  salt: (
+    <>
+      <path d="M8 40 L24 12 L40 40 Z" fill="#f4efe2" />
+      <path d="M14 30 L24 12 L28 19" fill="none" strokeWidth="0.8" opacity="0.5" />
+      <g fill="#fbf7ec" strokeWidth="0.6">
+        <rect x="18" y="32" width="3" height="3" transform="rotate(15 19.5 33.5)" />
+        <rect x="27" y="28" width="2.6" height="2.6" transform="rotate(-12 28.3 29.3)" />
+        <rect x="23" y="22" width="2.4" height="2.4" />
+      </g>
+      <path d="M6 41 H42" fill="none" stroke="#7a4a22" strokeWidth="2.4" />
+      <path d="M34 44 L44 34 M38 44 L44 38" fill="none" stroke="#7a4a22" strokeWidth="1.4" />
+    </>
+  ),
+  fish: (
+    <>
+      {[16, 30].map((y) => (
+        <g key={y}>
+          <path
+            d={`M8 ${y} Q20 ${y - 9} 32 ${y} Q20 ${y + 9} 8 ${y} Z`}
+            fill={y === 16 ? '#8fa0a0' : '#a7b3ae'}
+          />
+          <path d={`M32 ${y} L41 ${y - 6} L39 ${y} L41 ${y + 6} Z`} fill="#7f948b" />
+          <circle cx="13" cy={y - 1} r="1.2" fill="#2f1e0f" stroke="none" />
+          <path d={`M18 ${y - 4} Q20 ${y} 18 ${y + 4}`} fill="none" strokeWidth="0.8" />
+        </g>
+      ))}
+      <path d="M24 4 V10 M20 6 Q24 3 28 6" fill="none" stroke="#7a4a22" strokeWidth="1.4" />
+      <path d="M6 42 H42" fill="none" stroke="#7a4a22" strokeWidth="2.2" />
+    </>
+  ),
+  furs: (
+    <>
+      <path
+        d="M12 10 Q8 6 10 14 Q6 20 9 30 Q8 40 14 43 Q24 46 34 43 Q40 40 39 30 Q42 20 38 14 Q40 6 36 10 Q24 4 12 10 Z"
+        fill="#9a6a3a"
+      />
+      <path
+        d="M16 16 Q24 12 32 16 Q34 28 30 38 Q24 41 18 38 Q14 28 16 16 Z"
+        fill="#b88a55"
+        strokeWidth="0.8"
+      />
+      <path
+        d="M19 22 l2 2 M26 20 l2 2 M22 30 l2 2 M28 28 l2 2 M20 35 l2 2"
+        fill="none"
+        strokeWidth="0.8"
+        opacity="0.6"
+      />
+      <path d="M22 43 Q24 47 26 43" fill="none" strokeWidth="1.2" />
+    </>
+  ),
   brandy: (
     <>
       <path d="M21 9 H27 V17 Q35 21 35 29 V43 H13 V29 Q13 21 21 17 Z" fill="#b5762f" />

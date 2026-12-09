@@ -1,4 +1,4 @@
-import { GAME_STATE_VERSION, type GameState } from './game.ts'
+import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
 export const SAVE_KEY = 'cargo-and-cannons/save'
@@ -13,6 +13,50 @@ export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string, unknown>> = {
   /** Version 14 opened the banks: an empty account. */
   13: (old) => ({ ...old, bank: { deposit: 0 } }),
+  /** Version 15 added eight ports and three goods: fill them in from a fresh world. */
+  14: (old) => withNewPortsAndGoods(old),
+}
+
+type Table = Record<string, unknown>
+
+const tableOf = (value: unknown): Table => (isRecord(value) ? value : {})
+
+/** Every key of `fresh`, with the old value kept wherever there was one. */
+const fillIn = (fresh: Table, old: unknown): Table => ({ ...fresh, ...tableOf(old) })
+
+/** Each entry of `old` merged over `fresh`, plus entries `fresh` has that `old` lacks. */
+const fillEach = (fresh: Table, old: unknown): Table => {
+  const before = tableOf(old)
+  const keys = new Set([...Object.keys(fresh), ...Object.keys(before)])
+  return Object.fromEntries([...keys].map((key) => [key, fillIn(tableOf(fresh[key]), before[key])]))
+}
+
+const withNewPortsAndGoods = (old: Table): Table => {
+  const fresh = createGame(1) as unknown as Table
+  const freshMarket = tableOf(fresh.market)
+  const freshCargo = tableOf(tableOf(fresh.player).cargo)
+  const player = tableOf(old.player)
+  const estate = tableOf(old.estate)
+  const warehouses = tableOf(estate.warehouses)
+  const seen = tableOf(old.seenMarkets)
+  return {
+    ...old,
+    market: fillEach(freshMarket, old.market),
+    yards: fillIn(tableOf(fresh.yards), old.yards),
+    player: { ...player, cargo: fillIn(freshCargo, player.cargo) },
+    estate: {
+      ...estate,
+      warehouses: Object.fromEntries(
+        Object.entries(warehouses).map(([port, cargo]) => [port, fillIn(freshCargo, cargo)]),
+      ),
+    },
+    seenMarkets: Object.fromEntries(
+      Object.entries(seen).map(([port, sighting]) => {
+        const { stocks } = tableOf(sighting)
+        return [port, { ...tableOf(sighting), stocks: fillIn(tableOf(freshMarket[port]), stocks) }]
+      }),
+    ),
+  }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

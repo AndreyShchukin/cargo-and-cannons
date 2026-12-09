@@ -1,6 +1,21 @@
 import { GOODS, type GoodId } from './goods.ts'
 
-export const PORT_IDS = ['lisbon', 'antwerp', 'genoa', 'gdansk', 'madeira', 'alexandria'] as const
+export const PORT_IDS = [
+  'lisbon',
+  'antwerp',
+  'genoa',
+  'gdansk',
+  'madeira',
+  'alexandria',
+  'amsterdam',
+  'london',
+  'seville',
+  'venice',
+  'marseille',
+  'lubeck',
+  'bergen',
+  'istanbul',
+] as const
 
 export type PortId = (typeof PORT_IDS)[number]
 
@@ -15,9 +30,19 @@ export type Port = {
 }
 
 export const PORTS = {
-  lisbon: { id: 'lisbon', name: 'Лісабон', produces: ['wine'], consumes: ['spices', 'sugar'] },
-  antwerp: { id: 'antwerp', name: 'Антверпен', produces: ['cloth'], consumes: ['wine', 'sugar'] },
-  genoa: { id: 'genoa', name: 'Генуя', produces: ['cloth', 'wine'], consumes: ['wood'] },
+  lisbon: {
+    id: 'lisbon',
+    name: 'Лісабон',
+    produces: ['wine'],
+    consumes: ['spices', 'sugar', 'fish'],
+  },
+  antwerp: {
+    id: 'antwerp',
+    name: 'Антверпен',
+    produces: ['cloth'],
+    consumes: ['wine', 'sugar', 'furs'],
+  },
+  genoa: { id: 'genoa', name: 'Генуя', produces: ['cloth', 'wine'], consumes: ['wood', 'fish'] },
   gdansk: {
     id: 'gdansk',
     name: 'Гданськ',
@@ -30,6 +55,59 @@ export const PORTS = {
     name: 'Александрія',
     produces: ['spices'],
     consumes: ['wood', 'cloth'],
+  },
+  // Herring and Leiden cloth; the Baltic grain and Biscay salt come in.
+  amsterdam: {
+    id: 'amsterdam',
+    name: 'Амстердам',
+    produces: ['fish', 'cloth'],
+    consumes: ['grain', 'salt', 'wood'],
+  },
+  london: {
+    id: 'london',
+    name: 'Лондон',
+    produces: ['cloth'],
+    consumes: ['wine', 'sugar', 'furs'],
+  },
+  // The Indies fleet's harbour, with the salt pans of Cádiz Bay nearby.
+  seville: {
+    id: 'seville',
+    name: 'Севілья',
+    produces: ['salt', 'wine'],
+    consumes: ['cloth', 'wood', 'fish'],
+  },
+  venice: {
+    id: 'venice',
+    name: 'Венеція',
+    produces: ['salt', 'cloth'],
+    consumes: ['grain', 'furs', 'fish'],
+  },
+  marseille: {
+    id: 'marseille',
+    name: 'Марсель',
+    produces: ['wine', 'salt'],
+    consumes: ['spices', 'grain'],
+  },
+  // Lüneburg salt and Novgorod furs pass through the Hansa's capital.
+  lubeck: {
+    id: 'lubeck',
+    name: 'Любек',
+    produces: ['salt', 'furs'],
+    consumes: ['wine', 'cloth', 'spices'],
+  },
+  // Stockfish from the Lofoten, for grain the fjords cannot grow.
+  bergen: {
+    id: 'bergen',
+    name: 'Берген',
+    produces: ['fish'],
+    consumes: ['grain', 'salt', 'cloth'],
+  },
+  // Black Sea furs from Muscovy; the great city eats more grain than it grows.
+  istanbul: {
+    id: 'istanbul',
+    name: 'Стамбул',
+    produces: ['furs'],
+    consumes: ['grain', 'wood', 'sugar'],
   },
 } as const satisfies Record<PortId, Port>
 
@@ -59,4 +137,12 @@ export const PORT_FROM = {
   gdansk: 'з Гданська',
   madeira: 'з Мадейри',
   alexandria: 'з Александрії',
+  amsterdam: 'з Амстердама',
+  london: 'з Лондона',
+  seville: 'з Севільї',
+  venice: 'з Венеції',
+  marseille: 'з Марселя',
+  lubeck: 'з Любека',
+  bergen: 'з Бергена',
+  istanbul: 'зі Стамбула',
 } as const satisfies Record<PortId, string>

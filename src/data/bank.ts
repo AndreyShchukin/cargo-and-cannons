@@ -2,13 +2,18 @@ import type { PortId } from './ports.ts'
 
 /**
  * The great money towns of 1600 keep a bank: Genoa's Casa di San Giorgio,
- * the Antwerp bourse, Lisbon's merchant bankers, the Gdańsk counting-houses.
+ * the Antwerp and London bourses, Venice's Banco di Rialto (1587), and the
+ * merchant bankers of Lisbon, Seville, Amsterdam and Gdańsk.
  */
 export const BANKS = {
   lisbon: { name: 'Дім банкірів Лісабона' },
   antwerp: { name: 'Антверпенська біржа' },
   genoa: { name: 'Банк Святого Георгія' },
   gdansk: { name: 'Гданська контора' },
+  amsterdam: { name: 'Амстердамський обмінний банк' },
+  london: { name: 'Лондонська біржа' },
+  seville: { name: 'Севільські банкіри' },
+  venice: { name: 'Банк Ріальто' },
 } as const satisfies Partial<Record<PortId, { name: string }>>
 
 export type BankPortId = keyof typeof BANKS

@@ -413,7 +413,15 @@ const Market = ({ look }: { look: SceneLook }) => (
     {look.roofline === 'flat' ? (
       <>
         <path d="M400 202 V180" strokeWidth="1.2" />
-        <path d="M400 172 a5 5 0 1 0 5 8 a4 4 0 1 1 -5 -8 Z" fill={STONE_DARK} strokeWidth="0.8" />
+        {look.hasCrescent ? (
+          <path
+            d="M400 172 a5 5 0 1 0 5 8 a4 4 0 1 1 -5 -8 Z"
+            fill={STONE_DARK}
+            strokeWidth="0.8"
+          />
+        ) : (
+          <path d="M395 178 H405 M400 172 V184" strokeWidth="1.6" />
+        )}
         <path d="M352 238 A48 40 0 0 1 448 238 Z" fill={look.roof} />
         <path d="M352 238 A48 40 0 0 1 448 238 Z" fill="url(#scene-hatch)" />
         <path d="M290 250 V236 H510 V250 Z" fill={look.plaster} />

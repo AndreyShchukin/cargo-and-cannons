@@ -113,3 +113,44 @@ describe('save', () => {
     expect(loadGame(undefined)).toBeUndefined()
   })
 })
+
+describe('saves from before the new ports', () => {
+  const NEW_PORTS = [
+    'amsterdam',
+    'london',
+    'seville',
+    'venice',
+    'marseille',
+    'lubeck',
+    'bergen',
+    'istanbul',
+  ]
+  const NEW_GOODS = ['salt', 'fish', 'furs']
+  const drop = (table: Record<string, unknown>, keys: readonly string[]) =>
+    Object.fromEntries(Object.entries(table).filter(([key]) => !keys.includes(key)))
+
+  it('fills in the new ports and goods and keeps the old values', () => {
+    const game = createGame(4, { startPort: 'gdansk' })
+    const oldMarket = Object.fromEntries(
+      Object.entries(game.market)
+        .filter(([port]) => !NEW_PORTS.includes(port))
+        .map(([port, stocks]) => [port, drop({ ...stocks, grain: 123 }, NEW_GOODS)]),
+    )
+    const old = {
+      ...game,
+      version: 14,
+      market: oldMarket,
+      yards: drop(game.yards, NEW_PORTS),
+      player: { ...game.player, cargo: drop(game.player.cargo, NEW_GOODS) },
+      seenMarkets: { lisbon: { day: 1, stocks: oldMarket.lisbon } },
+    }
+    const storage = memoryStorage()
+    storage.setItem(SAVE_KEY, JSON.stringify(old))
+    const loaded = loadGame(storage)
+    expect(loaded?.market.london.furs).toBe(game.market.london.furs)
+    expect(loaded?.market.gdansk.grain).toBe(123)
+    expect(loaded?.yards.amsterdam).toBeDefined()
+    expect(loaded?.player.cargo.salt).toEqual({ quantity: 0, averageCost: 0 })
+    expect(loaded?.seenMarkets.lisbon?.stocks.fish).toBeGreaterThan(0)
+  })
+})

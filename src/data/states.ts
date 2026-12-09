@@ -364,7 +364,7 @@ export const STATES = {
   dutchRepublic: {
     id: 'dutchRepublic',
     name: 'Сполучені провінції',
-    labelAt: at(53.1, 6.4),
+    labelAt: at(52.75, 6.5),
     territories: [
       outline(
         [
@@ -644,4 +644,12 @@ export const PORT_STATE = {
   gdansk: 'poland',
   madeira: 'spain',
   alexandria: 'ottoman',
+  amsterdam: 'dutchRepublic',
+  london: 'england',
+  seville: 'spain',
+  venice: 'venice',
+  marseille: 'france',
+  lubeck: 'empire',
+  bergen: 'denmark',
+  istanbul: 'ottoman',
 } as const satisfies Record<PortId, StateId>

@@ -1,5 +1,6 @@
 import { PORT_POSITIONS, type GeoPoint } from '../../data/map.ts'
 import type { PortId } from '../../data/ports.ts'
+import { portLabelSide } from './labels.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
 
 /**
@@ -7,14 +8,7 @@ import { mapHeading, project, type MapPoint } from './projection.ts'
  * west (270) or east (90), with its stern towards the port's name so the
  * hull never covers it.
  */
-const HARBOUR_HEADING = {
-  lisbon: 270,
-  antwerp: 270,
-  genoa: 270,
-  gdansk: 270,
-  madeira: 270,
-  alexandria: 90,
-} as const satisfies Record<PortId, number>
+const harbourHeading = (portId: PortId): number => (portLabelSide(portId) === 'left' ? 90 : 270)
 
 /** Rounds of corner cutting; each one halves how sharp the turns are. */
 const SMOOTHING_ROUNDS = 5
@@ -108,7 +102,7 @@ export const pointAlong = (
 /** A ship in harbour lies on the port itself, level, stern towards the port's name. */
 export const dockedShip = (portId: PortId): { at: MapPoint; heading: number } => {
   const port = portPoint(portId)
-  const heading = HARBOUR_HEADING[portId]
+  const heading = harbourHeading(portId)
   const nudge = heading === 270 ? -3 : 3
   return { at: { x: port.x + nudge, y: port.y }, heading }
 }
