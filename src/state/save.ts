@@ -15,6 +15,13 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   13: (old) => ({ ...old, bank: { deposit: 0 } }),
   /** Version 15 added eight ports and three goods: fill them in from a fresh world. */
   14: (old) => withNewPortsAndGoods(old),
+  /** Version 16 put more ships to sea: the new ones join the old fleet where a fresh world has them. */
+  15: (old) => {
+    const fleet = Array.isArray(old.fleet) ? old.fleet : []
+    const known = new Set(fleet.map((ship) => tableOf(ship).id))
+    const fresh = createGame(1).fleet.filter((ship) => !known.has(ship.id))
+    return { ...old, fleet: [...fleet, ...fresh] }
+  },
 }
 
 type Table = Record<string, unknown>
