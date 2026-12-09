@@ -76,6 +76,12 @@ export type Voyage = { destination: Location; course: Course }
 /** A way to a destination before setting sail, for the map. */
 export type VoyagePlan = { destination: Location; path: SeaPath; days: number }
 
+/**
+ * Where a ship under way is partway through a day, as the player sees it,
+ * and how many miles it has sailed since dawn.
+ */
+export type MidDay = { at: GeoPoint; milesToday: number }
+
 export type SetCourseError = 'already-there' | 'no-sea-path'
 
 export type SetCourseOutcome = { ok: true; state: GameState } | { ok: false; error: SetCourseError }
@@ -216,24 +222,51 @@ export const planVoyage = (state: GameState, destination: Location): VoyagePlan 
 }
 
 /**
+ * The state with the ship moved to where it is partway through today, and
+ * the sea it passed on the way since dawn uncovered. The day itself goes on.
+ */
+const atMidDay = (state: GameState, midDay: MidDay | undefined): GameState => {
+  const { voyage } = state
+  if (!voyage || !midDay) return state
+  const { course } = voyage
+  const dawn = Math.max(0, course.sailed)
+  const sailedToday = stretchOf(course.path, dawn, course.sailed + midDay.milesToday)
+  return {
+    ...state,
+    location: { kind: 'sea', at: midDay.at },
+    explored: revealAlong(state.explored, [...sailedToday, midDay.at], SIGHT_RANGE),
+  }
+}
+
+/**
  * Points the ship at a destination. Leaving a port, the player remembers its
  * market as it is today. No time passes until `sailDay`.
+ *
+ * Turning while under way, pass `midDay`: the new course starts where the
+ * ship is now, and the miles already sailed today count against today's
+ * run, so the ship never jumps back to where it was at dawn.
  */
-export const setCourse = (state: GameState, destination: Location): SetCourseOutcome => {
-  if (isSamePlace(state.location, destination)) return { ok: false, error: 'already-there' }
-  const plan = planVoyage(state, destination)
+export const setCourse = (
+  state: GameState,
+  destination: Location,
+  midDay?: MidDay,
+): SetCourseOutcome => {
+  const here = atMidDay(state, midDay)
+  if (isSamePlace(here.location, destination)) return { ok: false, error: 'already-there' }
+  const plan = planVoyage(here, destination)
   if (!plan) return { ok: false, error: 'no-sea-path' }
-  const portId = dockedPort(state)
+  const portId = dockedPort(here)
   const seenMarkets = portId
-    ? { ...state.seenMarkets, [portId]: { day: state.day, stocks: state.market[portId] } }
-    : state.seenMarkets
+    ? { ...here.seenMarkets, [portId]: { day: here.day, stocks: here.market[portId] } }
+    : here.seenMarkets
+  const milesToday = here.voyage && midDay ? midDay.milesToday : 0
   return {
     ok: true,
     state: {
-      ...state,
+      ...here,
       seenMarkets,
-      location: { kind: 'sea', at: shipPosition(state) },
-      voyage: { destination, course: startCourse(plan.path) },
+      location: { kind: 'sea', at: shipPosition(here) },
+      voyage: { destination, course: startCourse(plan.path, milesToday) },
     },
   }
 }
@@ -274,9 +307,9 @@ export const sailDay = (state: GameState): SailDayOutcome => {
   }
 }
 
-/** Stops where the ship is and lies at anchor at sea. */
-export const dropAnchor = (state: GameState): GameState => {
-  const { voyage: _stopped, ...rest } = state
+/** Stops where the ship is, partway through the day if given, and lies at anchor at sea. */
+export const dropAnchor = (state: GameState, midDay?: MidDay): GameState => {
+  const { voyage: _stopped, ...rest } = atMidDay(state, midDay)
   return rest
 }
 

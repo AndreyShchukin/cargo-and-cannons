@@ -1,6 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { PortId } from '../../data/ports.ts'
-import { dockedPort, planVoyage, toPort, type GameState, type Location } from '../../state/game.ts'
+import {
+  dockedPort,
+  planVoyage,
+  toPort,
+  type GameState,
+  type Location,
+  type MidDay,
+} from '../../state/game.ts'
 import type { Notice, useGame } from '../useGame.ts'
 import { dockedShip, pointAlong, remainingPath, voyagePath } from './voyagePath.ts'
 import { SeaMap } from './SeaMap.tsx'
@@ -43,15 +50,6 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
   const coursePath = voyage?.course.path
   const drawnCourse = useMemo(() => coursePath && voyagePath(coursePath.points), [coursePath])
 
-  const choose = (destination: Location) => {
-    if (currentPortId) {
-      setSelected(destination)
-      return
-    }
-    setSelected(undefined)
-    sea.steer(destination)
-  }
-
   /** In port, hovering a port previews the way there until something is chosen. */
   const preview = currentPortId
     ? (selected ?? (hoveredPortId ? toPort(hoveredPortId) : undefined))
@@ -75,6 +73,20 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
     path = previewPlan ? voyagePath(previewPlan.path.points) : undefined
   }
   const target = voyage?.destination ?? selected
+
+  /** Under way, where the player sees the ship now: a new course or the anchor starts there. */
+  const midDay: MidDay | undefined = voyage
+    ? { at: unproject(ship.at), milesToday: sea.dayFraction * game.shipSpeed }
+    : undefined
+
+  const choose = (destination: Location) => {
+    if (currentPortId) {
+      setSelected(destination)
+      return
+    }
+    setSelected(undefined)
+    sea.steer(destination, midDay)
+  }
 
   return (
     <section className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -118,7 +130,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
             }}
           />
         ) : (
-          <SeaPanel game={game} sea={sea} notice={notice} />
+          <SeaPanel game={game} sea={sea} notice={notice} onAnchor={() => sea.anchor(midDay)} />
         )}
       </aside>
     </section>

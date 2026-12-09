@@ -20,6 +20,7 @@ import {
   sellGoods,
   type GameState,
   type Location,
+  type MidDay,
   type TradeOutcome,
   type SetCourseError,
 } from '../state/game.ts'
@@ -111,6 +112,8 @@ export const useGame = () => {
   /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
   const [justArrived, setJustArrived] = useState(false)
   const passage = useRef<Passage>(NO_PASSAGE)
+  /** Counts setting sail from a standstill; turning under way keeps the day going. */
+  const [departures, setDepartures] = useState(0)
 
   const applyTrade = (
     outcome: TradeOutcome,
@@ -206,17 +209,18 @@ export const useGame = () => {
     isUnderWay && !isPaused,
     MS_PER_DAY / speed,
     sailOneDay,
-    game.voyage?.course.path,
+    departures,
   )
 
   /** Heads for a port or a point at sea; from a port this is setting sail. */
-  const steer = (destination: Location) => {
-    const outcome = setCourse(game, destination)
+  const steer = (destination: Location, midDay?: MidDay) => {
+    const outcome = setCourse(game, destination, midDay)
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
       return
     }
     if (game.location.kind === 'port') passage.current = NO_PASSAGE
+    if (!game.voyage) setDepartures((count) => count + 1)
     setGame(outcome.state)
     setNotice(undefined)
     setJustArrived(false)
@@ -224,9 +228,9 @@ export const useGame = () => {
   }
 
   /** Stops where the ship is and lies at anchor. */
-  const anchor = () => {
+  const anchor = (midDay?: MidDay) => {
     if (!game.voyage) return
-    setGame(dropAnchor(game))
+    setGame(dropAnchor(game, midDay))
     setNotice({ tone: 'info', text: 'Кинули якір у відкритому морі.' })
   }
 

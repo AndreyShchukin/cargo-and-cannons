@@ -6,6 +6,7 @@ type SeaPanelProps = {
   game: GameState
   sea: ReturnType<typeof useGame>['sea']
   notice: Notice | undefined
+  onAnchor: () => void
 }
 
 const BUTTON =
@@ -13,7 +14,7 @@ const BUTTON =
 const ACTIVE = 'rounded px-3 py-1 text-sm font-medium bg-amber-500 text-slate-900'
 
 /** At sea: where the ship is heading, and the controls of time and course. */
-export const SeaPanel = ({ game, sea, notice }: SeaPanelProps) => {
+export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
   const { voyage } = game
   return (
     <div className="flex flex-col gap-4">
@@ -47,7 +48,7 @@ export const SeaPanel = ({ game, sea, notice }: SeaPanelProps) => {
       )}
       {voyage && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={sea.anchor} className={BUTTON}>
+          <button type="button" onClick={onAnchor} className={BUTTON}>
             Кинути якір
           </button>
           <button type="button" onClick={sea.skip} className={BUTTON}>
