@@ -70,26 +70,27 @@ const DRAWINGS = {
   ),
   sugar: (
     <>
-      <g fill="#8fa36f" strokeWidth="1">
-        <path d="M9 44 L13 6 L16 6 L13 44 Z" />
-        <path d="M15 44 L20 9 L23 9.5 L18 44 Z" />
+      <path d="M9 18 Q5 40 11 44 H37 Q43 40 39 18 Z" fill="#d6bd86" />
+      <path d="M8 18 Q24 12 40 18 Q41 21 38 22 Q24 18 10 22 Q7 21 8 18 Z" fill="#c4a56c" />
+      <path d="M11 19 Q14 8 24 7 Q34 8 37 19 Q24 15 11 19 Z" fill="#fbf7ec" />
+      <g fill="#fbf7ec" strokeWidth="0.6">
+        <rect x="27" y="9" width="3" height="3" transform="rotate(12 28.5 10.5)" />
+        <rect x="18" y="11" width="2.6" height="2.6" transform="rotate(-10 19.3 12.3)" />
       </g>
-      <path
-        d="M10.6 30 H14.4 M11.8 19 H15.2 M15.8 36 H19.2 M17.4 24 H21"
-        fill="none"
-        strokeWidth="1"
-      />
-      <path
-        d="M14.5 7 Q8 3 5 7 M21.5 10 Q27 5 30 9"
-        fill="none"
-        stroke="#4f6b2a"
-        strokeWidth="1.4"
-      />
-      <path d="M24 43 L26 19 Q27 10 33 10 Q39 10 40 19 L42 43 Z" fill="#fbf7ec" />
-      <path d="M25 31 H41 L42 43 H24 Z" fill="#3f5a66" />
-      <path d="M25.4 31 L41 37 M24.8 37 L41.6 33" fill="none" stroke="#c9a76b" strokeWidth="1" />
-      <path d="M30 15 Q29 20 29.5 25" fill="none" stroke="#d8cfb8" strokeWidth="1.4" />
-      <path d="M22 44 H44" fill="none" strokeWidth="1" opacity="0.5" />
+      <text
+        x="24"
+        y="35"
+        textAnchor="middle"
+        fontSize="7.6"
+        fontWeight="700"
+        fontFamily="Georgia, serif"
+        fill="#5a3a1c"
+        stroke="none"
+        letterSpacing="0.2"
+      >
+        ЦУКОР
+      </text>
+      <path d="M14 39 Q24 41 34 39" fill="none" strokeWidth="0.7" opacity="0.5" />
     </>
   ),
   spices: (
