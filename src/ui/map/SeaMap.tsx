@@ -50,9 +50,8 @@ type SeaMapProps = {
   onSeaClick?: (point: MapPoint) => void
   /** A cross on the map: a destination at sea. */
   mark?: MapPoint | undefined
-  /** What the player has seen; the rest of the map is under fog. Omitted, there is no fog. */
-  /** Haze the chart beyond what the lookout sees from the ship. */
-  hasSight?: boolean
+  /** Haze the chart beyond this many map units from the ship; omitted, no haze. */
+  sightRadius?: number | undefined
   /** Port under the pointer; the map shows `renderTooltip` beside it. */
   hoveredPortId?: PortId | undefined
   onHoverPort?: (portId: PortId | undefined) => void
@@ -83,7 +82,7 @@ export const SeaMap = ({
   onSelectPort,
   onSeaClick,
   mark,
-  hasSight = false,
+  sightRadius,
   hoveredPortId,
   onHoverPort,
   renderTooltip,
@@ -144,7 +143,11 @@ export const SeaMap = ({
       onPointerDown={notePointer}
       onPointerLeave={() => (pointer.current = undefined)}
     >
-      <StaticChart viewBox={viewBoxOf(view)} sight={hasSight ? sight : undefined} />
+      <StaticChart
+        viewBox={viewBoxOf(view)}
+        sight={sightRadius ? sight : undefined}
+        radius={sightRadius}
+      />
       <svg
         ref={svgRef}
         viewBox={viewBoxOf(view)}
@@ -241,6 +244,7 @@ const LIVE_CLIP = 'map-live'
 type StaticChartProps = {
   viewBox: string
   sight: MapPoint | undefined
+  radius: number | undefined
 }
 
 /**
@@ -248,7 +252,7 @@ type StaticChartProps = {
  * names and the lookout's haze. It sits under the live layer and is redrawn only when the
  * view or the lookout's spot changes, never because a wave or the ship moved.
  */
-const StaticChart = memo(({ viewBox, sight }: StaticChartProps) => (
+const StaticChart = memo(({ viewBox, sight, radius }: StaticChartProps) => (
   <svg
     viewBox={viewBox}
     className="pointer-events-none absolute inset-0 block h-full w-full select-none"
@@ -274,7 +278,7 @@ const StaticChart = memo(({ viewBox, sight }: StaticChartProps) => (
         strokeWidth="0.7"
         strokeLinejoin="round"
       />
-      {sight && <SightLayer sight={sight} />}
+      {sight && <SightLayer sight={sight} {...(radius !== undefined && { radius })} />}
       <NatureLabels />
       <StateLabels />
       <CapitalMarkers />

@@ -7,6 +7,8 @@ import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
+import { levelOf } from '../engine/career.ts'
+import type { SkillId } from '../data/skills.ts'
 import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import type { CrewError } from '../engine/crew.ts'
@@ -22,6 +24,7 @@ import {
   buyWorkshopHere,
   hearRumour,
   boardPassengersHere,
+  learnSkillHere,
   supplyErrandHere,
   takeErrandHere,
   hireSailorsHere,
@@ -76,7 +79,7 @@ import { WARN_DAYS } from '../data/bank.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
 import { battleNews } from './map/fleetView.ts'
 import { project } from './map/projection.ts'
-import { isInSight } from './map/sight.ts'
+import { isInSight, sightRadiusFor } from './map/sight.ts'
 import { addReports } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import {
@@ -338,6 +341,16 @@ export const placeName = (location: Location): string =>
 export const useGame = (initial: GameState) => {
   const [game, setGame] = useState<GameState>(initial)
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
+  const level = levelOf(game.career)
+  const lastLevel = useRef(level)
+  useEffect(() => {
+    if (level <= lastLevel.current) return
+    lastLevel.current = level
+    setNotice({
+      tone: 'info',
+      text: `Новий рівень капітана: ${level}. Натисни на назву корабля вгорі й обери навичку.`,
+    })
+  }, [level])
   const [speed, setSpeed] = useState<SailSpeed>(1)
   /** A game loaded mid-voyage waits paused, so the player can look around before the days run. */
   const [isPaused, setPaused] = useState(initial.voyage !== undefined)
@@ -430,6 +443,11 @@ export const useGame = (initial: GameState) => {
       ERRAND_ERROR_TEXT,
       outcome.ok ? describeDelivered(outcome.results).trim() : '',
     )
+  }
+
+  const learnSkill = (skill: SkillId) => {
+    const outcome = learnSkillHere(game, skill)
+    if (outcome.ok) setGame(outcome.state)
   }
 
   const store = (goodId: GoodId, quantity: number) =>
@@ -631,7 +649,9 @@ export const useGame = (initial: GameState) => {
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
     const lookout = project(shipPosition(state))
-    const seen = state.seaBattles.find(({ at }) => isInSight(project(at), lookout))
+    const seen = state.seaBattles.find(({ at }) =>
+      isInSight(project(at), lookout, sightRadiusFor(state.career)),
+    )
     if (seen && !chaseEnded && deserted === 0) setNotice({ tone: 'info', text: battleNews(seen) })
     if (deserted > 0) setNotice(desertionNotice(deserted))
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
@@ -772,6 +792,7 @@ export const useGame = (initial: GameState) => {
     shipyard,
     crew,
     bank,
+    learnSkill,
     sea: {
       dayFraction,
       speed,

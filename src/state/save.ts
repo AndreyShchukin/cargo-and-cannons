@@ -24,6 +24,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   },
   /** Version 17 brought countries' reputation: every country starts neutral. */
   16: (old) => ({ ...old, reputation: {} }),
+  /** Version 18 started the captain's career: no experience, no skills yet. */
+  17: (old) => ({ ...old, career: { xp: 0, skills: [] } }),
 }
 
 type Table = Record<string, unknown>

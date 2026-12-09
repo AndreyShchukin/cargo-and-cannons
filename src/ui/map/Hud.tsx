@@ -6,6 +6,7 @@ import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { DayClock } from './DayClock.tsx'
+import { freePoints, levelOf } from '../../engine/career.ts'
 import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
 
 type HudProps = {
@@ -14,6 +15,8 @@ type HudProps = {
   portId: PortId | undefined
   isHoldOpen: boolean
   onToggleHold: () => void
+  isCaptainOpen: boolean
+  onToggleCaptain: () => void
   onOpenPort: () => void
   clock: Clock
   /** Hour of the day, 0–24. */
@@ -37,6 +40,8 @@ export const Hud = ({
   portId,
   isHoldOpen,
   onToggleHold,
+  isCaptainOpen,
+  onToggleCaptain,
   onOpenPort,
   clock,
   hour,
@@ -46,14 +51,21 @@ export const Hud = ({
     <header
       className={`${PARCHMENT_CARD} absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 font-serif`}
     >
-      <p
-        className={`${ITEM} max-w-[11rem] font-serif`}
-        title={`Капітан ${game.captain.name}, ${SHIP_TYPES[game.ship.type].name.toLowerCase()} «${game.captain.shipName}»`}
+      <button
+        type="button"
+        onClick={onToggleCaptain}
+        aria-expanded={isCaptainOpen}
+        className={`${ITEM} max-w-[13rem] items-center font-serif`}
+        title={`Капітан ${game.captain.name}, ${SHIP_TYPES[game.ship.type].name.toLowerCase()} «${game.captain.shipName}». Рівень і навички`}
       >
         <span className="truncate text-lg font-semibold text-[#5a3a1c] italic">
           «{game.captain.shipName}»
         </span>
-      </p>
+        <span className="rounded border border-amber-900/30 bg-[#efe1bd] px-1 font-sans text-xs font-semibold text-[#5a3a1c] tabular-nums">
+          {levelOf(game.career)}
+          {freePoints(game.career) > 0 ? '+' : ''}
+        </span>
+      </button>
       <p className={ITEM}>
         <span className={LABEL}>День</span>
         <span key={game.day} className="hud-day-turn text-lg font-bold tabular-nums">
