@@ -1,7 +1,7 @@
 import type { NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
-import { SHIP_SCALE, type ShipLook } from '../ships/shipLooks.ts'
+import { NPC_LOOKS, SHIP_SCALE } from '../ships/shipLooks.ts'
 import { PICK_CURSOR } from './cursors.ts'
 import { flipStyle, pose } from './shipPose.ts'
 import type { MapPoint } from './projection.ts'
@@ -17,19 +17,6 @@ type NpcShipMarkerProps = {
 }
 
 const INK = '#2f1e0f'
-
-/** Muted old-map inks: walnut merchants, slate navies, tarred pirates. */
-const LOOKS = {
-  trader: { hull: '#7a5230', hullDark: '#4a3019', sail: '#efe3c4', pennant: '#5f6b33' },
-  navy: {
-    hull: '#4e3b28',
-    hullDark: '#2c2116',
-    sail: '#e9dcbc',
-    pennant: '#3f5a66',
-    trim: '#a98a4a',
-  },
-  pirate: { hull: '#2f2a26', hullDark: '#171412', sail: '#7d6a52', pennant: '#1d1a17' },
-} as const satisfies Record<NpcKind, ShipLook>
 
 /** Smaller than the player's ship, so the player's own always stands out. */
 const SCALE = 0.5
@@ -66,7 +53,7 @@ export const NpcShipMarker = ({
       <ellipse cx="0" cy="2.4" rx="15" ry="2.2" fill={INK} opacity="0.2" />
       <g className="map-ship-rock">
         <g style={flipStyle(facing)}>
-          <ShipFigure type={type} look={LOOKS[kind]} />
+          <ShipFigure type={type} look={NPC_LOOKS[kind]} />
         </g>
       </g>
     </g>

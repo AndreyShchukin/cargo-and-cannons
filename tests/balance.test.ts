@@ -3,7 +3,7 @@ import { WORKSHOP_IDS, WORKSHOPS, type Workshop, type WorkshopId } from '../src/
 import {
   buyGoods,
   buyWorkshopHere,
-  createGame,
+  createGame as newGame,
   passDay,
   dockedPort,
   sailTo,
@@ -13,6 +13,9 @@ import {
   toPort,
   type GameState,
 } from '../src/state/game.ts'
+
+/** A new game whose pirates leave the ship alone, for tests about other things. */
+const createGame = (seed: number) => ({ ...newGame(seed), quietUntil: 1e9 })
 
 type Outcome = { ok: true; state: GameState } | { ok: false; error: string }
 

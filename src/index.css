@@ -121,7 +121,7 @@
   animation: port-ship-bob 4s ease-in-out infinite;
 }
 
-/* Themed pointers everywhere over the map: a quill to point, an anchor on anything clickable. */
+/* Themed pointers everywhere over the map: a quill to point, an inked arrow on anything clickable. */
 .themed-cursors {
   cursor: var(--cursor-quill);
 }

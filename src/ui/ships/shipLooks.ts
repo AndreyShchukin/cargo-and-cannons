@@ -1,4 +1,5 @@
 import type { ShipTypeId } from '../../data/ships.ts'
+import type { NpcKind } from '../../data/fleet.ts'
 
 /** Inks for one ship: her hull, her sails and the pennants at her mastheads. */
 export type ShipLook = {
@@ -33,3 +34,16 @@ export const SHIP_SCALE = {
   carrack: 1.15,
   galleass: 1.12,
 } as const satisfies Record<ShipTypeId, number>
+
+/** Muted old-map inks: walnut merchants, slate navies, tarred pirates. */
+export const NPC_LOOKS = {
+  trader: { hull: '#7a5230', hullDark: '#4a3019', sail: '#efe3c4', pennant: '#5f6b33' },
+  navy: {
+    hull: '#4e3b28',
+    hullDark: '#2c2116',
+    sail: '#e9dcbc',
+    pennant: '#3f5a66',
+    trim: '#a98a4a',
+  },
+  pirate: { hull: '#2f2a26', hullDark: '#171412', sail: '#7d6a52', pennant: '#1d1a17' },
+} as const satisfies Record<NpcKind, ShipLook>

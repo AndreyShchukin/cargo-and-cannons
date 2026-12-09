@@ -12,7 +12,7 @@ import {
   storeGoodsHere,
   takeGoodsHere,
   type EstateOutcome,
-  createGame,
+  createGame as newGame,
   planVoyage,
   daysToGo,
   dropAnchor,
@@ -32,6 +32,9 @@ import { isExplored } from '../src/engine/fog.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { createEstate } from '../src/engine/production.ts'
 import { fixAlong } from '../src/engine/voyage.ts'
+
+/** A new game whose pirates leave the ship alone, for tests about other things. */
+const createGame = (seed: number) => ({ ...newGame(seed), quietUntil: 1e9 })
 
 const expectSailed = (outcome: SailOutcome) => {
   if (!outcome.ok) throw new Error(`sail failed: ${outcome.error}`)

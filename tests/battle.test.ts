@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest'
+import { PIRATE_ARMS, QUIET_DAYS } from '../src/data/battle.ts'
+import { NPCS } from '../src/data/fleet.ts'
+import { SHIP_TYPES } from '../src/data/ships.ts'
+import {
+  battleSpoils,
+  cargoValue,
+  fightRound,
+  fleeChance,
+  payTribute,
+  pirateNearby,
+  settleBattle,
+  startBattle,
+  tribute,
+  type Battle,
+  type Tactic,
+} from '../src/engine/battle.ts'
+import { createRng } from '../src/engine/rng.ts'
+import { createShip } from '../src/engine/shipyard.ts'
+import { addToLot, createPlayer, type Player } from '../src/engine/trade.ts'
+import {
+  closeEncounter,
+  createGame,
+  fightEncounter,
+  fightRoundHere,
+  fleeEncounter,
+  payOffEncounter,
+  sailDay,
+  setCourse,
+  toPort,
+  type GameState,
+} from '../src/state/game.ts'
+
+const withWine = (gold: number, quantity: number): Player => {
+  const player = createPlayer()
+  return {
+    ...player,
+    gold,
+    cargo: { ...player.cargo, wine: addToLot(player.cargo.wine, quantity, quantity * 10) },
+  }
+}
+
+/** Fights the same tactic every round until the battle ends. */
+const fightOut = (seed: number, tactic: Tactic, cannons: number, sailors: number) => {
+  const rng = createRng(seed)
+  let state = {
+    battle: startBattle('sale-rover', rng),
+    ship: { ...createShip('caravel'), cannons },
+    crew: { sailors },
+  }
+  while (!state.battle.end) state = fightRound({ ...state, tactic }, rng)
+  return state
+}
+
+describe('meeting a pirate', () => {
+  it('happens only near a pirate that is not resting', () => {
+    const game = createGame(3)
+    const rover = game.fleet.find((ship) => ship.id === 'sale-rover')
+    if (!rover) throw new Error('no rover')
+    const fleet = game.fleet.map((ship) =>
+      ship.id === 'sale-rover' ? { ...ship, restDays: 0 } : ship,
+    )
+    const rng = createRng(1)
+    const tries = Array.from({ length: 50 }, () => pirateNearby(fleet, rover.at, rng))
+    expect(tries).toContain('sale-rover')
+    expect(pirateNearby(fleet, { lat: 60, lon: 20 }, rng)).toBeUndefined()
+    const resting = fleet.map((ship) =>
+      ship.id === 'sale-rover' ? { ...ship, restDays: 3 } : ship,
+    )
+    expect(pirateNearby(resting, rover.at, createRng(1))).toBeUndefined()
+  })
+
+  it('lets a faster ship with a navigator flee more often', () => {
+    const slow = fleeChance('dunkirker', 60, { sailors: 6 })
+    const fast = fleeChance('dunkirker', 160, { sailors: 6 })
+    const guided = fleeChance('dunkirker', 160, {
+      sailors: 6,
+      navigator: { role: 'navigator', name: 'Ян' },
+    })
+    expect(slow).toBeLessThan(fast)
+    expect(fast).toBeLessThan(guided)
+    expect(slow).toBeGreaterThanOrEqual(0.1)
+    expect(guided).toBeLessThanOrEqual(0.9)
+  })
+
+  it('asks a quarter of gold and cargo, paid in gold first and then in goods', () => {
+    const player = withWine(400, 40)
+    expect(tribute(player)).toBe(200)
+    expect(payTribute(player).gold).toBe(200)
+    const poor = withWine(50, 40)
+    const paid = payTribute(poor)
+    expect(paid.gold).toBe(0)
+    expect(paid.cargo.wine.quantity).toBeLessThan(40)
+    expect(cargoValue(paid.cargo)).toBeGreaterThan(0)
+  })
+})
+
+describe('the battle', () => {
+  it('starts with the pirate’s ship and arms', () => {
+    const battle = startBattle('dunkirker', createRng(2))
+    expect(battle.enemy.hull).toBe(SHIP_TYPES[NPCS.dunkirker.type].hull)
+    expect(battle.enemy.cannons).toBe(PIRATE_ARMS.dunkirker.cannons)
+    expect(battle.maxRounds).toBeGreaterThanOrEqual(3)
+    expect(battle.maxRounds).toBeLessThanOrEqual(5)
+  })
+
+  it('always ends within its rounds, and never sinks the player', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const { battle, ship } = fightOut(seed, 'volley', 6, 25)
+      expect(battle.log.length).toBeLessThanOrEqual(battle.maxRounds)
+      expect(ship.hull).toBeGreaterThanOrEqual(1)
+      expect(battle.end).toBeDefined()
+    }
+  })
+
+  it('rewards guns and men: a well-armed crew wins more often than a bare one', () => {
+    const wins = (cannons: number, sailors: number, tactic: Tactic) =>
+      Array.from({ length: 60 }, (_, seed) => fightOut(seed, tactic, cannons, sailors)).filter(
+        ({ battle }) => battle.end === 'sunk' || battle.end === 'captured',
+      ).length
+    expect(wins(0, 6, 'volley')).toBe(0)
+    expect(wins(6, 120, 'boarding')).toBeGreaterThan(wins(6, 10, 'boarding'))
+  })
+
+  it('aims the volley after a manoeuvre', () => {
+    const battle: Battle = { ...startBattle('sale-rover', createRng(5)), aimed: true }
+    const ship = { ...createShip('caravel'), cannons: 6 }
+    const reports = Array.from(
+      { length: 40 },
+      (_, seed) =>
+        fightRound({ battle, ship, crew: { sailors: 25 }, tactic: 'volley' }, createRng(seed))
+          .battle.log[0],
+    )
+    const plainDamage = 6 * 4
+    expect(reports.some((report) => report && report.hullDealt > plainDamage)).toBe(true)
+  })
+
+  it('pays plunder for a victory and takes cargo and gold for a defeat', () => {
+    const won: Battle = { ...startBattle('sale-rover', createRng(1)), end: 'captured' }
+    const spoils = battleSpoils(won, createRng(1))
+    expect(spoils.gold).toBeGreaterThanOrEqual(PIRATE_ARMS['sale-rover'].purse.min)
+    const lost = settleBattle(withWine(300, 40), { gold: 0, cargoTaken: true })
+    expect(lost.gold).toBe(200)
+    expect(lost.cargo.wine.quantity).toBe(20)
+  })
+})
+
+describe('pirates in the game', () => {
+  /** A game with the Dunkirk privateer lying right where the ship is. */
+  const ambushed = (): GameState => {
+    const game = createGame(4)
+    const set = setCourse(game, toPort('antwerp'))
+    if (!set.ok) throw new Error(set.error)
+    const at = set.state.location.kind === 'sea' ? set.state.location.at : { lat: 0, lon: 0 }
+    const fleet = set.state.fleet.map((ship) =>
+      ship.id === 'dunkirker' ? { ...ship, at, restDays: 0 } : { ...ship, restDays: 5 },
+    )
+    let state: GameState = { ...set.state, fleet }
+    for (let day = 0; day < 20 && !state.encounter; day++) {
+      const pinned = state.fleet.map((ship) =>
+        ship.id === 'dunkirker' && state.location.kind === 'sea'
+          ? { ...ship, at: state.location.at, restDays: 0 }
+          : ship,
+      )
+      state = sailDay({ ...state, fleet: pinned }).state
+    }
+    if (!state.encounter) throw new Error('no pirate came')
+    return state
+  }
+
+  it('come alongside and keep the seas quiet for a while after', () => {
+    const state = ambushed()
+    expect(state.encounter?.pirate).toBe('dunkirker')
+    expect(state.quietUntil).toBe(state.day + QUIET_DAYS)
+  })
+
+  it('can be paid off', () => {
+    const state = ambushed()
+    const paid = payOffEncounter(state)
+    if (!paid.ok) throw new Error(paid.error)
+    expect(paid.state.encounter).toBeUndefined()
+    expect(paid.state.player.gold).toBeLessThan(state.player.gold)
+  })
+
+  it('can be fled from, or bring the ship to battle', () => {
+    const outcomes = Array.from({ length: 12 }, (_, seed) => {
+      const state = { ...ambushed(), rngState: seed }
+      const fled = fleeEncounter(state)
+      if (!fled.ok) throw new Error(fled.error)
+      return fled.escaped
+    })
+    expect(outcomes).toContain(true)
+    expect(outcomes).toContain(false)
+  })
+
+  it('fight round by round until the end, then let the ship sail on', () => {
+    const fought = fightEncounter(ambushed())
+    if (!fought.ok) throw new Error(fought.error)
+    let state = fought.state
+    for (let round = 0; round < 6 && !state.encounter?.battle?.end; round++) {
+      const next = fightRoundHere(state, 'manoeuvre')
+      if (!next.ok) throw new Error(next.error)
+      state = next.state
+    }
+    expect(state.encounter?.battle?.end).toBeDefined()
+    expect(state.encounter?.spoils).toBeDefined()
+    expect(closeEncounter(state).encounter).toBeUndefined()
+  })
+})
