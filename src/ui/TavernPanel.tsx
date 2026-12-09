@@ -202,7 +202,9 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
         >
           −
         </button>
-        <span className={`w-12 text-center font-semibold tabular-nums ${isShort ? LOSS_TEXT : ''}`}>
+        <span
+          className={`min-w-16 text-center font-semibold tabular-nums ${isShort ? LOSS_TEXT : ''}`}
+        >
           {crew.sailors}/{max}
         </span>
         <button
@@ -213,11 +215,11 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
           className={SMALL_BUTTON}
         >
           +
-          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
-            <Coin className="h-3.5 w-3.5" />
-            {SAILOR_HIRE_PRICE}
-          </span>
         </button>
+        <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-stone-500">
+          по <Coin className="h-3.5 w-3.5" />
+          {SAILOR_HIRE_PRICE}
+        </span>
         {isShort && hirable > 0 && (
           <button
             type="button"
