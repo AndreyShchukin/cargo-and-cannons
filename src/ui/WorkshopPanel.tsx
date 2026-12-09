@@ -17,7 +17,16 @@ import {
 import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
 import type { GameState } from '../state/game.ts'
-import { BUY_BUTTON, SELL_BUTTON, SEAL_BUTTON, INK_INPUT, GAIN_TEXT, LOSS_TEXT } from './theme.ts'
+import {
+  BUY_BUTTON,
+  SELL_BUTTON,
+  SEAL_BUTTON,
+  INK_BUTTON,
+  INK_INPUT,
+  GAIN_TEXT,
+  LOSS_TEXT,
+} from './theme.ts'
+import { clockText, hourOf } from './dayTime.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
 import { WorkshopIcon } from './WorkshopIcon.tsx'
@@ -28,7 +37,12 @@ type WorkshopPanelProps = {
   onBuyWorkshop: (workshopId: WorkshopId) => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
+  /** Set while the day runs on before the player's eyes. */
+  clock?: WorkClock | undefined
 }
+
+/** The day ticking by while the player watches the workshop work. */
+export type WorkClock = { dayFraction: number; isPaused: boolean; onTogglePause: () => void }
 
 /** Workshops that can be bought in this port, and the player's warehouse here. */
 export const WorkshopPanel = ({
@@ -37,6 +51,7 @@ export const WorkshopPanel = ({
   onBuyWorkshop,
   onStore,
   onTake,
+  clock,
 }: WorkshopPanelProps) => {
   const workshops = workshopsIn(portId)
   const warehouse = warehouseIn(game.estate, portId)
@@ -44,9 +59,16 @@ export const WorkshopPanel = ({
 
   return (
     <section className="flex flex-col gap-4 font-sans">
+      {clock && <DayRunning day={game.day} clock={clock} />}
       {workshops.map((workshop) =>
         ownsWorkshop(game.estate, workshop.id) && warehouse ? (
-          <WorkshopStatus key={workshop.id} workshop={workshop} warehouse={warehouse} />
+          <WorkshopStatus
+            key={workshop.id}
+            workshop={workshop}
+            warehouse={warehouse}
+            dayFraction={clock?.dayFraction}
+            isPaused={clock?.isPaused ?? true}
+          />
         ) : (
           <WorkshopOffer key={workshop.id} game={game} workshop={workshop} onBuy={onBuyWorkshop} />
         ),
@@ -113,9 +135,67 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
   )
 }
 
-type WorkshopStatusProps = { workshop: Workshop; warehouse: Cargo }
+/** The day and hour in the workshop, a bar filling towards tomorrow, and a pause. */
+const DayRunning = ({ day, clock }: { day: number; clock: WorkClock }) => (
+  <div className={`${CARD} flex items-center gap-3`}>
+    <button
+      type="button"
+      onClick={clock.onTogglePause}
+      aria-label={clock.isPaused ? 'Пустити час' : 'Зупинити час'}
+      title={clock.isPaused ? 'Пустити час' : 'Зупинити час'}
+      className={`${INK_BUTTON} w-9 shrink-0 px-0! text-center`}
+    >
+      {clock.isPaused ? '▶' : '❚❚'}
+    </button>
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <p className="text-sm text-stone-700">
+        <span className="font-semibold text-stone-900">
+          День {day}, {clockText(hourOf(clock.dayFraction))}
+        </span>
+        <span className="hidden sm:inline">
+          {clock.isPaused ? ' · час зупинено' : ' · поки ти тут, час іде'}
+        </span>
+      </p>
+      <div className="h-1.5 overflow-hidden rounded-full border border-amber-900/40 bg-[#efe1bd]">
+        <div className="h-full bg-[#7a4a22]" style={{ width: `${clock.dayFraction * 100}%` }} />
+      </div>
+    </div>
+  </div>
+)
 
-const WorkshopStatus = ({ workshop, warehouse }: WorkshopStatusProps) => {
+/** The day's output so far, one picture per unit, the newest landing with a hop. */
+const OutputRow = ({
+  workshop,
+  made,
+  total,
+}: {
+  workshop: Workshop
+  made: number
+  total: number
+}) => (
+  <div
+    className="flex flex-wrap items-center gap-1"
+    aria-label={`Сьогодні зроблено ${made} з ${total}`}
+  >
+    {Array.from({ length: total }, (_, i) => (
+      <GoodIcon
+        key={i}
+        goodId={workshop.output}
+        className={`h-6 w-6 transition-opacity ${i < made ? 'workshop-unit-in' : 'opacity-20 grayscale'}`}
+      />
+    ))}
+  </div>
+)
+
+type WorkshopStatusProps = {
+  workshop: Workshop
+  warehouse: Cargo
+  /** How far into the day, while the player watches; undefined when time stands still. */
+  dayFraction?: number | undefined
+  isPaused: boolean
+}
+
+const WorkshopStatus = ({ workshop, warehouse, dayFraction, isPaused }: WorkshopStatusProps) => {
   const today = dailyOutput(workshop, warehouse)
   const days = daysOfInputLeft(workshop, warehouse)
   const input = GOODS[workshop.input].name.toLowerCase()
@@ -124,6 +204,7 @@ const WorkshopStatus = ({ workshop, warehouse }: WorkshopStatusProps) => {
     <article className={`${CARD} flex flex-wrap items-center gap-4`}>
       <WorkshopIcon
         workshopId={workshop.id}
+        isRunning={isWorking && dayFraction !== undefined && !isPaused}
         className={`h-20 w-20 shrink-0 ${isWorking ? '' : 'opacity-60 grayscale'}`}
       />
       <div className="flex min-w-48 flex-1 flex-col gap-1">
@@ -138,9 +219,12 @@ const WorkshopStatus = ({ workshop, warehouse }: WorkshopStatusProps) => {
           </span>
         </div>
         <RecipeLine workshop={workshop} />
+        {isWorking && dayFraction !== undefined && (
+          <OutputRow workshop={workshop} made={Math.floor(dayFraction * today)} total={today} />
+        )}
         <p className="text-sm text-stone-600">
           {isWorking
-            ? `Завтра зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
+            ? `За день зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
             : `Привези ${input} і вивантаж на склад нижче.`}
         </p>
       </div>
