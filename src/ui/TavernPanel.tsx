@@ -12,9 +12,11 @@ import {
 } from '../engine/crew.ts'
 import { PORT_FROM, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
+import { passengersIn, type Passage } from '../engine/passengers.ts'
+import { freeHoldSpace } from '../engine/trade.ts'
 import { RUMOUR_PRICE, sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
 import type { GameState } from '../state/game.ts'
-import { formatAmount, formatDays, formatPercent, formatPrice } from './format.ts'
+import { formatAmount, formatDays, formatPeople, formatPercent, formatPrice } from './format.ts'
 import { Coin, GoodIcon } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
@@ -31,17 +33,25 @@ type TavernPanelProps = {
   game: GameState
   portId: PortId
   onHearRumour: (about: PortId) => void
+  onBoardPassengers: (id: string) => void
   crewActions: CrewActions
 }
 
 /** Foreign sailors at their tables: buy them a round and hear what goods cost back home. */
-export const TavernPanel = ({ game, portId, onHearRumour, crewActions }: TavernPanelProps) => (
+export const TavernPanel = ({
+  game,
+  portId,
+  onHearRumour,
+  onBoardPassengers,
+  crewActions,
+}: TavernPanelProps) => (
   <section className="flex flex-col gap-3 font-sans">
     <p className="font-serif text-stone-700 italic">
       У задимленій залі гамір, пахне вином і смолою. Тут наймають матросів, а за столами сидять
       моряки з інших портів: пригости їх, і вони розкажуть, почому там товари.
     </p>
     <CrewCard game={game} portId={portId} actions={crewActions} />
+    <PassengersCard game={game} portId={portId} onBoard={onBoardPassengers} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {sailorsIn(portId, game.day).map((about) => (
         <SailorTable
@@ -313,3 +323,84 @@ const OfficerIcon = ({ role }: { role: OfficerRole }) => (
     )}
   </svg>
 )
+
+type PassengersCardProps = { game: GameState; portId: PortId; onBoard: (id: string) => void }
+
+/** Travellers who want a passage from here, and those already aboard. */
+const PassengersCard = ({ game, portId, onBoard }: PassengersCardProps) => {
+  const aboard = game.player.passengers ?? []
+  const offers = passengersIn(portId, game.day).filter(
+    (offer) => !aboard.some((each) => each.id === offer.id),
+  )
+  const space = freeHoldSpace(game.player)
+  return (
+    <article className={CARD}>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="font-serif text-lg font-semibold text-stone-900">Пасажири</h3>
+        <p className="text-xs text-stone-500">Кожен займає 1 місце в трюмі</p>
+      </header>
+      {aboard.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {aboard.map((passage) => (
+            <PassageRow key={passage.id} passage={passage} day={game.day} isAboard />
+          ))}
+        </ul>
+      )}
+      {offers.length === 0 ? (
+        <p className="text-xs text-stone-500 italic">
+          Сьогодні ніхто більше не шукає корабель. Завтра прийдуть інші.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {offers.map((passage) => (
+            <PassageRow
+              key={passage.id}
+              passage={passage}
+              day={game.day}
+              action={
+                <button
+                  type="button"
+                  onClick={() => onBoard(passage.id)}
+                  disabled={passage.count > space}
+                  className={SMALL_BUTTON}
+                >
+                  Взяти
+                </button>
+              }
+            />
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-stone-500">
+        Платять, коли зійдуть у своєму порту. За кожен день запізнення на десяту частину менше.
+      </p>
+    </article>
+  )
+}
+
+type PassageRowProps = { passage: Passage; day: number; isAboard?: boolean; action?: ReactNode }
+
+const PassageRow = ({ passage, day, isAboard = false, action }: PassageRowProps) => {
+  const daysLeft = passage.dueDay - day
+  const isLate = daysLeft < 0
+  return (
+    <li className="flex items-center gap-3 rounded border border-amber-900/20 bg-[#f4e9cc]/60 p-2">
+      <svg viewBox="-14 -14 28 28" className="h-9 w-9 shrink-0" aria-hidden="true">
+        <CoatOfArms stateId={PORT_STATE[passage.to]} x={0} y={0} size={24} />
+      </svg>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-stone-900">{PORTS[passage.to].name}</p>
+        <p className={`truncate text-xs ${isLate ? LOSS_TEXT : 'text-stone-500'}`}>
+          {formatPeople(passage.count)}
+          {isAboard ? ', на борту' : ''} ·{' '}
+          {isLate ? `запізнення ${formatDays(-daysLeft)}` : formatDays(daysLeft)}
+        </p>
+      </div>
+      <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-stone-800 tabular-nums">
+        <Coin className="h-4 w-4" />
+        {formatAmount(passage.fare)}
+      </span>
+      {action}
+    </li>
+  )
+}

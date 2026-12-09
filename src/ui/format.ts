@@ -42,3 +42,16 @@ const DAY_FORMS = {
 /** «1 день», «3 дні», «12 днів». */
 export const formatDays = (value: number): string =>
   `${amountFormat.format(value)} ${DAY_FORMS[pluralRules.select(value)]}`
+
+const PEOPLE_FORMS = {
+  one: 'особа',
+  few: 'особи',
+  many: 'осіб',
+  other: 'особи',
+  zero: 'осіб',
+  two: 'особи',
+} as const satisfies Record<Intl.LDMLPluralRule, string>
+
+/** «1 особа», «3 особи», «7 осіб». */
+export const formatPeople = (value: number): string =>
+  `${amountFormat.format(value)} ${PEOPLE_FORMS[pluralRules.select(value)]}`

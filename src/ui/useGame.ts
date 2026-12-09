@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
-import { PORT_FROM, PORTS } from '../data/ports.ts'
+import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
 import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
+import type { FarePaid, PassageError } from '../engine/passengers.ts'
 import type { CrewError } from '../engine/crew.ts'
 import type { SeaEvent } from '../engine/events.ts'
 import { tribute, type Tactic } from '../engine/battle.ts'
@@ -18,6 +19,7 @@ import {
   buyGoods,
   buyWorkshopHere,
   hearRumour,
+  boardPassengersHere,
   hireSailorsHere,
   dismissSailorsHere,
   hireOfficerHere,
@@ -72,7 +74,13 @@ import { isExplored } from '../engine/fog.ts'
 import { battleNews } from './map/fleetView.ts'
 import { addReports } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
-import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
+import {
+  formatAmount,
+  formatDays,
+  formatDucats,
+  formatPeople,
+  formatSignedDucats,
+} from './format.ts'
 
 export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string }
 
@@ -98,6 +106,24 @@ const RUMOUR_ERROR_TEXT = {
   'not-enough-gold': 'Не вистачає грошей, щоб пригостити моряків.',
   'at-sea': 'Таверна є лише в порту.',
 } as const satisfies Record<RumourError | AtSeaError, string>
+
+const PASSAGE_ERROR_TEXT = {
+  'no-such-offer': 'Цих мандрівників у таверні вже немає.',
+  'already-aboard': 'Вони вже на борту.',
+  'not-enough-hold-space': 'У трюмі не вистачає місця для всіх.',
+  'at-sea': 'Пасажирів беруть лише в порту.',
+} as const satisfies Record<PassageError | AtSeaError, string>
+
+/** Who went ashore and what they paid, for the arrival notice. */
+const describeFares = (fares: readonly FarePaid[] | undefined): string => {
+  if (!fares || fares.length === 0) return ''
+  const total = fares.reduce((sum, each) => sum + each.paid, 0)
+  const people = fares.reduce((sum, each) => sum + each.passage.count, 0)
+  const late = fares.some((each) => each.daysLate > 0)
+  return ` Пасажири (${formatAmount(people)}) зійшли на берег і заплатили ${formatDucats(total)}${
+    late ? ', менше, бо запізнились' : ''
+  }.`
+}
 
 const SHIPYARD_ERROR_TEXT = {
   'not-sold-here': 'Ця верф такого корабля не будує.',
@@ -313,6 +339,20 @@ export const useGame = (initial: GameState) => {
       `Моряки ${PORT_FROM[about]} розповіли, почому там товари. Ціни записано, їх видно й на мапі.`,
     )
 
+  const boardPassengers = (id: string) => {
+    const outcome = boardPassengersHere(game, id)
+    const passage = outcome.ok
+      ? outcome.state.player.passengers?.find((each) => each.id === id)
+      : undefined
+    applyEstate(
+      outcome,
+      PASSAGE_ERROR_TEXT,
+      passage
+        ? `На борту ${formatPeople(passage.count)} ${portTo(passage.to)}. Заплатять ${formatDucats(passage.fare)}, якщо встигнеш до дня ${passage.dueDay}.`
+        : '',
+    )
+  }
+
   const store = (goodId: GoodId, quantity: number) =>
     applyEstate(
       storeGoodsHere(game, goodId, quantity),
@@ -466,6 +506,7 @@ export const useGame = (initial: GameState) => {
     days: number,
     state: GameState,
     seized: Seizure | undefined,
+    fares: readonly FarePaid[] | undefined,
   ) => {
     const production = describeProduction(made)
     const reached =
@@ -473,11 +514,14 @@ export const useGame = (initial: GameState) => {
         ? `Прибули: ${placeName(arrived)}.`
         : 'Стали на якір у відкритому морі.'
     if (seized) {
-      setNotice({ tone: 'loss', text: `${reached} ${describeSeizure(seized)}` })
+      setNotice({
+        tone: 'loss',
+        text: `${reached}${describeFares(fares)} ${describeSeizure(seized)}`,
+      })
     } else {
       setNotice({
         tone: 'info',
-        text: `${reached} ${formatDays(days)} у морі.${
+        text: `${reached} ${formatDays(days)} у морі.${describeFares(fares)}${
           production ? ` Поки ти плавав: ${production}.` : ''
         }${loanReminder(state)}`,
       })
@@ -496,7 +540,7 @@ export const useGame = (initial: GameState) => {
       if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
-    const { state, made, arrived, deserted, event, chaseEnded, seized } = sailDay(game)
+    const { state, made, arrived, deserted, event, chaseEnded, seized, fares } = sailDay(game)
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
@@ -507,7 +551,7 @@ export const useGame = (initial: GameState) => {
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
     setGame(state)
     if (!arrived) return
-    reportArrival(arrived, passage.current.made, passage.current.days, state, seized)
+    reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares)
     passage.current = NO_PASSAGE
   }
 
@@ -570,7 +614,7 @@ export const useGame = (initial: GameState) => {
       passage.current = { days, made: total }
       return
     }
-    reportArrival(destination, total, days, outcome.state, outcome.seized)
+    reportArrival(destination, total, days, outcome.state, outcome.seized, outcome.fares)
     passage.current = NO_PASSAGE
   }
 
@@ -624,6 +668,7 @@ export const useGame = (initial: GameState) => {
     sell,
     buyWorkshop,
     hearRumour: hearRumourAbout,
+    boardPassengers,
     store,
     take,
     nextDay,

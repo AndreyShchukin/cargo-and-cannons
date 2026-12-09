@@ -35,6 +35,7 @@ type PortScreenProps = {
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
+  onBoardPassengers: (id: string) => void
   crewActions: CrewActions
   bankActions: BankActions
   onBuyShip: (type: ShipTypeId) => void
