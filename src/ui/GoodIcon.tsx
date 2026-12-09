@@ -70,15 +70,26 @@ const DRAWINGS = {
   ),
   sugar: (
     <>
-      <path d="M24 5 L36 39 H12 Z" fill="#f7f2e6" />
-      <path d="M13.4 35 H34.6 L36 39 H12 Z" fill="#3f5a66" />
+      <g fill="#8fa36f" strokeWidth="1">
+        <path d="M9 44 L13 6 L16 6 L13 44 Z" />
+        <path d="M15 44 L20 9 L23 9.5 L18 44 Z" />
+      </g>
       <path
-        d="M21 16 L19 22 M26 21 L27 27 M22 28 L21 32"
+        d="M10.6 30 H14.4 M11.8 19 H15.2 M15.8 36 H19.2 M17.4 24 H21"
         fill="none"
-        strokeWidth="0.7"
-        opacity="0.45"
+        strokeWidth="1"
       />
-      <path d="M8 44 H40" fill="none" strokeWidth="1" opacity="0.5" />
+      <path
+        d="M14.5 7 Q8 3 5 7 M21.5 10 Q27 5 30 9"
+        fill="none"
+        stroke="#4f6b2a"
+        strokeWidth="1.4"
+      />
+      <path d="M24 43 L26 19 Q27 10 33 10 Q39 10 40 19 L42 43 Z" fill="#fbf7ec" />
+      <path d="M25 31 H41 L42 43 H24 Z" fill="#3f5a66" />
+      <path d="M25.4 31 L41 37 M24.8 37 L41.6 33" fill="none" stroke="#c9a76b" strokeWidth="1" />
+      <path d="M30 15 Q29 20 29.5 25" fill="none" stroke="#d8cfb8" strokeWidth="1.4" />
+      <path d="M22 44 H44" fill="none" strokeWidth="1" opacity="0.5" />
     </>
   ),
   spices: (
