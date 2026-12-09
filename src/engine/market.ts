@@ -1,0 +1,76 @@
+import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
+import { PORT_IDS, targetStock, type PortId } from '../data/ports.ts'
+import type { Rng } from './rng.ts'
+
+/** Price sensitivity k in P = P_base × (S_ref / S) ^ k. */
+export const PRICE_SENSITIVITY = 0.65
+export const MIN_PRICE_FACTOR = 0.3
+export const MAX_PRICE_FACTOR = 3
+/** Share of the gap to the target stock that closes each day, drawn per good per day. */
+export const MIN_DAILY_RECOVERY = 0.05
+export const MAX_DAILY_RECOVERY = 0.1
+
+export type PortStocks = Record<GoodId, number>
+export type MarketState = Record<PortId, PortStocks>
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value))
+
+/** Unit price for a good at a given stock level, clamped to 0.3–3 × base. */
+export const unitPrice = (goodId: GoodId, stock: number): number => {
+  const { basePrice, referenceStock } = GOODS[goodId]
+  if (stock <= 0) return basePrice * MAX_PRICE_FACTOR
+  const factor = (referenceStock / stock) ** PRICE_SENSITIVITY
+  return basePrice * clamp(factor, MIN_PRICE_FACTOR, MAX_PRICE_FACTOR)
+}
+
+/**
+ * Total cost of buying `quantity` units: each unit is priced at the stock
+ * left after the previous one, so big lots eat their own margin.
+ */
+export const buyCost = (goodId: GoodId, stock: number, quantity: number): number => {
+  let total = 0
+  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock - i)
+  return total
+}
+
+/** Total revenue from selling `quantity` units into a market holding `stock`. */
+export const sellRevenue = (goodId: GoodId, stock: number, quantity: number): number => {
+  let total = 0
+  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock + i)
+  return total
+}
+
+export const createMarket = (): MarketState => {
+  const portStocks = (portId: PortId): PortStocks => {
+    const entries = GOOD_IDS.map((goodId) => [goodId, targetStock(portId, goodId)] as const)
+    return Object.fromEntries(entries) as PortStocks
+  }
+  const entries = PORT_IDS.map((portId) => [portId, portStocks(portId)] as const)
+  return Object.fromEntries(entries) as MarketState
+}
+
+/** One day passes: every stock moves 5–10% of the way back to its target. */
+export const advanceMarketDay = (market: MarketState, rng: Rng): MarketState => {
+  const recoverPort = (portId: PortId): PortStocks => {
+    const stocks = market[portId]
+    const entries = GOOD_IDS.map((goodId) => {
+      const rate = MIN_DAILY_RECOVERY + rng() * (MAX_DAILY_RECOVERY - MIN_DAILY_RECOVERY)
+      const stock = stocks[goodId]
+      return [goodId, stock + (targetStock(portId, goodId) - stock) * rate] as const
+    })
+    return Object.fromEntries(entries) as PortStocks
+  }
+  const entries = PORT_IDS.map((portId) => [portId, recoverPort(portId)] as const)
+  return Object.fromEntries(entries) as MarketState
+}
+
+export const setStock = (
+  market: MarketState,
+  portId: PortId,
+  goodId: GoodId,
+  stock: number,
+): MarketState => ({
+  ...market,
+  [portId]: { ...market[portId], [goodId]: Math.max(0, stock) },
+})

@@ -1,0 +1,46 @@
+@import 'tailwindcss';
+
+/* Map ambience: slow, quiet motion so the sea feels alive. */
+@keyframes map-wave {
+  0%, 100% { opacity: 0; transform: translateX(-3px); }
+  50% { opacity: 0.55; transform: translateX(3px); }
+}
+
+@keyframes map-cloud {
+  from { transform: translateX(-260px); }
+  to { transform: translateX(1000px); }
+}
+
+@keyframes map-route-flow {
+  to { stroke-dashoffset: -18; }
+}
+
+@keyframes map-ship-rock {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+@keyframes map-port-pulse {
+  0% { opacity: 0.7; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+.map-wave { animation: map-wave 7s ease-in-out infinite both; }
+.map-cloud { animation: map-cloud linear infinite; }
+.map-route-flow { animation: map-route-flow 1.2s linear infinite; }
+.map-ship-rock {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: map-ship-rock 2.4s ease-in-out infinite;
+}
+.map-port-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: map-port-pulse 2.2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-wave, .map-cloud, .map-route-flow, .map-ship-rock, .map-port-pulse { animation: none; }
+  .map-wave { opacity: 0.35; }
+  .map-port-pulse { opacity: 0; }
+}
