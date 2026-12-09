@@ -1,6 +1,7 @@
 import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import type { GoodId } from '../data/goods.ts'
-import type { PortId } from '../data/ports.ts'
+import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { cleanName, DEFAULT_CAPTAIN, type Captain } from '../data/captain.ts'
 import { HOME_WATERS_RANGE, SIGHT_RANGE } from '../data/player.ts'
 import type { OfficerRole } from '../data/crew.ts'
 import {
@@ -110,13 +111,15 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 12
+export const GAME_STATE_VERSION = 13
 
 export const STARTING_PORT: PortId = 'lisbon'
 
 /** The whole game as one plain, JSON-serializable object. */
 export type GameState = {
   version: typeof GAME_STATE_VERSION
+  /** The captain's name and the ship's, chosen at the start; a new ship keeps the old name. */
+  captain: Captain
   day: number
   /** In harbour, or somewhere at sea. */
   location: Location
@@ -231,7 +234,19 @@ export type DayOutcome = {
   deserted: number
 }
 
-export const createGame = (seed: number): GameState => {
+/** What the player chooses before the first voyage; anything left out takes the default. */
+export type GameSetup = { captainName?: string; shipName?: string; startPort?: PortId }
+
+/** Ports a new game can start in: every port on the map. */
+export const START_PORTS: readonly PortId[] = PORT_IDS
+
+const captainFrom = (setup: GameSetup): Captain => ({
+  name: cleanName(setup.captainName ?? '') || DEFAULT_CAPTAIN.name,
+  shipName: cleanName(setup.shipName ?? '') || DEFAULT_CAPTAIN.shipName,
+})
+
+export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
+  const home = setup.startPort ?? STARTING_PORT
   const [{ fleet, yards }, rngState] = withRng(seed >>> 0, (rng) => ({
     fleet: createFleet(rng),
     yards: createYards(1, rng),
@@ -240,8 +255,9 @@ export const createGame = (seed: number): GameState => {
   const crew = createCrew(ship.type)
   return {
     version: GAME_STATE_VERSION,
+    captain: captainFrom(setup),
     day: 1,
-    location: { kind: 'port', portId: STARTING_PORT },
+    location: { kind: 'port', portId: home },
     market: createMarket(),
     player: createPlayer(),
     estate: createEstate(),
@@ -254,7 +270,7 @@ export const createGame = (seed: number): GameState => {
     wantedUntil: 0,
     yards,
     seenMarkets: {},
-    explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
+    explored: revealAround(createFog(), PORT_POSITIONS[home], HOME_WATERS_RANGE),
     fleet,
     seaBattles: [],
     rngState,

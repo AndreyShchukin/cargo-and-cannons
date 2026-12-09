@@ -46,6 +46,14 @@ export const Hud = ({
     <header
       className={`${PARCHMENT_CARD} absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 font-serif`}
     >
+      <p
+        className={`${ITEM} max-w-[11rem] font-serif`}
+        title={`Капітан ${game.captain.name}, ${SHIP_TYPES[game.ship.type].name.toLowerCase()} «${game.captain.shipName}»`}
+      >
+        <span className="truncate text-lg font-semibold text-[#5a3a1c] italic">
+          «{game.captain.shipName}»
+        </span>
+      </p>
       <p className={ITEM}>
         <span className={LABEL}>День</span>
         <span key={game.day} className="hud-day-turn text-lg font-bold tabular-nums">

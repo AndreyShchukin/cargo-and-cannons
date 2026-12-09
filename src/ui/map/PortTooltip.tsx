@@ -95,7 +95,7 @@ const RouteLine = ({ game, portId, isHere }: RouteLineProps) => {
     <p className="mt-2 flex items-center gap-1.5 text-sm">
       <SailIcon />
       {isHere ? (
-        <span className="font-semibold">Твій корабель тут</span>
+        <span className="font-semibold">«{game.captain.shipName}» тут</span>
       ) : voyage ? (
         <span>
           <span className="font-semibold">{formatDays(voyage.days)}</span> у морі ·{' '}

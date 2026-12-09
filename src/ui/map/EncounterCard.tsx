@@ -172,7 +172,7 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, actions }: FightProps) =
       <Ships ours={game.ship.type} theirs={spec.type} kind={spec.kind} />
       <div className="grid grid-cols-2 gap-3 font-sans text-sm">
         <SideStatus
-          title="Ти"
+          title={`«${game.captain.shipName}»`}
           hull={game.ship.hull}
           maxHull={SHIP_TYPES[game.ship.type].hull}
           cannons={game.ship.cannons}

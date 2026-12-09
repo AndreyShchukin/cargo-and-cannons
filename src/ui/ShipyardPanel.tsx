@@ -155,8 +155,12 @@ const OwnShip = ({ game, onBuyCannons, onSellCannons, onRepair }: ShipyardPanelP
       <ShipPicture type={type.id} className="h-16 w-20 shrink-0 sm:h-24 sm:w-32" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div>
-          <p className="text-xs tracking-wide text-stone-500 uppercase">Твій корабель</p>
-          <h3 className="font-serif text-xl font-bold text-stone-900">{type.name}</h3>
+          <p className="text-xs tracking-wide text-stone-500 uppercase">
+            Твій корабель · {type.name}
+          </p>
+          <h3 className="font-serif text-xl font-bold text-stone-900 italic">
+            «{game.captain.shipName}»
+          </h3>
         </div>
         <HullBar hull={game.ship.hull} max={type.hull} />
         <Stats type={type} />

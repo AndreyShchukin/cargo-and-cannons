@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { browserStorage, saveGame } from '../state/save.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { PORT_FROM, PORTS } from '../data/ports.ts'
 import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
@@ -36,7 +37,6 @@ import {
   collectShipHere,
   orderShipHere,
   type ShipyardOutcome,
-  createGame,
   passDay,
   storeGoodsHere,
   takeGoodsHere,
@@ -159,7 +159,7 @@ const sellNotice = (goodId: GoodId, quantity: number, total: number, profit: num
   }: ${formatSignedDucats(Math.round(profit))}.`,
 })
 
-const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
+export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
 
 /**
  * Real time per day at normal speed: the old hoy takes 7 days (about a minute)
@@ -201,11 +201,14 @@ const NO_RESET = 'world'
 export const placeName = (location: Location): string =>
   location.kind === 'port' ? PORTS[location.portId].name : 'відкрите море'
 
-export const useGame = () => {
-  const [game, setGame] = useState<GameState>(() => createGame(randomSeed()))
+/** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
+export const useGame = (initial: GameState) => {
+  const [game, setGame] = useState<GameState>(initial)
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const [speed, setSpeed] = useState<SailSpeed>(1)
-  const [isPaused, setPaused] = useState(false)
+  /** A game loaded mid-voyage waits paused, so the player can look around before the days run. */
+  const [isPaused, setPaused] = useState(initial.voyage !== undefined)
+  useEffect(() => saveGame(browserStorage(), game), [game])
   /** Something that just happened at sea; the clock waits until the player has read it. */
   const [seaEvent, setSeaEvent] = useState<SeaEvent | undefined>(undefined)
   /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */

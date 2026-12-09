@@ -1,9 +1,11 @@
-import type { CSSProperties } from 'react'
-import { dockedPort } from '../state/game.ts'
+import { useState, type CSSProperties } from 'react'
+import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
+import { browserStorage, loadGame } from '../state/save.ts'
+import { StartScreen } from './StartScreen.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PortScreen } from './PortScreen.tsx'
-import { useGame } from './useGame.ts'
+import { randomSeed, useGame } from './useGame.ts'
 
 /** The quill and arrow pointers, handed to the stylesheet so cards and dialogs share them. */
 const CURSORS = {
@@ -11,8 +13,23 @@ const CURSORS = {
   '--cursor-pick': PICK_CURSOR,
 } as CSSProperties
 
-/** The whole game on one sea map; the port opens over it. */
+/** First the start screen, then the game it began or carried on. */
 export const App = () => {
+  const [saved] = useState(() => loadGame(browserStorage()))
+  const [game, setGame] = useState<GameState | undefined>(undefined)
+  if (!game)
+    return (
+      <StartScreen
+        saved={saved}
+        onContinue={() => setGame(saved)}
+        onStart={(setup: GameSetup) => setGame(createGame(randomSeed(), setup))}
+      />
+    )
+  return <GameView initial={game} />
+}
+
+/** The whole game on one sea map; the port opens over it. */
+const GameView = ({ initial }: { initial: GameState }) => {
   const {
     game,
     notice,
@@ -26,7 +43,7 @@ export const App = () => {
     nextDay,
     shipyard,
     crew,
-  } = useGame()
+  } = useGame(initial)
   const portId = dockedPort(game)
 
   return (
