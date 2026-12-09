@@ -160,7 +160,7 @@ const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
  * from Lisbon to Madeira and 13 days (under two minutes) to Antwerp, near what
  * merchantmen of 1600 made.
  */
-const MS_PER_DAY = 8000
+export const MS_PER_DAY = 8000
 
 export const SAIL_SPEEDS = [1, 2, 4] as const
 export type SailSpeed = (typeof SAIL_SPEEDS)[number]

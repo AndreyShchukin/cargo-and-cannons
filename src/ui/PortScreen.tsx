@@ -4,7 +4,7 @@ import { PORTS, type PortId } from '../data/ports.ts'
 import type { ShipTypeId } from '../data/ships.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
-import { warehouseIn } from '../engine/production.ts'
+import { ownsWorkshop, warehouseIn } from '../engine/production.ts'
 import { cargoLoad } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount } from './format.ts'
@@ -15,7 +15,8 @@ import { PortVignette } from './PortVignette.tsx'
 import { GoodCard } from './GoodCard.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
-import type { Notice } from './useGame.ts'
+import { MS_PER_DAY, type Notice } from './useGame.ts'
+import { useSeaClock } from './useSeaClock.ts'
 import { TavernPanel } from './TavernPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
@@ -86,6 +87,16 @@ export const PortScreen = (props: PortScreenProps) => {
   const hasWorkshops =
     workshopsIn(portId).length > 0 || warehouseIn(game.estate, portId) !== undefined
   const places = placesIn(hasWorkshops)
+  const [isWorkPaused, setWorkPaused] = useState(false)
+  const ownsWorkshopHere = workshopsIn(portId).some(({ id }) => ownsWorkshop(game.estate, id))
+  // Watching your own workshop, the day runs on in real time as it does at sea.
+  const isWorkClockOn = view === 'workshops' && ownsWorkshopHere && !isWaiting
+  const workFraction = useSeaClock(
+    isWorkClockOn && !isWorkPaused,
+    MS_PER_DAY,
+    onWaitDay,
+    WORK_CLOCK,
+  )
 
   const pick = (place: PlaceId) => {
     if (place === 'harbour') onClose()
@@ -140,7 +151,20 @@ export const PortScreen = (props: PortScreenProps) => {
           </p>
           {view === 'quay' && <Quay portId={portId} places={places} onPick={pick} />}
           {view === 'market' && <Market {...props} />}
-          {view === 'workshops' && <WorkshopPanel {...props} />}
+          {view === 'workshops' && (
+            <WorkshopPanel
+              {...props}
+              clock={
+                isWorkClockOn
+                  ? {
+                      dayFraction: workFraction,
+                      isPaused: isWorkPaused,
+                      onTogglePause: () => setWorkPaused((paused) => !paused),
+                    }
+                  : undefined
+              }
+            />
+          )}
           {view === 'tavern' && <TavernPanel {...props} />}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
         </div>
@@ -169,6 +193,9 @@ export const PortScreen = (props: PortScreenProps) => {
     </div>
   )
 }
+
+/** The workshop clock keeps its place in the day while the player stays in port. */
+const WORK_CLOCK = 'workshop'
 
 /** How long a day ashore takes to pass on screen. */
 const DAY_WAIT_MS = 1600
