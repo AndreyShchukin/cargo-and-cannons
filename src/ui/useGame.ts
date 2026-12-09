@@ -8,6 +8,7 @@ import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
 import { levelOf } from '../engine/career.ts'
+import { record } from '../engine/ledger.ts'
 import type { SkillId } from '../data/skills.ts'
 import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
@@ -159,6 +160,32 @@ const describeLapsed = (results: readonly ErrandResult[] | undefined): string =>
     paid > 0 ? ` За втрачений казенний вантаж стягнули ${formatDucats(paid)}.` : ''
   }`
 }
+
+/** A sum with its own line in the account book. */
+type Part = readonly [label: string, amount: number]
+
+/** What a day costs: wages, upkeep and interest, and whatever else has no line of its own. */
+const DAY_COSTS = 'Щоденні витрати'
+
+const sumOf = (results: readonly { gold: number }[]): number =>
+  results.reduce((sum, each) => sum + each.gold, 0)
+
+/** The sums a day or a passage brings that deserve their own lines. */
+const dayParts = (day: {
+  seized?: Seizure | undefined
+  fares?: readonly FarePaid[] | undefined
+  delivered?: readonly ErrandResult[] | undefined
+  lapsed?: readonly ErrandResult[] | undefined
+}): Part[] => [
+  ...(day.fares
+    ? [['Пасажири: плата', day.fares.reduce((sum, each) => sum + each.paid, 0)] as const]
+    : []),
+  ...(day.delivered ? [['Доручення: винагорода', sumOf(day.delivered)] as const] : []),
+  ...(day.lapsed ? [['Доручення: стягнення', sumOf(day.lapsed)] as const] : []),
+  ...(day.seized
+    ? [['Банк стягнув борг', (day.seized.ship?.change ?? 0) - day.seized.purse] as const]
+    : []),
+]
 
 /** Who went ashore and what they paid, for the arrival notice. */
 const describeFares = (fares: readonly FarePaid[] | undefined): string => {
@@ -339,7 +366,20 @@ export const placeName = (location: Location): string =>
 
 /** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
 export const useGame = (initial: GameState) => {
-  const [game, setGame] = useState<GameState>(initial)
+  const [game, setGameRaw] = useState<GameState>(initial)
+  /**
+   * Every change of state goes through here, so the account book never misses
+   * a ducat: known parts get their own lines, the rest goes under `label`.
+   */
+  const setGame = (next: GameState, label = 'Інше', parts: readonly Part[] = []) => {
+    let ledger = next.ledger ?? []
+    let rest = next.player.gold - game.player.gold
+    for (const [partLabel, amount] of parts) {
+      ledger = record(ledger, next.day, partLabel, amount)
+      rest -= amount
+    }
+    setGameRaw({ ...next, ledger: record(ledger, next.day, label, rest) })
+  }
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const level = levelOf(game.career)
   const lastLevel = useRef(level)
@@ -366,33 +406,41 @@ export const useGame = (initial: GameState) => {
   const applyTrade = (
     outcome: TradeOutcome,
     describe: (o: { total: number; profit: number }) => Notice,
+    label: string,
   ) => {
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: TRADE_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state)
+    setGame(outcome.state, label)
     setNotice(describe(outcome))
   }
 
   const buy = (goodId: GoodId, quantity: number) =>
-    applyTrade(buyGoods(game, goodId, quantity), ({ total }) => buyNotice(goodId, quantity, total))
+    applyTrade(
+      buyGoods(game, goodId, quantity),
+      ({ total }) => buyNotice(goodId, quantity, total),
+      `Купівля: ${GOODS[goodId].name.toLowerCase()}`,
+    )
 
   const sell = (goodId: GoodId, quantity: number) =>
-    applyTrade(sellGoods(game, goodId, quantity), ({ total, profit }) =>
-      sellNotice(goodId, quantity, total, profit),
+    applyTrade(
+      sellGoods(game, goodId, quantity),
+      ({ total, profit }) => sellNotice(goodId, quantity, total, profit),
+      `Продаж: ${GOODS[goodId].name.toLowerCase()}`,
     )
 
   const applyEstate = <E extends string>(
     outcome: EstateOutcome<E>,
     errorText: Record<E | AtSeaError, string>,
     success: string,
+    label?: string,
   ) => {
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: errorText[outcome.error] })
       return
     }
-    setGame(outcome.state)
+    setGame(outcome.state, label)
     setNotice({ tone: 'info', text: success })
   }
 
@@ -401,6 +449,7 @@ export const useGame = (initial: GameState) => {
       buyWorkshopHere(game, workshopId),
       BUY_WORKSHOP_ERROR_TEXT,
       `${WORKSHOPS[workshopId].name} тепер твоя, і склад у цьому порту теж. Вивантаж сировину на склад.`,
+      `Майстерня: ${WORKSHOPS[workshopId].name.toLowerCase()}`,
     )
 
   const hearRumourAbout = (about: PortId) =>
@@ -408,6 +457,7 @@ export const useGame = (initial: GameState) => {
       hearRumour(game, about),
       RUMOUR_ERROR_TEXT,
       `Моряки ${PORT_FROM[about]} розповіли, почому там товари. Ціни записано, їх видно й на мапі.`,
+      'Таверна: пригостив моряків',
     )
 
   const boardPassengers = (id: string) => {
@@ -442,6 +492,7 @@ export const useGame = (initial: GameState) => {
       outcome,
       ERRAND_ERROR_TEXT,
       outcome.ok ? describeDelivered(outcome.results).trim() : '',
+      'Доручення: винагорода',
     )
   }
 
@@ -464,24 +515,29 @@ export const useGame = (initial: GameState) => {
       `У трюм зі складу: ${GOODS[goodId].name}, ${formatAmount(quantity)} од.`,
     )
 
-  const applyShipyard = (outcome: ShipyardOutcome, success: (state: GameState) => string) => {
+  const applyShipyard = (
+    outcome: ShipyardOutcome,
+    success: (state: GameState) => string,
+    label = 'Верф',
+  ) => {
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: SHIPYARD_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state)
+    setGame(outcome.state, label)
     setNotice({ tone: 'info', text: success(outcome.state) })
   }
 
   const applyRefit = <E extends CannonError | RepairError>(
     outcome: RefitOutcome<E>,
     success: (state: GameState) => string,
+    label = 'Верф',
   ) => {
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: REFIT_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state)
+    setGame(outcome.state, label)
     setNotice({ tone: 'info', text: success(outcome.state) })
   }
 
@@ -495,28 +551,35 @@ export const useGame = (initial: GameState) => {
       applyRefit(
         sellCannonsHere(game, quantity),
         (state) => `Гармати продано. На борту: ${state.ship.cannons}.`,
+        'Верф: продаж гармат',
       ),
     repair: () =>
-      applyRefit(repairHere(game), (state) =>
-        state.ship.hull === SHIP_TYPES[state.ship.type].hull
-          ? 'Корпус як новий.'
-          : 'Залатали скільки вистачило грошей.',
+      applyRefit(
+        repairHere(game),
+        (state) =>
+          state.ship.hull === SHIP_TYPES[state.ship.type].hull
+            ? 'Корпус як новий.'
+            : 'Залатали скільки вистачило грошей.',
+        'Верф: ремонт',
       ),
     buy: (type: ShipTypeId) =>
       applyShipyard(
         buyShipHere(game, type),
         () => `${SHIP_TYPES[type].name} тепер твоя. Старий корабель пішов у залік.`,
+        'Верф: новий корабель',
       ),
     order: (type: ShipTypeId) =>
       applyShipyard(
         orderShipHere(game, type),
         (state) =>
           `Замовлено: ${SHIP_TYPES[type].name}. Буде готова на день ${state.order?.readyDay ?? ''}.`,
+        'Верф: завдаток за замовлення',
       ),
     collect: () =>
       applyShipyard(
         collectShipHere(game),
         (state) => `${SHIP_TYPES[state.ship.type].name} спущена на воду й тепер твоя.`,
+        'Верф: доплата за корабель',
       ),
   }
 
@@ -525,7 +588,7 @@ export const useGame = (initial: GameState) => {
       setNotice({ tone: 'error', text: CREW_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state)
+    setGame(outcome.state, 'Таверна: наймання команди')
     setNotice({ tone: 'info', text: success(outcome.state) })
   }
 
@@ -553,7 +616,7 @@ export const useGame = (initial: GameState) => {
 
   const nextDay = () => {
     const { state, made, seized, lapsed } = passDay(game)
-    setGame(state)
+    setGame(state, DAY_COSTS, dayParts({ seized, lapsed }))
     if (seized) {
       setNotice({ tone: 'loss', text: describeSeizure(seized) })
       return
@@ -566,12 +629,16 @@ export const useGame = (initial: GameState) => {
     setNotice(production ? { tone: 'info', text: `За день: ${production}.` } : undefined)
   }
 
-  const applyBank = (outcome: BankOutcome, success: (state: GameState) => string) => {
+  const applyBank = (
+    outcome: BankOutcome,
+    success: (state: GameState) => string,
+    label: string,
+  ) => {
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: BANK_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state)
+    setGame(outcome.state, label)
     setNotice({ tone: 'info', text: success(outcome.state) })
   }
 
@@ -581,23 +648,32 @@ export const useGame = (initial: GameState) => {
         depositHere(game, amount),
         (state) =>
           `Покладено ${formatDucats(amount)}. На рахунку: ${formatDucats(Math.floor(state.bank.deposit))}.`,
+        'Банк: вклад',
       ),
     withdraw: (amount: number) =>
-      applyBank(withdrawHere(game, amount), (state) => {
-        const got = state.player.gold - game.player.gold
-        return `Знято ${formatDucats(amount)}${got < amount ? `, після збору в руки ${formatDucats(got)}` : ''}.`
-      }),
+      applyBank(
+        withdrawHere(game, amount),
+        (state) => {
+          const got = state.player.gold - game.player.gold
+          return `Знято ${formatDucats(amount)}${got < amount ? `, після збору в руки ${formatDucats(got)}` : ''}.`
+        },
+        'Банк: зняття з вкладу',
+      ),
     borrow: (amount: number) =>
       applyBank(
         borrowHere(game, amount),
         (state) =>
           `Позичено ${formatDucats(amount)}. Повернути до дня ${state.bank.loan?.dueDay ?? ''}.`,
+        'Банк: позика',
       ),
     repay: (amount: number) =>
-      applyBank(repayHere(game, amount), (state) =>
-        state.bank.loan
-          ? `Повернуто частину. Лишилось винен: ${formatDucats(loanDue(state.bank))}.`
-          : 'Борг повернуто сповна. Клерк ставить у книзі печатку.',
+      applyBank(
+        repayHere(game, amount),
+        (state) =>
+          state.bank.loan
+            ? `Повернуто частину. Лишилось винен: ${formatDucats(loanDue(state.bank))}.`
+            : 'Борг повернуто сповна. Клерк ставить у книзі печатку.',
+        'Банк: повернення боргу',
       ),
   }
 
@@ -638,7 +714,7 @@ export const useGame = (initial: GameState) => {
   const sailOneDay = () => {
     if (!game.voyage) {
       const day = passDay(game)
-      setGame(day.state)
+      setGame(day.state, DAY_COSTS, dayParts(day))
       if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
@@ -657,7 +733,7 @@ export const useGame = (initial: GameState) => {
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
-    setGame(state)
+    setGame(state, DAY_COSTS, dayParts({ seized, fares, delivered, lapsed }))
     if (!arrived) return
     reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
       ...(delivered && { delivered }),
@@ -720,7 +796,7 @@ export const useGame = (initial: GameState) => {
     if (!outcome.ok) return
     const total = addReports(passage.current.made, outcome.made)
     const days = passage.current.days + outcome.state.day - game.day
-    setGame(outcome.state)
+    setGame(outcome.state, DAY_COSTS, dayParts(outcome))
     if (outcome.state.encounter) {
       passage.current = { days, made: total }
       return
@@ -732,9 +808,14 @@ export const useGame = (initial: GameState) => {
     passage.current = NO_PASSAGE
   }
 
-  const applyEncounter = (outcome: EncounterOutcome, success?: string) => {
+  const applyEncounter = (outcome: EncounterOutcome, success?: string, label?: string) => {
     if (!outcome.ok) return
-    setGame(outcome.state)
+    const won = outcome.state.player.gold >= game.player.gold
+    setGame(
+      outcome.state,
+      label ?? (won ? 'Бій: здобич' : 'Бій: втрати'),
+      outcome.hunted ? [['Доручення: полювання', sumOf(outcome.hunted)]] : [],
+    )
     if (success) setNotice({ tone: 'info', text: success })
     if (outcome.hunted) setNotice({ tone: 'info', text: describeDelivered(outcome.hunted).trim() })
   }
@@ -759,11 +840,12 @@ export const useGame = (initial: GameState) => {
         isFine
           ? `Сплатили штраф: ${paid}. Військові більше не полюють.`
           : `Відкупилися від піратів: ${paid}.`,
+        isFine ? 'Штраф військовому флоту' : 'Відкуп піратам',
       )
     },
     fight: () => applyEncounter(fightEncounter(game)),
     round: (order: Order, aim?: number) => applyEncounter(fightRoundHere(game, order, aim)),
-    close: () => setGame(closeEncounter(game)),
+    close: () => setGame(closeEncounter(game), 'Бій'),
   }
 
   const openPort = () => {

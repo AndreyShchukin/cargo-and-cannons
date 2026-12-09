@@ -17,6 +17,8 @@ type HudProps = {
   onToggleHold: () => void
   isCaptainOpen: boolean
   onToggleCaptain: () => void
+  isLedgerOpen: boolean
+  onToggleLedger: () => void
   onOpenPort: () => void
   clock: Clock
   /** Hour of the day, 0–24. */
@@ -42,6 +44,8 @@ export const Hud = ({
   onToggleHold,
   isCaptainOpen,
   onToggleCaptain,
+  isLedgerOpen,
+  onToggleLedger,
   onOpenPort,
   clock,
   hour,
@@ -83,12 +87,18 @@ export const Hud = ({
           </span>
         )}
       </p>
-      <p className={ITEM}>
+      <button
+        type="button"
+        onClick={onToggleLedger}
+        aria-expanded={isLedgerOpen}
+        className={`${ITEM} rounded px-1 hover:bg-amber-900/10`}
+        title="Рахункова книга: звідки прийшли гроші й куди пішли"
+      >
         <span className={LABEL}>Гаманець</span>
         <span className="text-lg font-bold text-amber-900 tabular-nums">
           {formatDucats(player.gold)}
         </span>
-      </p>
+      </button>
       <button
         type="button"
         onClick={onToggleHold}

@@ -16,6 +16,7 @@ import {
 import { BATTLE_XP, type SkillId } from '../data/skills.ts'
 import { SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { DEPOSIT_RATE_PER_YEAR } from '../data/bank.ts'
+import type { LedgerEntry } from '../engine/ledger.ts'
 import {
   deliverErrands,
   errandIn,
@@ -191,6 +192,8 @@ export type GameState = {
   reputation: Reputation
   /** The captain's experience and skills. */
   career: Career
+  /** The purse's account book, newest last; absent in saves from before it was kept. */
+  ledger?: readonly LedgerEntry[]
   /** The player's account, good in every bank: deposit and loan. */
   bank: Bank
   /** In harbour, or somewhere at sea. */

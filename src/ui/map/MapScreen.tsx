@@ -16,6 +16,7 @@ import { SeaMap } from './SeaMap.tsx'
 import { VoyagePanel } from './VoyagePanel.tsx'
 import { HoldCard } from './HoldCard.tsx'
 import { CaptainCard } from './CaptainCard.tsx'
+import { LedgerCard } from './LedgerCard.tsx'
 import { PortTooltip } from './PortTooltip.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
 import { project, unproject, type MapPoint } from './projection.ts'
@@ -59,6 +60,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort, onLearnSkill }: MapS
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
   const [isHoldOpen, setHoldOpen] = useState(false)
   const [isCaptainOpen, setCaptainOpen] = useState(false)
+  const [isLedgerOpen, setLedgerOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
 
@@ -145,6 +147,8 @@ export const MapScreen = ({ game, sea, notice, onEnterPort, onLearnSkill }: MapS
         onToggleHold={() => setHoldOpen((open) => !open)}
         isCaptainOpen={isCaptainOpen}
         onToggleCaptain={() => setCaptainOpen((open) => !open)}
+        isLedgerOpen={isLedgerOpen}
+        onToggleLedger={() => setLedgerOpen((open) => !open)}
         onOpenPort={onEnterPort}
         clock={sea}
         hour={hour}
@@ -152,6 +156,11 @@ export const MapScreen = ({ game, sea, notice, onEnterPort, onLearnSkill }: MapS
       {isCaptainOpen && (
         <div className="absolute top-20 left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
           <CaptainCard game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
+        </div>
+      )}
+      {isLedgerOpen && (
+        <div className="absolute top-20 left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
+          <LedgerCard ledger={game.ledger ?? []} onClose={() => setLedgerOpen(false)} />
         </div>
       )}
       {isHoldOpen && (
