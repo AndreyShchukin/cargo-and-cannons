@@ -12,6 +12,20 @@ import {
 import { withRng, type RngState } from '../engine/rng.ts'
 import { advanceFleet, createFleet, type Fleet } from '../engine/fleet.ts'
 import {
+  advanceYards,
+  buyReadyShip,
+  collectOrder,
+  createShip,
+  createYards,
+  placeOrder,
+  type OwnedShip,
+  type ShipDeal,
+  type ShipOrder,
+  type ShipyardError,
+  type Yards,
+} from '../engine/shipyard.ts'
+import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
+import {
   addReports,
   buyWorkshop,
   createEstate,
@@ -40,7 +54,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 6
+export const GAME_STATE_VERSION = 7
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -56,8 +70,14 @@ export type GameState = {
   player: Player
   /** Workshops and warehouses the player owns in ports. */
   estate: Estate
+  /** The player's ship; her speed and hold are copied into `shipSpeed` and the player's hold. */
+  ship: OwnedShip
   /** Nautical miles per day at sea. */
   shipSpeed: number
+  /** Ships ready for sale at each port's yard. */
+  yards: Yards
+  /** A ship being built for the player, if any. */
+  order?: ShipOrder
   /**
    * What the player last saw in each port they left: stocks on the day of
    * departure. Prices elsewhere are known only from these, never live.
@@ -120,7 +140,10 @@ export type EstateOutcome<E> = { ok: true; state: GameState } | { ok: false; err
 export type DayOutcome = { state: GameState; made: ProductionReport }
 
 export const createGame = (seed: number): GameState => {
-  const [fleet, rngState] = withRng(seed >>> 0, createFleet)
+  const [{ fleet, yards }, rngState] = withRng(seed >>> 0, (rng) => ({
+    fleet: createFleet(rng),
+    yards: createYards(1, rng),
+  }))
   return {
     version: GAME_STATE_VERSION,
     day: 1,
@@ -128,7 +151,9 @@ export const createGame = (seed: number): GameState => {
     market: createMarket(),
     player: createPlayer(),
     estate: createEstate(),
+    ship: createShip(),
     shipSpeed: STARTING_SHIP_SPEED,
+    yards,
     seenMarkets: {},
     explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
     fleet,
@@ -173,9 +198,13 @@ export const passDay = (state: GameState): DayOutcome => {
   const [market, afterMarket] = withRng(state.rngState, (rng) =>
     advanceMarketDay(state.market, rng),
   )
-  const [fleet, rngState] = withRng(afterMarket, (rng) => advanceFleet(state.fleet, rng))
+  const day = state.day + 1
+  const [{ fleet, yards }, rngState] = withRng(afterMarket, (rng) => ({
+    fleet: advanceFleet(state.fleet, rng),
+    yards: advanceYards(state.yards, day, rng),
+  }))
   const { estate, made } = produceDay(state.estate)
-  return { state: { ...state, day: state.day + 1, market, fleet, rngState, estate }, made }
+  return { state: { ...state, day, market, fleet, yards, rngState, estate }, made }
 }
 
 export const advanceDay = (state: GameState): GameState => passDay(state).state
@@ -234,6 +263,53 @@ export const hearRumour = (state: GameState, about: PortId): RumourOutcome => {
       },
     },
   }
+}
+
+export type ShipyardOutcome =
+  | { ok: true; state: GameState; deal?: ShipDeal }
+  | { ok: false; error: ShipyardError | AtSeaError }
+
+const withShip = (state: GameState, player: Player, ship: OwnedShip): GameState => ({
+  ...state,
+  player,
+  ship,
+  shipSpeed: SHIP_TYPES[ship.type].speed,
+})
+
+/** Buy a ship this port's yard has ready, trading in the old one. */
+export const buyShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const { player, ship } = state
+  const result = buyReadyShip({ player, ship, yard: state.yards[portId], portId, type })
+  if (!result.ok) return result
+  const yards = { ...state.yards, [portId]: result.yard }
+  return {
+    ok: true,
+    state: { ...withShip(state, result.player, result.ship), yards },
+    deal: result.deal,
+  }
+}
+
+/** Order a ship from this port's yard, paying the deposit. */
+export const orderShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const { player, order, day } = state
+  const result = placeOrder({ player, order, portId, type, day })
+  if (!result.ok) return result
+  return { ok: true, state: { ...state, player: result.player, order: result.order } }
+}
+
+/** Take the ordered ship in the port that built her. */
+export const collectShipHere = (state: GameState): ShipyardOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const { player, ship, order, day } = state
+  const result = collectOrder({ player, ship, order, portId, day })
+  if (!result.ok) return result
+  const { order: _collected, ...rest } = withShip(state, result.player, result.ship)
+  return { ok: true, state: rest, deal: result.deal }
 }
 
 /** Unload from the hold into the player's warehouse in this port. */

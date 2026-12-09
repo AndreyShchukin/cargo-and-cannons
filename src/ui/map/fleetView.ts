@@ -1,11 +1,18 @@
 import { NPCS, type NpcId, type NpcKind } from '../../data/fleet.ts'
+import type { ShipTypeId } from '../../data/ships.ts'
 import { isExploredCell } from '../../engine/fog.ts'
 import { isInPort, type Fleet, type NpcShip } from '../../engine/fleet.ts'
 import { fixAlong } from '../../engine/voyage.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
 
 /** Another ship as the player sees her on the map this frame. */
-export type NpcSighting = { id: NpcId; kind: NpcKind; at: MapPoint; heading: number }
+export type NpcSighting = {
+  id: NpcId
+  kind: NpcKind
+  type: ShipTypeId
+  at: MapPoint
+  heading: number
+}
 
 /** A ship lying still faces west, like ships in harbour. */
 const RESTING_HEADING = 270
@@ -13,15 +20,15 @@ const RESTING_HEADING = 270
 /** Where a ship is partway through the day, gliding like the player's own. */
 const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
   const { id } = ship
-  const { kind, speed } = NPCS[id]
+  const { kind, speed, type } = NPCS[id]
   const { course } = ship
-  if (!course) return { id, kind, at: project(ship.at), heading: RESTING_HEADING }
+  if (!course) return { id, kind, type, at: project(ship.at), heading: RESTING_HEADING }
   const sailed = Math.min(course.path.distance, course.sailed + dayFraction * speed)
   const here = project(fixAlong(course.path, sailed).at)
   const ahead = project(fixAlong(course.path, Math.min(course.path.distance, sailed + 2)).at)
   const heading =
     here.x === ahead.x && here.y === ahead.y ? RESTING_HEADING : mapHeading(here, ahead)
-  return { id, kind, at: here, heading }
+  return { id, kind, type, at: here, heading }
 }
 
 /**

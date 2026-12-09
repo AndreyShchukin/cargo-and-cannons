@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORTS, type PortId } from '../data/ports.ts'
+import type { ShipTypeId } from '../data/ships.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
 import { warehouseIn } from '../engine/production.ts'
@@ -16,6 +17,7 @@ import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import type { Notice } from './useGame.ts'
 import { TavernPanel } from './TavernPanel.tsx'
+import { ShipyardPanel } from './ShipyardPanel.tsx'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
 
 type PortScreenProps = {
@@ -29,17 +31,21 @@ type PortScreenProps = {
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
+  onBuyShip: (type: ShipTypeId) => void
+  onOrderShip: (type: ShipTypeId) => void
+  onCollectShip: () => void
   onWaitDay: () => void
   onClose: () => void
 }
 
 /** Where the player stands: on the quay choosing, or inside one of the open places. */
-type View = 'quay' | 'market' | 'workshops' | 'tavern'
+type View = 'quay' | 'market' | 'workshops' | 'tavern' | 'shipyard'
 
 const VIEW_TITLES = {
   market: 'Ринок',
   workshops: 'Майстерні та склад',
   tavern: 'Таверна',
+  shipyard: 'Верф',
 } as const satisfies Record<Exclude<View, 'quay'>, string>
 
 const placesIn = (hasWorkshops: boolean): Places => ({
@@ -48,7 +54,7 @@ const placesIn = (hasWorkshops: boolean): Places => ({
   workshops: hasWorkshops
     ? { label: 'Майстерні та склад', isOpen: true }
     : { label: 'Майстерні', isOpen: false, note: 'тут немає' },
-  shipyard: { label: 'Верф', isOpen: false, note: 'скоро' },
+  shipyard: { label: 'Верф', isOpen: true },
   harbour: { label: 'Вийти в море', isOpen: true },
 })
 
@@ -78,7 +84,7 @@ export const PortScreen = (props: PortScreenProps) => {
 
   const pick = (place: PlaceId) => {
     if (place === 'harbour') onClose()
-    else if (place !== 'shipyard') setView(place)
+    else setView(place)
   }
 
   useEffect(() => {
@@ -131,6 +137,7 @@ export const PortScreen = (props: PortScreenProps) => {
           {view === 'market' && <Market {...props} />}
           {view === 'workshops' && <WorkshopPanel {...props} />}
           {view === 'tavern' && <TavernPanel {...props} />}
+          {view === 'shipyard' && <ShipyardPanel {...props} />}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3">
           <button
