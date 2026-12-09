@@ -15,6 +15,7 @@ import { portLabel } from './labels.ts'
 import { MapText } from './MapText.tsx'
 import { FogLayer } from './FogLayer.tsx'
 import { MapTooltip } from './MapTooltip.tsx'
+import { MAP_CURSOR, PICK_CURSOR } from './cursors.ts'
 import { isExplored, type FogMask } from '../../engine/fog.ts'
 
 const MAP_FONT = "Georgia, 'Times New Roman', serif"
@@ -77,7 +78,8 @@ export const SeaMap = ({
       <svg
         ref={svgRef}
         viewBox={viewBoxOf(view)}
-        className={`block h-auto w-full touch-none select-none ${isZoomed ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className="block h-auto w-full touch-none select-none"
+        style={{ cursor: MAP_CURSOR }}
         role="img"
         aria-label="Карта морів Європи"
         fontFamily={MAP_FONT}
@@ -207,7 +209,8 @@ const PortMarker = (props: PortMarkerProps) => {
       tabIndex={0}
       aria-label={PORTS[portId].name}
       aria-pressed={isSelected}
-      className="cursor-pointer outline-none"
+      className="outline-none"
+      style={{ cursor: PICK_CURSOR }}
       opacity={isRumour ? 0.6 : 1}
       onClick={(event) => {
         event.stopPropagation()

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { MapPoint } from './projection.ts'
+import { PICK_CURSOR } from './cursors.ts'
 
 type ShipMarkerProps = {
   at: MapPoint
@@ -102,7 +103,7 @@ export const ShipMarker = ({ at, heading, rocking = true, onClick }: ShipMarkerP
     <g
       transform={`translate(${at.x} ${at.y}) rotate(${tilt}) scale(${SCALE})`}
       pointerEvents={onClick ? undefined : 'none'}
-      className={onClick ? 'cursor-pointer' : undefined}
+      style={onClick ? { cursor: PICK_CURSOR } : undefined}
       onClick={(event) => {
         if (!onClick) return
         event.stopPropagation()
