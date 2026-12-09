@@ -1,7 +1,7 @@
 import { it } from 'vitest'
 import { startBattle, fightRound, fleeChance, type Tactic } from '../src/engine/battle.ts'
 import { createRng } from '../src/engine/rng.ts'
-import { PIRATE_ARMS, type PirateId } from '../src/data/battle.ts'
+import { PIRATE_IDS, SHIP_ARMS } from '../src/data/battle.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
 const pol: Record<string, (r: number, rng: () => number) => Tactic> = {
   volley: () => 'volley',
@@ -29,8 +29,8 @@ it('battles', () => {
     ['frigate', 24, 130],
     ['galleon', 36, 220],
   ]
-  for (const pirate of Object.keys(PIRATE_ARMS) as PirateId[]) {
-    console.log(`\n--- vs ${pirate} ${JSON.stringify(PIRATE_ARMS[pirate])}`)
+  for (const pirate of PIRATE_IDS) {
+    console.log(`\n--- vs ${pirate} ${JSON.stringify(SHIP_ARMS[pirate])}`)
     console.log(
       'ship/guns/crew'.padEnd(22) +
         'flee%'.padStart(6) +

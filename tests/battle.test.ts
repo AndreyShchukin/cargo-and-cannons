@@ -3,7 +3,7 @@ import {
   CATCH_RANGE,
   CHASE_DAYS,
   NEWCOMER_QUIET_DAYS,
-  PIRATE_ARMS,
+  SHIP_ARMS,
   QUIET_DAYS,
   TRIBUTE_CAP,
 } from '../src/data/battle.ts'
@@ -91,6 +91,7 @@ describe('meeting a pirate', () => {
         at: north(35, day + 1, speed),
         next: north(35, day + 2, speed),
         canBeSpotted: true,
+        isWanted: false,
       }
       const pursuit = pursuePlayer(fleet, quarry, rng)
       if (pursuit.caught) return day
@@ -102,7 +103,12 @@ describe('meeting a pirate', () => {
 
   it('start a chase only when they see the player and the seas are not quiet', () => {
     const fleet = roverAt({ lat: 35, lon: -14 })
-    const near = { at: { lat: 35.5, lon: -14 }, next: { lat: 36, lon: -14 }, canBeSpotted: true }
+    const near = {
+      at: { lat: 35.5, lon: -14 },
+      next: { lat: 36, lon: -14 },
+      canBeSpotted: true,
+      isWanted: false,
+    }
     const rng = createRng(1)
     const tries = Array.from({ length: 20 }, () => pursuePlayer(fleet, near, rng).fleet[0])
     const hunter = tries.find((ship) => ship?.chase)
@@ -119,11 +125,20 @@ describe('meeting a pirate', () => {
       ...ship,
       chase: { target: 'player' as const, days: 1 },
     }))
-    const close = { at: { lat: 35 + (CATCH_RANGE - 2) / 60, lon: -14 }, canBeSpotted: true }
+    const close = {
+      at: { lat: 35 + (CATCH_RANGE - 2) / 60, lon: -14 },
+      canBeSpotted: true,
+      isWanted: false,
+    }
     const caught = pursuePlayer(fleet, { ...close, next: close.at }, createRng(1))
     expect(caught.caught).toBe('sale-rover')
     expect(caught.fleet[0]?.chase).toBeUndefined()
-    const off = { at: { lat: 35.5, lon: -14 }, next: { lat: 36, lon: -14 }, canBeSpotted: true }
+    const off = {
+      at: { lat: 35.5, lon: -14 },
+      next: { lat: 36, lon: -14 },
+      canBeSpotted: true,
+      isWanted: false,
+    }
     expect(pursuePlayer(fleet, off, createRng(1)).caught).toBeUndefined()
   })
 
@@ -132,10 +147,15 @@ describe('meeting a pirate', () => {
       ...ship,
       chase: { target: 'player' as const, days: CHASE_DAYS - 1 },
     }))
-    const ahead = { at: { lat: 35.5, lon: -14 }, next: { lat: 36, lon: -14 }, canBeSpotted: true }
+    const ahead = {
+      at: { lat: 35.5, lon: -14 },
+      next: { lat: 36, lon: -14 },
+      canBeSpotted: true,
+      isWanted: false,
+    }
     expect(pursuePlayer(tired, ahead, createRng(1)).fleet[0]?.chase).toBeUndefined()
     const fresh = tired.map((ship) => ({ ...ship, chase: { target: 'player' as const, days: 0 } }))
-    const docked = { at: ahead.at, canBeSpotted: true }
+    const docked = { at: ahead.at, canBeSpotted: true, isWanted: false }
     expect(pursuePlayer(fresh, docked, createRng(1)).fleet[0]?.chase).toBeUndefined()
   })
 
@@ -157,7 +177,7 @@ describe('meeting a pirate', () => {
     const next = { lat: 36, lon: -14 }
     const turned = pursuePlayer(
       fleet,
-      { at: { lat: 35.5, lon: -14 }, next, canBeSpotted: true },
+      { at: { lat: 35.5, lon: -14 }, next, canBeSpotted: true, isWanted: false },
       createRng(1),
     )
     const end = turned.fleet[0]?.course?.path.points.at(-1)
@@ -193,7 +213,7 @@ describe('the battle', () => {
   it('starts with the pirate’s ship and arms', () => {
     const battle = startBattle('dunkirker', createRng(2))
     expect(battle.enemy.hull).toBe(SHIP_TYPES[NPCS.dunkirker.type].hull)
-    expect(battle.enemy.cannons).toBe(PIRATE_ARMS.dunkirker.cannons)
+    expect(battle.enemy.cannons).toBe(SHIP_ARMS.dunkirker.cannons)
     expect(battle.maxRounds).toBeGreaterThanOrEqual(3)
     expect(battle.maxRounds).toBeLessThanOrEqual(5)
   })
@@ -232,7 +252,7 @@ describe('the battle', () => {
   it('pays plunder for a victory and takes cargo and gold for a defeat', () => {
     const won: Battle = { ...startBattle('sale-rover', createRng(1)), end: 'captured' }
     const spoils = battleSpoils(won, createRng(1))
-    expect(spoils.gold).toBeGreaterThanOrEqual(PIRATE_ARMS['sale-rover'].purse.min)
+    expect(spoils.gold).toBeGreaterThanOrEqual(SHIP_ARMS['sale-rover'].purse.min)
     const lost = settleBattle(withWine(300, 40), { gold: 0, cargoTaken: true })
     expect(lost.gold).toBe(200)
     expect(lost.cargo.wine.quantity).toBe(20)
@@ -269,7 +289,7 @@ describe('pirates in the game', () => {
 
   it('come alongside and keep the seas quiet for a while after', () => {
     const state = ambushed()
-    expect(state.encounter?.pirate).toBe('dunkirker')
+    expect(state.encounter?.foe).toBe('dunkirker')
     expect(state.quietUntil).toBe(state.day + QUIET_DAYS)
   })
 

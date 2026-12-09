@@ -30,3 +30,16 @@ const ARROW = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" vi
 
 export const MAP_CURSOR = cursorOf(QUILL, 2, 2, 'crosshair')
 export const PICK_CURSOR = cursorOf(ARROW, 3, 3, 'pointer')
+
+/** Two crossed sabres, for another ship: click to give chase and attack. */
+const SABRES = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<g stroke-linejoin="round" stroke-linecap="round" fill="none">
+<path d="M4 4 C12 8 19 15 24 23 M28 4 C20 8 13 15 8 23" stroke="${PARCHMENT}" stroke-width="4.4"/>
+<path d="M4 4 C12 8 19 15 24 23 M28 4 C20 8 13 15 8 23" stroke="${INK}" stroke-width="1.8"/>
+<path d="M21 26 L27 20 M5 20 L11 26" stroke="${PARCHMENT}" stroke-width="4.4"/>
+<path d="M21 26 L27 20 M5 20 L11 26" stroke="${GOLD}" stroke-width="2"/>
+<path d="M24 23 L28 28 M8 23 L4 28" stroke="${PARCHMENT}" stroke-width="4"/>
+<path d="M24 23 L28 28 M8 23 L4 28" stroke="${INK}" stroke-width="2.2"/>
+</g></svg>`
+
+export const ATTACK_CURSOR = cursorOf(SABRES, 16, 12, 'crosshair')

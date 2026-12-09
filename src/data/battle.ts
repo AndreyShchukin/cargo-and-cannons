@@ -1,4 +1,4 @@
-import type { NpcId } from './fleet.ts'
+import type { NpcId, NpcKind } from './fleet.ts'
 
 /** A pirate sees a sail this many nautical miles off and may give chase. */
 export const PIRATE_SIGHT = 60
@@ -24,16 +24,41 @@ export const QUIET_DAYS = 6
 /** Days a pirate keeps away after being sunk or taken: a new crew must be found. */
 export const BEATEN_PIRATE_REST_DAYS = 25
 
-/** What the pirates sail with: guns run out and men aboard. Fewer than their ships could carry. */
-export type PirateArms = { cannons: number; crew: number; purse: { min: number; max: number } }
+/** What a ship sails with: guns run out and men aboard, and the gold she carries. */
+export type ShipArms = { cannons: number; crew: number; purse: { min: number; max: number } }
 
-export const PIRATE_ARMS = {
+/**
+ * Every ship on the map, armed as she would be: pirates with fewer guns than
+ * their hulls could carry, merchants with a few for show, warships full.
+ */
+export const SHIP_ARMS = {
+  anna: { cannons: 4, crew: 20, purse: { min: 300, max: 600 } },
+  stella: { cannons: 2, crew: 18, purse: { min: 250, max: 500 } },
+  fortuna: { cannons: 6, crew: 30, purse: { min: 400, max: 800 } },
+  pelican: { cannons: 4, crew: 20, purse: { min: 300, max: 600 } },
+  'santa-cruz': { cannons: 8, crew: 40, purse: { min: 500, max: 1000 } },
+  'san-giorgio': { cannons: 6, crew: 30, purse: { min: 400, max: 800 } },
   'sale-rover': { cannons: 6, crew: 40, purse: { min: 300, max: 700 } },
   'algiers-corsair': { cannons: 8, crew: 50, purse: { min: 400, max: 900 } },
   dunkirker: { cannons: 14, crew: 70, purse: { min: 700, max: 1500 } },
-} as const satisfies Partial<Record<NpcId, PirateArms>>
+  armada: { cannons: 24, crew: 150, purse: { min: 800, max: 1600 } },
+  'genoa-galley': { cannons: 20, crew: 180, purse: { min: 700, max: 1400 } },
+  'ottoman-squadron': { cannons: 22, crew: 140, purse: { min: 800, max: 1600 } },
+} as const satisfies Record<NpcId, ShipArms>
 
-export type PirateId = keyof typeof PIRATE_ARMS
+export const PIRATE_IDS = ['sale-rover', 'algiers-corsair', 'dunkirker'] as const
+
+export type PirateId = (typeof PIRATE_IDS)[number]
+
+/** Days the navies hunt a captain who has attacked a merchant or a warship. */
+export const WANTED_DAYS = 30
+
+/** Days a beaten merchant lies in her home port, and a beaten warship off her station. */
+export const BEATEN_TRADER_REST_DAYS = 10
+export const BEATEN_NAVY_REST_DAYS = 15
+
+/** Goods found in a captured merchant's hold, as many as the player's hold can take. */
+export const PRIZE_CARGO = { min: 10, max: 30 } as const
 
 /** Rounds a battle lasts at most, before the pirate gives up and sheers off. */
 export const BATTLE_ROUNDS = { min: 3, max: 5 } as const
@@ -57,8 +82,15 @@ export const BOARDING_SURPRISE = 1.25
 /** Share of the boarders lost when a boarding is beaten off. */
 export const REPELLED_LOSS = 0.25
 
-/** How a pirate picks a tactic: boarding is what pirates live by. */
-export const PIRATE_TACTICS = { volley: 0.35, boarding: 0.45, manoeuvre: 0.2 } as const
+/**
+ * How each kind of ship picks a tactic: boarding is what pirates live by,
+ * merchants try to slip away, warships trust their guns.
+ */
+export const FOE_TACTICS = {
+  pirate: { volley: 0.35, boarding: 0.45, manoeuvre: 0.2 },
+  trader: { volley: 0.35, boarding: 0.15, manoeuvre: 0.5 },
+  navy: { volley: 0.55, boarding: 0.25, manoeuvre: 0.2 },
+} as const satisfies Record<NpcKind, Record<'volley' | 'boarding' | 'manoeuvre', number>>
 
 /** Fleeing: the base chance, how much each knot of speed (in nm/day) adds, and the bounds. */
 export const FLEE_BASE = 0.5
