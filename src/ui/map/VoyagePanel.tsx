@@ -1,42 +1,55 @@
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
-import { PORTS, type PortId } from '../../data/ports.ts'
 import { buyCost, sellRevenue } from '../../engine/market.ts'
 import { TRADE_SPREAD } from '../../engine/trade.ts'
-import type { GameState, MarketSighting, Voyage } from '../../state/game.ts'
+import {
+  dockedPort,
+  type GameState,
+  type Location,
+  type MarketSighting,
+  type VoyagePlan,
+} from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import { placeName } from '../useGame.ts'
+import { GAIN_TEXT, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 
 type VoyagePanelProps = {
   game: GameState
-  voyage: Voyage | undefined
-  selectedPortId: PortId | undefined
-  onSail: (portId: PortId) => void
+  /** A port or a point at sea picked on the map. */
+  target: Location | undefined
+  plan: VoyagePlan | undefined
+  onSail: (destination: Location) => void
 }
 
-export const VoyagePanel = ({ game, voyage, selectedPortId, onSail }: VoyagePanelProps) => {
-  if (!selectedPortId) {
-    return <p className="text-slate-400">Обери порт на карті, щоб побачити шлях і ціни.</p>
+/** In port: the way to the picked place, and the prices last seen there. */
+export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) => {
+  if (!target) {
+    return (
+      <p className="text-stone-500">
+        Обери порт або будь-яку точку моря на карті, щоб побачити шлях і ціни.
+      </p>
+    )
   }
-  const sighting = game.seenMarkets[selectedPortId]
+  const isHere = target.kind === 'port' && dockedPort(game) === target.portId
   return (
-    <div className="flex flex-col gap-4">
-      <h2 className="text-2xl font-bold text-amber-100">{PORTS[selectedPortId].name}</h2>
-      {voyage ? (
+    <div className="flex flex-col gap-3">
+      <h2 className="font-serif text-xl font-bold text-stone-900">
+        {target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}
+      </h2>
+      {plan && (
         <>
-          <p className="text-slate-300">
-            {formatDays(voyage.days)} у морі, {formatAmount(voyage.route.distance)} миль
+          <p className="text-stone-700">
+            {formatDays(plan.days)} у морі, {formatAmount(plan.path.distance)} миль
           </p>
-          <button
-            type="button"
-            onClick={() => onSail(selectedPortId)}
-            className="rounded bg-amber-500 px-4 py-2 font-semibold text-slate-900 hover:bg-amber-400"
-          >
+          <button type="button" onClick={() => onSail(target)} className={SEAL_BUTTON}>
             Відплисти
           </button>
         </>
-      ) : (
-        <p className="text-amber-200">Ти тут.</p>
       )}
-      {voyage && <SightingTable game={game} sighting={sighting} />}
+      {!plan && isHere && <p className="text-amber-800">Ти тут.</p>}
+      {!plan && !isHere && <p className={LOSS_TEXT}>Туди морем не дістатись.</p>}
+      {plan && target.kind === 'port' && (
+        <SightingTable game={game} sighting={game.seenMarkets[target.portId]} />
+      )}
     </div>
   )
 }
@@ -48,18 +61,18 @@ type SightingTableProps = {
 
 const SightingTable = ({ game, sighting }: SightingTableProps) => {
   if (!sighting) {
-    return <p className="text-sm text-slate-400">Ти ще не був тут, ціни невідомі.</p>
+    return <p className="text-sm text-stone-500">Ти ще не був тут, ціни невідомі.</p>
   }
   const daysAgo = game.day - sighting.day
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-slate-400">
+      <p className="text-sm text-stone-500">
         Ціни з останнього візиту: {daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`} (день{' '}
         {sighting.day}).
       </p>
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-xs uppercase tracking-wide text-slate-400">
+          <tr className="text-xs uppercase tracking-wide text-stone-500">
             <th className="py-1 text-left font-normal">Товар</th>
             <th className="px-2 text-right font-normal">Купити</th>
             <th className="pl-2 text-right font-normal">Продати</th>
@@ -71,14 +84,10 @@ const SightingTable = ({ game, sighting }: SightingTableProps) => {
             const sellPrice = sellRevenue(goodId, stock, 1) * (1 - TRADE_SPREAD)
             const lot = game.player.cargo[goodId]
             const sellTone =
-              lot.quantity === 0
-                ? ''
-                : sellPrice >= lot.averageCost
-                  ? 'text-emerald-300'
-                  : 'text-rose-300'
+              lot.quantity === 0 ? '' : sellPrice >= lot.averageCost ? GAIN_TEXT : LOSS_TEXT
             return (
-              <tr key={goodId} className="border-t border-slate-700/60">
-                <td className="py-1 text-amber-100">{GOODS[goodId].name}</td>
+              <tr key={goodId} className="border-t border-amber-900/20">
+                <td className="py-1 text-stone-900">{GOODS[goodId].name}</td>
                 <td className="px-2 text-right tabular-nums">
                   {formatPrice(buyCost(goodId, stock, 1))}
                 </td>
@@ -90,7 +99,7 @@ const SightingTable = ({ game, sighting }: SightingTableProps) => {
           })}
         </tbody>
       </table>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-stone-500">
         Зеленим: продаж там дорожчий за твою закупівлю, червоним: дешевший. Ціни могли змінитися.
       </p>
     </div>

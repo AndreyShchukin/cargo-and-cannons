@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PORT_POSITIONS } from '../src/data/map.ts'
-import { STARTING_SHIP_SPEED } from '../src/data/player.ts'
-import { PORT_IDS } from '../src/data/ports.ts'
-import { distanceBetween, findRoute, travelDays } from '../src/engine/travel.ts'
+import { distanceBetween, travelDays } from '../src/engine/travel.ts'
 
 describe('distanceBetween', () => {
   it('counts 60 nautical miles per degree of latitude', () => {
@@ -16,54 +13,9 @@ describe('distanceBetween', () => {
   })
 })
 
-describe('findRoute', () => {
-  it('goes round Denmark from Lisbon to Gdansk', () => {
-    const route = findRoute('lisbon', 'gdansk')
-    expect(route.nodes[0]).toBe('lisbon')
-    expect(route.nodes.at(-1)).toBe('gdansk')
-    expect(route.nodes).toContain('skagen')
-    expect(route.distance).toBeGreaterThan(
-      distanceBetween(PORT_POSITIONS.lisbon, PORT_POSITIONS.gdansk),
-    )
-  })
-
-  it('enters the Mediterranean through Gibraltar', () => {
-    expect(findRoute('lisbon', 'genoa').nodes).toContain('gibraltar')
-    expect(findRoute('antwerp', 'alexandria').nodes).toContain('gibraltar')
-  })
-
-  it('never passes through a third port', () => {
-    for (const from of PORT_IDS) {
-      for (const to of PORT_IDS) {
-        const inner = findRoute(from, to).nodes.slice(1, -1)
-        for (const portId of PORT_IDS) expect(inner).not.toContain(portId)
-      }
-    }
-  })
-
-  it('is the same length both ways', () => {
-    expect(findRoute('madeira', 'alexandria').distance).toBeCloseTo(
-      findRoute('alexandria', 'madeira').distance,
-    )
-  })
-
-  it('has one point per node', () => {
-    const route = findRoute('genoa', 'antwerp')
-    expect(route.points).toHaveLength(route.nodes.length)
-  })
-})
-
 describe('travelDays', () => {
   it('rounds up and never drops below one day', () => {
     expect(travelDays(10, 170)).toBe(1)
     expect(travelDays(171, 170)).toBe(2)
-  })
-
-  it('gives the starting barge short and long hops', () => {
-    const days = (to: 'madeira' | 'gdansk') =>
-      travelDays(findRoute('lisbon', to).distance, STARTING_SHIP_SPEED)
-    expect(days('madeira')).toBeLessThanOrEqual(4)
-    expect(days('gdansk')).toBeGreaterThanOrEqual(10)
-    expect(days('gdansk')).toBeLessThanOrEqual(14)
   })
 })

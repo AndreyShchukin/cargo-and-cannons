@@ -1,6 +1,5 @@
-import { PORT_POSITIONS } from '../../data/map.ts'
+import { PORT_POSITIONS, type GeoPoint } from '../../data/map.ts'
 import type { PortId } from '../../data/ports.ts'
-import type { Route } from '../../engine/travel.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
 
 /**
@@ -21,10 +20,10 @@ const HARBOUR_HEADING = {
 const SMOOTHING_ROUNDS = 5
 
 /**
- * How far from a waypoint a turn may start, in map units. Keeps the curve
- * close to the lanes, so it never swings over a nearby cape.
+ * How far from a turn the curve may start, in map units. Keeps the curve
+ * close to the sea path, so it never swings over a nearby cape.
  */
-const TURN_RADIUS = 14
+const TURN_RADIUS = 6
 
 export const portPoint = (portId: PortId): MapPoint => project(PORT_POSITIONS[portId])
 
@@ -53,7 +52,7 @@ const toward = (from: MapPoint, to: MapPoint, distance: number): MapPoint => {
   return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }
 }
 
-/** Adds points just before and after every waypoint, so smoothing only rounds the corner itself. */
+/** Adds points just before and after every turn, so smoothing only rounds the corner itself. */
 const boundTurns = (points: readonly MapPoint[]): MapPoint[] =>
   points.flatMap((point, i) => {
     const before = points[i - 1]
@@ -69,11 +68,11 @@ const withoutRepeats = (points: readonly MapPoint[]): MapPoint[] =>
   })
 
 /**
- * The line drawn for a voyage, in map units: a smooth curve from port to
- * port through the open-sea waypoints. The ship sails exactly along it.
+ * The line drawn for a voyage, in map units: a smooth curve through the
+ * turns of a sea path. The ship sails exactly along it.
  */
-export const voyagePath = (route: Route): MapPoint[] => {
-  let path = withoutRepeats(boundTurns(route.points.map(project)))
+export const voyagePath = (points: readonly GeoPoint[]): MapPoint[] => {
+  let path = withoutRepeats(boundTurns(points.map(project)))
   for (let round = 0; round < SMOOTHING_ROUNDS; round++) path = smooth(path)
   return path
 }
@@ -112,4 +111,20 @@ export const dockedShip = (portId: PortId): { at: MapPoint; heading: number } =>
   const heading = HARBOUR_HEADING[portId]
   const nudge = heading === 270 ? -3 : 3
   return { at: { x: port.x + nudge, y: port.y }, heading }
+}
+
+/** The part of a drawn path still ahead of a ship at `progress` (0–1), starting at the ship. */
+export const remainingPath = (path: readonly MapPoint[], progress: number): MapPoint[] => {
+  const first = path[0]
+  if (first === undefined) return []
+  const lengths = path.slice(1).map((point, i) => segmentLength(path[i] ?? first, point))
+  const total = lengths.reduce((sum, length) => sum + length, 0)
+  let covered = 0
+  for (let i = 0; i < lengths.length; i++) {
+    covered += lengths[i] ?? 0
+    if (covered >= Math.min(1, Math.max(0, progress)) * total) {
+      return [pointAlong(path, progress).at, ...path.slice(i + 1)]
+    }
+  }
+  return [path.at(-1) ?? first]
 }

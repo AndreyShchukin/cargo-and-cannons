@@ -5,10 +5,12 @@ import {
   buyWorkshopHere,
   createGame,
   passDay,
+  dockedPort,
   sailTo,
   sellGoods,
   storeGoodsHere,
   takeGoodsHere,
+  toPort,
   type GameState,
 } from '../src/state/game.ts'
 
@@ -21,7 +23,8 @@ const done = (outcome: Outcome): GameState => {
 
 const ownerInPort = (workshop: Workshop, seed: number): GameState => {
   const start = createGame(seed)
-  const there = start.portId === workshop.portId ? start : done(sailTo(start, workshop.portId))
+  const there =
+    dockedPort(start) === workshop.portId ? start : done(sailTo(start, toPort(workshop.portId)))
   return done(buyWorkshopHere({ ...there, player: { ...there.player, gold: 10_000 } }, workshop.id))
 }
 
