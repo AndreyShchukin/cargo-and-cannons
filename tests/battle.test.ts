@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PIRATE_ARMS, QUIET_DAYS } from '../src/data/battle.ts'
+import { NEWCOMER_QUIET_DAYS, PIRATE_ARMS, QUIET_DAYS, TRIBUTE_CAP } from '../src/data/battle.ts'
 import { NPCS } from '../src/data/fleet.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import {
@@ -155,7 +155,8 @@ describe('pirates in the game', () => {
     const fleet = set.state.fleet.map((ship) =>
       ship.id === 'dunkirker' ? { ...ship, at, restDays: 0 } : { ...ship, restDays: 5 },
     )
-    let state: GameState = { ...set.state, fleet }
+    // Past the newcomer's quiet days, so the privateer may attack at once.
+    let state: GameState = { ...set.state, fleet, quietUntil: 0 }
     for (let day = 0; day < 20 && !state.encounter; day++) {
       const pinned = state.fleet.map((ship) =>
         ship.id === 'dunkirker' && state.location.kind === 'sea'
@@ -205,5 +206,32 @@ describe('pirates in the game', () => {
     expect(state.encounter?.battle?.end).toBeDefined()
     expect(state.encounter?.spoils).toBeDefined()
     expect(closeEncounter(state).encounter).toBeUndefined()
+  })
+})
+
+describe('balance fixes', () => {
+  it('a boarding met by a boarding is a melee the bigger crew usually wins', () => {
+    const rng = createRng(9)
+    let won = 0
+    for (let i = 0; i < 2000; i++) {
+      const battle = startBattle('sale-rover', rng)
+      const ship = { type: 'hoy' as const, hull: 60, cannons: 0 }
+      const result = fightRound({ battle, ship, crew: { sailors: 6 }, tactic: 'boarding' }, rng)
+      const boarding = result.battle.log[0]?.boarding
+      if (boarding?.melee && boarding.by === 'us') won++
+      if (boarding?.melee)
+        expect(result.battle.end).toBe(boarding.by === 'us' ? 'captured' : 'beaten')
+    }
+    // 6 sailors against 40: about 6/46 of the melees, which are about 45% of rounds.
+    expect(won / 2000).toBeLessThan(0.1)
+  })
+
+  it('caps the tribute, however rich the ship', () => {
+    const rich = { ...createPlayer(), gold: 50_000 }
+    expect(tribute(rich)).toBe(TRIBUTE_CAP)
+  })
+
+  it('leaves a new captain alone for the first days', () => {
+    expect(createGame(1).quietUntil).toBe(NEWCOMER_QUIET_DAYS)
   })
 })

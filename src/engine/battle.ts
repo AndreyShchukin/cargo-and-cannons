@@ -16,6 +16,7 @@ import {
   PIRATE_TACTICS,
   REPELLED_LOSS,
   SUNK_LOOT_SHARE,
+  TRIBUTE_CAP,
   TRIBUTE_FLOOR,
   TRIBUTE_SHARE,
   VOLLEY_DAMAGE_PER_CANNON,
@@ -51,7 +52,8 @@ export type RoundReport = {
   killed: number
   lost: number
   /** Set when a boarding was tried this round: who tried, and whether it carried. */
-  boarding?: { by: 'us' | 'them'; carried: boolean }
+  /** `melee` when both crews boarded at once and fought it out hand to hand. */
+  boarding?: { by: 'us' | 'them'; carried: boolean; melee?: boolean }
 }
 
 export type BattleEnd = 'sunk' | 'captured' | 'beaten' | 'withdrew'
@@ -109,7 +111,10 @@ export const cargoValue = (cargo: Cargo): number =>
 
 /** The pirates' price for letting the ship pass. */
 export const tribute = (player: Player): number =>
-  Math.max(TRIBUTE_FLOOR, Math.round(TRIBUTE_SHARE * (player.gold + cargoValue(player.cargo))))
+  Math.min(
+    TRIBUTE_CAP,
+    Math.max(TRIBUTE_FLOOR, Math.round(TRIBUTE_SHARE * (player.gold + cargoValue(player.cargo)))),
+  )
 
 /** Takes a share of every good in the hold. */
 const takeCargo = (cargo: Cargo, share: number): Cargo =>
@@ -192,6 +197,10 @@ const boardingCarries = (
   return weight + defenders > 0 && rng() < weight / (weight + defenders)
 }
 
+/** Both sides board at once: each man counts the same, so the odds follow the crews. */
+const meleeWon = (ours: number, theirs: number, rng: Rng): boolean =>
+  ours + theirs > 0 && rng() < ours / (ours + theirs)
+
 export type RoundInput = { battle: Battle; ship: OwnedShip; crew: Crew; tactic: Tactic }
 
 export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
@@ -212,7 +221,12 @@ export const fightRound = ({ battle, ship, crew, tactic }: RoundInput, rng: Rng)
   let lost = Math.round(hullTaken / DAMAGE_PER_SAILOR_KILLED)
   let boarding: RoundReport['boarding']
   let end: BattleEnd | undefined
-  if (boards(tactic, theirs)) {
+  if (tactic === 'boarding' && theirs === 'boarding') {
+    // Both crews swarm across at once: hand to hand, the bigger crew is likelier to win.
+    const won = meleeWon(us.sailors, battle.enemy.sailors, rng)
+    boarding = { by: won ? 'us' : 'them', carried: true, melee: true }
+    end = won ? 'captured' : 'beaten'
+  } else if (boards(tactic, theirs)) {
     const carried = boardingCarries(us.sailors, battle.enemy.sailors, theirs, rng)
     boarding = { by: 'us', carried }
     if (carried) end = 'captured'

@@ -95,7 +95,7 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
         <p className="text-center text-xs text-stone-500">
           {due > game.player.gold
             ? 'Золота не вистачить: решту пірати візьмуть товаром.'
-            : 'Пірати хочуть чверть твого золота й вантажу.'}
+            : 'Пірати хочуть чверть твого золота й вантажу, але не більше тисячі.'}
         </p>
       </div>
     </>
@@ -117,7 +117,8 @@ const TACTIC_NAME = {
 
 const TACTIC_HINT = {
   volley: 'б’є корпус; сильний проти маневру, слабкий проти абордажу',
-  boarding: 'вирішує команда; сильний проти залпу, від нього ухиляються маневром',
+  boarding:
+    'вирішує команда; сильний проти залпу, від нього ухиляються маневром; абордаж на абордаж — рукопашна',
   manoeuvre: 'ухиляється від абордажу; наступний залп сильніший',
 } as const satisfies Record<Tactic, string>
 
@@ -192,9 +193,15 @@ const describeRound = (report: RoundReport): string => {
   ]
   if (report.hullDealt > 0) parts.push(`Твій залп: −${report.hullDealt} корпусу піратам.`)
   if (report.hullTaken > 0) parts.push(`Їхній залп: −${report.hullTaken} твоєму корпусу.`)
-  if (report.boarding?.by === 'us')
+  if (report.boarding?.melee)
+    parts.push(
+      report.boarding.by === 'us'
+        ? 'Обидві команди кинулися на абордаж, і в рукопашній перемогли твої!'
+        : 'Обидві команди кинулися на абордаж, і в рукопашній пірати взяли гору.',
+    )
+  else if (report.boarding?.by === 'us')
     parts.push(report.boarding.carried ? 'Абордаж вдався!' : 'Абордаж відбили.')
-  if (report.boarding?.by === 'them')
+  else if (report.boarding?.by === 'them')
     parts.push(
       report.boarding.carried ? 'Пірати взяли тебе на абордаж.' : 'Абордаж піратів відбито.',
     )

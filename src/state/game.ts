@@ -16,6 +16,7 @@ import {
   type Crew,
   type CrewError,
   type CrewResult,
+  rescueBroke,
 } from '../engine/crew.ts'
 import { createFog, revealAlong, revealAround, type FogMask } from '../engine/fog.ts'
 import {
@@ -76,7 +77,12 @@ import {
   type Encounter,
   type Tactic,
 } from '../engine/battle.ts'
-import { BEATEN_PIRATE_REST_DAYS, QUIET_DAYS, type PirateId } from '../data/battle.ts'
+import {
+  BEATEN_PIRATE_REST_DAYS,
+  NEWCOMER_QUIET_DAYS,
+  QUIET_DAYS,
+  type PirateId,
+} from '../data/battle.ts'
 import { NPCS } from '../data/fleet.ts'
 import {
   courseFix,
@@ -212,7 +218,7 @@ export const createGame = (seed: number): GameState => {
     crew,
     daysAtSea: 0,
     run: 1,
-    quietUntil: 0,
+    quietUntil: NEWCOMER_QUIET_DAYS,
     yards,
     seenMarkets: {},
     explored: revealAround(createFog(), PORT_POSITIONS[STARTING_PORT], HOME_WATERS_RANGE),
@@ -544,9 +550,13 @@ export const sailDay = (state: GameState): SailDayOutcome => {
   if (isCourseDone(course)) {
     const { voyage: _done, ...rest } = passed.state
     const isHome = voyage.destination.kind === 'port'
+    const rescued = isHome ? rescueBroke(rest.player, rest.crew, rest.ship.type) : rest
     return {
       state: {
         ...rest,
+        player: rescued.player,
+        crew: rescued.crew,
+        shipSpeed: shipSpeedWith(rescued.crew, rest.ship.type),
         explored,
         location: voyage.destination,
         run: 1,

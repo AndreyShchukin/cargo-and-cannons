@@ -8,6 +8,8 @@ import {
   OFFICER_NAMES,
   OFFICER_ROLES,
   OFFICERS,
+  RESCUE_GOLD_BELOW,
+  RESCUE_STAKE,
   SAILOR_HIRE_PRICE,
   SAILOR_POOL,
   SAILOR_WAGE,
@@ -208,3 +210,19 @@ export const shipSpeedWith = (crew: Crew, type: ShipTypeId): number =>
 /** The prices a merchant aboard gets the player. */
 export const tradeTerms = (crew: Crew): TradeTerms =>
   crew.merchant ? { buyDiscount: MERCHANT_BUY_DISCOUNT, spread: MERCHANT_SPREAD } : STANDARD_TERMS
+
+/**
+ * Arriving broke in port: the ship gets her least crew for free and, with
+ * nothing to sell, a small stake, so a run of bad luck never ends the game.
+ */
+export const rescueBroke = (
+  player: Player,
+  crew: Crew,
+  type: ShipTypeId,
+): { player: Player; crew: Crew } => {
+  if (player.gold >= RESCUE_GOLD_BELOW) return { player, crew }
+  const sailors = Math.max(crew.sailors, SHIP_TYPES[type].crew.min)
+  const isHoldEmpty = Object.values(player.cargo).every((lot) => lot.quantity === 0)
+  const gold = isHoldEmpty ? Math.max(player.gold, RESCUE_STAKE) : player.gold
+  return { player: { ...player, gold }, crew: { ...crew, sailors } }
+}

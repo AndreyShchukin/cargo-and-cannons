@@ -3,6 +3,14 @@ import type { PortId } from './ports.ts'
 /** Ducats a sailor asks to sign on. */
 export const SAILOR_HIRE_PRICE = 5
 
+/**
+ * A captain gone broke is never stranded: arriving in port with less than
+ * this, short-handed sailors sign on for a share of future profit, and with
+ * an empty hold the harbour's merchants stake him a small sum to start again.
+ */
+export const RESCUE_GOLD_BELOW = 100
+export const RESCUE_STAKE = 150
+
 /** Ducats a day per sailor. */
 export const SAILOR_WAGE = 1
 

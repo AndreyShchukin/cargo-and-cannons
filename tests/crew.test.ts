@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OFFICERS, SAILOR_HIRE_PRICE, SAILOR_POOL } from '../src/data/crew.ts'
+import { OFFICERS, RESCUE_STAKE, SAILOR_HIRE_PRICE, SAILOR_POOL } from '../src/data/crew.ts'
 import { PORT_IDS, type PortId } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import {
@@ -16,6 +16,7 @@ import {
   sailorsToHire,
   shipSpeedWith,
   tradeTerms,
+  rescueBroke,
 } from '../src/engine/crew.ts'
 import { createPlayer, quoteBuy, quoteSell, type Player } from '../src/engine/trade.ts'
 import { createGame, hireOfficerHere, hireSailorsHere, passDay } from '../src/state/game.ts'
@@ -156,5 +157,19 @@ describe('the crew in the game', () => {
     const hired = hireOfficerHere(game)
     if (!hired.ok) throw new Error(hired.error)
     expect(hired.state.shipSpeed).toBe(Math.round(SHIP_TYPES.hoy.speed * 1.15))
+  })
+})
+
+describe('a broke captain is never stranded', () => {
+  it('gets the least crew and a small stake when broke with an empty hold', () => {
+    const player = { ...createPlayer(), gold: 20 }
+    const { player: after, crew } = rescueBroke(player, { sailors: 0 }, 'hoy')
+    expect(crew.sailors).toBe(SHIP_TYPES.hoy.crew.min)
+    expect(after.gold).toBe(RESCUE_STAKE)
+  })
+
+  it('leaves a captain with money alone', () => {
+    const player = { ...createPlayer(), gold: 500 }
+    expect(rescueBroke(player, { sailors: 0 }, 'hoy').crew.sailors).toBe(0)
   })
 })

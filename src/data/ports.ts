@@ -37,7 +37,7 @@ export const PORTS = {
 export const TARGET_STOCK_FACTOR = {
   produces: 3,
   neutral: 1,
-  consumes: 0.3,
+  consumes: 0.5,
 } as const satisfies Record<GoodRole, number>
 
 export const goodRole = (portId: PortId, goodId: GoodId): GoodRole => {
