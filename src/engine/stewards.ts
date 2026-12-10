@@ -263,13 +263,14 @@ const sellOne = (
   goodId: GoodId,
   order: StandingOrder,
   skim: number,
+  commission: number,
 ) => {
   const lot = books.warehouse[goodId]
   const most = Math.min(STEWARD_SELL_LIMIT, lot.quantity - order.keep)
   const units = most > 0 ? unitsToSell(books.market, portId, goodId, most, order.price) : 0
   if (units === 0) return { books, deal: undefined }
   const takings = quoteSell(books.market, portId, goodId, units)
-  const ducats = Math.floor(takings * (1 - skim - STEWARD_COMMISSION))
+  const ducats = Math.floor(takings * (1 - skim - commission))
   return {
     books: {
       ...books,
@@ -335,6 +336,7 @@ export const runStewards = (
     const steward = estate.stewards[portId]
     if (!steward) continue
     const { wage, skim } = STEWARDS[steward.skill]
+    const commission = estate.perks?.commission ?? STEWARD_COMMISSION
     const holding = holdingIn(next, portId)
     let cash = holding.till
     let deposit = books.deposit
@@ -350,7 +352,7 @@ export const runStewards = (
       for (const goodId of GOOD_IDS) {
         const order = steward.orders[goodId]
         if (order?.mode !== 'sell') continue
-        const done = sellOne(books, portId, goodId, order, skim)
+        const done = sellOne(books, portId, goodId, order, skim, commission)
         books = done.books
         if (done.deal) sold.push(done.deal)
       }

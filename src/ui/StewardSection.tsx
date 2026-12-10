@@ -102,8 +102,8 @@ export const TavernSteward = ({ game, portId, onHire }: TavernStewardProps) => {
           <p className="text-sm text-stone-600">{skillLine(candidate.skill)}.</p>
           <p className="text-xs text-stone-500">
             Сам купуватиме сировину, продаватиме вироби (до {STEWARD_SELL_LIMIT} од. на день, бере{' '}
-            {percent(STEWARD_COMMISSION)} з продажів), збиратиме оренду й відсилатиме гроші в банк,
-            поки ти в морі.
+            {percent(game.estate.perks?.commission ?? STEWARD_COMMISSION)} з продажів), збиратиме
+            оренду й відсилатиме гроші в банк, поки ти в морі.
           </p>
         </div>
       </div>
@@ -195,8 +195,9 @@ export const StewardSection = ({ game, portId, actions }: StewardSectionProps) =
           </button>
         </div>
         <p className="text-xs text-stone-500">
-          Крім платні бере {percent(STEWARD_COMMISSION)} з продажів. Платню бере з міської каси, а
-          коли там порожньо, з твого рахунку в банку. Без грошей піде.
+          Крім платні бере {percent(game.estate.perks?.commission ?? STEWARD_COMMISSION)} з
+          продажів. Платню бере з міської каси, а коли там порожньо, з твого рахунку в банку. Без
+          грошей піде.
         </p>
       </article>
       {goods.length === 0 ? (

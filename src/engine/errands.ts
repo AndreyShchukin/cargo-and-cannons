@@ -81,14 +81,19 @@ const between = (low: number, high: number, random: Rng): number =>
  * The one errand this port's magistrate offers today, fixed for the day and
  * port. Friends of the country are offered more for the same work.
  */
-export const errandIn = (portId: PortId, day: number, isFriend = false): Errand | undefined => {
+export const errandIn = (
+  portId: PortId,
+  day: number,
+  isFriend = false,
+  huntBonus = 1,
+): Errand | undefined => {
   const random = createRng(day * 4241 + PORT_IDS.indexOf(portId) * 71_993 + 5)
   const bonus = isFriend ? 1 + FRIEND_BONUS : 1
   const id = `${portId}-${day}`
   const roll = random()
   if (roll < 1 / 4) {
     const target = pick(PIRATE_IDS, random) ?? 'sale-rover'
-    const reward = Math.round((500 + random() * 300) * bonus)
+    const reward = Math.round((500 + random() * 300) * bonus * huntBonus)
     return { kind: 'hunt', id, from: portId, target, reward, dueDay: day + HUNT_DAYS }
   }
   if (roll < 1 / 2) {

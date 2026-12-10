@@ -106,7 +106,14 @@ export const collectRent = (
 
 /** Ducats a day all the player's houses bring in. */
 export const dailyRent = (estate: Estate): number =>
-  PORT_IDS.reduce((sum, portId) => sum + holdingIn(estate, portId).houses * houseRent(portId), 0)
+  PORT_IDS.reduce(
+    (sum, portId) => sum + holdingIn(estate, portId).houses * rentIn(estate, portId),
+    0,
+  )
+
+/** One house's rent a day in this town, with the landlord's skill. */
+export const rentIn = (estate: Estate, portId: PortId): number =>
+  Math.round(houseRent(portId) * (estate.perks?.rentFactor ?? 1))
 
 /** Raw goods each manor sent to its warehouse on one day. */
 export type HarvestReport = Partial<Record<PortId, { good: GoodId; units: number }>>
@@ -122,7 +129,7 @@ export const tendHoldings = (estate: Estate): { estate: Estate; harvest: Harvest
   for (const portId of PORT_IDS) {
     const holding = estate.holdings[portId]
     if (!holding) continue
-    const till = holding.till + holding.houses * houseRent(portId)
+    const till = holding.till + holding.houses * rentIn(estate, portId)
     next = withHolding(next, portId, { ...holding, till })
     const warehouse = next.warehouses[portId]
     if (!holding.hasManor || !warehouse) continue

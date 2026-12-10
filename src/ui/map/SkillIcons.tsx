@@ -1,0 +1,208 @@
+/** Small inked emblems for the captain's skills, drawn on a 20-unit square centred on 0. */
+import type { ReactNode } from 'react'
+import type { SkillId } from '../../data/skills.ts'
+
+const PAPER = '#efe1bd'
+const GOLD = '#d9a441'
+const BRICK = '#8a3a1e'
+
+/** The lines of each emblem; stroke and fill colours come from the node that holds it. */
+const EMBLEMS = {
+  // merchant
+  haggler: (
+    <>
+      <ellipse cx="0" cy="2" rx="7" ry="5" fill={GOLD} />
+      <ellipse cx="0" cy="-1" rx="7" ry="5" fill={GOLD} />
+      <ellipse cx="0" cy="-1" rx="3.5" ry="2.4" />
+    </>
+  ),
+  dealer: (
+    <>
+      <path d="M0 -8 V7 M-4 7 H4 M-7 -5 H7" />
+      <path d="M-7 -5 L-9.5 1 H-4.5 Z M7 -5 L4.5 1 H9.5 Z" fill={PAPER} />
+    </>
+  ),
+  marketWise: (
+    <>
+      <circle cx="-2" cy="-2" r="5" fill={PAPER} />
+      <path d="M2 2 L8 8" strokeWidth="2" />
+    </>
+  ),
+  wellConnected: (
+    <>
+      <circle cx="0" cy="-2" r="5.5" fill={BRICK} />
+      <path d="M-3 3 L-5 9 L-1 7 M3 3 L5 9 L1 7" />
+    </>
+  ),
+  creditworthy: (
+    <>
+      <path d="M-8 -3 L0 -8 L8 -3 Z" fill={PAPER} />
+      <path d="M-6 -2 V6 M-2 -2 V6 M2 -2 V6 M6 -2 V6 M-8 7 H8" />
+    </>
+  ),
+  masterCraft: (
+    <>
+      <path d="M-7 8 L3 -2" strokeWidth="2" />
+      <path d="M0 -5 L5 -9 L9 -5 L5 -1 Z" fill={PAPER} />
+    </>
+  ),
+  storekeeper: (
+    <>
+      <path d="M-5 -8 Q-8 0 -5 8 H5 Q8 0 5 -8 Z" fill={PAPER} />
+      <path d="M-6.6 -3.5 H6.6 M-6.6 3.5 H6.6" />
+    </>
+  ),
+  landlord: (
+    <>
+      <path d="M-8 -1 L0 -8 L8 -1" />
+      <path d="M-6 -2 V8 H6 V-2" fill={PAPER} />
+      <path d="M-1.5 8 V3 H1.5 V8" />
+    </>
+  ),
+  goodMaster: (
+    <>
+      <path d="M-7 -7 H4 V8 H-7 Z" fill={PAPER} />
+      <path d="M-4.5 -3 H1.5 M-4.5 0 H1.5 M-4.5 3 H0" strokeWidth="1" />
+      <path d="M8 -9 L2 5" />
+    </>
+  ),
+  usurer: (
+    <>
+      <ellipse cx="0" cy="6" rx="6" ry="2.5" fill={GOLD} />
+      <ellipse cx="0" cy="2" rx="6" ry="2.5" fill={GOLD} />
+      <ellipse cx="0" cy="-2" rx="6" ry="2.5" fill={GOLD} />
+      <ellipse cx="0" cy="-6" rx="6" ry="2.5" fill={GOLD} />
+    </>
+  ),
+  // sailor
+  selfTaught: (
+    <>
+      <circle cx="0" cy="-7" r="1.6" fill={PAPER} />
+      <path d="M-1 -5.5 L-5 8 M1 -5.5 L5 8 M-3.3 2.5 H3.3" />
+    </>
+  ),
+  sharpLookout: (
+    <>
+      <path d="M-8 4 L6 -4" strokeWidth="3.2" />
+      <path d="M-8 4 L6 -4" stroke={PAPER} strokeWidth="1.2" />
+      <path d="M5 -6.5 L8.5 -1" strokeWidth="1.6" />
+    </>
+  ),
+  windCatcher: <path d="M-8 -3 H3 Q7 -3 7 -6 Q7 -9 4 -8 M-8 1 H6 Q9 1 9 4 Q9 7 6 6 M-8 5 H0" />,
+  pilot: (
+    <>
+      <path d="M-8 -2 H8 V7 H-8 Z" fill={PAPER} />
+      <path d="M-8 -2 Q0 -9 8 -2" fill={PAPER} />
+      <path d="M-1.5 1 H1.5 V4 H-1.5 Z" fill={GOLD} />
+    </>
+  ),
+  oldSalt: <path d="M-9 0 Q-6 -4 -3 0 Q0 4 3 0 Q6 -4 9 0 M-9 5 Q-6 1 -3 5 Q0 9 3 5 Q6 1 9 5" />,
+  recruiter: (
+    <>
+      <path d="M-7 9 Q-7 2 0 2 Q7 2 7 9" fill={PAPER} />
+      <circle cx="0" cy="-3" r="3.6" fill={PAPER} />
+      <path d="M-4 -4.5 Q0 -10 4 -4.5 Z" fill="currentColor" />
+    </>
+  ),
+  cleanHold: (
+    <>
+      <rect x="-8" y="-5" width="16" height="12" rx="1.5" fill={PAPER} />
+      <path d="M0 -2 V5 M-3.5 1.5 H3.5" stroke={BRICK} strokeWidth="1.8" />
+    </>
+  ),
+  roomyHold: (
+    <>
+      <path d="M-8 -2 H8 V8 H-8 Z" fill={PAPER} />
+      <path d="M-8 -2 L-4 -7 H4 L8 -2 M-8 3 H8 M0 -2 V8" strokeWidth="1.1" />
+    </>
+  ),
+  thrifty: (
+    <>
+      <path d="M-9 0 H9 L6 6 H-6 Z" fill={PAPER} />
+      <path d="M-1 0 V-8 L5 -2 H-1" fill={PAPER} />
+    </>
+  ),
+  sailMaster: (
+    <>
+      <path d="M-2 -9 V8 M-8 8 H6" />
+      <path d="M-1 -8 Q8 -2 -1 5 Z" fill={PAPER} />
+      <path d="M-3 -6 Q-9 0 -3 4 Z" fill={PAPER} />
+    </>
+  ),
+  // warrior
+  gunner: (
+    <>
+      <path d="M-8 -1.5 L5 -4.5 L5.5 0.5 L-7.5 1.5 Z" fill="currentColor" />
+      <circle cx="-3" cy="4" r="3" fill={PAPER} />
+    </>
+  ),
+  founder: (
+    <>
+      <circle cx="-4" cy="5" r="3.2" fill="currentColor" />
+      <circle cx="3" cy="5" r="3.2" fill="currentColor" />
+      <circle cx="-0.5" cy="-1" r="3.2" fill="currentColor" />
+    </>
+  ),
+  boarder: (
+    <>
+      <path d="M-6 8 L7 -8" strokeWidth="1.8" />
+      <path d="M-8 2 L-2 8" strokeWidth="1.6" />
+      <path d="M7 -8 Q9 -3 5 -3" />
+    </>
+  ),
+  carpenter: (
+    <>
+      <path d="M-7 7 L4 -4" strokeWidth="2" />
+      <path d="M1 -7 L4 -4 L7 -7 M3 -9 L8 -4" />
+      <path d="M-8 -4 H0 V0 H-8 Z" fill={PAPER} />
+    </>
+  ),
+  privateer: (
+    <>
+      <path d="M-8 -1 H8 V7 H-8 Z" fill={PAPER} />
+      <path d="M-8 -1 Q0 -8 8 -1" fill={GOLD} />
+      <path d="M-1.5 1 H1.5 V4 H-1.5 Z" fill="currentColor" />
+    </>
+  ),
+  slippery: <path d="M-9 4 Q-2 -6 8 -3 M4 -7 L8 -3 L4 1 M-9 8 Q-1 0 6 2" />,
+  parley: (
+    <>
+      <path d="M-6 -8 H6 V6 Q6 8 4 8 H-8 Q-6 8 -6 6 Z" fill={PAPER} />
+      <path d="M-3 -4 H3 M-3 -1 H3 M-3 2 H1" strokeWidth="1" />
+    </>
+  ),
+  pardoned: (
+    <>
+      <path d="M-8 6 L-8 -4 L-4 0 L0 -7 L4 0 L8 -4 L8 6 Z" fill={GOLD} />
+      <path d="M-8 6 H8" />
+    </>
+  ),
+  bountyHunter: (
+    <>
+      <path d="M-6 9 V-9" strokeWidth="1.6" />
+      <path d="M-6 -8 L8 -4.5 L-6 -1 Z" fill={BRICK} />
+    </>
+  ),
+  dreaded: (
+    <>
+      <path d="M-6 0 Q-6 -8 0 -8 Q6 -8 6 0 Q6 3 3 4 V7 H-3 V4 Q-6 3 -6 0 Z" fill={PAPER} />
+      <circle cx="-2.5" cy="-1.5" r="1.6" fill="currentColor" />
+      <circle cx="2.5" cy="-1.5" r="1.6" fill="currentColor" />
+    </>
+  ),
+} as const satisfies Record<SkillId, ReactNode>
+
+export const SkillIcon = ({ skill, className }: { skill: SkillId; className?: string }) => (
+  <svg
+    viewBox="-10 -10 20 20"
+    className={className}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {EMBLEMS[skill]}
+  </svg>
+)

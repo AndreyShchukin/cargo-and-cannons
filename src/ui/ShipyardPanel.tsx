@@ -1,3 +1,4 @@
+import { upkeepFactorOf } from '../engine/career.ts'
 import { OFFICER_ROLES, OFFICERS } from '../data/crew.ts'
 import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import {
@@ -19,7 +20,7 @@ import {
   tradeInValue,
 } from '../engine/shipyard.ts'
 import { cargoLoad } from '../engine/trade.ts'
-import type { GameState } from '../state/game.ts'
+import { cannonPriceFor, type GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
 import { SuppliesCard, type SuppliesActions } from './SuppliesPanel.tsx'
@@ -175,8 +176,8 @@ const OwnShip = ({ game, onBuyCannons, onSellCannons, onRepair }: ShipyardPanelP
         />
         <CrewLine game={game} />
         <p className="text-xs text-stone-500">
-          Утримання {formatAmount(dailyUpkeep(type.id))} дукатів на день. Верф дасть за нього в
-          залік {formatAmount(tradeInValue(game.ship))} дукатів.
+          Утримання {formatAmount(dailyUpkeep(type.id, upkeepFactorOf(game.career)))} дукатів на
+          день. Верф дасть за нього в залік {formatAmount(tradeInValue(game.ship))} дукатів.
         </p>
       </div>
     </article>
@@ -213,6 +214,7 @@ const Refit = ({ game, onBuyCannons, onSellCannons, onRepair }: RefitProps) => {
   const ports = SHIP_TYPES[ship.type].gunPorts
   const repair = repairCost(ship)
   const refund = Math.round(CANNON_PRICE * CANNON_BUYBACK_SHARE)
+  const price = cannonPriceFor(game)
   return (
     <div className="flex flex-col gap-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -233,14 +235,14 @@ const Refit = ({ game, onBuyCannons, onSellCannons, onRepair }: RefitProps) => {
         <button
           type="button"
           onClick={() => onBuyCannons(1)}
-          disabled={ship.cannons >= ports || player.gold < CANNON_PRICE}
-          aria-label={`Купити гармату за ${CANNON_PRICE}`}
+          disabled={ship.cannons >= ports || player.gold < price}
+          aria-label={`Купити гармату за ${price}`}
           className={SMALL_BUTTON}
         >
           +
           <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
             <Coin className="h-3.5 w-3.5" />
-            {CANNON_PRICE}
+            {price}
           </span>
         </button>
         <span className="text-xs text-stone-500">продаж назад за {refund}</span>
