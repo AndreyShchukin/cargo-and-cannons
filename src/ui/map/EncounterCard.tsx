@@ -545,6 +545,8 @@ const describeRound = (report: RoundReport, words: FoeWords): string => {
         ? 'Обидві команди кинулися на абордаж, і в рукопашній перемогли твої!'
         : `Обидві команди кинулися на абордаж, і в рукопашній ${they.toLowerCase()} взяли гору.`,
     )
+  else if (boarding?.sinking)
+    parts.push('Абордаж зірвався: їхній корабель пішов на дно просто під ними.')
   else if (boarding?.slipped)
     parts.push(
       boarding.by === 'us'

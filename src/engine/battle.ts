@@ -115,7 +115,14 @@ export type RoundReport = {
   riggingTaken: number
   /** Set when a boarding was tried this round: who tried, and whether it carried. */
   /** `melee` when both crews boarded at once; `slipped` when the other ship pulled away in time. */
-  boarding?: { by: 'us' | 'them'; carried: boolean; melee?: boolean; slipped?: boolean }
+  /** `sinking` when the boarders' own ship went down under them before they could carry it. */
+  boarding?: {
+    by: 'us' | 'them'
+    carried: boolean
+    melee?: boolean
+    slipped?: boolean
+    sinking?: boolean
+  }
   /** Set when someone tried to run for it: who, and whether she got away. */
   escape?: { by: 'us' | 'them'; made: boolean }
   /** Hull points the carpenters mended, when the captain ordered a patch-up. */
@@ -443,6 +450,17 @@ const moveShips = (
   return { range: shifted(range, a + b) }
 }
 
+/**
+ * Hand-to-hand the bigger crew wins far more often than her head count alone
+ * suggests (the strength of each side goes as the square of its men), so a
+ * crew twice the size wins about four times in five.
+ */
+const handToHand = (ours: number, theirs: number): number => {
+  const a = ours * ours
+  const b = theirs * theirs
+  return a + b > 0 ? a / (a + b) : 0
+}
+
 /** Boarders carry the ship by numbers, better when they catch the enemy at the guns. */
 const boardingCarries = (
   attackers: number,
@@ -451,13 +469,14 @@ const boardingCarries = (
   rng: Rng,
 ): boolean => {
   const surprised = theirs === 'round' || theirs === 'chain'
-  const weight = attackers * (surprised ? BOARDING_SURPRISE : 1)
-  return weight + defenders > 0 && rng() < weight / (weight + defenders)
+  const strength = attackers * attackers * (surprised ? BOARDING_SURPRISE : 1)
+  const total = strength + defenders * defenders
+  return total > 0 && rng() < strength / total
 }
 
 /** Both sides board at once: each man counts the same, so the odds follow the crews. */
 const meleeWon = (ours: number, theirs: number, rng: Rng): boolean =>
-  ours + theirs > 0 && rng() < ours / (ours + theirs)
+  ours + theirs > 0 && rng() < handToHand(ours, theirs)
 
 /** What the captain's fighting skills add; the plain values change nothing. */
 export type Prowess = {
@@ -560,6 +579,9 @@ export const fightRound = (
     const won = meleeWon(ourMen * prowess.boarding, theirMen, rng)
     boarding = { by: won ? 'us' : 'them', carried: true, melee: true }
     end = won ? 'captured' : 'beaten'
+  } else if (theirs === 'board' && battle.enemy.hull - dealt.hull <= 0) {
+    // Our broadside sends her to the bottom as her men come over the side: there is no ship left to fight for.
+    boarding = { by: 'them', carried: false, sinking: true }
   } else if (ours === 'board' || theirs === 'board') {
     const by = ours === 'board' ? 'us' : 'them'
     const defence = by === 'us' ? theirs : ours
