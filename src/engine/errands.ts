@@ -17,6 +17,18 @@ export const FRIEND_BONUS = 0.25
 /** Standing gained for an errand done, by kind. */
 export const ERRAND_CREDIT = { dispatch: 4, cargo: 6, supply: 6, hunt: 10 } as const
 
+/**
+ * What a magistrate pays for each pirate, by how hard she is to beat: enough
+ * that a won fight still pays after the repairs and the days spent at sea.
+ */
+export const HUNT_BOUNTY = {
+  'sale-rover': { min: 1500, max: 2000 },
+  'sea-hawk': { min: 2000, max: 2600 },
+  'algiers-corsair': { min: 2000, max: 2600 },
+  dunkirker: { min: 3000, max: 4000 },
+  'maltese-corsair': { min: 3500, max: 4500 },
+} as const satisfies Record<PirateId, { min: number; max: number }>
+
 /** Days a pirate hunt allows. */
 export const HUNT_DAYS = 40
 
@@ -93,7 +105,8 @@ export const errandIn = (
   const roll = random()
   if (roll < 1 / 4) {
     const target = pick(PIRATE_IDS, random) ?? 'sale-rover'
-    const reward = Math.round((500 + random() * 300) * bonus * huntBonus)
+    const { min, max } = HUNT_BOUNTY[target]
+    const reward = Math.round((min + random() * (max - min)) * bonus * huntBonus)
     return { kind: 'hunt', id, from: portId, target, reward, dueDay: day + HUNT_DAYS }
   }
   if (roll < 1 / 2) {
