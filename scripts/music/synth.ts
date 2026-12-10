@@ -140,7 +140,7 @@ const voice = (note: Note, random: () => number): Float32Array => {
 }
 
 /** A small room: four damped combs and two allpasses (Schroeder). */
-const reverb = (dry: Float32Array, wet: number): Float32Array => {
+export const reverb = (dry: Float32Array, wet: number): Float32Array => {
   const out = new Float32Array(dry.length)
   const combs = [1557, 1617, 1491, 1422].map((n) => Math.round((n * SAMPLE_RATE) / 44100))
   for (const size of combs) {
@@ -223,4 +223,54 @@ export const toWav = (samples: Float32Array): Buffer => {
     data.writeInt16LE(Math.round(value * 32767), 44 + i * 2)
   }
   return data
+}
+
+/**
+ * Coins falling on a table: each coin rings with a few inharmonic partials,
+ * as a thin metal disc does, and bounces a couple of times before it lies still.
+ */
+export const coins = (count: number, seed: number): Float32Array => {
+  const random = makeRandom(seed)
+  const length = 0.25 + count * 0.07 + 0.5
+  const dry = new Float32Array(Math.ceil(length * SAMPLE_RATE))
+  const ratios = [1, 1.47, 2.09, 2.56, 3.21]
+  let time = 0.01
+  for (let coin = 0; coin < count; coin++) {
+    const base = 2600 + random() * 1800
+    const loud = (0.6 + random() * 0.4) * (1 - (0.4 * coin) / Math.max(1, count))
+    const bounces = 1 + Math.floor(random() * 3)
+    let at = time
+    let gap = 0.05 + random() * 0.04
+    for (let bounce = 0; bounce < bounces; bounce++) {
+      const start = Math.round(at * SAMPLE_RATE)
+      const amplitude = loud * 0.55 ** bounce
+      const ring = 0.06 + random() * 0.1
+      for (let i = 0; start + i < dry.length && i < ring * 3 * SAMPLE_RATE; i++) {
+        const t = i / SAMPLE_RATE
+        let sample = 0
+        ratios.forEach((ratio, k) => {
+          const f = base * ratio
+          if (f < SAMPLE_RATE / 2.2) {
+            sample +=
+              (Math.sin(2 * Math.PI * f * t) * Math.exp(-t / (ring / (1 + k * 0.6)))) / (1 + k)
+          }
+        })
+        const click = t < 0.003 ? (random() * 2 - 1) * (1 - t / 0.003) * 0.6 : 0
+        dry[start + i]! += (sample * 0.5 + click) * amplitude
+      }
+      at += gap
+      gap *= 0.6
+    }
+    time += 0.025 + random() * 0.06
+  }
+  const room = reverb(dry, 0.12)
+  let peak = 0
+  for (const sample of room) peak = Math.max(peak, Math.abs(sample))
+  const scale = 0.8 / (peak || 1)
+  const fade = Math.floor(0.15 * SAMPLE_RATE)
+  for (let i = 0; i < room.length; i++) {
+    const tail = room.length - i < fade ? (room.length - i) / fade : 1
+    room[i] = room[i]! * scale * tail
+  }
+  return room
 }
