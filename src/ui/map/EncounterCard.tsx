@@ -17,6 +17,7 @@ import {
   type Shot,
 } from '../../engine/battle.ts'
 import { prowessOf } from '../../engine/career.ts'
+import { chargesOf } from '../../engine/supplies.ts'
 import { RANGES, WANTED_DAYS, type Range } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
 import type { GameState } from '../../state/game.ts'
@@ -262,6 +263,7 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
   const escape = escapeOdds(battle, game.shipSpeed, game.crew, prowess)
   const [aiming, setAiming] = useState<Shot | undefined>(undefined)
   const repairsLeft = repairLimit(prowess) - (battle.repairs ?? 0)
+  const charges = chargesOf(game.stores, game.ship.cannons)
   const fire = (shot: Shot, aim: number) => {
     setAiming(undefined)
     actions.round(shot, aim)
@@ -327,13 +329,24 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
       ) : (
         <>
           <section className="flex flex-col gap-1.5 font-sans" aria-label="Вогонь">
-            <h3 className="text-xs tracking-wide text-stone-500 uppercase">Вогонь</h3>
+            <h3 className="flex justify-between text-xs tracking-wide text-stone-500 uppercase">
+              Вогонь
+              {game.ship.cannons > 0 && (
+                <span className={`normal-case ${charges === 0 ? LOSS_TEXT : ''}`}>
+                  {charges === 0
+                    ? 'Зарядів немає'
+                    : `Зарядів ${formatAmount(charges)}, на ${formatAmount(Math.ceil(charges / game.ship.cannons))} залп.`}
+                </span>
+              )}
+            </h3>
             <div className="grid grid-cols-3 gap-2">
               {SHOTS.map((shot) => (
                 <OrderButton
                   key={shot}
                   order={shot}
-                  disabled={isPlaying || !allowed.includes(shot) || game.ship.cannons === 0}
+                  disabled={
+                    isPlaying || !allowed.includes(shot) || game.ship.cannons === 0 || charges === 0
+                  }
                   onClick={() => (prefersStillness() ? actions.round(shot) : setAiming(shot))}
                 />
               ))}
@@ -646,6 +659,7 @@ const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
             У трюм: {formatAmount(spoils.prize.quantity)} од. «{GOODS[spoils.prize.goodId].name}»
           </li>
         )}
+        {spoils?.charges ? <li>Заряди з їхнього погреба: {formatAmount(spoils.charges)}</li> : null}
         {spoils?.cargoTaken && <li>{DEFEAT_LOSS[kind]}</li>}
         {encounter.ourAttack && kind !== 'pirate' && (
           <li className={LOSS_TEXT}>Військові полюватимуть на тебе {WANTED_DAYS} днів</li>

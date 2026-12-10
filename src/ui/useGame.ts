@@ -11,7 +11,7 @@ import type {
   WarehouseError,
 } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
-import { foodDays, medicineOf, type StoresError } from '../engine/supplies.ts'
+import { chargesOf, foodDays, medicineOf, type StoresError } from '../engine/supplies.ts'
 import { FOOD_WARNING_DAYS } from '../data/supplies.ts'
 import type { PropertyError } from '../engine/realEstate.ts'
 import {
@@ -67,6 +67,7 @@ import {
   closeEncounter,
   buyShipHere,
   buyCannonsHere,
+  buyChargesHere,
   buyMedicineHere,
   buyProvisionsHere,
   fillStoresHere,
@@ -689,13 +690,14 @@ export const useGame = (initial: GameState) => {
     setGame(outcome.state, 'Припаси')
     setNotice({
       tone: 'info',
-      text: `Припаси за ${formatDucats(outcome.total)}. Їжі на ${formatDays(foodDays(outcome.state.stores, outcome.state.crew))}, ліків ${formatAmount(medicineOf(outcome.state.stores))} скр.`,
+      text: `Припаси за ${formatDucats(outcome.total)}. Їжі на ${formatDays(foodDays(outcome.state.stores, outcome.state.crew))}, ліків ${formatAmount(medicineOf(outcome.state.stores))} скр., зарядів ${formatAmount(chargesOf(outcome.state.stores, outcome.state.ship.cannons))}.`,
     })
   }
 
   const supplies = {
     buyProvisions: (barrels: number) => applyStores(buyProvisionsHere(game, barrels)),
     buyMedicine: (chests: number) => applyStores(buyMedicineHere(game, chests)),
+    buyCharges: (charges: number) => applyStores(buyChargesHere(game, charges)),
     fill: () => applyStores(fillStoresHere(game)),
   }
 

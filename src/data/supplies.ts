@@ -61,3 +61,25 @@ export const SICK_DAYS_TREATED = 3
 /** Chests of medicine the store room holds: one for every eight berths, at least two. */
 export const medicineCapacity = (type: ShipTypeId): number =>
   Math.max(2, Math.ceil(SHIP_TYPES[type].crew.max / 8))
+
+/** Ducats for a charge of powder and shot; one charge serves any shot, round, chain or grape. */
+export const CHARGE_PRICE = 2
+
+/** Charges the store room holds for each gun port. */
+export const CHARGES_PER_GUN_PORT = 20
+
+/** "Fill up" buys this many charges for each cannon mounted (two battles' worth or so). */
+export const CHARGES_PER_CANNON = 20
+
+/** Charges a save from before they were counted finds aboard for each cannon. */
+export const OLD_SAVE_CHARGES_PER_CANNON = 10
+
+/** Charges taken from a captured ship's magazine for each of her guns. */
+export const PRIZE_CHARGES_PER_CANNON = 5
+
+/** Fewer charges than this many volleys turns the figure brick red. */
+export const LOW_CHARGES_VOLLEYS = 3
+
+/** Charges the store room holds. */
+export const chargeCapacity = (type: ShipTypeId): number =>
+  SHIP_TYPES[type].gunPorts * CHARGES_PER_GUN_PORT
