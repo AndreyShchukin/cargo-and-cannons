@@ -138,3 +138,15 @@ export const ChestIcon = (props: IconProps) => (
     <path d="M-1.6 1 H1.6 V4.6 H-1.6 Z" fill={GOLD} strokeWidth="1" />
   </Icon>
 )
+
+/** A rolled letter with a red seal: the magistrate's errands. */
+export const ScrollIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path
+      d="M-6 -8 H6 Q8.5 -8 8.5 -5.5 V6 Q8.5 8.5 6 8.5 H-6 Q-8.5 8.5 -8.5 6 V-5.5 Q-8.5 -8 -6 -8 Z"
+      fill={PAPER}
+    />
+    <path d="M-5 -4 H5 M-5 -1 H3" strokeWidth="1.1" />
+    <circle cx="3" cy="4.5" r="3" fill="#8a3a1e" stroke="#4a1e0e" strokeWidth="1" />
+  </Icon>
+)
