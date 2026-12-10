@@ -50,6 +50,10 @@ export type SeaEvent =
 
 export type SeaEventKind = SeaEvent['kind']
 
+/** Good luck that only helps: shown in passing, without stopping the voyage. */
+export const isLuckyEvent = (event: SeaEvent): boolean =>
+  event.kind === 'fair-wind' || event.kind === 'wreck'
+
 /** What the sea has to work with on a day: where the ship is, who is aboard, what she carries. */
 export type Voyager = {
   at: GeoPoint

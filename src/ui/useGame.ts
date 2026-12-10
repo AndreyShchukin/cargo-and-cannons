@@ -33,7 +33,7 @@ import type { SkillId } from '../data/skills.ts'
 import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import type { CrewError } from '../engine/crew.ts'
-import type { SeaEvent } from '../engine/events.ts'
+import { isLuckyEvent, type SeaEvent } from '../engine/events.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -547,6 +547,12 @@ export const useGame = (initial: GameState) => {
   useEffect(() => saveGame(browserStorage(), game), [game])
   /** Something that just happened at sea; the clock waits until the player has read it. */
   const [seaEvent, setSeaEvent] = useState<SeaEvent | undefined>(undefined)
+  /** Good luck shown in passing; the clock keeps running under it. */
+  const [luckyEvent, setLuckyEvent] = useState<{ event: SeaEvent; seq: number } | undefined>(
+    undefined,
+  )
+  /** Set while the map has a card open over it (a ship picked out), so time waits. */
+  const [isHeld, setHeld] = useState(false)
   /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
   const [justArrived, setJustArrived] = useState(false)
   /** The harbour scene is open over the map; the world waits while the player is ashore. */
@@ -1079,7 +1085,9 @@ export const useGame = (initial: GameState) => {
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
     if (convoyRaids) setNotice(raidNotice(state, convoyRaids))
-    if (event) setSeaEvent(event)
+    if (event && isLuckyEvent(event))
+      setLuckyEvent((last) => ({ event, seq: (last?.seq ?? 0) + 1 }))
+    else if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
     const lookout = project(shipPosition(state))
@@ -1113,6 +1121,7 @@ export const useGame = (initial: GameState) => {
       !isPaused &&
       !isPortShown &&
       !seaEvent &&
+      !isHeld &&
       !game.encounter &&
       errandReports.length === 0,
     MS_PER_DAY / speed,
@@ -1266,6 +1275,9 @@ export const useGame = (initial: GameState) => {
       event: seaEvent,
       pirates,
       dismissEvent: () => setSeaEvent(undefined),
+      luckyEvent,
+      dismissLuckyEvent: () => setLuckyEvent(undefined),
+      holdClock: setHeld,
       steer,
       attack,
       anchor,
