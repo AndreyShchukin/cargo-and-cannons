@@ -100,3 +100,12 @@ export const AnchorIcon = (props: IconProps) => (
     <path d="M0 -5 V8 M-4 -2 H4 M-7.5 2 Q-7 8 0 8 Q7 8 7.5 2" />
   </Icon>
 )
+
+/** A round loaf of ship's bread: the provisions. */
+export const BreadIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M-8.5 4 Q-9 -6 0 -6 Q9 -6 8.5 4 Z" fill="#d9a441" />
+    <path d="M-4 -3.5 L-2 0 M0 -4 L2 -0.5 M4 -3.5 L5.5 -0.5" strokeWidth="1.1" />
+    <path d="M-9 4 H9" />
+  </Icon>
+)

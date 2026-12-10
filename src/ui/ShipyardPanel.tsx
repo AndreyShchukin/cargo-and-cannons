@@ -22,6 +22,7 @@ import { cargoLoad } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
+import { SuppliesCard, type SuppliesActions } from './SuppliesPanel.tsx'
 import { ShipFigure } from './ships/shipFigure.tsx'
 import { PLAYER_LOOK } from './ships/shipLooks.ts'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
@@ -35,6 +36,7 @@ type ShipyardPanelProps = {
   onBuyCannons: (quantity: number) => void
   onSellCannons: (quantity: number) => void
   onRepair: () => void
+  supplies: SuppliesActions
 }
 
 const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
@@ -52,6 +54,7 @@ export const ShipyardPanel = (props: ShipyardPanelProps) => {
         голими: гармати купуються окремо й стають у гарматні порти, трюм лишається для товарів.
       </p>
       <OwnShip {...props} />
+      <SuppliesCard game={game} portId={portId} supplies={props.supplies} />
       {game.order && <OrderCard {...props} />}
       <div className="flex flex-col gap-2">
         <h3 className={SECTION_TITLE}>Готові до продажу</h3>

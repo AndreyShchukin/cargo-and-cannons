@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import { isWanted, type GameState } from '../../state/game.ts'
-import { formatAmount, formatDucats } from '../format.ts'
+import { formatAmount, formatDays, formatDucats } from '../format.ts'
+import { barrelsAboard, foodDays } from '../../engine/supplies.ts'
+import { FOOD_WARNING_DAYS } from '../../data/supplies.ts'
 import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
@@ -11,6 +13,7 @@ import { freePoints, levelOf } from '../../engine/career.ts'
 import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
 import {
   AnchorIcon,
+  BreadIcon,
   CannonIcon,
   CaskIcon,
   CoinIcon,
@@ -85,6 +88,8 @@ export const Hud = ({
   const holdText = `Трюм: ${formatAmount(load)} з ${formatAmount(player.holdCapacity)}. Натисни, щоб побачити вантаж`
   const hullText = `Корпус: ${Math.round(hullShare * 100)}%. Лагодять на верфі`
   const gunsText = `Гармати: ${ship.cannons} з ${shipType.gunPorts} гнізд`
+  const food = foodDays(game.stores, game.crew)
+  const foodText = `Провізії на ${Number.isFinite(food) ? formatDays(food) : 'скільки завгодно'} (${formatAmount(barrelsAboard(game.stores))} бочок). Поповнюють у порту`
   const wantedText = `Тебе шукає флот ще ${game.wantedUntil - game.day} дн. за напад на купця. Штраф флоту знімає розшук`
 
   return (
@@ -157,7 +162,7 @@ export const Hud = ({
         )}
       </div>
       <Divider className="hidden sm:block" />
-      <ul className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-3">
+      <ul className="flex flex-wrap items-center gap-x-1 gap-y-0.5 sm:gap-x-3">
         <Figure
           icon={<CoinIcon />}
           title={`Гаманець: ${formatDucats(player.gold)}. Натисни, щоб відкрити рахункову книгу`}
@@ -185,6 +190,11 @@ export const Hud = ({
         <Figure icon={<CannonIcon />} title={gunsText} onClick={() => showNote(gunsText)}>
           {ship.cannons}
           <span className="font-normal text-stone-500">/{shipType.gunPorts}</span>
+        </Figure>
+        <Figure icon={<BreadIcon />} title={foodText} onClick={() => showNote(foodText)}>
+          <span className={food <= FOOD_WARNING_DAYS ? LOSS_TEXT : ''}>
+            {Number.isFinite(food) ? food : '∞'}
+          </span>
         </Figure>
         <Figure
           icon={<SailorIcon />}
@@ -262,7 +272,7 @@ const Figure = ({
       title={title}
       aria-label={title}
       aria-expanded={isOpen}
-      className={`flex h-7 items-center gap-1 rounded px-1 font-sans text-sm font-bold whitespace-nowrap text-stone-800 tabular-nums hover:bg-amber-900/10 ${isOpen ? 'bg-amber-900/10' : ''}`}
+      className={`flex h-7 items-center gap-1 rounded px-0.5 font-sans sm:px-1 text-sm font-bold whitespace-nowrap text-stone-800 tabular-nums hover:bg-amber-900/10 ${isOpen ? 'bg-amber-900/10' : ''}`}
     >
       {icon}
       <span className="flex items-center gap-0.5">{children}</span>

@@ -52,6 +52,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     take,
     nextDay,
     shipyard,
+    supplies,
     crew,
     bank,
     steward,
@@ -96,6 +97,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onBuyCannons={shipyard.buyCannons}
           onSellCannons={shipyard.sellCannons}
           onRepair={shipyard.repair}
+          supplies={supplies}
           onWaitDay={nextDay}
           onClose={sea.closePort}
         />

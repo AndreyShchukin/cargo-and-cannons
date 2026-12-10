@@ -20,6 +20,7 @@ import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import { MS_PER_DAY, type Notice } from './useGame.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import { TavernPanel } from './TavernPanel.tsx'
+import { QuayStores, type SuppliesActions } from './SuppliesPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
@@ -56,6 +57,7 @@ type PortScreenProps = {
   onBuyCannons: (quantity: number) => void
   onSellCannons: (quantity: number) => void
   onRepair: () => void
+  supplies: SuppliesActions
   onWaitDay: () => void
   onClose: () => void
 }
@@ -167,7 +169,12 @@ export const PortScreen = (props: PortScreenProps) => {
           >
             {notice?.text}
           </p>
-          {view === 'quay' && <Quay portId={portId} places={places} onPick={pick} />}
+          {view === 'quay' && (
+            <>
+              <QuayStores game={game} portId={portId} supplies={props.supplies} />
+              <Quay portId={portId} places={places} onPick={pick} />
+            </>
+          )}
           {view === 'market' && <Market {...props} />}
           {view === 'workshops' && (
             <WorkshopPanel
