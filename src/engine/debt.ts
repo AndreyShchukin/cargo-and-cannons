@@ -125,6 +125,7 @@ export const collectDebt = (holdings: Holdings): { holdings: Holdings; seizure: 
         cargo,
       },
       estate: {
+        ...holdings.estate,
         workshops: holdings.estate.workshops.filter((id) => !workshops.includes(id)),
         warehouses,
       },

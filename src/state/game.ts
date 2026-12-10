@@ -117,7 +117,11 @@ import type { ShipTypeId } from '../data/ships.ts'
 import {
   addReports,
   buyWorkshop,
+  buyWarehouse,
   createEstate,
+  payWarehouseUpkeep,
+  upgradeWarehouse,
+  type WarehouseError,
   produceDay,
   storeGoods,
   takeGoods,
@@ -429,7 +433,7 @@ export const passDay = (state: GameState): DayOutcome => {
     state.estate,
     hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0,
   )
-  const upkept = payUpkeep(state.player, state.ship)
+  const upkept = payUpkeep(payWarehouseUpkeep(estate, state.player), state.ship)
   const { ship } = upkept
   const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
   const { player, crew, deserted } = paid
@@ -493,6 +497,20 @@ export const buyWorkshopHere = (
     buyWorkshop({ estate: state.estate, player: state.player, portId, workshopId }),
   )
 }
+
+const warehouseDeal =
+  (deal: typeof buyWarehouse) =>
+  (state: GameState): EstateOutcome<WarehouseError> => {
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    return applyEstate(state, deal({ estate: state.estate, player: state.player, portId }))
+  }
+
+/** Buy a warehouse in the port the player is in now. */
+export const buyWarehouseHere = warehouseDeal(buyWarehouse)
+
+/** Extend the player's warehouse in this port by a level. */
+export const upgradeWarehouseHere = warehouseDeal(upgradeWarehouse)
 
 const storage =
   (move: typeof storeGoods) =>

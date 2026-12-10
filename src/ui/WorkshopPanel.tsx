@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import {
   WAREHOUSE_CAPACITY,
+  WAREHOUSE_LEVELS,
+  WAREHOUSE_UPKEEP_PER_LEVEL,
+  warehouseLevel,
   workshopsIn,
   type Workshop,
   type WorkshopId,
@@ -10,7 +13,9 @@ import {
   dailyOutput,
   daysOfInputLeft,
   freeWarehouseSpace,
+  nextWarehousePrice,
   ownsWorkshop,
+  warehouseLevelIn,
   paybackDays,
   warehouseIn,
 } from '../engine/production.ts'
@@ -35,6 +40,8 @@ type WorkshopPanelProps = {
   game: GameState
   portId: PortId
   onBuyWorkshop: (workshopId: WorkshopId) => void
+  onBuyWarehouse: () => void
+  onUpgradeWarehouse: () => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   /** Set while the day runs on before the player's eyes. */
@@ -49,13 +56,15 @@ export const WorkshopPanel = ({
   game,
   portId,
   onBuyWorkshop,
+  onBuyWarehouse,
+  onUpgradeWarehouse,
   onStore,
   onTake,
   clock,
 }: WorkshopPanelProps) => {
   const workshops = workshopsIn(portId)
   const warehouse = warehouseIn(game.estate, portId)
-  if (workshops.length === 0 && !warehouse) return null
+  const level = warehouseLevelIn(game.estate, portId)
 
   return (
     <section className="flex flex-col gap-4 font-sans">
@@ -73,14 +82,20 @@ export const WorkshopPanel = ({
           <WorkshopOffer key={workshop.id} game={game} workshop={workshop} onBuy={onBuyWorkshop} />
         ),
       )}
-      {warehouse && (
+      {warehouse ? (
         <WarehouseTable
+          level={level}
+          upgradePrice={nextWarehousePrice(game.estate, portId)}
+          gold={game.player.gold}
+          onUpgrade={onUpgradeWarehouse}
           warehouse={warehouse}
           player={game.player}
           goodIds={warehouseGoods(workshops, warehouse, game.player)}
           onStore={onStore}
           onTake={onTake}
         />
+      ) : (
+        <WarehouseOffer gold={game.player.gold} onBuy={onBuyWarehouse} />
       )}
     </section>
   )
@@ -130,6 +145,39 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
         className={`${SEAL_BUTTON} flex items-center gap-2`}
       >
         Купити за <Coin /> {formatAmount(workshop.price)}
+      </button>
+    </article>
+  )
+}
+
+/** A warehouse for sale in a port where the player has none. */
+const WarehouseOffer = ({ gold, onBuy }: { gold: number; onBuy: () => void }) => {
+  const { capacity, price } = WAREHOUSE_LEVELS[0]
+  return (
+    <article className={`${CARD} flex flex-wrap items-center gap-4`}>
+      <Crates level={3} className="h-20 w-20 shrink-0 p-2" />
+      <div className="flex min-w-48 flex-1 flex-col gap-1">
+        <h3 className="font-serif text-xl font-bold text-stone-900">Склад</h3>
+        <p className="text-sm text-stone-600">
+          {formatAmount(capacity)} місць для будь-якого товару. Тримай тут сировину для майстерні
+          або товар до кращої ціни. Утримання {formatAmount(WAREHOUSE_UPKEEP_PER_LEVEL)} дук. на
+          день.
+        </p>
+        <p className="text-sm text-stone-500">
+          Потім можна розширити до{' '}
+          {WAREHOUSE_LEVELS.slice(1)
+            .map((each) => formatAmount(each.capacity))
+            .join(' і ')}{' '}
+          місць.
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onBuy}
+        disabled={gold < price}
+        className={`${SEAL_BUTTON} flex items-center gap-2 whitespace-nowrap`}
+      >
+        Купити за <Coin /> {formatAmount(price)}
       </button>
     </article>
   )
@@ -241,6 +289,11 @@ const warehouseGoods = (workshops: Workshop[], warehouse: Cargo, player: Player)
 }
 
 type WarehouseTableProps = {
+  level: number
+  /** Ducats for the next level; undefined when the warehouse is the largest. */
+  upgradePrice: number | undefined
+  gold: number
+  onUpgrade: () => void
   warehouse: Cargo
   player: Player
   goodIds: GoodId[]
@@ -248,24 +301,51 @@ type WarehouseTableProps = {
   onTake: (goodId: GoodId, quantity: number) => void
 }
 
-const WarehouseTable = ({ warehouse, player, goodIds, onStore, onTake }: WarehouseTableProps) => {
+const WarehouseTable = (props: WarehouseTableProps) => {
+  const { level, upgradePrice, gold, onUpgrade, warehouse, player, goodIds, onStore, onTake } =
+    props
+  const capacity = warehouseLevel(level).capacity
   const used = totalUnits(warehouse)
   return (
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 font-serif text-xl font-bold text-stone-900">
-          <Crates level={used === 0 ? 0 : used < WAREHOUSE_CAPACITY / 2 ? 2 : 3} /> Склад
+          <Crates level={used === 0 ? 0 : used < capacity / 2 ? 2 : 3} /> Склад
+          <span className="font-sans text-sm font-normal text-stone-500">
+            рівень {level} з {WAREHOUSE_LEVELS.length}
+          </span>
         </h3>
         <div className="flex items-center gap-2 text-sm text-stone-600 tabular-nums">
           <div className="h-2.5 w-32 overflow-hidden rounded-full border border-amber-900/40 bg-[#efe1bd]">
             <div
               className="h-full bg-[#8a5a2e]"
-              style={{ width: `${Math.min(100, (used / WAREHOUSE_CAPACITY) * 100)}%` }}
+              style={{ width: `${Math.min(100, (used / capacity) * 100)}%` }}
             />
           </div>
-          {formatAmount(used)} / {formatAmount(WAREHOUSE_CAPACITY)}
+          {formatAmount(used)} / {formatAmount(capacity)}
         </div>
       </div>
+      {upgradePrice !== undefined && (
+        <div className={`${CARD} flex flex-wrap items-center justify-between gap-2 py-2`}>
+          <p className="text-sm text-stone-600">
+            Розширити до {formatAmount(warehouseLevel(level + 1).capacity)} місць. Утримання{' '}
+            {formatAmount((level + 1) * WAREHOUSE_UPKEEP_PER_LEVEL)} дук. на день.
+          </p>
+          <button
+            type="button"
+            onClick={onUpgrade}
+            disabled={gold < upgradePrice}
+            className={`${INK_BUTTON} flex items-center gap-2 whitespace-nowrap`}
+          >
+            Розширити <Coin /> {formatAmount(upgradePrice)}
+          </button>
+        </div>
+      )}
+      {goodIds.length === 0 && (
+        <p className="text-sm text-stone-500">
+          Склад порожній. Привези товар у трюмі, і тут з’явиться кнопка «На склад».
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {goodIds.map((goodId) => (
           <WarehouseRow
@@ -273,7 +353,10 @@ const WarehouseTable = ({ warehouse, player, goodIds, onStore, onTake }: Warehou
             goodId={goodId}
             stored={warehouse[goodId].quantity}
             inHold={player.cargo[goodId].quantity}
-            storeLimit={Math.min(player.cargo[goodId].quantity, freeWarehouseSpace(warehouse))}
+            storeLimit={Math.min(
+              player.cargo[goodId].quantity,
+              freeWarehouseSpace(warehouse, capacity),
+            )}
             takeLimit={Math.min(warehouse[goodId].quantity, freeHoldSpace(player))}
             onStore={onStore}
             onTake={onTake}

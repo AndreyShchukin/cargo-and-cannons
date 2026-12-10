@@ -4,7 +4,7 @@ import { PORTS, type PortId } from '../data/ports.ts'
 import type { ShipTypeId } from '../data/ships.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
-import { ownsWorkshop, warehouseIn } from '../engine/production.ts'
+import { ownsWorkshop } from '../engine/production.ts'
 import { cargoLoad } from '../engine/trade.ts'
 import { standingWith } from '../engine/reputation.ts'
 import { StandingBadge } from './StandingBadge.tsx'
@@ -34,6 +34,8 @@ type PortScreenProps = {
   onBuy: (goodId: GoodId, quantity: number) => void
   onSell: (goodId: GoodId, quantity: number) => void
   onBuyWorkshop: (workshopId: WorkshopId) => void
+  onBuyWarehouse: () => void
+  onUpgradeWarehouse: () => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
@@ -69,9 +71,8 @@ const placesIn = (hasWorkshops: boolean, isBankHere: boolean): Places => ({
   bank: isBankHere
     ? { label: 'Банк', isOpen: true }
     : { label: 'Банк', isOpen: false, note: 'тут немає' },
-  workshops: hasWorkshops
-    ? { label: 'Майстерні та склад', isOpen: true }
-    : { label: 'Майстерні', isOpen: false, note: 'тут немає' },
+  // Every port sells a warehouse; only some have workshops besides.
+  workshops: { label: hasWorkshops ? 'Майстерні та склад' : 'Склад', isOpen: true },
   shipyard: { label: 'Верф', isOpen: true },
   harbour: { label: 'Вийти в море', isOpen: true },
 })
@@ -97,8 +98,7 @@ export const PortScreen = (props: PortScreenProps) => {
   const { game, portId, notice, onWaitDay, onClose } = props
   const [view, setView] = useState<View>('quay')
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
-  const hasWorkshops =
-    workshopsIn(portId).length > 0 || warehouseIn(game.estate, portId) !== undefined
+  const hasWorkshops = workshopsIn(portId).length > 0
   const places = placesIn(hasWorkshops, hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
   const ownsWorkshopHere = workshopsIn(portId).some(({ id }) => ownsWorkshop(game.estate, id))
@@ -151,7 +151,7 @@ export const PortScreen = (props: PortScreenProps) => {
               ← До порту
             </button>
             <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
-              {VIEW_TITLES[view]}
+              {view === 'workshops' && !hasWorkshops ? 'Склад' : VIEW_TITLES[view]}
             </h2>
           </nav>
         )}
