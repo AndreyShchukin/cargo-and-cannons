@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { NPCS } from '../../data/fleet.ts'
-import { SAIL_LEVELS } from '../../data/liveBattle.ts'
+import { SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
 import type { Side } from '../../engine/battle.ts'
 import {
   BROADSIDES,
   gunsOn,
   inArc,
+  reachOf,
   reloadTime,
   startLive,
   stepLive,
@@ -45,6 +46,10 @@ type Hud = {
   theirHull: number
   theirMaxHull: number
   theirSailors: number
+  rigging: number
+  theirRigging: number
+  shot: ShotKind
+  theirShot: ShotKind
   sails: number
   /** Wind direction as seen from our deck, radians: 0 means it blows from dead ahead. */
   windFrom: number
@@ -66,11 +71,18 @@ const hudOf = (battle: LiveBattle): Hud => {
     theirHull: them.hull,
     theirMaxHull: them.maxHull,
     theirSailors: them.sailors,
+    rigging: us.rigging,
+    theirRigging: them.rigging,
+    shot: battle.shot,
+    theirShot: battle.theirShot,
     sails: us.sails,
     windFrom,
     pointName: pointName(Math.abs(windFrom)),
     reload: { port: us.reload.port / full, starboard: us.reload.starboard / full },
-    aimed: { port: inArc(us, 'port', them), starboard: inArc(us, 'starboard', them) },
+    aimed: {
+      port: inArc(us, 'port', them, reachOf(battle.shot)),
+      starboard: inArc(us, 'starboard', them, reachOf(battle.shot)),
+    },
     guns: {
       port: Math.min(gunsOn(us.cannons, 'port'), battle.chargesLeft),
       starboard: Math.min(gunsOn(us.cannons, 'starboard'), battle.chargesLeft),
@@ -93,7 +105,7 @@ const outcomeOf = (battle: LiveBattle): LiveOutcome => {
     hull: Math.max(0, Math.round(battle.them.hull)),
     cannons: battle.them.cannons,
     sailors: battle.them.sailors,
-    rigging: 1,
+    rigging: battle.them.rigging,
   }
   return {
     end: battle.end ?? 'withdrew',
@@ -112,6 +124,7 @@ const KEYS_UP = ['ArrowUp', 'w', 'W', 'ц', 'Ц']
 const KEYS_DOWN = ['ArrowDown', 's', 'S', 'і', 'І']
 const KEYS_PORT = ['q', 'Q', 'й', 'Й']
 const KEYS_STARBOARD = ['e', 'E', 'у', 'У']
+const KEYS_SHOT: Record<string, ShotKind> = { '1': 'round', '2': 'chain', '3': 'grape' }
 
 /**
  * The battle fought at the helm, full screen: the sea on a canvas, the ship
@@ -124,6 +137,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
   const battleRef = useRef<LiveBattle>(first)
   const cameraRef = useRef<Camera | undefined>(undefined)
   const helmRef = useRef({ left: false, right: false, fire: undefined as Broadside | undefined })
+  const shotRef = useRef<ShotKind>(first.shot)
   const sailsRef = useRef(first.us.sails)
   const finishedRef = useRef(false)
   const [paused, setPaused] = useState(true)
@@ -162,7 +176,12 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
         const rudder = (helm.right ? 1 : 0) - (helm.left ? 1 : 0)
         battle = stepLive(
           battle,
-          { rudder, sails: sailsRef.current, ...(helm.fire && { fire: helm.fire }) },
+          {
+            rudder,
+            sails: sailsRef.current,
+            shot: shotRef.current,
+            ...(helm.fire && { fire: helm.fire }),
+          },
           STEP,
         )
         helm.fire = undefined
@@ -215,6 +234,11 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
     helmRef.current.fire = side
   }, [])
 
+  const load = useCallback((shot: ShotKind) => {
+    shotRef.current = shot
+    setHud((hud) => ({ ...hud, shot }))
+  }, [])
+
   // Keyboard: arrows or WASD steer and trim, Q and E fire, Escape or Space pauses.
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
@@ -227,6 +251,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
         if (!event.repeat) changeSails(-1)
       } else if (KEYS_PORT.includes(key)) fire('port')
       else if (KEYS_STARBOARD.includes(key)) fire('starboard')
+      else if (KEYS_SHOT[key]) load(KEYS_SHOT[key])
       else if (key === 'Escape' || key === ' ') {
         if (!event.repeat) {
           setStarted(true)
@@ -245,7 +270,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [changeSails, fire, setPause])
+  }, [changeSails, fire, load, setPause])
 
   const hold = (which: 'left' | 'right') => ({
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
@@ -276,29 +301,33 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
           hull={hud.hull}
           maxHull={hud.maxHull}
           sailors={hud.sailors}
+          rigging={hud.rigging}
           extra={Number.isFinite(hud.charges) ? `Заряди ${formatAmount(hud.charges)}` : undefined}
         />
-        <WindRose windFrom={hud.windFrom} name={hud.pointName} />
+        <div className="pointer-events-auto flex flex-col items-center gap-2">
+          <WindRose windFrom={hud.windFrom} name={hud.pointName} />
+          <button
+            type="button"
+            onClick={() => {
+              setStarted(true)
+              setPause(!paused)
+            }}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-amber-900/50 bg-[#f4e9cc]/90 text-stone-800 shadow"
+            aria-label={paused ? 'Продовжити бій' : 'Пауза'}
+          >
+            {paused ? <PlayIcon /> : <PauseIcon />}
+          </button>
+        </div>
         <ShipPanel
           title={capitalized(foeName)}
           hull={hud.theirHull}
           maxHull={hud.theirMaxHull}
           sailors={hud.theirSailors}
+          rigging={hud.theirRigging}
+          shot={hud.theirShot}
           isFoe
         />
       </div>
-
-      <button
-        type="button"
-        onClick={() => {
-          setStarted(true)
-          setPause(!paused)
-        }}
-        className="absolute top-[calc(max(0.5rem,env(safe-area-inset-top))+4.75rem)] right-2 flex h-10 w-10 items-center justify-center rounded-full border border-amber-900/50 bg-[#f4e9cc]/90 text-stone-800 shadow"
-        aria-label={paused ? 'Продовжити бій' : 'Пауза'}
-      >
-        {paused ? <PlayIcon /> : <PauseIcon />}
-      </button>
 
       <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="flex flex-col items-center gap-2">
@@ -312,17 +341,20 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
             </ControlButton>
           </div>
         </div>
-        <div className="flex gap-2">
-          {BROADSIDES.map((side) => (
-            <FireButton
-              key={side}
-              side={side}
-              reload={hud.reload[side]}
-              aimed={hud.aimed[side]}
-              guns={hud.guns[side]}
-              onFire={() => fire(side)}
-            />
-          ))}
+        <div className="flex flex-col items-center gap-2">
+          <ShotPicker shot={hud.shot} onPick={load} />
+          <div className="flex gap-2">
+            {BROADSIDES.map((side) => (
+              <FireButton
+                key={side}
+                side={side}
+                reload={hud.reload[side]}
+                aimed={hud.aimed[side]}
+                guns={hud.guns[side]}
+                onFire={() => fire(side)}
+              />
+            ))}
+          </div>
         </div>
       </div>
 
@@ -345,9 +377,14 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
                 <b>Залп</b> б’є лівим чи правим бортом. Сектор світиться золотом, коли ворог у ньому
                 і гармати заряджені.
               </li>
+              <li>
+                <b>Ядра</b> б’ють корпус і летять найдалі. <b>Книпелі</b> рвуть вітрила, і ворог
+                сповільнюється. <b>Картеч</b> косить команду, але лише зблизька.
+              </li>
               <li>Потопи ворога або відірвися від нього, щоб закінчити бій.</li>
               <li className="hidden text-stone-500 sm:list-item">
-                Клавіші: ← → або A D кермо, ↑ ↓ або W S вітрила, Q і E залпи, пробіл пауза.
+                Клавіші: ← → або A D кермо, ↑ ↓ або W S вітрила, Q і E залпи, 1 2 3 ядра, пробіл
+                пауза.
               </li>
             </ul>
             <button
@@ -375,15 +412,36 @@ type ShipPanelProps = {
   hull: number
   maxHull: number
   sailors: number
+  rigging: number
   extra?: string | undefined
+  /** The shot the foe has loaded, shown beside her name. */
+  shot?: ShotKind
   isFoe?: boolean
 }
 
-const ShipPanel = ({ title, hull, maxHull, sailors, extra, isFoe }: ShipPanelProps) => (
+const ShipPanel = ({
+  title,
+  hull,
+  maxHull,
+  sailors,
+  rigging,
+  extra,
+  shot,
+  isFoe,
+}: ShipPanelProps) => (
   <div
     className={`${PARCHMENT_CARD} flex w-[min(11rem,36vw)] flex-col gap-1 px-2 py-1.5 ${isFoe ? 'text-right' : ''}`}
   >
-    <p className="truncate text-sm font-semibold text-stone-900">{title}</p>
+    <p
+      className={`flex items-center gap-1 text-sm font-semibold text-stone-900 ${isFoe ? 'justify-end' : ''}`}
+    >
+      <span className="truncate">{title}</span>
+      {shot && (
+        <span className="shrink-0 text-[#8a3a1e]" title={`Заряджають: ${SHOT_NAMES[shot]}`}>
+          <ShotIcon kind={shot} small />
+        </span>
+      )}
+    </p>
     <span className="h-2 overflow-hidden rounded-full bg-stone-300/80">
       <span
         className={`block h-full rounded-full ${isFoe ? 'ml-auto bg-[#8a3a1e]' : 'bg-[#7a4a22]'}`}
@@ -395,6 +453,7 @@ const ShipPanel = ({ title, hull, maxHull, sailors, extra, isFoe }: ShipPanelPro
     >
       <span className="whitespace-nowrap">Корпус {formatAmount(Math.round(hull))}</span>
       <span className="whitespace-nowrap">Команда {sailors}</span>
+      <span className="whitespace-nowrap">Вітрила {Math.round(rigging * 100)}%</span>
       {extra && <span className="whitespace-nowrap">{extra}</span>}
     </p>
   </div>
@@ -570,5 +629,62 @@ const PauseIcon = () => (
 const PlayIcon = () => (
   <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
     <path d="M7 5 L 19 12 L 7 19 Z" fill="currentColor" />
+  </svg>
+)
+
+const SHOT_NAMES = {
+  round: 'Ядра',
+  chain: 'Книпелі',
+  grape: 'Картеч',
+} as const satisfies Record<ShotKind, string>
+
+type ShotPickerProps = { shot: ShotKind; onPick: (shot: ShotKind) => void }
+
+/** Which shot the gunners load: three small marks, the chosen one inked dark. */
+const ShotPicker = ({ shot, onPick }: ShotPickerProps) => (
+  <div
+    className={`${PARCHMENT_CARD} flex items-center gap-0.5 rounded-full px-1 py-0.5`}
+    role="radiogroup"
+    aria-label="Чим заряджати"
+  >
+    {SHOT_KINDS.map((kind) => (
+      <button
+        key={kind}
+        type="button"
+        role="radio"
+        aria-checked={shot === kind}
+        aria-label={SHOT_NAMES[kind]}
+        title={SHOT_NAMES[kind]}
+        onClick={() => onPick(kind)}
+        className={`flex h-9 w-9 items-center justify-center rounded-full ${
+          shot === kind ? 'bg-[#5a3a1c] text-amber-100' : 'text-stone-800 active:bg-[#e8d6a8]'
+        }`}
+      >
+        <ShotIcon kind={kind} />
+      </button>
+    ))}
+  </div>
+)
+
+const ShotIcon = ({ kind, small }: { kind: ShotKind; small?: boolean }) => (
+  <svg viewBox="0 0 24 24" className={small ? 'h-4 w-4' : 'h-6 w-6'} aria-hidden="true">
+    {kind === 'round' && <circle cx="12" cy="12" r="5.5" fill="currentColor" />}
+    {kind === 'chain' && (
+      <g fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <circle cx="5.5" cy="12" r="3.5" stroke="none" />
+        <circle cx="18.5" cy="12" r="3.5" stroke="none" />
+        <path d="M8.5 12 q 3.5 -4 7 0" fill="none" />
+      </g>
+    )}
+    {kind === 'grape' && (
+      <g fill="currentColor">
+        <circle cx="8" cy="8" r="2.3" />
+        <circle cx="15.5" cy="7.5" r="2.3" />
+        <circle cx="11.5" cy="13" r="2.3" />
+        <circle cx="17.5" cy="15" r="2.3" />
+        <circle cx="7" cy="16.5" r="2.3" />
+        <circle cx="13" cy="19" r="2.3" />
+      </g>
+    )}
   </svg>
 )

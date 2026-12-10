@@ -1,9 +1,10 @@
-import { BROADSIDE_ARC, GUN_RANGE } from '../../data/liveBattle.ts'
+import { BROADSIDE_ARC } from '../../data/liveBattle.ts'
 import {
   BROADSIDES,
   beamOf,
   gunsOn,
   inArc,
+  reachOf,
   reloadTime,
   turnBetween,
   type LiveBattle,
@@ -86,8 +87,8 @@ export const drawBattle = (
   drawWaves(ctx, battle, camera, width, height)
   drawWake(ctx, battle.them)
   drawWake(ctx, battle.us)
-  drawArcs(ctx, battle.them, battle.us, false)
-  drawArcs(ctx, battle.us, battle.them, true)
+  drawArcs(ctx, battle.them, battle.us, false, reachOf(battle.theirShot))
+  drawArcs(ctx, battle.us, battle.them, true, reachOf(battle.shot))
   ctx.globalAlpha = battle.end === 'sunk' ? fade : 1
   drawShip(ctx, battle.them, looks.theirs, battle.wind)
   ctx.globalAlpha = 1
@@ -189,6 +190,7 @@ const drawArcs = (
   ship: Vessel,
   target: Vessel,
   isOurs: boolean,
+  reach: number,
 ): void => {
   const full = reloadTime(ship)
   for (const side of BROADSIDES) {
@@ -199,10 +201,10 @@ const drawArcs = (
     const loaded = ship.reload[side] === 0
     ctx.beginPath()
     ctx.moveTo(ship.x, ship.y)
-    ctx.arc(ship.x, ship.y, GUN_RANGE, from, to)
+    ctx.arc(ship.x, ship.y, reach, from, to)
     ctx.closePath()
     if (isOurs) {
-      const aimed = loaded && inArc(ship, side, target)
+      const aimed = loaded && inArc(ship, side, target, reach)
       ctx.fillStyle = aimed
         ? 'rgba(214, 170, 72, 0.34)'
         : loaded
@@ -216,7 +218,7 @@ const drawArcs = (
         // The reload creeps round the rim.
         const share = 1 - ship.reload[side] / full
         ctx.beginPath()
-        ctx.arc(ship.x, ship.y, GUN_RANGE, from, from + (to - from) * share)
+        ctx.arc(ship.x, ship.y, reach, from, from + (to - from) * share)
         ctx.strokeStyle = 'rgba(246, 236, 210, 0.7)'
         ctx.lineWidth = 4
         ctx.stroke()
@@ -306,7 +308,8 @@ const drawShip = (
   const bellied = [0.6, 3.5, 6.5][ship.sails] ?? 6.5
   for (const mast of build.masts) {
     const x = (mast.x / build.half) * (length / 2) * 0.85
-    const span = beam * (1.1 + mast.height / 22) * (ship.sails === 0 ? 0.8 : 1)
+    const span =
+      beam * (1.1 + mast.height / 22) * (ship.sails === 0 ? 0.8 : 1) * (0.55 + 0.45 * ship.rigging)
     ctx.save()
     ctx.translate(x, 0)
     ctx.rotate(trim)
@@ -316,6 +319,7 @@ const drawShip = (
     ctx.quadraticCurveTo(-1.5, 0, 0, -span / 2)
     ctx.closePath()
     ctx.fillStyle = look.sail
+    ctx.globalAlpha *= 0.45 + 0.55 * ship.rigging
     ctx.fill()
     ctx.strokeStyle = 'rgba(50, 32, 16, 0.7)'
     ctx.lineWidth = 1

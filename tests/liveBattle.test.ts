@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { GUN_RANGE, BATTLE_SECONDS } from '../src/data/liveBattle.ts'
 import { startBattle } from '../src/engine/battle.ts'
 import {
+  foeHelm,
+  foeShot,
   gunsOn,
+  sailingSpeed,
   inArc,
   pointOfSail,
   startLive,
@@ -94,6 +97,47 @@ describe('broadsides', () => {
     const battle = placed(startLive(SETUP), 0, 90, 0)
     const fired = run(stepLive(battle, { rudder: 0, fire: 'starboard' }, 1 / 60), 1)
     expect(fired.them.hull).toBeLessThan(battle.them.hull)
+  })
+})
+
+describe('kinds of shot', () => {
+  const volley = (battle: LiveBattle, shot: 'round' | 'chain' | 'grape'): LiveBattle =>
+    run(stepLive(battle, { rudder: 0, fire: 'starboard', shot }, 1 / 60), 1)
+
+  it('chain shot tears the rigging and slows the foe, hardly scratching the hull', () => {
+    const battle = placed(startLive(SETUP), 0, 90)
+    const round = volley(battle, 'round')
+    const chain = volley(battle, 'chain')
+    expect(chain.them.rigging).toBeLessThan(1)
+    expect(round.them.rigging).toBe(1)
+    expect(battle.them.hull - chain.them.hull).toBeLessThan(battle.them.hull - round.them.hull)
+    expect(sailingSpeed(chain.them, chain.wind)).toBeLessThan(sailingSpeed(round.them, round.wind))
+  })
+
+  it('grape kills men but not the hull, and only at close range', () => {
+    const close = placed(startLive(SETUP), 0, 90)
+    const swept = volley(close, 'grape')
+    expect(swept.them.sailors).toBeLessThan(close.them.sailors)
+    expect(swept.them.hull).toBe(close.them.hull)
+    const far = placed(startLive(SETUP), 0, GUN_RANGE * 0.8)
+    expect(volley(far, 'grape').them.sailors).toBe(far.them.sailors)
+  })
+})
+
+describe('how each kind of captain fights', () => {
+  it('a pirate loads grape when close and a merchant chain to slow her pursuer', () => {
+    const pirate = placed(startLive(SETUP), 0, 100)
+    expect(foeShot(pirate)).toBe('grape')
+    const merchant = placed(startLive({ ...SETUP, foe: 'anna', ourAttack: true }), 0, 180)
+    expect(foeShot(merchant)).toBe('chain')
+  })
+
+  it('a merchant turns away to run; a pirate turns towards us', () => {
+    // The foe lies to the south heading east; we are to the north of her.
+    const merchant = placed(startLive({ ...SETUP, foe: 'anna', ourAttack: true }), 0, 250)
+    expect(foeHelm(merchant).rudder).toBeGreaterThan(0)
+    const pirate = placed(startLive(SETUP), 0, 250)
+    expect(foeHelm(pirate).rudder).toBeLessThan(0)
   })
 })
 
