@@ -24,7 +24,7 @@ import {
   type LearnError,
 } from '../engine/career.ts'
 import { BATTLE_XP, type SkillId } from '../data/skills.ts'
-import { SAILOR_HIRE_PRICE } from '../data/crew.ts'
+import { RESCUE_GOLD_BELOW, SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { DEPOSIT_RATE_PER_YEAR } from '../data/bank.ts'
 import type { LedgerEntry } from '../engine/ledger.ts'
 import {
@@ -183,6 +183,18 @@ import {
 } from '../data/battle.ts'
 import { NPCS, type NpcId, type NpcSpec } from '../data/fleet.ts'
 import { PORT_STATE } from '../data/states.ts'
+import { RESCUE_FOOD_DAYS, STARTING_FOOD_DAYS } from '../data/supplies.ts'
+import {
+  affordableBarrels,
+  atLeastFood,
+  barrelsToFill,
+  buyProvisions,
+  eatDay,
+  fitStores,
+  storesFor,
+  type Stores,
+  type StoresError,
+} from '../engine/supplies.ts'
 import {
   courseFix,
   fixAlong,
@@ -195,7 +207,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 18
+export const GAME_STATE_VERSION = 19
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -227,6 +239,8 @@ export type GameState = {
   shipSpeed: number
   /** Sailors and officers aboard. */
   crew: Crew
+  /** Food for the crew, kept in the ship's store room, not the hold. */
+  stores: Stores
   /** Days since the ship last left a port; long voyages breed sickness. */
   daysAtSea: number
   /** Share of a day's run she makes today: less after a storm, more with a fair wind. */
@@ -286,6 +300,8 @@ export type SailDayOutcome = {
   arrived: Location | undefined
   /** Sailors who walked off unpaid that day. */
   deserted: number
+  /** Sailors lost to hunger that day, the food having run out. */
+  starved?: number
   /** What happened at sea at the end of the day, if anything. */
   event: SeaEvent | undefined
   /** Set on the day the player's own chase ended without a fight, and why. */
@@ -384,6 +400,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     ship,
     shipSpeed: shipSpeedWith(crew, ship.type),
     crew,
+    stores: storesFor(crew, ship.type, STARTING_FOOD_DAYS),
     daysAtSea: 0,
     run: 1,
     quietUntil: NEWCOMER_QUIET_DAYS,
@@ -746,7 +763,15 @@ export type ShipyardOutcome =
 
 const withShip = (state: GameState, player: Player, ship: OwnedShip): GameState => {
   const crew = fitCrew(state.crew, ship.type)
-  return { ...state, player, ship, crew, shipSpeed: skilledSpeed(state.career, crew, ship.type) }
+  const fitted = fitStores(state.stores, ship.type, dockedPort(state) ?? STARTING_PORT)
+  return {
+    ...state,
+    player: { ...player, gold: player.gold + fitted.refund },
+    ship,
+    crew,
+    stores: fitted.stores,
+    shipSpeed: skilledSpeed(state.career, crew, ship.type),
+  }
 }
 
 export type CrewOutcome =
@@ -997,9 +1022,10 @@ export const daysToGo = (state: GameState): number =>
  * dock in, or a point at sea to lie at anchor.
  */
 const sailDayAlone = (state: GameState): SailDayOutcome => {
-  const passed = passDay(state)
   const { voyage } = state
-  if (!voyage) return { ...passed, arrived: undefined, event: undefined }
+  if (!voyage) return { ...passDay(state), arrived: undefined, event: undefined }
+  const passed = eatAtSea(passDay(state))
+  const { starved } = passed
   const course = sailCourse(voyage.course, milesToday(state))
   const sailedToday = stretchOf(course.path, voyage.course.sailed, course.sailed)
   const explored = revealAlong(state.explored, sailedToday, SIGHT_RANGE)
@@ -1015,6 +1041,11 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
         ? deliverErrands(landed.player, rest.reputation, voyage.destination.portId)
         : { player: landed.player, reputation: rest.reputation, results: [] }
     const rescued = isHome ? rescueBroke(handed.player, rest.crew, rest.ship.type) : rest
+    // A broke captain is given food enough to sail on, as he is given hands.
+    const stores =
+      isHome && handed.player.gold < RESCUE_GOLD_BELOW
+        ? atLeastFood(rest.stores, rescued.crew, rest.ship.type, RESCUE_FOOD_DAYS)
+        : rest.stores
     // Safe in harbour, no pirate can follow her in.
     const [fleet, rngState] = isHome
       ? withRng(rest.rngState, (rng) => callOffChases(rest.fleet, rng))
@@ -1037,6 +1068,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ),
       player: rescued.player,
       crew: rescued.crew,
+      stores,
       shipSpeed: skilledSpeed(state.career, rescued.crew, rest.ship.type),
       explored,
       location: voyage.destination,
@@ -1051,6 +1083,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       arrived: landedState.voyage ? undefined : voyage.destination,
       deserted: passed.deserted,
       event: undefined,
+      ...(starved > 0 && { starved }),
       ...(settled.seized && { seized: settled.seized }),
       ...(landed.paid.length > 0 && { fares: landed.paid }),
       ...(handed.results.length > 0 && { delivered: handed.results }),
@@ -1094,8 +1127,49 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     arrived: undefined,
     deserted: passed.deserted,
     event,
+    ...(starved > 0 && { starved }),
     ...(passed.lapsed && { lapsed: passed.lapsed }),
   }
+}
+
+/** The crew eats a day's rations at sea; with the barrels empty, hunger takes some of them. */
+const eatAtSea = (passed: DayOutcome): DayOutcome & { starved: number } => {
+  const meal = eatDay(passed.state.stores, passed.state.crew)
+  return {
+    ...passed,
+    state: { ...passed.state, stores: meal.stores, crew: meal.crew },
+    starved: meal.starved,
+  }
+}
+
+export type StoresOutcome =
+  | { ok: true; state: GameState; total: number }
+  | { ok: false; error: StoresError | AtSeaError }
+
+/** Buy barrels of provisions in this port. */
+export const buyProvisionsHere = (state: GameState, barrels: number): StoresOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = buyProvisions(state.player, state.stores, state.ship.type, portId, barrels)
+  if (!result.ok) return result
+  return {
+    ok: true,
+    state: { ...state, player: result.player, stores: result.stores },
+    total: result.total,
+  }
+}
+
+/** Fill the store room with provisions, or buy as many as the purse allows. */
+export const fillStoresHere = (state: GameState): StoresOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const barrels = affordableBarrels(state.player, state.stores, state.ship.type, portId)
+  if (barrels === 0)
+    return {
+      ok: false,
+      error: barrelsToFill(state.stores, state.ship.type) === 0 ? 'store-full' : 'not-enough-gold',
+    }
+  return buyProvisionsHere(state, barrels)
 }
 
 /** True while the navies hunt the player. */

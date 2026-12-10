@@ -1,3 +1,6 @@
+import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
+import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
+import { rationCapacity, type Stores } from '../engine/supplies.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
@@ -26,7 +29,22 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   16: (old) => ({ ...old, reputation: {} }),
   /** Version 18 started the captain's career: no experience, no skills yet. */
   17: (old) => ({ ...old, career: { xp: 0, skills: [] } }),
+  /** Version 19 gave the ship a store room: a month's food for whoever is aboard. */
+  18: (old) => ({ ...old, stores: startingStores(old) }),
 }
+
+/** Food for the save's own crew and ship, as a new captain gets it. */
+const startingStores = (old: Table): Stores => {
+  const ship = tableOf(old.ship)
+  const crew = tableOf(old.crew)
+  const type = isShipType(ship.type) ? ship.type : 'hoy'
+  const sailors = typeof crew.sailors === 'number' ? crew.sailors : 0
+  const mouths = sailors + (crew.navigator ? 1 : 0) + (crew.merchant ? 1 : 0)
+  return { provisions: Math.min(rationCapacity(type), mouths * STARTING_FOOD_DAYS) }
+}
+
+const isShipType = (value: unknown): value is ShipTypeId =>
+  typeof value === 'string' && Object.hasOwn(SHIP_TYPES, value)
 
 type Table = Record<string, unknown>
 

@@ -11,6 +11,8 @@ import type {
   WarehouseError,
 } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
+import { foodDays, type StoresError } from '../engine/supplies.ts'
+import { FOOD_WARNING_DAYS } from '../data/supplies.ts'
 import type { PropertyError } from '../engine/realEstate.ts'
 import {
   dismissSteward,
@@ -65,6 +67,9 @@ import {
   closeEncounter,
   buyShipHere,
   buyCannonsHere,
+  buyProvisionsHere,
+  fillStoresHere,
+  type StoresOutcome,
   sellCannonsHere,
   repairHere,
   type RefitOutcome,
@@ -292,6 +297,23 @@ const loanReminder = (state: GameState): string => {
     ? ` Банк нагадує: борг ${owed} повернути за ${formatDays(left)}.`
     : ` Борг ${owed} прострочено на ${formatDays(-left)}!`
 }
+
+const hungerNotice = (starved: number): Notice => ({
+  tone: 'error',
+  text: `Провізія скінчилась: від голоду втрачено ${formatAmount(starved)} матр. Поповни запаси в найближчому порту.`,
+})
+
+/** The day the food left falls to the warning mark, so the warning comes once. */
+const isFoodRunningOut = (before: GameState, after: GameState): boolean =>
+  foodDays(after.stores, after.crew) <= FOOD_WARNING_DAYS &&
+  foodDays(before.stores, before.crew) > FOOD_WARNING_DAYS
+
+const STORES_ERROR_TEXT = {
+  'invalid-quantity': 'Скільки бочок?',
+  'store-full': 'Комора повна.',
+  'not-enough-gold': 'Не вистачає грошей на провізію.',
+  'at-sea': 'Провізію купують лише в порту.',
+} as const satisfies Record<StoresError | 'at-sea', string>
 
 const desertionNotice = (deserted: number): Notice => ({
   tone: 'loss',
@@ -658,6 +680,23 @@ export const useGame = (initial: GameState) => {
     setNotice({ tone: 'info', text: success(outcome.state) })
   }
 
+  const applyStores = (outcome: StoresOutcome) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: STORES_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state, 'Провізія')
+    setNotice({
+      tone: 'info',
+      text: `Провізія за ${formatDucats(outcome.total)}. Їжі на ${formatDays(foodDays(outcome.state.stores, outcome.state.crew))}.`,
+    })
+  }
+
+  const supplies = {
+    buyProvisions: (barrels: number) => applyStores(buyProvisionsHere(game, barrels)),
+    fill: () => applyStores(fillStoresHere(game)),
+  }
+
   const shipyard = {
     buyCannons: (quantity: number) =>
       applyRefit(
@@ -870,8 +909,19 @@ export const useGame = (initial: GameState) => {
       if (day.deserted > 0) setNotice(desertionNotice(day.deserted))
       return
     }
-    const { state, made, arrived, deserted, event, chaseEnded, seized, fares, delivered, lapsed } =
-      sailDay(game)
+    const {
+      state,
+      made,
+      arrived,
+      deserted,
+      starved,
+      event,
+      chaseEnded,
+      seized,
+      fares,
+      delivered,
+      lapsed,
+    } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
@@ -882,6 +932,12 @@ export const useGame = (initial: GameState) => {
     )
     if (seen && !chaseEnded && deserted === 0) setNotice({ tone: 'info', text: battleNews(seen) })
     if (deserted > 0) setNotice(desertionNotice(deserted))
+    if (starved) setNotice(hungerNotice(starved))
+    else if (isFoodRunningOut(game, state))
+      setNotice({
+        tone: 'loss',
+        text: `Провізії лишилось на ${formatDays(foodDays(state.stores, state.crew))}. Без їжі матроси почнуть гинути.`,
+      })
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
@@ -1030,6 +1086,7 @@ export const useGame = (initial: GameState) => {
     take,
     nextDay,
     shipyard,
+    supplies,
     crew,
     bank,
     steward,

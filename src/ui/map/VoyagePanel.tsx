@@ -1,6 +1,7 @@
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
 import { buyCost, sellRevenue } from '../../engine/market.ts'
 import { isShortHanded } from '../../engine/crew.ts'
+import { foodDays } from '../../engine/supplies.ts'
 import type { PortId } from '../../data/ports.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import {
@@ -44,6 +45,7 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
           <p className="text-stone-700">
             {formatDays(plan.days)} у морі, {formatAmount(plan.path.distance)} миль
           </p>
+          <FoodWarning game={game} days={plan.days} />
           <button type="button" onClick={() => onSail(target)} className={SEAL_BUTTON}>
             Відплисти
           </button>
@@ -59,6 +61,18 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
         />
       )}
     </div>
+  )
+}
+
+/** The food would run out before the end of the voyage: say so before the ship sails. */
+const FoodWarning = ({ game, days }: { game: GameState; days: number }) => {
+  const food = foodDays(game.stores, game.crew)
+  if (food >= days) return null
+  return (
+    <p className={`text-sm ${LOSS_TEXT}`}>
+      Провізії лише на {formatDays(food)}. Поповни комору на пристані, інакше в морі матроси почнуть
+      гинути від голоду.
+    </p>
   )
 }
 
