@@ -37,11 +37,16 @@ const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
  * The other ships the player can see: those out of harbour within the
  * lookout's sight. Beyond it nobody knows who sails there.
  */
-export const sightedShips = (fleet: Fleet, lookout: MapPoint, dayFraction: number): NpcSighting[] =>
+export const sightedShips = (
+  fleet: Fleet,
+  lookout: MapPoint,
+  dayFraction: number,
+  radius?: number,
+): NpcSighting[] =>
   fleet
     .filter((ship) => !isInPort(ship))
     .map((ship) => sightingOf(ship, dayFraction))
-    .filter(({ at }) => isInSight(at, lookout))
+    .filter(({ at }) => isInSight(at, lookout, radius))
 
 export const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 

@@ -1,3 +1,4 @@
+import type { SkillId } from '../../data/skills.ts'
 import { useMemo, useState } from 'react'
 import type { PortId } from '../../data/ports.ts'
 import {
@@ -14,6 +15,8 @@ import { dockedShip, pointAlong, remainingPath, voyagePath } from './voyagePath.
 import { SeaMap } from './SeaMap.tsx'
 import { VoyagePanel } from './VoyagePanel.tsx'
 import { HoldCard } from './HoldCard.tsx'
+import { CaptainCard } from './CaptainCard.tsx'
+import { LedgerCard } from './LedgerCard.tsx'
 import { PortTooltip } from './PortTooltip.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
 import { project, unproject, type MapPoint } from './projection.ts'
@@ -21,7 +24,7 @@ import { workshopPorts } from './workshopPorts.ts'
 import { Hud } from './Hud.tsx'
 import { hourOf } from '../dayTime.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
-import { isInSight } from './sight.ts'
+import { isInSight, sightRadiusFor } from './sight.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
 import { AttackPrompt } from './AttackPrompt.tsx'
 import type { NpcId } from '../../data/fleet.ts'
@@ -34,6 +37,7 @@ type MapScreenProps = {
   sea: ReturnType<typeof useGame>['sea']
   notice: Notice | undefined
   onEnterPort: () => void
+  onLearnSkill: (skill: SkillId) => void
 }
 
 type Ship = { at: MapPoint; heading: number }
@@ -51,10 +55,12 @@ const seaMarkOf = (location: Location | undefined): MapPoint | undefined =>
  * The sea map. In port, a click on a port or on open water picks where to
  * go; at sea, a click turns the ship there at once.
  */
-export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) => {
+export const MapScreen = ({ game, sea, notice, onEnterPort, onLearnSkill }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
   const [isHoldOpen, setHoldOpen] = useState(false)
+  const [isCaptainOpen, setCaptainOpen] = useState(false)
+  const [isLedgerOpen, setLedgerOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
 
@@ -85,7 +91,8 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
   }
   const target = voyage?.destination ?? selected
   const hour = hourOf(sea.dayFraction)
-  const npcs = sightedShips(game.fleet, ship.at, sea.dayFraction)
+  const sightRadius = sightRadiusFor(game.career)
+  const npcs = sightedShips(game.fleet, ship.at, sea.dayFraction, sightRadius)
 
   /** Under way, where the player sees the ship now: a new course or the anchor starts there. */
   const midDay: MidDay | undefined = voyage
@@ -111,7 +118,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         selectedPortId={portOf(target)}
         path={path}
         mark={seaMarkOf(target)}
-        hasSight
+        sightRadius={sightRadius}
         ship={{ ...ship, type: game.ship.type }}
         onSelectPort={(portId) =>
           portId === currentPortId ? onEnterPort() : choose(toPort(portId))
@@ -127,7 +134,7 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         onPickNpc={setAttackTarget}
         battles={game.seaBattles
           .map(({ at }) => project(at))
-          .filter((at) => isInSight(at, ship.at))}
+          .filter((at) => isInSight(at, ship.at, sightRadius))}
         renderNpcTooltip={(id) => {
           const npc = game.fleet.find((ship) => ship.id === id)
           return npc && <NpcTooltip ship={npc} />
@@ -138,10 +145,24 @@ export const MapScreen = ({ game, sea, notice, onEnterPort }: MapScreenProps) =>
         portId={currentPortId}
         isHoldOpen={isHoldOpen}
         onToggleHold={() => setHoldOpen((open) => !open)}
+        isCaptainOpen={isCaptainOpen}
+        onToggleCaptain={() => setCaptainOpen((open) => !open)}
+        isLedgerOpen={isLedgerOpen}
+        onToggleLedger={() => setLedgerOpen((open) => !open)}
         onOpenPort={onEnterPort}
         clock={sea}
         hour={hour}
       />
+      {isCaptainOpen && (
+        <div className="absolute top-20 left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
+          <CaptainCard game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
+        </div>
+      )}
+      {isLedgerOpen && (
+        <div className="absolute top-20 left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
+          <LedgerCard ledger={game.ledger ?? []} onClose={() => setLedgerOpen(false)} />
+        </div>
+      )}
       {isHoldOpen && (
         <div className="absolute top-20 left-3 w-64 max-w-[calc(100%-1.5rem)]">
           <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />

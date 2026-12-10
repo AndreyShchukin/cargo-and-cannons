@@ -1,4 +1,23 @@
 import {
+  createCareer,
+  DEALER_SPREAD_CUT,
+  gainXp,
+  HAGGLER_DISCOUNT,
+  hasSkill,
+  learnSkill,
+  MASTER_CRAFT_BONUS,
+  profitXp,
+  RECRUITER_PRICE,
+  speedFactor,
+  TRUSTED_LOAN_SHARE,
+  type Career,
+  type LearnError,
+} from '../engine/career.ts'
+import { BATTLE_XP, type SkillId } from '../data/skills.ts'
+import { SAILOR_HIRE_PRICE } from '../data/crew.ts'
+import { DEPOSIT_RATE_PER_YEAR } from '../data/bank.ts'
+import type { LedgerEntry } from '../engine/ledger.ts'
+import {
   deliverErrands,
   errandIn,
   huntDone,
@@ -159,7 +178,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 17
+export const GAME_STATE_VERSION = 18
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -171,6 +190,10 @@ export type GameState = {
   day: number
   /** How each country's authorities think of the player. */
   reputation: Reputation
+  /** The captain's experience and skills. */
+  career: Career
+  /** The purse's account book, newest last; absent in saves from before it was kept. */
+  ledger?: readonly LedgerEntry[]
   /** The player's account, good in every bank: deposit and loan. */
   bank: Bank
   /** In harbour, or somewhere at sea. */
@@ -331,6 +354,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     captain: captainFrom(setup),
     day: 1,
     reputation: {},
+    career: createCareer(),
     bank: createBank(),
     location: { kind: 'port', portId: home },
     market: createMarket(),
@@ -371,9 +395,10 @@ const trade =
     const terms = termsIn(state, portId)
     const result = execute({ market, player, portId, goodId, quantity, terms })
     if (!result.ok) return result
+    const career = execute === sell ? gainXp(state.career, profitXp(result.profit)) : state.career
     return {
       ok: true,
-      state: { ...state, market: result.market, player: result.player },
+      state: { ...state, market: result.market, player: result.player, career },
       total: result.total,
       profit: result.profit,
     }
@@ -400,7 +425,10 @@ export const passDay = (state: GameState): DayOutcome => {
     ...patrolled(advanceFleet(state.fleet, rng), rng),
     yards: advanceYards(state.yards, day, rng),
   }))
-  const { estate, made } = produceDay(state.estate)
+  const { estate, made } = produceDay(
+    state.estate,
+    hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0,
+  )
   const upkept = payUpkeep(state.player, state.ship)
   const { ship } = upkept
   const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
@@ -417,14 +445,14 @@ export const passDay = (state: GameState): DayOutcome => {
     player,
     ship,
     crew,
-    bank: accrueInterest(state.bank, day),
+    bank: usurersShare(state, accrueInterest(state.bank, day)),
   }
   const lapse = lapseErrands(player, state.reputation, day)
   const settled = collectIfDue({
     ...next,
     player: lapse.player,
     reputation: lapse.reputation,
-    shipSpeed: shipSpeedWith(crew, ship.type),
+    shipSpeed: skilledSpeed(state.career, crew, ship.type),
   })
   return {
     state: settled.state,
@@ -519,9 +547,67 @@ export const boardPassengersHere = (state: GameState, id: string): PassageOutcom
 /** The prices the player gets in a port: a merchant aboard and the country's friendship help. */
 export const termsIn = (state: GameState, portId: PortId): TradeTerms => {
   const terms = tradeTerms(state.crew)
-  return isFriendly(state.reputation, PORT_STATE[portId])
-    ? { ...terms, buyDiscount: terms.buyDiscount + FRIEND_DISCOUNT }
-    : terms
+  const friend = isFriendly(state.reputation, PORT_STATE[portId]) ? FRIEND_DISCOUNT : 0
+  const haggle = hasSkill(state.career, 'haggler') ? HAGGLER_DISCOUNT : 0
+  const deal = hasSkill(state.career, 'dealer') ? DEALER_SPREAD_CUT : 0
+  return {
+    buyDiscount: terms.buyDiscount + friend + haggle,
+    spread: Math.max(0, terms.spread - deal),
+  }
+}
+
+/** Ports a market-wise captain hears prices from on arrival: the nearest ones. */
+export const MARKET_WISE_PORTS = 2
+
+/** The prices of the nearest ports, as merchants on the quay tell them. */
+const withNeighbours = (state: GameState, portId: PortId): GameState['seenMarkets'] => {
+  const here = PORT_POSITIONS[portId]
+  const neighbours = PORT_IDS.filter((each) => each !== portId)
+    .sort(
+      (a, b) => distanceBetween(PORT_POSITIONS[a], here) - distanceBetween(PORT_POSITIONS[b], here),
+    )
+    .slice(0, MARKET_WISE_PORTS)
+  const heard = Object.fromEntries(
+    neighbours.map((each) => [each, { day: state.day, stocks: state.market[each] }]),
+  )
+  return { ...state.seenMarkets, ...heard }
+}
+
+/** Experience for fares and errand rewards, counted like trading profit. */
+const earnedXp = (golds: readonly number[]): number =>
+  profitXp(golds.reduce((sum, gold) => sum + Math.max(0, gold), 0))
+
+/** A usurer's deposit earns its interest twice over. */
+const usurersShare = (state: GameState, bank: Bank): Bank =>
+  hasSkill(state.career, 'usurer')
+    ? { ...bank, deposit: bank.deposit * (1 + DEPOSIT_RATE_PER_YEAR / 365) }
+    : bank
+
+/** An old salt's ship takes storms better, and a clean hold breeds less sickness. */
+const seasoned = (career: Career, event: SeaEvent | undefined): SeaEvent | undefined => {
+  if (event?.kind === 'storm' && hasSkill(career, 'oldSalt'))
+    return { ...event, hullLost: Math.round(event.hullLost / 2) }
+  if (event?.kind === 'sickness' && hasSkill(career, 'cleanHold'))
+    return { ...event, sick: Math.max(1, Math.round(event.sick / 2)) }
+  return event
+}
+
+/** The ship's speed with this crew, quickened by what the captain knows. */
+const skilledSpeed = (career: Career, crew: Crew, type: ShipTypeId): number =>
+  Math.round(shipSpeedWith(crew, type) * speedFactor(career))
+
+/** A sailor's bounty for this captain. */
+export const sailorPriceFor = (state: GameState): number =>
+  hasSkill(state.career, 'recruiter') ? RECRUITER_PRICE : SAILOR_HIRE_PRICE
+
+export type LearnOutcome = { ok: true; state: GameState } | { ok: false; error: LearnError }
+
+/** Spends a skill point. */
+export const learnSkillHere = (state: GameState, skill: SkillId): LearnOutcome => {
+  const result = learnSkill(state.career, skill)
+  if (!result.ok) return result
+  const shipSpeed = skilledSpeed(result.career, state.crew, state.ship.type)
+  return { ok: true, state: { ...state, career: result.career, shipSpeed } }
 }
 
 /** The magistrate's errand in this port today, richer for a friend of the country. */
@@ -548,7 +634,8 @@ export const supplyErrandHere = (state: GameState, id: string): ErrandOutcome =>
   const result = supplyErrand(state.player, state.reputation, portId, id)
   if (!result.ok) return result
   const { player, reputation, results } = result.settled
-  return { ok: true, state: { ...state, player, reputation }, results }
+  const career = gainXp(state.career, earnedXp(results.map(({ gold }) => gold)))
+  return { ok: true, state: { ...state, player, reputation, career }, results }
 }
 
 export type ShipyardOutcome =
@@ -557,7 +644,7 @@ export type ShipyardOutcome =
 
 const withShip = (state: GameState, player: Player, ship: OwnedShip): GameState => {
   const crew = fitCrew(state.crew, ship.type)
-  return { ...state, player, ship, crew, shipSpeed: shipSpeedWith(crew, ship.type) }
+  return { ...state, player, ship, crew, shipSpeed: skilledSpeed(state.career, crew, ship.type) }
 }
 
 export type CrewOutcome =
@@ -572,7 +659,7 @@ const withCrew = (state: GameState, result: CrewResult): CrewOutcome =>
           ...state,
           player: result.player,
           crew: result.crew,
-          shipSpeed: shipSpeedWith(result.crew, state.ship.type),
+          shipSpeed: skilledSpeed(state.career, result.crew, state.ship.type),
         },
       }
     : result
@@ -582,7 +669,15 @@ export const hireSailorsHere = (state: GameState, quantity: number): CrewOutcome
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const { player, crew, ship, day } = state
-  return withCrew(state, hireSailors({ player, crew, type: ship.type, portId, day, quantity }))
+  const result = hireSailors({ player, crew, type: ship.type, portId, day, quantity })
+  // A good recruiter gets the same men for a smaller bounty.
+  const saved = (SAILOR_HIRE_PRICE - sailorPriceFor(state)) * quantity
+  return withCrew(
+    state,
+    result.ok && saved > 0
+      ? { ...result, player: { ...result.player, gold: result.player.gold + saved } }
+      : result,
+  )
 }
 
 /** Put sailors ashore in this port. */
@@ -731,7 +826,7 @@ export const driftIfShortHanded = (state: GameState, milesToday = 0): GameState 
   const { chase: _dropped, ...rest } = state
   return {
     ...rest,
-    shipSpeed: shipSpeedWith(state.crew, state.ship.type),
+    shipSpeed: skilledSpeed(state.career, state.crew, state.ship.type),
     voyage: {
       destination: toPort(harbour.portId),
       course: startCourse(harbour.path, milesToday),
@@ -827,9 +922,20 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       fleet,
       rngState,
       reputation: handed.reputation,
+      ...(voyage.destination.kind === 'port' &&
+        hasSkill(state.career, 'marketWise') && {
+          seenMarkets: withNeighbours(rest, voyage.destination.portId),
+        }),
+      career: gainXp(
+        state.career,
+        earnedXp([
+          ...landed.paid.map(({ paid }) => paid),
+          ...handed.results.map(({ gold }) => gold),
+        ]),
+      ),
       player: rescued.player,
       crew: rescued.crew,
-      shipSpeed: shipSpeedWith(rescued.crew, rest.ship.type),
+      shipSpeed: skilledSpeed(state.career, rescued.crew, rest.ship.type),
       explored,
       location: voyage.destination,
       run: 1,
@@ -858,9 +964,9 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     daysAtSea: passed.state.daysAtSea + 1,
   }
   const [{ event, after, pursuit }, rngState] = withRng(sailed.rngState, (rng) => {
-    const event = rollSeaEvent({ ...sailed, at }, rng)
+    const event = seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng))
     const after = event ? applySeaEvent(sailed, event) : sailed
-    const shipSpeed = shipSpeedWith(after.crew, after.ship.type)
+    const shipSpeed = skilledSpeed(state.career, after.crew, after.ship.type)
     const next = fixAlong(course.path, course.sailed + shipSpeed * runAfter(event)).at
     const quarry = {
       at,
@@ -878,7 +984,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       fleet: pursuit.fleet,
       rngState,
       run: runAfter(event),
-      shipSpeed: shipSpeedWith(after.crew, after.ship.type),
+      shipSpeed: skilledSpeed(state.career, after.crew, after.ship.type),
       ...(pirate && { encounter: { foe: pirate }, quietUntil: sailed.day + QUIET_DAYS }),
     }),
     made: passed.made,
@@ -1148,9 +1254,13 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
       rngState,
       ship,
       crew,
-      shipSpeed: shipSpeedWith(crew, ship.type),
+      shipSpeed: skilledSpeed(state.career, crew, ship.type),
       player: hunt.player,
       reputation: hunt.reputation,
+      career: gainXp(
+        state.career,
+        (isBeaten ? BATTLE_XP : 0) + earnedXp(hunt.results.map(({ gold }) => gold)),
+      ),
       fleet: isBeaten ? sendBeatenAway(state.fleet, battle.foe) : state.fleet,
       encounter: { ...encounter, battle: result.battle, ...(spoils && { spoils }) },
     },
@@ -1191,7 +1301,7 @@ export const withdrawHere = banking((state, portId, amount) =>
 
 /** Takes a loan, up to half of what the player owns. */
 export const borrowHere = banking((state, _portId, amount) =>
-  borrow(state.bank, state.player, amount, loanLimit(state), state.day),
+  borrow(state.bank, state.player, amount, loanLimitOf(state), state.day),
 )
 
 /** Pays back part or all of the loan. */
@@ -1200,4 +1310,5 @@ export const repayHere = banking((state, _portId, amount) =>
 )
 
 /** The most this player can borrow today. */
-export const loanLimitOf = (state: GameState): number => loanLimit(state)
+export const loanLimitOf = (state: GameState): number =>
+  hasSkill(state.career, 'creditworthy') ? loanLimit(state, TRUSTED_LOAN_SHARE) : loanLimit(state)

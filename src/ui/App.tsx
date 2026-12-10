@@ -40,6 +40,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     hearRumour,
     boardPassengers,
     takeErrand,
+    learnSkill,
     supplyErrand,
     store,
     take,
@@ -52,7 +53,13 @@ const GameView = ({ initial }: { initial: GameState }) => {
 
   return (
     <main className="themed-cursors fixed inset-0 overflow-hidden bg-stone-900" style={CURSORS}>
-      <MapScreen game={game} sea={sea} notice={notice} onEnterPort={sea.openPort} />
+      <MapScreen
+        game={game}
+        sea={sea}
+        notice={notice}
+        onEnterPort={sea.openPort}
+        onLearnSkill={learnSkill}
+      />
       {sea.isPortShown && portId && (
         <PortScreen
           game={game}

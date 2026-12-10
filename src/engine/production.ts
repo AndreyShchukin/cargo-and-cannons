@@ -167,7 +167,14 @@ export const runWorkshop = (workshop: Workshop, warehouse: Cargo): Cargo => {
 }
 
 /** One day passes for every workshop the player owns. */
-export const produceDay = (estate: Estate): { estate: Estate; made: ProductionReport } => {
+/**
+ * One day's work in every workshop. `bonus` is a share of extra output a
+ * skilled master gets out of the same raw stuff, as far as the warehouse holds it.
+ */
+export const produceDay = (
+  estate: Estate,
+  bonus = 0,
+): { estate: Estate; made: ProductionReport } => {
   let next = estate
   const made: ProductionReport = {}
   for (const workshopId of estate.workshops) {
@@ -176,8 +183,12 @@ export const produceDay = (estate: Estate): { estate: Estate; made: ProductionRe
     if (!warehouse) continue
     const output = dailyOutput(workshop, warehouse)
     if (output === 0) continue
-    made[workshopId] = output
-    next = withWarehouse(next, workshop.portId, runWorkshop(workshop, warehouse))
+    const worked = runWorkshop(workshop, warehouse)
+    const extra = Math.min(Math.floor(output * bonus), freeWarehouseSpace(worked))
+    made[workshopId] = output + extra
+    const lot = worked[workshop.output]
+    const stocked = extra > 0 ? { ...worked, [workshop.output]: addToLot(lot, extra, 0) } : worked
+    next = withWarehouse(next, workshop.portId, stocked)
   }
   return { estate: next, made }
 }

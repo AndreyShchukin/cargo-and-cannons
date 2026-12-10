@@ -53,8 +53,8 @@ export const assetsWorth = ({ bank, estate, ship, player }: Holdings): number =>
   cargoWorth(player.cargo)
 
 /** The most the bank will lend: half of what the player owns, less any loan already open. */
-export const loanLimit = (holdings: Holdings): number =>
-  holdings.bank.loan ? 0 : Math.max(0, Math.floor(assetsWorth(holdings) * LOAN_SHARE))
+export const loanLimit = (holdings: Holdings, share = LOAN_SHARE): number =>
+  holdings.bank.loan ? 0 : Math.max(0, Math.floor(assetsWorth(holdings) * share))
 
 /**
  * The bank collects an unpaid loan in the order the player was told:

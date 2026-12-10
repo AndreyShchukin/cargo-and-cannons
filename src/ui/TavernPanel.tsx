@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { OFFICER_ROLES, OFFICERS, SAILOR_HIRE_PRICE, type OfficerRole } from '../data/crew.ts'
+import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import { GOODS } from '../data/goods.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
@@ -18,7 +18,7 @@ import { NPCS } from '../data/fleet.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { distanceBetween } from '../engine/travel.ts'
 import { isHostile } from '../engine/reputation.ts'
-import { errandHere } from '../state/game.ts'
+import { errandHere, sailorPriceFor } from '../state/game.ts'
 import { errandName } from './useGame.ts'
 import { freeHoldSpace } from '../engine/trade.ts'
 import { RUMOUR_PRICE, sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
@@ -223,14 +223,14 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
           type="button"
           onClick={() => actions.hireSailors(1)}
           disabled={hirable < 1}
-          aria-label={`Найняти матроса за ${SAILOR_HIRE_PRICE}`}
+          aria-label={`Найняти матроса за ${sailorPriceFor(game)}`}
           className={SMALL_BUTTON}
         >
           +
         </button>
         <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-stone-500">
           по <Coin className="h-3.5 w-3.5" />
-          {SAILOR_HIRE_PRICE}
+          {sailorPriceFor(game)}
         </span>
         {isShort && hirable > 0 && (
           <button
