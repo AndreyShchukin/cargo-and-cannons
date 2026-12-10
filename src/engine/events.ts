@@ -108,13 +108,22 @@ const sickness = (voyager: Voyager, rng: Rng): SeaEvent | undefined => {
   return { kind: 'sickness', sick: Math.max(1, Math.round(sailors * between(rng, SICKNESS_SHARE))) }
 }
 
+/** Odds of the kind events against the usual, raised by the captain's skills. */
+export type SeaLuck = { wreck: number; fairWind: number }
+
+const PLAIN_LUCK: SeaLuck = { wreck: 1, fairWind: 1 }
+
 /** At most one thing happens at sea on a day; most days nothing does. */
-export const rollSeaEvent = (voyager: Voyager, rng: Rng): SeaEvent | undefined => {
+export const rollSeaEvent = (
+  voyager: Voyager,
+  rng: Rng,
+  luck: SeaLuck = PLAIN_LUCK,
+): SeaEvent | undefined => {
   const chances: [number, () => SeaEvent | undefined][] = [
     [stormChance(voyager.at), () => storm(voyager, rng)],
-    [WRECK_CHANCE, () => wreck(voyager, rng)],
+    [WRECK_CHANCE * luck.wreck, () => wreck(voyager, rng)],
     [sicknessChance(voyager.daysAtSea), () => sickness(voyager, rng)],
-    [FAIR_WIND_CHANCE, () => ({ kind: 'fair-wind' })],
+    [FAIR_WIND_CHANCE * luck.fairWind, () => ({ kind: 'fair-wind' })],
   ]
   let roll = rng()
   for (const [chance, happen] of chances) {

@@ -9,7 +9,6 @@ import {
   ordersAt,
   repairLimit,
   SHOTS,
-  tribute,
   type Battle,
   type Encounter,
   type Order,
@@ -20,7 +19,7 @@ import { prowessOf } from '../../engine/career.ts'
 import { chargesOf } from '../../engine/supplies.ts'
 import { RANGES, WANTED_DAYS, type Range } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
-import type { GameState } from '../../state/game.ts'
+import { tributeFor, type GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { Coin } from '../GoodIcon.tsx'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
@@ -128,7 +127,7 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   const spec = NPCS[encounter.foe]
   const isNavy = spec.kind === 'navy'
   const chance = fleeChance(encounter.foe, game.shipSpeed, game.crew, prowessOf(game.career))
-  const due = tribute(game.player)
+  const due = tributeFor(game)
   const crew = 'crew' in spec ? spec.crew : FOE_WORDS[spec.kind].they.toLowerCase()
   return (
     <>

@@ -38,3 +38,14 @@ export const isFriendly = (reputation: Reputation, stateId: StateId): boolean =>
 
 export const isHostile = (reputation: Reputation, stateId: StateId): boolean =>
   standingWith(reputation, stateId) < HOSTILE_BELOW
+
+/** Standing gained since `before` grows by `factor`; losses stay as they were. */
+export const boostGains = (before: Reputation, after: Reputation, factor: number): Reputation => {
+  if (factor === 1) return after
+  let next = after
+  for (const stateId of Object.keys(after) as StateId[]) {
+    const gain = standingWith(after, stateId) - standingWith(before, stateId)
+    if (gain > 0) next = changeStanding(next, stateId, Math.round(gain * (factor - 1)))
+  }
+  return next
+}

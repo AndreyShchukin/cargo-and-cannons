@@ -246,10 +246,16 @@ export const cargoValue = (cargo: Cargo): number =>
   GOOD_IDS.reduce((sum, goodId) => sum + cargo[goodId].quantity * cargo[goodId].averageCost, 0)
 
 /** The pirates' price for letting the ship pass. */
-export const tribute = (player: Player): number =>
-  Math.min(
-    TRIBUTE_CAP,
-    Math.max(TRIBUTE_FLOOR, Math.round(TRIBUTE_SHARE * (player.gold + cargoValue(player.cargo)))),
+export const tribute = (player: Player, factor = 1): number =>
+  Math.round(
+    factor *
+      Math.min(
+        TRIBUTE_CAP,
+        Math.max(
+          TRIBUTE_FLOOR,
+          Math.round(TRIBUTE_SHARE * (player.gold + cargoValue(player.cargo))),
+        ),
+      ),
   )
 
 /** Takes a share of every good in the hold. */
@@ -263,8 +269,8 @@ const takeCargo = (cargo: Cargo, share: number): Cargo =>
   ) as Cargo
 
 /** The tribute paid: gold first, then goods for whatever the purse cannot cover. */
-export const payTribute = (player: Player): Player => {
-  const due = tribute(player)
+export const payTribute = (player: Player, factor = 1): Player => {
+  const due = tribute(player, factor)
   if (player.gold >= due) return { ...player, gold: player.gold - due }
   const value = cargoValue(player.cargo)
   const share = value > 0 ? Math.min(1, (due - player.gold) / value) : 0
