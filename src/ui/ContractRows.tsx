@@ -5,7 +5,7 @@ import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { PORT_FROM, PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import type { Errand } from '../engine/errands.ts'
-import type { Passage } from '../engine/passengers.ts'
+import { standingFor, type Passage } from '../engine/passengers.ts'
 import { distanceBetween } from '../engine/travel.ts'
 import { formatAmount, formatDays, formatPeople } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
@@ -37,6 +37,7 @@ export const PassageRow = ({ passage, day, isAboard = false, action }: PassageRo
           {formatPeople(passage.count)}
           {isAboard ? ', на борту' : ''} ·{' '}
           {isLate ? `запізнення ${formatDays(-daysLeft)}` : formatDays(daysLeft)}
+          {isLate ? '' : ` · репутація +${standingFor(passage)}`}
         </p>
       </div>
       <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-stone-800 tabular-nums">

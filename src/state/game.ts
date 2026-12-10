@@ -79,6 +79,7 @@ import {
 } from '../engine/reputation.ts'
 import {
   boardPassengers,
+  creditFares,
   landPassengers,
   passengersIn,
   type FarePaid,
@@ -1184,7 +1185,11 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
         : { player: rest.player, paid: [] }
     const handed =
       voyage.destination.kind === 'port'
-        ? deliverErrands(landed.player, rest.reputation, voyage.destination.portId)
+        ? deliverErrands(
+            landed.player,
+            creditFares(rest.reputation, landed.paid),
+            voyage.destination.portId,
+          )
         : { player: landed.player, reputation: rest.reputation, results: [] }
     // Ashore the sick are nursed back to health at once.
     const nursed = isHome ? recoverAll(rest.crew) : rest.crew

@@ -1,7 +1,9 @@
 import { PORT_POSITIONS } from '../data/map.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { PORT_STATE } from '../data/states.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { findSeaPath } from './navigation.ts'
+import { changeStanding, type Reputation } from './reputation.ts'
 import { createRng } from './rng.ts'
 import { freeHoldSpace, type Player } from './trade.ts'
 
@@ -23,6 +25,15 @@ export const LATE_CUT_PER_DAY = 0.1
 /** Even very late travellers pay this share of the fare. */
 export const LATE_FLOOR = 0.3
 
+/**
+ * Standing gained with the destination's country for bringing a group in on
+ * time: word spreads that the captain keeps his promises. A big group counts
+ * a little more. Late arrivals earn the fare only.
+ */
+export const STANDING_PER_GROUP = 1
+export const BIG_GROUP = 6
+export const STANDING_BIG_GROUP = 2
+
 /** A group of travellers with one destination, one fare and one deadline. */
 export type Passage = {
   /** The port, day and table they were met at, so the same group never boards twice. */
@@ -36,7 +47,11 @@ export type Passage = {
 }
 
 /** A fare paid on arrival: by whom, how much, and how many days late. */
-export type FarePaid = { passage: Passage; paid: number; daysLate: number }
+export type FarePaid = { passage: Passage; paid: number; daysLate: number; standing: number }
+
+/** Standing a group earns with its port's country arriving `daysLate` days late. */
+export const standingFor = (passage: Pick<Passage, 'count'>, daysLate = 0): number =>
+  daysLate > 0 ? 0 : passage.count >= BIG_GROUP ? STANDING_BIG_GROUP : STANDING_PER_GROUP
 
 export type PassageError = 'no-such-offer' | 'already-aboard' | 'not-enough-hold-space'
 
@@ -113,12 +128,21 @@ export const landPassengers = (
   const aboard = player.passengers ?? []
   const landing = aboard.filter((passage) => passage.to === portId)
   if (landing.length === 0) return { player, paid: [] }
-  const paid = landing.map((passage) => ({
-    passage,
-    paid: fareOn(passage, day),
-    daysLate: Math.max(0, day - passage.dueDay),
-  }))
+  const paid = landing.map((passage) => {
+    const daysLate = Math.max(0, day - passage.dueDay)
+    return { passage, paid: fareOn(passage, day), daysLate, standing: standingFor(passage, daysLate) }
+  })
   const gold = paid.reduce((sum, each) => sum + each.paid, player.gold)
   const passengers = aboard.filter((passage) => passage.to !== portId)
   return { player: { ...player, gold, passengers }, paid }
 }
+
+/** The good word landed travellers spread with their port's country. */
+export const creditFares = (reputation: Reputation, paid: readonly FarePaid[]): Reputation =>
+  paid.reduce(
+    (standing, each) =>
+      each.standing > 0
+        ? changeStanding(standing, PORT_STATE[each.passage.to], each.standing)
+        : standing,
+    reputation,
+  )

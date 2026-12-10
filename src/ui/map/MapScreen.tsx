@@ -1,7 +1,7 @@
 import { ConvoysCard, type ConvoyActions } from '../ConvoyPanel.tsx'
 import { convoySightings } from './fleetView.ts'
 import type { SkillId } from '../../data/skills.ts'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { PortId } from '../../data/ports.ts'
 import {
   dockedPort,
@@ -34,6 +34,7 @@ import { NpcTooltip } from './NpcTooltip.tsx'
 import { AttackPrompt } from './AttackPrompt.tsx'
 import type { NpcId } from '../../data/fleet.ts'
 import { SeaEventCard } from './SeaEventCard.tsx'
+import { SeaEventToast } from './SeaEventToast.tsx'
 import { ErrandsCard } from './ErrandsCard.tsx'
 import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -123,6 +124,12 @@ export const MapScreen = ({
     : undefined
 
   const [attackTarget, setAttackTarget] = useState<NpcId | undefined>(undefined)
+  // A ship picked out on the map stops the clock until her card is closed.
+  const { holdClock } = sea
+  useEffect(() => {
+    holdClock(attackTarget !== undefined)
+    return () => holdClock(false)
+  }, [attackTarget, holdClock])
 
   const choose = (destination: Location) => {
     if (currentPortId) {
@@ -258,6 +265,14 @@ export const MapScreen = ({
             setSelected(undefined)
             sea.attack(attackTarget, midDay)
           }}
+        />
+      )}
+      {sea.luckyEvent && !sea.event && !game.encounter && (
+        <SeaEventToast
+          key={sea.luckyEvent.seq}
+          event={sea.luckyEvent.event}
+          shipType={game.ship.type}
+          onClose={sea.dismissLuckyEvent}
         />
       )}
       {sea.event && <SeaEventCard event={sea.event} shipType={game.ship.type} onClose={sea.dismissEvent} />}

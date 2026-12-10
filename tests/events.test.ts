@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import {
+  isLuckyEvent,
   applySeaEvent,
   isStormyWaters,
   rollSeaEvent,
@@ -127,5 +128,14 @@ describe('events on a real voyage', () => {
     if (!outcome.ok) throw new Error(outcome.error)
     expect(outcome.state.daysAtSea).toBe(0)
     expect(outcome.state.run).toBe(1)
+  })
+})
+
+describe('lucky events', () => {
+  it('shows only good luck in passing; storms and sickness still stop the voyage', () => {
+    expect(isLuckyEvent({ kind: 'fair-wind' })).toBe(true)
+    expect(isLuckyEvent({ kind: 'wreck', gold: 40 })).toBe(true)
+    expect(isLuckyEvent({ kind: 'storm', hullLost: 5 })).toBe(false)
+    expect(isLuckyEvent({ kind: 'sickness', sick: 2 })).toBe(false)
   })
 })
