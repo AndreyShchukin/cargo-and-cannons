@@ -12,6 +12,8 @@ import {
   setStandingOrder,
   stewardIn,
   stewardInTavern,
+  stewardSellLimit,
+  unitSellPrice,
   type Steward,
 } from '../src/engine/stewards.ts'
 import { addToLot, createPlayer, type Player } from '../src/engine/trade.ts'
@@ -120,6 +122,32 @@ describe('a steward at work', () => {
     expect(takings).toBeGreaterThan(0)
     expect(report?.sent).toBe(Math.floor((takings - STEWARDS[3].wage) * (1 - STEWARD_BANK_FEE)))
     expect(day.bank.deposit).toBe(report?.sent)
+  })
+
+  it('keeps up with a big workshop: sells all it makes while the price holds', () => {
+    // Owner's report: an L3 distillery makes 20 brandy a day; a 15-a-day cap let it pile up.
+    const owned = buyWorkshop({ ...withWarehouse(), portId: 'gdansk', workshopId: 'distillery' })
+    if (!owned.ok) throw new Error(owned.error)
+    const warehouse = owned.estate.warehouses.gdansk
+    if (!warehouse) throw new Error('no warehouse')
+    const estate: Estate = {
+      ...owned.estate,
+      workshopLevels: { distillery: 3 },
+      warehouseLevels: { gdansk: 3 },
+      warehouses: { gdansk: { ...warehouse, brandy: addToLot(warehouse.brandy, 150, 0) } },
+    }
+    expect(stewardSellLimit(estate, 'gdansk', 'brandy')).toBe(20)
+    expect(stewardSellLimit(estate, 'gdansk', 'brandy', 0.2)).toBe(24)
+    expect(stewardSellLimit(estate, 'gdansk', 'wine')).toBe(STEWARD_SELL_LIMIT)
+    const market = createMarket()
+    const price = unitSellPrice(market, 'gdansk', 'brandy')
+    const order = { mode: 'sell', price: price - 3, keep: 100 } as const
+    const day = runStewards(placed(estate, steward({ brandy: order })), market, createBank(), 1)
+    expect(day.estate.warehouses.gdansk?.brandy.quantity).toBe(130)
+    // Below his floor he does not sell at all.
+    const high = { ...order, price: price + 1 }
+    const idle = runStewards(placed(estate, steward({ brandy: high })), market, createBank(), 1)
+    expect(idle.estate.warehouses.gdansk?.brandy.quantity).toBe(150)
   })
 
   it('a light-fingered clerk keeps a share of the takings', () => {

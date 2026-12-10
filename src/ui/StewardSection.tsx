@@ -14,6 +14,7 @@ import {
   stewardAdvance,
   stewardIn,
   stewardInTavern,
+  stewardSellLimit,
   unitBuyPrice,
   unitSellPrice,
   type Deal,
@@ -21,6 +22,7 @@ import {
   type Steward,
 } from '../engine/stewards.ts'
 import type { GameState } from '../state/game.ts'
+import { MASTER_CRAFT_BONUS, hasSkill } from '../engine/career.ts'
 import { formatAmount, formatDucats } from './format.ts'
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`
@@ -101,7 +103,8 @@ export const TavernSteward = ({ game, portId, onHire }: TavernStewardProps) => {
           </p>
           <p className="text-sm text-stone-600">{skillLine(candidate.skill)}.</p>
           <p className="text-xs text-stone-500">
-            Сам купуватиме сировину, продаватиме вироби (до {STEWARD_SELL_LIMIT} од. на день, бере{' '}
+            Сам купуватиме сировину, продаватиме вироби (до {STEWARD_SELL_LIMIT} од. на день або
+            скільки зробить майстерня, бере{' '}
             {percent(game.estate.perks?.commission ?? STEWARD_COMMISSION)} з продажів), збиратиме
             оренду й відсилатиме гроші в банк, поки ти в морі.
           </p>
@@ -160,6 +163,7 @@ export const StewardSection = ({ game, portId, actions }: StewardSectionProps) =
       </section>
     )
   }
+  const craftBonus = hasSkill(game.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0
   const goods = [
     ...new Set([
       ...goodsToManage(game.estate, portId),
@@ -213,6 +217,7 @@ export const StewardSection = ({ game, portId, actions }: StewardSectionProps) =
               order={steward.orders[goodId]}
               buyPrice={unitBuyPrice(game.market, portId, goodId)}
               sellPrice={unitSellPrice(game.market, portId, goodId)}
+              sellLimit={stewardSellLimit(game.estate, portId, goodId, craftBonus)}
               onChange={(order) => actions.setOrder(goodId, order)}
             />
           ))}
@@ -227,6 +232,7 @@ type OrderCardProps = {
   order: StandingOrder | undefined
   buyPrice: number
   sellPrice: number
+  sellLimit: number
   onChange: (order: StandingOrder | undefined) => void
 }
 
@@ -237,7 +243,7 @@ const MODES = [
 ] as const
 
 /** One good's standing order: leave it, keep it stocked, or sell the surplus. */
-const OrderCard = ({ goodId, order, buyPrice, sellPrice, onChange }: OrderCardProps) => {
+const OrderCard = ({ goodId, order, buyPrice, sellPrice, sellLimit, onChange }: OrderCardProps) => {
   const mode = order?.mode ?? 'none'
   const pick = (next: (typeof MODES)[number][0]) => {
     if (next === 'none') onChange(undefined)
@@ -279,6 +285,13 @@ const OrderCard = ({ goodId, order, buyPrice, sellPrice, onChange }: OrderCardPr
         ))}
       </div>
       {order && <OrderFields key={order.mode} order={order} onChange={onChange} />}
+      {order && (
+        <p className="text-xs text-stone-500">
+          {order.mode === 'sell'
+            ? `Щодня продає все понад ${formatAmount(order.keep)} од., до ${formatAmount(sellLimit)} од. на день, поки ціна «продати» не нижча за ${formatAmount(order.price)}.`
+            : `Щодня докуповує до ${formatAmount(order.keep)} од., поки ціна «купити» не вища за ${formatAmount(order.price)}.`}
+        </p>
+      )}
     </article>
   )
 }
@@ -292,9 +305,11 @@ const OrderFields = ({
 }) => {
   const [price, setPrice] = useState(String(order.price))
   const [keep, setKeep] = useState(String(order.keep))
-  const commit = () => {
-    const nextPrice = Number(price)
-    const nextKeep = Number(keep)
+  // Saved as typed, so an order is never lost when the panel closes before the field blurs.
+  const commit = (nextPriceText: string, nextKeepText: string) => {
+    if (nextPriceText.trim() === '' || nextKeepText.trim() === '') return
+    const nextPrice = Number(nextPriceText)
+    const nextKeep = Number(nextKeepText)
     if (!Number.isFinite(nextPrice) || !Number.isFinite(nextKeep)) return
     onChange({ ...order, price: nextPrice, keep: nextKeep })
   }
@@ -308,20 +323,24 @@ const OrderFields = ({
           min={1}
           inputMode="numeric"
           value={price}
-          onChange={(event) => setPrice(event.target.value)}
-          onBlur={commit}
+          onChange={(event) => {
+            setPrice(event.target.value)
+            commit(event.target.value, keep)
+          }}
           className={`h-9 ${INK_INPUT}`}
         />
       </label>
       <label className="flex flex-col gap-1">
-        {isBuy ? 'Тримати на складі' : 'Лишати на складі'}
+        {isBuy ? 'Тримати на складі' : 'Не продавати останні'}
         <input
           type="number"
           min={0}
           inputMode="numeric"
           value={keep}
-          onChange={(event) => setKeep(event.target.value)}
-          onBlur={commit}
+          onChange={(event) => {
+            setKeep(event.target.value)
+            commit(price, event.target.value)
+          }}
           className={`h-9 ${INK_INPUT}`}
         />
       </label>
