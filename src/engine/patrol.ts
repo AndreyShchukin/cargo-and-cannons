@@ -42,6 +42,9 @@ const weightOf = (id: NpcId): number => {
   return Math.sqrt(arms.cannons * 4 + arms.crew / 2 + SHIP_TYPES[NPCS[id].type].hull / 4)
 }
 
+/** A pirate's fighting weight, for convoy ships that meet her. */
+export const pirateWeight = (id: NpcId): number => weightOf(id)
+
 /** Chance the warship wins against the pirate. */
 export const navyOdds = (navy: NpcId, pirate: NpcId): number => {
   const ours = weightOf(navy)

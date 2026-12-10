@@ -66,3 +66,18 @@ export const CONVOY_CAPTAIN_NAMES = {
 
 /** Most ports on one convoy's round. */
 export const MAX_ROUTE_STOPS = 4
+
+/** Miles within which a pirate notices a convoy ship at sea. */
+export const RAID_SIGHT = 60
+
+/** Chance a pirate in sight goes after a convoy ship on a given day. */
+export const RAID_CHANCE = 0.35
+
+/** Days a convoy ship sails unmolested after a meeting with pirates. */
+export const RAID_QUIET_DAYS = 20
+
+/** Share of her timbers a ship loses in a fight she wins, and in one she loses. */
+export const RAID_HULL_LOSS = { won: 0.1, lost: 0.25 } as const
+
+/** The captain has the ship mended in port once her hull falls below this share. */
+export const CONVOY_REPAIR_BELOW = 0.7

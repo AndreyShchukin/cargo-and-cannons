@@ -5,6 +5,11 @@ import {
   CONVOY_LOG_LENGTH,
   CONVOY_PORT_DAYS,
   CONVOY_PROFIT_SHARE,
+  CONVOY_REPAIR_BELOW,
+  RAID_CHANCE,
+  RAID_HULL_LOSS,
+  RAID_QUIET_DAYS,
+  RAID_SIGHT,
   CONVOY_UNPAID_DAYS,
   DEFAULT_SELL_MARGIN,
   MAX_CONVOYS,
@@ -20,7 +25,18 @@ import { setStock, unitPrice, type MarketState } from './market.ts'
 import { freeWarehouseSpace, warehouseCapacityIn, type Estate } from './production.ts'
 import { findSeaPath } from './navigation.ts'
 import { createRng } from './rng.ts'
-import { createShip, dailyUpkeep, tradeInValue, type OwnedShip, type Yard } from './shipyard.ts'
+import {
+  createShip,
+  dailyUpkeep,
+  repairCost,
+  tradeInValue,
+  type OwnedShip,
+  type Yard,
+} from './shipyard.ts'
+import { NPCS, type NpcId } from '../data/fleet.ts'
+import type { Fleet } from './fleet.ts'
+import { pirateWeight } from './patrol.ts'
+import { distanceBetween } from './travel.ts'
 import {
   TRADE_SPREAD,
   addToLot,
@@ -54,10 +70,20 @@ export type ConvoyCaptain = { name: string; skill: ConvoySkill }
 export type ConvoyDeal = { goodId: GoodId; units: number; ducats: number }
 
 /** Why a call in port went worse than it might. */
-export type ConvoyNote = 'no-gold' | 'unpaid' | 'quit' | 'no-path'
+export type ConvoyNote =
+  | 'no-gold'
+  | 'unpaid'
+  | 'quit'
+  | 'no-path'
+  | 'escaped'
+  | 'beat-pirates'
+  | 'robbed'
+  | 'repaired'
 
 export type ConvoyLogEntry = {
   day: number
+  /** The pirate she met at sea, if this entry is about a raid. */
+  pirate?: NpcId
   port?: PortId
   sold: readonly ConvoyDeal[]
   bought: readonly ConvoyDeal[]
@@ -98,6 +124,8 @@ export type Convoy = {
   earned: number
   /** Day the player bought her. */
   since: number
+  /** No pirate goes after her before this day. */
+  quietUntil?: number
 }
 
 export type Convoys = readonly Convoy[]
@@ -110,6 +138,7 @@ export type ConvoyError =
   | 'nobody-here'
   | 'has-captain'
   | 'cargo-aboard'
+  | 'no-gun-ports'
 
 export const convoysOf = (convoys: Convoys | undefined): Convoys => convoys ?? []
 
@@ -525,6 +554,12 @@ const quitEntry = (day: number, port: PortId | undefined): ConvoyLogEntry => ({
   note: 'quit',
 })
 
+export type ConvoyRaid = {
+  id: string
+  pirate: NpcId
+  outcome: 'escaped' | 'beat-pirates' | 'robbed'
+}
+
 export type ConvoysDay = {
   convoys: Convoys
   market: MarketState
@@ -532,6 +567,8 @@ export type ConvoysDay = {
   estate: Estate
   /** Ships whose captain walked off unpaid today. */
   quit: string[]
+  /** Pirates who went after a convoy ship today, and how it ended. */
+  raids: ConvoyRaid[]
 }
 
 /** One ship's day under her captain: lie in port, trade, or sail on and arrive. */
@@ -543,7 +580,8 @@ const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day
   const stop = route.stops[convoy.next % route.stops.length]
   if (!stop) return same
   const call = (docked: Convoy): Day => {
-    const done = tradeAt(docked, stop, world.market, world.player, world.estate, day)
+    const mended = mendInPort(docked, world.player, day)
+    const done = tradeAt(mended.convoy, stop, world.market, mended.player, world.estate, day)
     const next = (convoy.next + 1) % route.stops.length
     const { entry, ...rest } = done
     return {
@@ -575,6 +613,46 @@ const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day
   return call({ ...arrived, at: PORT_POSITIONS[stop.port], port: stop.port })
 }
 
+/**
+ * In port the captain has a battered hull mended, if the purse can pay, and
+ * signs on men to replace those lost.
+ */
+const mendInPort = (
+  convoy: Convoy,
+  player: Player,
+  day: number,
+): { convoy: Convoy; player: Player } => {
+  let next = convoy
+  let gold = player.gold
+  const crew = convoyCrew(convoy.ship.type)
+  if (next.sailors < crew) {
+    const cost = (crew - next.sailors) * SAILOR_HIRE_COST
+    if (gold >= cost) {
+      gold -= cost
+      next = { ...next, sailors: crew }
+    }
+  }
+  const maxHull = SHIP_TYPES[convoy.ship.type].hull
+  if (next.ship.hull < maxHull * CONVOY_REPAIR_BELOW) {
+    const cost = repairCost(next.ship)
+    if (gold >= cost) {
+      gold -= cost
+      next = withLog(
+        { ...next, ship: { ...next.ship, hull: maxHull }, earned: next.earned - cost },
+        {
+          day,
+          ...(next.port && { port: next.port }),
+          sold: [],
+          bought: [],
+          profit: -cost,
+          note: 'repaired',
+        },
+      )
+    }
+  }
+  return { convoy: next, player: { ...player, gold } }
+}
+
 /** A day for every convoy: pay its people, then let each captain about his business. */
 export const runConvoys = (
   convoys: Convoys | undefined,
@@ -582,17 +660,95 @@ export const runConvoys = (
   player: Player,
   estate: Estate,
   day: number,
+  fleet: Fleet = [],
 ): ConvoysDay => {
   let world: Omit<Day, 'convoy'> = { market, player, estate }
   const quit: string[] = []
-  const after = convoysOf(convoys).map((convoy) => {
+  const raids: ConvoyRaid[] = []
+  const after = convoysOf(convoys).map((convoy, index) => {
     const paid = payConvoy(convoy, world.player, day)
     if (convoy.captain && !paid.convoy.captain) quit.push(convoy.id)
     const { convoy: done, ...rest } = convoyDay(paid.convoy, { ...world, player: paid.player }, day)
     world = rest
-    return done
+    const raided = raid(done, fleet, day, index)
+    if (raided.raid) raids.push(raided.raid)
+    return raided.convoy
   })
-  return { convoys: after, ...world, quit }
+  return { convoys: after, ...world, quit, raids }
+}
+
+/** Her fighting weight, the same measure as the navies' and pirates': guns, men and timbers. */
+export const convoyWeight = (convoy: Convoy): number =>
+  Math.sqrt(convoy.ship.cannons * 4 + convoy.sailors / 2 + convoy.ship.hull / 4)
+
+/** Chance she shows a pirate her heels: a fast ship gets away from a slow corsair. */
+export const escapeChance = (convoy: Convoy, pirate: NpcId): number =>
+  Math.min(0.8, Math.max(0.15, 0.5 + (convoySpeed(convoy) - NPCS[pirate].speed) / 100))
+
+/** Chance she beats off a pirate who caught her. */
+export const fightChance = (convoy: Convoy, pirate: NpcId): number => {
+  const ours = convoyWeight(convoy)
+  return ours / (ours + pirateWeight(pirate))
+}
+
+/**
+ * A pirate in sight may go after a convoy ship at sea. She runs if she can;
+ * caught, she fights. Beaten, she loses her cargo, men and timbers, never the ship.
+ */
+const raid = (
+  convoy: Convoy,
+  fleet: Fleet,
+  day: number,
+  index: number,
+): { convoy: Convoy; raid?: ConvoyRaid } => {
+  if (!convoy.course || !convoy.captain || day < (convoy.quietUntil ?? 0)) return { convoy }
+  const random = createRng(day * 7537 + index * 104_651 + 59)
+  const pirate = fleet.find(
+    (ship) =>
+      NPCS[ship.id].kind === 'pirate' &&
+      ship.chase?.target !== 'player' &&
+      ship.restDays === 0 &&
+      distanceBetween(ship.at, convoy.at) <= RAID_SIGHT,
+  )
+  if (!pirate || random() >= RAID_CHANCE) return { convoy }
+  const quiet = { ...convoy, quietUntil: day + RAID_QUIET_DAYS }
+  const maxHull = SHIP_TYPES[convoy.ship.type].hull
+  const lostValue = Math.round(
+    GOOD_IDS.reduce(
+      (sum, goodId) =>
+        sum + (convoy.cargo[goodId]?.quantity ?? 0) * (convoy.cargo[goodId]?.averageCost ?? 0),
+      0,
+    ),
+  )
+  const entry = (outcome: ConvoyRaid['outcome']): ConvoyLogEntry => ({
+    day,
+    pirate: pirate.id,
+    sold: [],
+    bought: [],
+    profit: outcome === 'robbed' ? -lostValue : 0,
+    note: outcome,
+  })
+  const done = (next: Convoy, outcome: ConvoyRaid['outcome']) => ({
+    convoy: withLog(next, entry(outcome)),
+    raid: { id: convoy.id, pirate: pirate.id, outcome },
+  })
+  if (random() < escapeChance(convoy, pirate.id)) return done(quiet, 'escaped')
+  if (random() < fightChance(convoy, pirate.id)) {
+    const hull = Math.max(1, Math.round(convoy.ship.hull - maxHull * RAID_HULL_LOSS.won))
+    return done({ ...quiet, ship: { ...convoy.ship, hull } }, 'beat-pirates')
+  }
+  const hull = Math.max(1, Math.round(convoy.ship.hull - maxHull * RAID_HULL_LOSS.lost))
+  const lostMen = Math.min(convoy.sailors - 1, 1 + Math.floor(random() * 3))
+  return done(
+    {
+      ...quiet,
+      ship: { ...convoy.ship, hull },
+      cargo: {},
+      earned: convoy.earned - lostValue,
+      sailors: convoy.sailors - Math.max(0, lostMen),
+    },
+    'robbed',
+  )
 }
 
 /** Ducats she made over the last `days` days, from her log and her daily cost. */
@@ -600,3 +756,31 @@ export const recentProfit = (convoy: Convoy, today: number, days: number): numbe
   convoy.log
     .filter((entry) => entry.day > today - days)
     .reduce((sum, entry) => sum + entry.profit, 0)
+
+export type ArmConvoyResult =
+  | { ok: true; convoys: Convoys; player: Player }
+  | { ok: false; error: ConvoyError }
+
+/** Buys cannons for a convoy ship lying in this port, as many as her gun ports take. */
+export const armConvoy = (
+  convoys: Convoys | undefined,
+  player: Player,
+  id: string,
+  portId: PortId,
+  quantity: number,
+  price: number,
+): ArmConvoyResult => {
+  const convoy = convoysOf(convoys).find((other) => other.id === id)
+  if (!convoy || convoy.port !== portId || convoy.course)
+    return { ok: false, error: 'no-ship-here' }
+  if (convoy.ship.cannons + quantity > SHIP_TYPES[convoy.ship.type].gunPorts)
+    return { ok: false, error: 'no-gun-ports' }
+  const cost = price * quantity
+  if (player.gold < cost) return { ok: false, error: 'not-enough-gold' }
+  const armed = { ...convoy, ship: { ...convoy.ship, cannons: convoy.ship.cannons + quantity } }
+  return {
+    ok: true,
+    convoys: replace(convoysOf(convoys), armed),
+    player: { ...player, gold: player.gold - cost },
+  }
+}

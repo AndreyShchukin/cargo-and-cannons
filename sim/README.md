@@ -7,6 +7,8 @@ npx vitest run --config sim/vitest.config.ts sim/run.sim.ts --silent=false     #
 npx vitest run --config sim/vitest.config.ts sim/extra.sim.ts --silent=false   # ducats a day per ship type; idle workshops
 npx vitest run --config sim/vitest.config.ts sim/battle.sim.ts --silent=false  # battle odds: ship x pirate x tactic
 npx vitest run --config sim/vitest.config.ts sim/legs.sim.ts --silent=false    # best cargo for every pair of ports
+npx vitest run --config sim/vitest.config.ts sim/convoy.sim.ts --silent=false  # convoy income per route (TYPES=hoy,fluyt GUNS=0)
+npx vitest run --config sim/vitest.config.ts sim/towns.sim.ts --silent=false   # how fast towns grow with deliveries
 ```
 
 `run.sim.ts` takes `SEEDS`, `DAYS` and `POL` (a JSON list of policies, see `Policy` in `bot.ts`) from the environment.

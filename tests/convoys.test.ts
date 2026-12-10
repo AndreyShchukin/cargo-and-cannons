@@ -5,6 +5,8 @@ import {
   buyConvoyShip,
   convoyCaptainInTavern,
   convoyLoad,
+  escapeChance,
+  fightChance,
   hireConvoyCaptain,
   idleConvoyIn,
   runConvoys,
@@ -16,6 +18,7 @@ import {
 import { createMarket } from '../src/engine/market.ts'
 import { emptyCargo } from '../src/engine/trade.ts'
 import {
+  armConvoyHere,
   buyConvoyShipHere,
   createGame,
   hireConvoyCaptainHere,
@@ -236,5 +239,48 @@ describe('warehouses on the route', () => {
       if (last?.port && last.day === game.day && calls.at(-1) !== last.port) calls.push(last.port)
     }
     expect(calls.slice(0, 4)).toEqual(['gdansk', 'lubeck', 'bergen', 'gdansk'])
+  })
+})
+
+describe('pirates and convoys', () => {
+  const docked = () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    return { game, convoy }
+  }
+
+  it('a faster ship runs more often, and guns win more fights', () => {
+    const { convoy } = docked()
+    const armed = { ...convoy, ship: { ...convoy.ship, cannons: 4 } }
+    expect(fightChance(armed, 'sale-rover')).toBeGreaterThan(fightChance(convoy, 'sale-rover'))
+    expect(escapeChance(convoy, 'sale-rover')).toBeGreaterThanOrEqual(0.15)
+    expect(escapeChance(convoy, 'sale-rover')).toBeLessThanOrEqual(0.8)
+  })
+
+  it('a pirate alongside sooner or later goes after a ship at sea', () => {
+    const { game, convoy } = docked()
+    const pirate = game.fleet.find((ship) => ship.id === 'sale-rover')
+    if (!pirate) throw new Error('no pirate')
+    const atSea = {
+      ...convoy,
+      course: { path: { points: [pirate.at, pirate.at], distance: 1000 }, sailed: 0 },
+      at: pirate.at,
+    }
+    const fleet = [{ ...pirate, restDays: 0 }]
+    const raided = Array.from({ length: 30 }, (_, day) =>
+      runConvoys([atSea], game.market, game.player, game.estate, 100 + day, fleet),
+    ).filter((day) => day.raids.length > 0)
+    expect(raided.length).toBeGreaterThan(0)
+    const robbed = raided.find((day) => day.raids[0]?.outcome === 'robbed')
+    if (robbed) expect(convoyLoad(robbed.convoys[0]?.cargo ?? {})).toBe(0)
+  })
+
+  it('cannons can be mounted while she lies in the player’s port', () => {
+    const { game, convoy } = docked()
+    const armed = armConvoyHere(game, convoy.id, 2)
+    if (!armed.ok) throw new Error(armed.error)
+    expect(armed.state.convoys?.[0]?.ship.cannons).toBe(2)
+    expect(armConvoyHere(armed.state, convoy.id, 99).ok).toBe(false)
   })
 })

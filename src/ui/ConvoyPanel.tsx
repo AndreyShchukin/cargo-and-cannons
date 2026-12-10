@@ -1,3 +1,4 @@
+import { NPCS } from '../data/fleet.ts'
 import { useState } from 'react'
 import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS, MAX_ROUTE_STOPS } from '../data/convoys.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
@@ -17,11 +18,12 @@ import {
   simpleRoute,
   type Convoy,
   type ConvoyLogEntry,
+  type ConvoyNote,
   type ConvoyRoute,
   type RouteStop,
 } from '../engine/convoys.ts'
 import { milesLeft } from '../engine/voyage.ts'
-import type { GameState } from '../state/game.ts'
+import { cannonPriceFor, type GameState } from '../state/game.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
 import {
@@ -37,6 +39,7 @@ export type ConvoyActions = {
   hire: () => void
   setRoute: (id: string, route: ConvoyRoute | undefined) => void
   sell: (id: string) => void
+  arm: (id: string) => void
 }
 
 const CARD = 'flex flex-col gap-2 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
@@ -131,10 +134,18 @@ const NOTE_TEXT = {
   unpaid: 'людям не заплатили',
   quit: 'капітан пішов, бо не платили',
   'no-path': 'не знайшов шляху морем',
-} as const
+  escaped: 'утік від піратів',
+  'beat-pirates': 'відбився від піратів',
+  robbed: 'пірати забрали весь вантаж',
+  repaired: 'полагодив корпус на верфі',
+} as const satisfies Record<ConvoyNote, string>
 
 const logLine = (entry: ConvoyLogEntry): string => {
-  const where = entry.port ? `${PORTS[entry.port].name}: ` : ''
+  const where = entry.pirate
+    ? `У морі, ${NPCS[entry.pirate].name}: `
+    : entry.port
+      ? `${PORTS[entry.port].name}: `
+      : ''
   const parts = [
     entry.sold.length > 0 ? `продав ${dealsText(entry.sold)}` : '',
     entry.bought.length > 0 ? `купив ${dealsText(entry.bought)}` : '',
@@ -201,6 +212,9 @@ const ConvoyEntry = ({
   const month = recentProfit(convoy, game.day, 30)
   const here = game.location.kind === 'port' ? game.location.portId : undefined
   const canSell = here !== undefined && convoy.port === here && !convoy.course
+  const spec = SHIP_TYPES[convoy.ship.type]
+  const hullShare = convoy.ship.hull / spec.hull
+  const canArm = canSell && convoy.ship.cannons < spec.gunPorts
   return (
     <article className={CARD}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -216,6 +230,11 @@ const ConvoyEntry = ({
       </header>
       <p className="text-sm text-stone-800">{statusOf(convoy)}</p>
       <p className="text-xs text-stone-600">{cargoText(convoy)}</p>
+      <p className="text-xs text-stone-600 tabular-nums">
+        Корпус{' '}
+        <span className={hullShare < 0.5 ? LOSS_TEXT : ''}>{Math.round(hullShare * 100)}%</span> ·
+        гармат {convoy.ship.cannons}/{spec.gunPorts} · матросів {convoy.sailors}
+      </p>
       <p className="text-xs text-stone-600 tabular-nums">
         За 30 днів:{' '}
         <span className={month >= 0 ? GAIN_TEXT : LOSS_TEXT}>{formatSignedDucats(month)}</span> ·
@@ -264,6 +283,18 @@ const ConvoyEntry = ({
             ))}
           </ol>
         </details>
+      )}
+      {canArm && (
+        <button
+          type="button"
+          onClick={() => actions.arm(convoy.id)}
+          disabled={game.player.gold < cannonPriceFor(game)}
+          className={`inline-flex items-center gap-1 self-start whitespace-nowrap ${INK_BUTTON}`}
+        >
+          + Гармата
+          <Coin className="h-4 w-4" />
+          {formatAmount(cannonPriceFor(game))}
+        </button>
       )}
       {canSell && (
         <button
