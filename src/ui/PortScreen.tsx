@@ -24,6 +24,7 @@ import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
 import { BankPanel, type BankActions } from './BankPanel.tsx'
+import type { StewardActions } from './StewardSection.tsx'
 import { hasBank } from '../data/bank.ts'
 
 type PortScreenProps = {
@@ -48,6 +49,7 @@ type PortScreenProps = {
   onSupplyErrand: (id: string) => void
   crewActions: CrewActions
   bankActions: BankActions
+  stewardActions: StewardActions
   onBuyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void

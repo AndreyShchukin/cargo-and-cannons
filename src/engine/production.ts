@@ -15,6 +15,7 @@ import {
 } from '../data/workshops.ts'
 import { buyCost, sellRevenue, type PortStocks } from './market.ts'
 import type { Holdings } from './realEstate.ts'
+import type { Stewards } from './stewards.ts'
 import {
   TRADE_SPREAD,
   addToLot,
@@ -43,6 +44,8 @@ export type Estate = {
   rebuilding?: Partial<Record<WorkshopId, number>>
   /** Rented houses and land the player owns in towns. */
   holdings?: Holdings
+  /** Stewards hired to run the player's holdings, one per town. */
+  stewards?: Stewards
 }
 
 export type UpgradeWorkshopError =

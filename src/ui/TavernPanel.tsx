@@ -26,6 +26,7 @@ import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDays, formatPeople, formatPercent, formatPrice } from './format.ts'
 import { Coin, GoodIcon } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
+import { TavernSteward, type StewardActions } from './StewardSection.tsx'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
 /** What the player can do about the crew in a tavern. */
@@ -44,6 +45,7 @@ type TavernPanelProps = {
   onTakeErrand: (id: string) => void
   onSupplyErrand: (id: string) => void
   crewActions: CrewActions
+  stewardActions: StewardActions
 }
 
 /** Foreign sailors at their tables: buy them a round and hear what goods cost back home. */
@@ -55,6 +57,7 @@ export const TavernPanel = ({
   onTakeErrand,
   onSupplyErrand,
   crewActions,
+  stewardActions,
 }: TavernPanelProps) => (
   <section className="flex flex-col gap-3 font-sans">
     <p className="font-serif text-stone-700 italic">
@@ -62,6 +65,7 @@ export const TavernPanel = ({
       моряки з інших портів: пригости їх, і вони розкажуть, почому там товари.
     </p>
     <CrewCard game={game} portId={portId} actions={crewActions} />
+    <TavernSteward game={game} portId={portId} onHire={stewardActions.hire} />
     <MagistrateCard game={game} portId={portId} onTake={onTakeErrand} onSupply={onSupplyErrand} />
     <PassengersCard game={game} portId={portId} onBoard={onBoardPassengers} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
