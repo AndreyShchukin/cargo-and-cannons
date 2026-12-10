@@ -260,9 +260,10 @@ const describeFares = (fares: readonly FarePaid[] | undefined): string => {
   const total = fares.reduce((sum, each) => sum + each.paid, 0)
   const people = fares.reduce((sum, each) => sum + each.passage.count, 0)
   const late = fares.some((each) => each.daysLate > 0)
+  const standing = fares.reduce((sum, each) => sum + (each.standing ?? 0), 0)
   return ` Пасажири (${formatAmount(people)}) зійшли на берег і заплатили ${formatDucats(total)}${
     late ? ', менше, бо запізнились' : ''
-  }.`
+  }${standing > 0 ? `; репутація +${standing}` : ''}.`
 }
 
 const CONVOY_ERROR_TEXT = {

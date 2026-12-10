@@ -3,12 +3,14 @@ import {
   boardPassengers,
   fareOn,
   LATE_FLOOR,
+  creditFares,
   landPassengers,
   passengersIn,
   PASSENGER_OFFERS,
   type Passage,
 } from '../src/engine/passengers.ts'
 import { addToLot, cargoLoad, createPlayer, freeHoldSpace } from '../src/engine/trade.ts'
+import { PORT_STATE } from '../src/data/states.ts'
 import { boardPassengersHere, createGame, sailTo, toPort } from '../src/state/game.ts'
 
 const group: Passage = { id: 'x', to: 'antwerp', count: 5, fare: 200, dueDay: 20 }
@@ -88,5 +90,16 @@ describe('passengers', () => {
     if (sailed.state.encounter) return
     expect(sailed.fares?.[0]?.passage.id).toBe(offer.id)
     expect(sailed.state.player.passengers).toEqual([])
+    const country = PORT_STATE[offer.to]
+    expect(sailed.state.reputation[country] ?? 0).toBeGreaterThan(game.reputation[country] ?? 0)
+  })
+
+  it('earns a little standing with the port country, none when late', () => {
+    const player = { ...createPlayer(), passengers: [group, { ...group, id: 'big', count: 8 }] }
+    const onTime = landPassengers(player, 'antwerp', 20)
+    expect(onTime.paid.map((each) => each.standing)).toEqual([1, 2])
+    expect(creditFares({}, onTime.paid)).toEqual({ [PORT_STATE.antwerp]: 3 })
+    const late = landPassengers(player, 'antwerp', 25)
+    expect(creditFares({}, late.paid)).toEqual({})
   })
 })
