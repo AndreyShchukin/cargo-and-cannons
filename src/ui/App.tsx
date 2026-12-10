@@ -37,6 +37,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
     buy,
     sell,
     buyWorkshop,
+    buyWarehouse,
+    upgradeWarehouse,
     hearRumour,
     boardPassengers,
     takeErrand,
@@ -68,6 +70,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onBuy={buy}
           onSell={sell}
           onBuyWorkshop={buyWorkshop}
+          onBuyWarehouse={buyWarehouse}
+          onUpgradeWarehouse={upgradeWarehouse}
           onStore={store}
           onTake={take}
           onHearRumour={hearRumour}

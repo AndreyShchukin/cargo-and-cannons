@@ -212,8 +212,14 @@ export const Barrel = ({ className = 'inline h-4 w-4' }: { className?: string })
 )
 
 /** Crates stacked by how much of a good the port holds: none, little, some, plenty. */
-export const Crates = ({ level }: { level: 0 | 1 | 2 | 3 }) => (
-  <svg viewBox="0 0 21 16" className="inline h-4 w-6" aria-hidden="true">
+export const Crates = ({
+  level,
+  className = 'inline h-4 w-6',
+}: {
+  level: 0 | 1 | 2 | 3
+  className?: string
+}) => (
+  <svg viewBox="0 0 21 16" className={className} aria-hidden="true">
     {(
       [
         [1, 7],

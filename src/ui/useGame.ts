@@ -2,8 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
-import { WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
-import type { BuyWorkshopError, ProductionReport, StorageError } from '../engine/production.ts'
+import { WAREHOUSE_LEVELS, WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
+import type {
+  BuyWorkshopError,
+  ProductionReport,
+  StorageError,
+  WarehouseError,
+} from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
@@ -23,6 +28,9 @@ import {
   type AtSeaError,
   buyGoods,
   buyWorkshopHere,
+  buyWarehouseHere,
+  dockedPort,
+  upgradeWarehouseHere,
   hearRumour,
   boardPassengersHere,
   learnSkillHere,
@@ -81,7 +89,7 @@ import { NPCS, type NpcId } from '../data/fleet.ts'
 import { battleNews } from './map/fleetView.ts'
 import { project } from './map/projection.ts'
 import { isInSight, sightRadiusFor } from './map/sight.ts'
-import { addReports } from '../engine/production.ts'
+import { addReports, warehouseCapacityIn } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import {
   formatAmount,
@@ -273,6 +281,14 @@ const desertionNotice = (deserted: number): Notice => ({
   tone: 'loss',
   text: `Платні немає: ${formatAmount(deserted)} матр. зійшли на берег, а офіцери пішли.`,
 })
+
+const WAREHOUSE_ERROR_TEXT = {
+  'already-owned': 'Склад у цьому порту в тебе вже є.',
+  'no-warehouse': 'Спершу купи склад у цьому порту.',
+  'max-level': 'Склад уже найбільший.',
+  'not-enough-gold': 'Не вистачає дукатів.',
+  'at-sea': 'Склад купують лише в порту.',
+} as const satisfies Record<WarehouseError | AtSeaError, string>
 
 const STORAGE_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
@@ -499,6 +515,26 @@ export const useGame = (initial: GameState) => {
   const learnSkill = (skill: SkillId) => {
     const outcome = learnSkillHere(game, skill)
     if (outcome.ok) setGame(outcome.state)
+  }
+
+  const buyWarehouse = () =>
+    applyEstate(
+      buyWarehouseHere(game),
+      WAREHOUSE_ERROR_TEXT,
+      `Склад на ${formatAmount(WAREHOUSE_LEVELS[0].capacity)} місць тепер твій. Вивантажуй сюди товар.`,
+      'Склад: купівля',
+    )
+
+  const upgradeWarehouse = () => {
+    const outcome = upgradeWarehouseHere(game)
+    const portId = dockedPort(game)
+    const capacity = outcome.ok && portId ? warehouseCapacityIn(outcome.state.estate, portId) : 0
+    applyEstate(
+      outcome,
+      WAREHOUSE_ERROR_TEXT,
+      `Склад розширено: тепер ${formatAmount(capacity)} місць.`,
+      'Склад: розширення',
+    )
   }
 
   const store = (goodId: GoodId, quantity: number) =>
@@ -864,6 +900,8 @@ export const useGame = (initial: GameState) => {
     buy,
     sell,
     buyWorkshop,
+    buyWarehouse,
+    upgradeWarehouse,
     hearRumour: hearRumourAbout,
     boardPassengers,
     takeErrand,

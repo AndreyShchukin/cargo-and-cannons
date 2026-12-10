@@ -1,8 +1,11 @@
 import type { GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
 import {
+  MAX_WAREHOUSE_LEVEL,
   WAREHOUSE_CAPACITY,
+  WAREHOUSE_UPKEEP_PER_LEVEL,
   WORKSHOP_IDS,
+  warehouseLevel,
   WORKSHOPS,
   type Workshop,
   type WorkshopId,
@@ -25,7 +28,14 @@ export type Estate = {
   workshops: readonly WorkshopId[]
   /** A warehouse per port, holding lots with their average cost like the ship's hold. */
   warehouses: Partial<Record<PortId, Cargo>>
+  /**
+   * How far each warehouse has been extended. A warehouse missing here is
+   * level 1, so saves from before levels existed need no change.
+   */
+  warehouseLevels?: Partial<Record<PortId, number>>
 }
+
+export type WarehouseError = 'already-owned' | 'no-warehouse' | 'max-level' | 'not-enough-gold'
 
 export type BuyWorkshopError = 'wrong-port' | 'already-owned' | 'not-enough-gold'
 
@@ -65,8 +75,84 @@ export const ownsWorkshop = (estate: Estate, workshopId: WorkshopId): boolean =>
 export const warehouseIn = (estate: Estate, portId: PortId): Cargo | undefined =>
   estate.warehouses[portId]
 
-export const freeWarehouseSpace = (warehouse: Cargo): number =>
-  WAREHOUSE_CAPACITY - totalUnits(warehouse)
+/** The level of the player's warehouse in this port, or 0 when there is none. */
+export const warehouseLevelIn = (estate: Estate, portId: PortId): number =>
+  estate.warehouses[portId] ? (estate.warehouseLevels?.[portId] ?? 1) : 0
+
+/** Units the player's warehouse in this port holds; 0 when there is none. */
+export const warehouseCapacityIn = (estate: Estate, portId: PortId): number => {
+  const level = warehouseLevelIn(estate, portId)
+  return level === 0 ? 0 : warehouseLevel(level).capacity
+}
+
+export const freeWarehouseSpace = (
+  warehouse: Cargo,
+  capacity: number = WAREHOUSE_CAPACITY,
+): number => Math.max(0, capacity - totalUnits(warehouse))
+
+/** What it costs to buy the warehouse here, or to extend it a level; undefined at the top. */
+export const nextWarehousePrice = (estate: Estate, portId: PortId): number | undefined => {
+  const level = warehouseLevelIn(estate, portId)
+  return level >= MAX_WAREHOUSE_LEVEL ? undefined : warehouseLevel(level + 1).price
+}
+
+/** Ducats a day all the player's warehouses cost to keep. */
+export const warehouseUpkeep = (estate: Estate): number =>
+  (Object.keys(estate.warehouses) as PortId[]).reduce(
+    (sum, portId) => sum + warehouseLevelIn(estate, portId) * WAREHOUSE_UPKEEP_PER_LEVEL,
+    0,
+  )
+
+/**
+ * Pays the warehouses' keep from the purse. A captain who can't pay keeps the
+ * warehouses: the watchmen grumble, and the purse is simply emptied.
+ */
+export const payWarehouseUpkeep = (estate: Estate, player: Player): Player => {
+  const due = warehouseUpkeep(estate)
+  return due === 0 ? player : { ...player, gold: Math.max(0, player.gold - due) }
+}
+
+type WarehouseOrder = { estate: Estate; player: Player; portId: PortId }
+
+const withLevel = (estate: Estate, portId: PortId, level: number): Estate => ({
+  ...estate,
+  warehouses: { ...estate.warehouses, [portId]: estate.warehouses[portId] ?? emptyCargo() },
+  warehouseLevels: { ...estate.warehouseLevels, [portId]: level },
+})
+
+/** Buys a first-level warehouse in this port, where the player has none yet. */
+export const buyWarehouse = ({
+  estate,
+  player,
+  portId,
+}: WarehouseOrder): EstateResult<WarehouseError> => {
+  if (estate.warehouses[portId]) return { ok: false, error: 'already-owned' }
+  const { price } = warehouseLevel(1)
+  if (price > player.gold) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    estate: withLevel(estate, portId, 1),
+    player: { ...player, gold: player.gold - price },
+  }
+}
+
+/** Extends the player's warehouse in this port by one level. */
+export const upgradeWarehouse = ({
+  estate,
+  player,
+  portId,
+}: WarehouseOrder): EstateResult<WarehouseError> => {
+  const level = warehouseLevelIn(estate, portId)
+  if (level === 0) return { ok: false, error: 'no-warehouse' }
+  const price = nextWarehousePrice(estate, portId)
+  if (price === undefined) return { ok: false, error: 'max-level' }
+  if (price > player.gold) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    estate: withLevel(estate, portId, level + 1),
+    player: { ...player, gold: player.gold - price },
+  }
+}
 
 const buyWorkshopError = (order: BuyWorkshopOrder): BuyWorkshopError | undefined => {
   const { estate, player, portId, workshopId } = order
@@ -85,6 +171,7 @@ export const buyWorkshop = (order: BuyWorkshopOrder): EstateResult<BuyWorkshopEr
   return {
     ok: true,
     estate: {
+      ...estate,
       workshops: [...estate.workshops, workshopId],
       warehouses: {
         ...estate.warehouses,
@@ -108,7 +195,7 @@ export const storeGoods = (order: StorageOrder): EstateResult<StorageError> => {
   if (!warehouse) return { ok: false, error: 'no-warehouse' }
   const lot = player.cargo[goodId]
   if (quantity > lot.quantity) return { ok: false, error: 'not-enough-cargo' }
-  if (quantity > freeWarehouseSpace(warehouse)) {
+  if (quantity > freeWarehouseSpace(warehouse, warehouseCapacityIn(estate, portId))) {
     return { ok: false, error: 'not-enough-warehouse-space' }
   }
   const stored = addToLot(warehouse[goodId], quantity, lot.averageCost * quantity)
