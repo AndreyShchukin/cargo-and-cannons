@@ -42,6 +42,7 @@ import { formatAmount, formatDays } from './format.ts'
 import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
 import { WorkshopIcon } from './WorkshopIcon.tsx'
 import { PropertySection } from './PropertySection.tsx'
+import { StewardSection, type StewardActions } from './StewardSection.tsx'
 
 type WorkshopPanelProps = {
   game: GameState
@@ -53,6 +54,7 @@ type WorkshopPanelProps = {
   onBuyHouse: () => void
   onBuyManor: () => void
   onCollectRent: () => void
+  stewardActions: StewardActions
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   /** Set while the day runs on before the player's eyes. */
@@ -73,6 +75,7 @@ export const WorkshopPanel = ({
   onBuyHouse,
   onBuyManor,
   onCollectRent,
+  stewardActions,
   onStore,
   onTake,
   clock,
@@ -124,6 +127,7 @@ export const WorkshopPanel = ({
         onBuyManor={onBuyManor}
         onCollectRent={onCollectRent}
       />
+      <StewardSection game={game} portId={portId} actions={stewardActions} />
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { hireSteward, runStewards, type StewardError } from '../engine/stewards.ts'
 import {
   buyHouse,
   buyManor,
@@ -346,6 +347,8 @@ export type DayOutcome = {
   lapsed?: ErrandResult[]
   /** Workshops whose rebuilding was finished that day. */
   rebuilt?: WorkshopId[]
+  /** Towns whose steward walked out unpaid that day. */
+  stewardsQuit?: PortId[]
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -435,7 +438,7 @@ const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattl
 
 /** One day passes for the whole world: markets recover, workshops work, other ships sail. */
 export const passDay = (state: GameState): DayOutcome => {
-  const [market, afterMarket] = withRng(state.rngState, (rng) =>
+  const [recovered, afterMarket] = withRng(state.rngState, (rng) =>
     advanceMarketDay(state.market, rng),
   )
   const day = state.day + 1
@@ -445,10 +448,13 @@ export const passDay = (state: GameState): DayOutcome => {
   }))
   const rebuilt = finishRebuilding(state.estate, day)
   const tended = tendHoldings(rebuilt.estate)
-  const { estate, made } = produceDay(
+  const produced = produceDay(
     tended.estate,
     hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0,
   )
+  const { made } = produced
+  const managed = runStewards(produced.estate, recovered, state.bank, day)
+  const { estate, market } = managed
   const upkept = payUpkeep(payWarehouseUpkeep(estate, state.player), state.ship)
   const { ship } = upkept
   const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
@@ -465,7 +471,7 @@ export const passDay = (state: GameState): DayOutcome => {
     player,
     ship,
     crew,
-    bank: usurersShare(state, accrueInterest(state.bank, day)),
+    bank: usurersShare(state, accrueInterest(managed.bank, day)),
   }
   const lapse = lapseErrands(player, state.reputation, day)
   const settled = collectIfDue({
@@ -478,6 +484,7 @@ export const passDay = (state: GameState): DayOutcome => {
     state: settled.state,
     made,
     ...(rebuilt.finished.length > 0 && { rebuilt: rebuilt.finished }),
+    ...(managed.quit.length > 0 && { stewardsQuit: managed.quit }),
     deserted,
     ...(settled.seized && { seized: settled.seized }),
     ...(lapse.results.length > 0 && { lapsed: lapse.results }),
@@ -557,6 +564,30 @@ export const collectRentHere = (
   if (!portId) return { ok: false, error: 'at-sea' }
   const { estate, player, collected } = collectRent(state.estate, state.player, portId)
   return { ok: true, state: { ...state, estate, player }, collected }
+}
+
+export type StewardOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: StewardError | AtSeaError }
+
+/** Hire the steward sitting in this tavern today to run the player's holdings here. */
+export const hireStewardHere = (state: GameState): StewardOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const { estate, player, market, day } = state
+  const result = hireSteward({ estate, player, market, portId, day })
+  return result.ok
+    ? { ok: true, state: { ...state, estate: result.estate, player: result.player } }
+    : result
+}
+
+/** Change the estate here through the steward: orders, dismissal, where the money goes. */
+export const manageHere = (
+  state: GameState,
+  change: (estate: Estate, portId: PortId) => Estate,
+) => {
+  const portId = dockedPort(state)
+  return portId ? { ...state, estate: change(state.estate, portId) } : state
 }
 
 /** Buy a warehouse in the port the player is in now. */

@@ -12,6 +12,13 @@ import type {
 } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
 import type { PropertyError } from '../engine/realEstate.ts'
+import {
+  dismissSteward,
+  setSendToBank,
+  setStandingOrder,
+  type StandingOrder,
+  type StewardError,
+} from '../engine/stewards.ts'
 import { MANORS, manorYield } from '../data/realEstate.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
@@ -32,6 +39,8 @@ import {
   buyGoods,
   buyWorkshopHere,
   buyWarehouseHere,
+  hireStewardHere,
+  manageHere,
   buyHouseHere,
   buyManorHere,
   collectRentHere,
@@ -288,6 +297,14 @@ const desertionNotice = (deserted: number): Notice => ({
   tone: 'loss',
   text: `Платні немає: ${formatAmount(deserted)} матр. зійшли на берег, а офіцери пішли.`,
 })
+
+const STEWARD_ERROR_TEXT = {
+  'nobody-here': 'Сьогодні тут ніхто не шукає місця управителя.',
+  'already-hired': 'У цьому місті в тебе вже є управитель.',
+  'nothing-to-manage': 'Йому нічим керувати: купи тут склад або дім.',
+  'not-enough-gold': 'Не вистачає дукатів на аванс.',
+  'at-sea': 'Управителя наймають лише в порту.',
+} as const satisfies Record<StewardError | AtSeaError, string>
 
 const PROPERTY_ERROR_TEXT = {
   'max-houses': 'Більше домів у цьому місті тобі не продадуть.',
@@ -715,7 +732,7 @@ export const useGame = (initial: GameState) => {
   }
 
   const nextDay = () => {
-    const { state, made, seized, lapsed, rebuilt } = passDay(game)
+    const { state, made, seized, lapsed, rebuilt, stewardsQuit } = passDay(game)
     setGame(state, DAY_COSTS, dayParts({ seized, lapsed }))
     if (seized) {
       setNotice({ tone: 'loss', text: describeSeizure(seized) })
@@ -723,6 +740,11 @@ export const useGame = (initial: GameState) => {
     }
     if (lapsed) {
       setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
+      return
+    }
+    if (stewardsQuit) {
+      const towns = stewardsQuit.map((id) => PORTS[id].name).join(', ')
+      setNotice({ tone: 'loss', text: `Управитель пішов, бо нічим було платити: ${towns}.` })
       return
     }
     if (rebuilt) {
@@ -745,6 +767,31 @@ export const useGame = (initial: GameState) => {
     }
     setGame(outcome.state, label)
     setNotice({ tone: 'info', text: success(outcome.state) })
+  }
+
+  const steward = {
+    hire: () => {
+      const outcome = hireStewardHere(game)
+      if (!outcome.ok) {
+        setNotice({ tone: 'error', text: STEWARD_ERROR_TEXT[outcome.error] })
+        return
+      }
+      setGame(outcome.state, 'Управитель: аванс')
+      setNotice({
+        tone: 'info',
+        text: 'Управитель узявся до справ. Накази йому — у «Господарстві». Почне з завтрашнього дня.',
+      })
+    },
+    dismiss: () => {
+      setGame(manageHere(game, dismissSteward))
+      setNotice({ tone: 'info', text: 'Управителя звільнено.' })
+    },
+    setOrder: (goodId: GoodId, order: StandingOrder | undefined) =>
+      setGame(
+        manageHere(game, (estate, portId) => setStandingOrder(estate, portId, goodId, order)),
+      ),
+    setToBank: (toBank: boolean) =>
+      setGame(manageHere(game, (estate, portId) => setSendToBank(estate, portId, toBank))),
   }
 
   const bank = {
@@ -985,6 +1032,7 @@ export const useGame = (initial: GameState) => {
     shipyard,
     crew,
     bank,
+    steward,
     learnSkill,
     sea: {
       dayFraction,
