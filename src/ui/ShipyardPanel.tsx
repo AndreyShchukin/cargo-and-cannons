@@ -29,6 +29,15 @@ import { SuppliesCard, type SuppliesActions } from './SuppliesPanel.tsx'
 import { ShipFigure } from './ships/shipFigure.tsx'
 import { PLAYER_LOOK } from './ships/shipLooks.ts'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
+import {
+  CannonIcon,
+  CaskIcon,
+  CoinIcon,
+  DividersIcon,
+  HullIcon,
+  SailorIcon,
+} from './map/HudIcons.tsx'
+import type { ReactNode } from 'react'
 
 type ShipyardPanelProps = {
   game: GameState
@@ -173,73 +182,156 @@ const ShipPicture = ({ type, className }: { type: ShipTypeId; className: string 
   </svg>
 )
 
+/**
+ * The player's ship as one card: who she is, her figures in one strip, then
+ * the yard's work on her (hull and guns), each a row with its button at the end.
+ */
 const OwnShip = ({ game, onBuyCannons, onSellCannons, onRepair }: ShipyardPanelProps) => {
   const type: ShipType = SHIP_TYPES[game.ship.type]
   return (
-    <article className={`${CARD} flex-row items-start sm:items-center`}>
-      <ShipPicture type={type.id} className="h-16 w-20 shrink-0 sm:h-24 sm:w-32" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div>
+    <article className="overflow-hidden rounded-md border border-amber-900/30 bg-[#fbf5e4] shadow-sm">
+      <header className="flex items-center gap-3 px-3 pt-3">
+        <ShipPicture type={type.id} className="h-12 w-16 shrink-0 sm:h-16 sm:w-24" />
+        <div className="min-w-0 flex-1">
           <p className="text-xs tracking-wide text-stone-500 uppercase">
             Твій корабель · {type.name}
           </p>
-          <h3 className="font-serif text-xl font-bold text-stone-900 italic">
+          <h3 className="truncate font-serif text-xl font-bold text-stone-900 italic">
             «{game.captain.shipName}»
           </h3>
         </div>
-        <HullBar hull={game.ship.hull} max={type.hull} />
-        <Stats type={type} />
-        <Refit
-          game={game}
-          onBuyCannons={onBuyCannons}
-          onSellCannons={onSellCannons}
-          onRepair={onRepair}
-        />
-        <CrewLine game={game} />
-        <p className="text-xs text-stone-500">
-          Утримання {formatAmount(dailyUpkeep(type.id, upkeepFactorOf(game.career)))} дукатів на
-          день. Верф дасть за нього в залік {formatAmount(tradeInValue(game.ship))} дукатів.
-        </p>
+      </header>
+      <ShipFigures game={game} />
+      <div className="flex flex-col gap-3 px-3 py-3">
+        <HullRow game={game} onRepair={onRepair} />
+        <CannonRow game={game} onBuyCannons={onBuyCannons} onSellCannons={onSellCannons} />
       </div>
+      <Officers game={game} />
     </article>
   )
 }
 
-/** Who sails her and how fast that makes her; the crew is hired in the tavern. */
-const CrewLine = ({ game }: { game: GameState }) => {
-  const { crew, ship } = game
-  const { min, max } = SHIP_TYPES[ship.type].crew
-  const officers = OFFICER_ROLES.flatMap((role) => {
-    const officer = crew[role]
-    return officer ? [`${OFFICERS[role].title.toLowerCase()} ${officer.name}`] : []
-  })
+/** Hold, speed, crew and upkeep: one ruled strip of figures across the card. */
+const ShipFigures = ({ game }: { game: GameState }) => {
+  const { ship, crew, player, career } = game
+  const type = SHIP_TYPES[ship.type]
+  const isShort = crew.sailors < type.crew.min
   return (
-    <p className="text-sm text-stone-700">
-      <span className="text-stone-500">Команда </span>
-      <span className={`font-semibold tabular-nums ${crew.sailors < min ? LOSS_TEXT : ''}`}>
-        {crew.sailors}
-      </span>{' '}
-      з {min}–{max} матросів{officers.length > 0 ? `, ${officers.join(', ')}` : ''}. Іде{' '}
-      {formatAmount(game.shipSpeed)} миль на день.
-    </p>
+    <dl className="mt-3 grid grid-cols-4 divide-x divide-amber-900/15 border-y border-amber-900/15 bg-[#f4ead0]/70 text-center">
+      <Figure icon={<CaskIcon className="h-4 w-4" />} label="трюм">
+        {formatAmount(player.holdCapacity)}
+      </Figure>
+      <Figure icon={<DividersIcon className="h-4 w-4" />} label="миль/день">
+        {formatAmount(game.shipSpeed)}
+      </Figure>
+      <Figure
+        icon={<SailorIcon className="h-4 w-4" />}
+        label={`з ${type.crew.min}–${type.crew.max}`}
+      >
+        <span className={isShort ? LOSS_TEXT : ''}>{crew.sailors}</span>
+      </Figure>
+      <Figure icon={<CoinIcon className="h-4 w-4" />} label="на день">
+        {formatAmount(dailyUpkeep(ship.type, upkeepFactorOf(career)))}
+      </Figure>
+    </dl>
   )
 }
 
-type RefitProps = Pick<ShipyardPanelProps, 'game' | 'onBuyCannons' | 'onSellCannons' | 'onRepair'>
+const Figure = ({
+  icon,
+  label,
+  children,
+}: {
+  icon: ReactNode
+  label: string
+  children: ReactNode
+}) => (
+  <div className="flex min-w-0 flex-col items-center px-1 py-2">
+    <dd className="flex items-center gap-1 font-semibold text-stone-900 tabular-nums">
+      {icon}
+      {children}
+    </dd>
+    <dt className="truncate text-xs text-stone-500">{label}</dt>
+  </div>
+)
 
 const SMALL_BUTTON = `inline-flex h-9 min-w-9 items-center justify-center gap-1 whitespace-nowrap ${INK_BUTTON}`
 
-/** Cannons in and out of the gun ports, and the hull mended: one row each. */
-const Refit = ({ game, onBuyCannons, onSellCannons, onRepair }: RefitProps) => {
+/** One line of the yard's work: icon and name, what she has now, and the buttons at the end. */
+const ServiceRow = ({
+  icon,
+  label,
+  note,
+  children,
+}: {
+  icon: ReactNode
+  label: string
+  note?: string
+  children: ReactNode
+}) => (
+  <div className="flex items-center gap-2 text-sm">
+    {icon}
+    <div className="w-[4.5rem] shrink-0 leading-tight">
+      <p className="text-stone-700">{label}</p>
+      {note && <p className="text-xs text-stone-500">{note}</p>}
+    </div>
+    {children}
+  </div>
+)
+
+const HullRow = ({ game, onRepair }: Pick<ShipyardPanelProps, 'game' | 'onRepair'>) => {
+  const { ship, player } = game
+  const max = SHIP_TYPES[ship.type].hull
+  const repair = repairCost(ship)
+  return (
+    <ServiceRow
+      icon={<HullIcon className="h-5 w-5" />}
+      label="Корпус"
+      note={`${formatAmount(ship.hull)} з ${formatAmount(max)}`}
+    >
+      <span className="h-2.5 min-w-8 flex-1 overflow-hidden rounded-full bg-stone-300/70">
+        <span
+          className={`block h-full rounded-full ${ship.hull < max / 3 ? 'bg-[#8a3a1e]' : 'bg-[#7a4a22]'}`}
+          style={{ width: `${Math.round((ship.hull / max) * 100)}%` }}
+        />
+      </span>
+      {repair === 0 ? (
+        <span className="h-9 shrink-0 content-center text-stone-500 italic">цілий</span>
+      ) : (
+        <button
+          type="button"
+          onClick={onRepair}
+          disabled={player.gold < repairCostPerPoint(ship.type)}
+          aria-label={`Полагодити за ${repair}`}
+          className={`${SMALL_BUTTON} shrink-0`}
+        >
+          Лагодити
+          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+            <Coin className="h-3.5 w-3.5" />
+            {formatAmount(repair)}
+          </span>
+        </button>
+      )}
+    </ServiceRow>
+  )
+}
+
+type CannonRowProps = Pick<ShipyardPanelProps, 'game' | 'onBuyCannons' | 'onSellCannons'>
+
+/** Cannons in and out of the gun ports, bought one at a time. */
+const CannonRow = ({ game, onBuyCannons, onSellCannons }: CannonRowProps) => {
   const { ship, player } = game
   const ports = SHIP_TYPES[ship.type].gunPorts
-  const repair = repairCost(ship)
   const refund = Math.round(CANNON_PRICE * CANNON_BUYBACK_SHARE)
   const price = cannonPriceFor(game)
   return (
-    <div className="flex flex-col gap-2 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-14 shrink-0 text-stone-500">Гармати</span>
+    <ServiceRow
+      icon={<CannonIcon className="h-5 w-5" />}
+      label="Гармати"
+      note={`${ship.cannons} з ${ports}`}
+    >
+      <span className="min-w-0 flex-1 text-xs text-stone-500">назад по {refund}</span>
+      <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => onSellCannons(1)}
@@ -250,9 +342,6 @@ const Refit = ({ game, onBuyCannons, onSellCannons, onRepair }: RefitProps) => {
         >
           −
         </button>
-        <span className="w-12 text-center font-semibold tabular-nums">
-          {ship.cannons}/{ports}
-        </span>
         <button
           type="button"
           onClick={() => onBuyCannons(1)}
@@ -266,45 +355,24 @@ const Refit = ({ game, onBuyCannons, onSellCannons, onRepair }: RefitProps) => {
             {price}
           </span>
         </button>
-        <span className="text-xs text-stone-500">продаж назад за {refund}</span>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-14 shrink-0 text-stone-500">Ремонт</span>
-        {repair === 0 ? (
-          <span className="text-stone-600 italic">Корпус цілий</span>
-        ) : (
-          <button
-            type="button"
-            onClick={onRepair}
-            disabled={player.gold < repairCostPerPoint(ship.type)}
-            className={SMALL_BUTTON}
-          >
-            Полагодити
-            <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
-              <Coin className="h-3.5 w-3.5" />
-              {formatAmount(repair)}
-            </span>
-          </button>
-        )}
-      </div>
-    </div>
+    </ServiceRow>
   )
 }
 
-const HullBar = ({ hull, max }: { hull: number; max: number }) => (
-  <div className="flex items-center gap-2 text-sm">
-    <span className="w-14 shrink-0 text-stone-500">Корпус</span>
-    <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-300/70">
-      <span
-        className="block h-full rounded-full bg-[#7a4a22]"
-        style={{ width: `${Math.round((hull / max) * 100)}%` }}
-      />
-    </span>
-    <span className="shrink-0 tabular-nums">
-      {formatAmount(hull)}/{formatAmount(max)}
-    </span>
-  </div>
-)
+/** Officers aboard and what the yard would give for her, in small print at the foot. */
+const Officers = ({ game }: { game: GameState }) => {
+  const officers = OFFICER_ROLES.flatMap((role) => {
+    const officer = game.crew[role]
+    return officer ? [`${OFFICERS[role].title.toLowerCase()} ${officer.name}`] : []
+  })
+  return (
+    <p className="border-t border-amber-900/15 px-3 py-2 text-xs text-stone-500">
+      {officers.length > 0 && <>Офіцери: {officers.join(', ')}. </>}В залік за нього верф дасть{' '}
+      {formatAmount(tradeInValue(game.ship))} дукатів.
+    </p>
+  )
+}
 
 type StatsProps = { type: ShipType; cannons?: number; compare?: ShipType }
 
