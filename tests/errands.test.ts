@@ -141,7 +141,7 @@ describe('errands', () => {
     const player = {
       ...base,
       cargo: { ...base.cargo, wine: addToLot(base.cargo.wine, 12, 200) },
-      errands: [supply],
+      errands: [{ ...supply, voyaged: true }],
     }
     expect(supplyErrand(player, {}, 'lisbon', 's')).toEqual({ ok: false, error: 'no-such-errand' })
     const done = supplyErrand(player, {}, 'gdansk', 's')
@@ -149,6 +149,36 @@ describe('errands', () => {
     expect(done.settled.player.cargo.wine.quantity).toBe(2)
     expect(done.settled.player.gold).toBe(player.gold + 400)
     expect(standingWith(done.settled.reputation, 'poland')).toBeGreaterThan(0)
+  })
+
+  it('will not take supply goods before the ship has been to sea', () => {
+    const base = createPlayer()
+    const player = {
+      ...base,
+      cargo: { ...base.cargo, wine: addToLot(base.cargo.wine, 12, 200) },
+      errands: [supply],
+    }
+    expect(supplyErrand(player, {}, 'gdansk', 's')).toEqual({ ok: false, error: 'needs-voyage' })
+    const docked = deliverErrands(player, {}, 'gdansk').player
+    expect(supplyErrand(docked, {}, 'gdansk', 's').ok).toBe(true)
+  })
+
+  it('never offers the same errand again once it is done', () => {
+    const base = createPlayer()
+    const stocked = {
+      ...base,
+      cargo: { ...base.cargo, wine: addToLot(base.cargo.wine, 30, 200) },
+    }
+    const taken = takeErrand(stocked, supply, 's', false)
+    if (!taken.ok) throw new Error(taken.error)
+    const docked = deliverErrands(taken.player, {}, 'gdansk').player
+    const done = supplyErrand(docked, {}, 'gdansk', 's')
+    if (!done.ok) throw new Error(done.error)
+    expect(done.settled.player.errands).toEqual([])
+    expect(takeErrand(done.settled.player, supply, 's', false)).toEqual({
+      ok: false,
+      error: 'already-taken',
+    })
   })
 
   it('pays for a pirate beaten in battle, and only for her', () => {

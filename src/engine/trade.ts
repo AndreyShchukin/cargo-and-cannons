@@ -37,6 +37,8 @@ export type Player = {
   passengers?: readonly Passage[]
   /** Errands taken from magistrates; crown goods among them fill the hold. */
   errands?: readonly Errand[]
+  /** Ids of errands taken lately, done or not, so none can be taken twice. */
+  errandsTaken?: readonly string[]
 }
 
 export type TradeError =

@@ -15,7 +15,7 @@ import {
 import { PORT_FROM, PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { passengersIn, type Passage } from '../engine/passengers.ts'
-import { MAX_ERRANDS, type Errand } from '../engine/errands.ts'
+import { MAX_ERRANDS, wasTaken, type Errand } from '../engine/errands.ts'
 import { NPCS } from '../data/fleet.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { distanceBetween } from '../engine/travel.ts'
@@ -444,7 +444,7 @@ type MagistrateCardProps = {
 const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps) => {
   const taken = game.player.errands ?? []
   const offer = errandHere(game, portId)
-  const isOfferOpen = offer && !taken.some((each) => each.id === offer.id)
+  const isOfferOpen = offer && !wasTaken(game.player, offer.id)
   const isDistrusted = isHostile(game.reputation, PORT_STATE[portId])
   const isFull = taken.length >= MAX_ERRANDS
   return (
@@ -468,7 +468,11 @@ const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps)
                   <button
                     type="button"
                     onClick={() => onSupply(errand.id)}
-                    disabled={game.player.cargo[errand.goodId].quantity < errand.quantity}
+                    disabled={
+                      !errand.voyaged ||
+                      game.player.cargo[errand.goodId].quantity < errand.quantity
+                    }
+                    title={errand.voyaged ? undefined : 'Спершу привези товар з рейсу'}
                     className={SMALL_BUTTON}
                   >
                     Здати
@@ -535,7 +539,9 @@ const errandTask = (errand: Errand, isTaken: boolean): string => {
     case 'cargo':
       return `${GOODS[errand.goodId].name}, ${errand.quantity} од.${isTaken ? '' : `, застава ${formatAmount(errand.value)}`}`
     case 'supply':
-      return `Привезти ${errand.quantity} од.`
+      return isTaken && !errand.voyaged
+        ? `Привезти ${errand.quantity} од. з рейсу`
+        : `Привезти ${errand.quantity} од.`
   }
 }
 
