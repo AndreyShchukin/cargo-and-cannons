@@ -1,5 +1,14 @@
 import { convoysOf } from '../../engine/convoys.ts'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import { isWanted, type GameState } from '../../state/game.ts'
@@ -65,8 +74,11 @@ export type Clock = {
   setSpeed: (speed: SailSpeed) => void
 }
 
-/** How long a tapped figure's note stays under the strip. */
-const NOTE_MS = 3500
+/** How long a hint stays up on a phone after the finger lifts. */
+const TOUCH_HINT_MS = 2500
+
+/** Holding a finger this long on a figure shows its hint instead of pressing it. */
+const LONG_PRESS_MS = 450
 
 /** Below this share of her timbers the hull figure turns brick red. */
 const WEAK_HULL = 0.5
@@ -95,14 +107,8 @@ export const Hud = ({
   clock,
   hour,
 }: HudProps) => {
-  const [note, setNote] = useState<string>()
-  useEffect(() => {
-    if (!note) return
-    const timer = setTimeout(() => setNote(undefined), NOTE_MS)
-    return () => clearTimeout(timer)
-  }, [note])
   const headerRef = useHudBottom()
-  const showNote = (text: string) => setNote((shown) => (shown === text ? undefined : text))
+  const { hint, hintFor } = useHints(headerRef)
 
   const { player, ship } = game
   const net = dailyBudget(game).net
@@ -134,7 +140,9 @@ export const Hud = ({
           onClick={onToggleCaptain}
           aria-expanded={isCaptainOpen}
           className="flex min-w-0 items-center gap-1.5 rounded px-0.5 hover:bg-amber-900/10"
-          title={`Капітан ${game.captain.name}, ${shipType.name.toLowerCase()} «${game.captain.shipName}». Рівень і навички`}
+          {...hintFor(
+            `Капітан ${game.captain.name}, ${shipType.name.toLowerCase()} «${game.captain.shipName}». Натисни: рівень і навички`,
+          )}
         >
           <span className="truncate text-base font-semibold text-[#5a3a1c] italic">
             «{game.captain.shipName}»
@@ -149,22 +157,20 @@ export const Hud = ({
           <span
             key={game.day}
             className="hud-day-turn font-sans text-sm font-bold whitespace-nowrap tabular-nums"
-            title={`День ${game.day}`}
+            {...hintFor(`День ${game.day} від початку плавань`, { tapShows: true })}
           >
             <span className="font-serif text-xs font-normal text-stone-500">День</span> {game.day}
           </span>
           <DayClock hour={hour} />
           {game.voyage ? (
-            <TimeControls clock={clock} />
+            <TimeControls clock={clock} hintFor={hintFor} />
           ) : (
             <button
               type="button"
-              onClick={() =>
-                showNote('Час іде лише в плаванні. Поки корабель стоїть, світ чекає на тебе.')
-              }
               className="text-stone-500"
-              title="Час іде лише в плаванні. Поки корабель стоїть, світ чекає на тебе."
-              aria-label="Час стоїть"
+              {...hintFor('Час іде лише в плаванні. Поки корабель стоїть, світ чекає на тебе.', {
+                tapShows: true,
+              })}
             >
               <svg
                 viewBox="-10 -10 20 20"
@@ -184,7 +190,7 @@ export const Hud = ({
           <button
             type="button"
             onClick={onOpenPort}
-            title={`Зайти в порт ${PORTS[portId].name}`}
+            {...hintFor(`Зайти в порт ${PORTS[portId].name}`)}
             className={`${SEAL_BUTTON} ml-auto flex shrink-0 items-center gap-1 px-2! py-0.5! text-sm whitespace-nowrap sm:order-last sm:ml-0`}
           >
             <AnchorIcon className="h-3.5 w-3.5" />
@@ -196,13 +202,20 @@ export const Hud = ({
       <ul className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5 sm:gap-x-3">
         <Figure
           icon={<CoinIcon />}
-          title={`Гаманець: ${formatDucats(player.gold)}. Натисни, щоб відкрити рахункову книгу`}
+          hint={hintFor(
+            `Гаманець: ${formatDucats(player.gold)}. Натисни, щоб відкрити рахункову книгу`,
+          )}
           onClick={onToggleLedger}
           isOpen={isLedgerOpen}
         >
           <span className="text-amber-900">{formatAmount(player.gold)}</span>
         </Figure>
-        <Figure icon={<CaskIcon />} title={holdText} onClick={onToggleHold} isOpen={isHoldOpen}>
+        <Figure
+          icon={<CaskIcon />}
+          hint={hintFor(holdText)}
+          onClick={onToggleHold}
+          isOpen={isHoldOpen}
+        >
           <span className="relative">
             <span>
               {formatAmount(load)}
@@ -213,13 +226,13 @@ export const Hud = ({
             <FillBar share={load / Math.max(1, player.holdCapacity)} />
           </span>
         </Figure>
-        <Figure icon={<HullIcon />} title={hullText} onClick={() => showNote(hullText)}>
+        <Figure icon={<HullIcon />} hint={hintFor(hullText, { tapShows: true })}>
           <span className={hullShare < WEAK_HULL ? LOSS_TEXT : ''}>
             {Math.round(hullShare * 100)}
             <span className="hidden sm:inline">%</span>
           </span>
         </Figure>
-        <Figure icon={<CannonIcon />} title={gunsText} onClick={() => showNote(gunsText)}>
+        <Figure icon={<CannonIcon />} hint={hintFor(gunsText, { tapShows: true })}>
           {ship.cannons}
           {ship.cannons > 0 && (
             <span className={`font-normal ${isLowOnCharges ? LOSS_TEXT : 'text-stone-500'}`}>
@@ -227,19 +240,19 @@ export const Hud = ({
             </span>
           )}
         </Figure>
-        <Figure icon={<BreadIcon />} title={foodText} onClick={() => showNote(foodText)}>
+        <Figure icon={<BreadIcon />} hint={hintFor(foodText, { tapShows: true })}>
           <span className={food <= FOOD_WARNING_DAYS ? LOSS_TEXT : ''}>
             {Number.isFinite(food) ? food : '∞'}
           </span>
         </Figure>
-        <Figure icon={<MedicineIcon />} title={medicineText} onClick={() => showNote(medicineText)}>
+        <Figure icon={<MedicineIcon />} hint={hintFor(medicineText, { tapShows: true })}>
           <span className={medicineOf(game.stores) === 0 ? LOSS_TEXT : ''}>
             {medicineOf(game.stores)}
           </span>
         </Figure>
         <Figure
           icon={<SailorIcon />}
-          title={`${crewTitle(game)}. Натисни, щоб побачити всіх найнятих`}
+          hint={hintFor(`${crewTitle(game)}. Натисни, щоб побачити всіх найнятих`)}
           onClick={onToggleCrew}
           isOpen={isCrewOpen}
         >
@@ -254,7 +267,9 @@ export const Hud = ({
         {convoysOf(game.convoys).length > 0 && (
           <Figure
             icon={<FleetIcon />}
-            title={`Конвої: ${convoysOf(game.convoys).length}. Натисни, щоб побачити їхні маршрути`}
+            hint={hintFor(
+              `Конвої: ${convoysOf(game.convoys).length}. Натисни, щоб побачити їхні маршрути`,
+            )}
             onClick={onToggleConvoys}
             isOpen={isConvoysOpen}
           >
@@ -263,7 +278,9 @@ export const Hud = ({
         )}
         <Figure
           icon={<ChestIcon />}
-          title={`Володіння: ${formatSignedDucats(net)} на день без твоєї торгівлі. Натисни, щоб побачити склади, майстерні, нерухомість і найнятих`}
+          hint={hintFor(
+            `Володіння: ${formatSignedDucats(net)} на день без твоєї торгівлі. Натисни, щоб побачити склади, майстерні, нерухомість і найнятих`,
+          )}
           onClick={onToggleHoldings}
           isOpen={isHoldingsOpen}
         >
@@ -273,17 +290,18 @@ export const Hud = ({
           </span>
         </Figure>
         {isWanted(game) && (
-          <Figure icon={<PennantIcon />} title={wantedText} onClick={() => showNote(wantedText)}>
+          <Figure icon={<PennantIcon />} hint={hintFor(wantedText, { tapShows: true })}>
             <span className={LOSS_TEXT}>{game.wantedUntil - game.day}</span>
           </Figure>
         )}
       </ul>
-      {note && (
+      {hint && (
         <p
-          role="status"
-          className="absolute top-full left-0 mt-1 max-w-80 rounded border border-amber-900/30 bg-[#f4e9cc] px-2 py-1 font-sans text-xs text-stone-700 shadow"
+          role="tooltip"
+          style={{ left: hint.left }}
+          className="pointer-events-none absolute top-full z-20 mt-1.5 w-max max-w-72 rounded border border-amber-900/40 bg-[#f4e9cc] px-2.5 py-1.5 font-sans text-xs leading-snug text-stone-800 shadow-md shadow-black/20"
         >
-          {note}
+          {hint.text}
         </p>
       )}
     </header>
@@ -313,21 +331,130 @@ const useHudBottom = () => {
   return ref
 }
 
+type HintProps = {
+  'aria-label': string
+  onPointerEnter: (event: PointerEvent<HTMLElement>) => void
+  onPointerLeave: (event: PointerEvent<HTMLElement>) => void
+  onPointerDown: (event: PointerEvent<HTMLElement>) => void
+  onPointerUp: () => void
+  onPointerCancel: () => void
+  onClickCapture: (event: MouseEvent<HTMLElement>) => void
+  onContextMenu: (event: MouseEvent<HTMLElement>) => void
+  onFocus: (event: FocusEvent<HTMLElement>) => void
+  onBlur: () => void
+}
+
+type Hint = { text: string; left: number }
+
+/** The widest a hint grows (max-w-72), to keep it inside the screen. */
+const HINT_WIDTH = 288
+
+/**
+ * Hints that pop up under the strip: on hover with a mouse, on keyboard focus, and on a
+ * long press with a finger. A plain tap still opens the figure's card; figures with no card
+ * (`tapShows`) show their hint on a tap too, since a phone has nothing else to show it on.
+ */
+const useHints = (headerRef: RefObject<HTMLElement | null>) => {
+  const [hint, setHint] = useState<Hint>()
+  const pressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const wasLongPress = useRef(false)
+  const lastPointer = useRef('mouse')
+
+  useEffect(
+    () => () => {
+      clearTimeout(pressTimer.current)
+      clearTimeout(hideTimer.current)
+    },
+    [],
+  )
+
+  const show = (target: HTMLElement, text: string) => {
+    clearTimeout(hideTimer.current)
+    const header = headerRef.current
+    if (!header) return
+    const box = header.getBoundingClientRect()
+    const room = window.innerWidth - box.left - HINT_WIDTH - 8
+    const left = Math.max(0, Math.min(target.getBoundingClientRect().left - box.left, room))
+    setHint({ text, left })
+  }
+  const hide = () => {
+    clearTimeout(hideTimer.current)
+    setHint(undefined)
+  }
+  const hideSoon = () => {
+    clearTimeout(hideTimer.current)
+    hideTimer.current = setTimeout(() => setHint(undefined), TOUCH_HINT_MS)
+  }
+
+  const hintFor = (text: string, { tapShows = false } = {}): HintProps => ({
+    'aria-label': text,
+    onPointerEnter: (event) => {
+      lastPointer.current = event.pointerType
+      if (event.pointerType === 'mouse') show(event.currentTarget, text)
+    },
+    onPointerLeave: (event) => {
+      if (event.pointerType === 'mouse') hide()
+    },
+    onPointerDown: (event) => {
+      lastPointer.current = event.pointerType
+      if (event.pointerType === 'mouse') return
+      wasLongPress.current = false
+      const target = event.currentTarget
+      clearTimeout(pressTimer.current)
+      pressTimer.current = setTimeout(() => {
+        wasLongPress.current = true
+        show(target, text)
+      }, LONG_PRESS_MS)
+    },
+    onPointerUp: () => {
+      clearTimeout(pressTimer.current)
+      if (lastPointer.current !== 'mouse') hideSoon()
+    },
+    onPointerCancel: () => {
+      clearTimeout(pressTimer.current)
+      hideSoon()
+    },
+    onClickCapture: (event) => {
+      if (lastPointer.current === 'mouse') return
+      if (wasLongPress.current) {
+        // The finger was held for the hint: this lift is not a press of the figure.
+        wasLongPress.current = false
+        event.preventDefault()
+        event.stopPropagation()
+      } else if (tapShows) {
+        show(event.currentTarget, text)
+        hideSoon()
+      }
+    },
+    onContextMenu: (event) => {
+      if (lastPointer.current !== 'mouse') event.preventDefault()
+    },
+    onFocus: (event) => {
+      if (event.currentTarget.matches(':focus-visible')) show(event.currentTarget, text)
+    },
+    onBlur: hide,
+  })
+
+  return { hint, hintFor }
+}
+
 const Divider = ({ className = '' }: { className?: string }) => (
   <span aria-hidden="true" className={`h-5 w-px shrink-0 bg-amber-900/25 ${className}`} />
 )
 
-/** One figure in the strip: an icon, a number, and a note on hover (or on a tap, on a phone). */
+/** One figure in the strip: an icon, a number, and a hint on hover (or a long press, on a phone). */
 const Figure = ({
   icon,
-  title,
+  hint,
   onClick,
   isOpen,
   children,
 }: {
   icon: ReactNode
-  title: string
-  onClick: () => void
+  hint: HintProps
+  /** Opens the figure's card; a figure without one only shows its hint. */
+  onClick?: () => void
   isOpen?: boolean
   children: ReactNode
 }) => (
@@ -335,10 +462,9 @@ const Figure = ({
     <button
       type="button"
       onClick={onClick}
-      title={title}
-      aria-label={title}
-      aria-expanded={isOpen}
-      className={`flex h-7 items-center gap-0.5 rounded px-0.5 font-sans text-[13px] max-sm:[&>svg]:h-3.5 max-sm:[&>svg]:w-3.5 sm:gap-1 sm:px-1 sm:text-sm font-bold whitespace-nowrap text-stone-800 tabular-nums hover:bg-amber-900/10 ${isOpen ? 'bg-amber-900/10' : ''}`}
+      {...hint}
+      aria-expanded={onClick ? isOpen : undefined}
+      className={`flex h-7 items-center gap-0.5 rounded px-0.5 font-sans text-[13px] select-none [-webkit-touch-callout:none] max-sm:[&>svg]:h-3.5 max-sm:[&>svg]:w-3.5 sm:gap-1 sm:px-1 sm:text-sm font-bold whitespace-nowrap text-stone-800 tabular-nums hover:bg-amber-900/10 ${isOpen ? 'bg-amber-900/10' : ''}`}
     >
       {icon}
       <span className="flex items-center gap-0.5">{children}</span>
@@ -373,13 +499,18 @@ const nextSpeed = (speed: SailSpeed): SailSpeed =>
   SAIL_SPEEDS[(SAIL_SPEEDS.indexOf(speed) + 1) % SAIL_SPEEDS.length] ?? 1
 
 /** Pause and the speed of days, small enough to sit beside the date on a phone. */
-const TimeControls = ({ clock }: { clock: Clock }) => (
+const TimeControls = ({
+  clock,
+  hintFor,
+}: {
+  clock: Clock
+  hintFor: (text: string) => HintProps
+}) => (
   <span className="flex items-center gap-1">
     <button
       type="button"
       onClick={clock.togglePause}
-      aria-label={clock.isPaused ? 'Далі' : 'Пауза'}
-      title={clock.isPaused ? 'Далі' : 'Пауза'}
+      {...hintFor(clock.isPaused ? 'Далі' : 'Пауза')}
       aria-pressed={clock.isPaused}
       className={`${TIME_BUTTON} ${clock.isPaused ? 'bg-amber-900/15' : ''}`}
     >
@@ -388,8 +519,7 @@ const TimeControls = ({ clock }: { clock: Clock }) => (
     <button
       type="button"
       onClick={() => clock.setSpeed(nextSpeed(clock.speed))}
-      aria-label={`Швидкість ×${clock.speed}`}
-      title="Швидкість часу"
+      {...hintFor(`Швидкість часу ×${clock.speed}. Натисни, щоб змінити`)}
       className={`${TIME_BUTTON} font-sans tabular-nums`}
     >
       ×{clock.speed}
