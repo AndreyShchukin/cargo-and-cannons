@@ -1,3 +1,4 @@
+import { chargeCapacity } from '../src/data/supplies.ts'
 import { describe, expect, it } from 'vitest'
 import { PORT_IDS } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
@@ -196,6 +197,8 @@ describe('pirate hunt in battle', () => {
           cannons: SHIP_TYPES.galleon.gunPorts,
         },
         crew: { sailors: SHIP_TYPES.galleon.crew.max },
+        // A full magazine: the guns fire only while there are charges.
+        stores: { ...base.stores, charges: chargeCapacity('galleon') },
         player: { ...base.player, errands: [hunt] },
         encounter: { foe: 'dunkirker' as const },
       }

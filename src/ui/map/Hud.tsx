@@ -3,9 +3,14 @@ import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import { isWanted, type GameState } from '../../state/game.ts'
 import { formatAmount, formatDays, formatDucats } from '../format.ts'
-import { barrelsAboard, foodDays, medicineOf } from '../../engine/supplies.ts'
+import { barrelsAboard, chargesOf, foodDays, medicineOf } from '../../engine/supplies.ts'
 import { sickCount } from '../../engine/crew.ts'
-import { FOOD_WARNING_DAYS, medicineCapacity, PATIENTS_PER_CHEST } from '../../data/supplies.ts'
+import {
+  FOOD_WARNING_DAYS,
+  LOW_CHARGES_VOLLEYS,
+  medicineCapacity,
+  PATIENTS_PER_CHEST,
+} from '../../data/supplies.ts'
 import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
@@ -93,7 +98,13 @@ export const Hud = ({
   const load = cargoLoad(player)
   const holdText = `Трюм: ${formatAmount(load)} з ${formatAmount(player.holdCapacity)}. Натисни, щоб побачити вантаж`
   const hullText = `Корпус: ${Math.round(hullShare * 100)}%. Лагодять на верфі`
-  const gunsText = `Гармати: ${ship.cannons} з ${shipType.gunPorts} гнізд`
+  const charges = chargesOf(game.stores, ship.cannons)
+  const isLowOnCharges = charges < ship.cannons * LOW_CHARGES_VOLLEYS
+  const gunsText =
+    `Гармати: ${ship.cannons} з ${shipType.gunPorts} гнізд. ` +
+    `Зарядів ${charges}` +
+    (ship.cannons > 0 ? `, на ${Math.floor(charges / ship.cannons)} залп.` : '') +
+    ' Поповнюють у порту'
   const food = foodDays(game.stores, game.crew)
   const foodText = `Провізії на ${Number.isFinite(food) ? formatDays(food) : 'скільки завгодно'} (${formatAmount(barrelsAboard(game.stores))} бочок). Поповнюють у порту`
   const medicineText = `Ліки: ${medicineOf(game.stores)} з ${medicineCapacity(ship.type)} скринь, кожна лікує ${PATIENTS_PER_CHEST} хворих. Поповнюють у порту`
@@ -197,7 +208,11 @@ export const Hud = ({
         </Figure>
         <Figure icon={<CannonIcon />} title={gunsText} onClick={() => showNote(gunsText)}>
           {ship.cannons}
-          <span className="font-normal text-stone-500">/{shipType.gunPorts}</span>
+          {ship.cannons > 0 && (
+            <span className={`font-normal ${isLowOnCharges ? LOSS_TEXT : 'text-stone-500'}`}>
+              ·{charges}
+            </span>
+          )}
         </Figure>
         <Figure icon={<BreadIcon />} title={foodText} onClick={() => showNote(foodText)}>
           <span className={food <= FOOD_WARNING_DAYS ? LOSS_TEXT : ''}>

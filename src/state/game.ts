@@ -187,6 +187,9 @@ import { NPCS, type NpcId, type NpcSpec } from '../data/fleet.ts'
 import { PORT_STATE } from '../data/states.ts'
 import {
   barrelPrice,
+  CHARGE_PRICE,
+  CHARGES_PER_CANNON,
+  MEDICINE_PRICE,
   RESCUE_FOOD_DAYS,
   STARTING_FOOD_DAYS,
   STARTING_MEDICINE,
@@ -196,9 +199,13 @@ import {
   atLeastFood,
   affordableChests,
   barrelsToFill,
+  buyCharges,
   buyMedicine,
   buyProvisions,
+  chargesOf,
+  chargesToFill,
   chestsToFill,
+  withCharges,
   eatDay,
   fitStores,
   medicineOf,
@@ -412,7 +419,11 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     ship,
     shipSpeed: shipSpeedWith(crew, ship.type),
     crew,
-    stores: { ...storesFor(crew, ship.type, STARTING_FOOD_DAYS), medicine: STARTING_MEDICINE },
+    stores: {
+      ...storesFor(crew, ship.type, STARTING_FOOD_DAYS),
+      medicine: STARTING_MEDICINE,
+      charges: ship.cannons * CHARGES_PER_CANNON,
+    },
     daysAtSea: 0,
     run: 1,
     quietUntil: NEWCOMER_QUIET_DAYS,
@@ -1200,33 +1211,68 @@ export const buyMedicineHere = (state: GameState, chests: number): StoresOutcome
   }
 }
 
-/** What filling the store room costs: food first, then medicine, as far as the purse goes. */
-export const fillOrder = (
-  state: GameState,
-  portId: PortId,
-): { barrels: number; chests: number } => {
+/** Buy charges of powder and shot in this port. */
+export const buyChargesHere = (state: GameState, charges: number): StoresOutcome => {
+  if (!dockedPort(state)) return { ok: false, error: 'at-sea' }
   const { player, stores, ship } = state
-  const barrels = affordableBarrels(player, stores, ship.type, portId)
-  const left = player.gold - barrels * barrelPrice(portId)
-  return { barrels, chests: affordableChests(left, stores, ship.type) }
+  const result = buyCharges(player, stores, ship.type, ship.cannons, charges)
+  if (!result.ok) return result
+  return {
+    ok: true,
+    state: { ...state, player: result.player, stores: result.stores },
+    total: result.total,
+  }
 }
 
-/** Fill the store room with provisions and medicine, or buy as much as the purse allows. */
+export type FillOrder = { barrels: number; chests: number; charges: number }
+
+/** What filling the store room buys: food first, then medicine, then charges, as far as the purse goes. */
+export const fillOrder = (state: GameState, portId: PortId): FillOrder => {
+  const { player, stores, ship } = state
+  const barrels = affordableBarrels(player, stores, ship.type, portId)
+  const afterFood = player.gold - barrels * barrelPrice(portId)
+  const chests = affordableChests(afterFood, stores, ship.type)
+  const afterMedicine = afterFood - chests * MEDICINE_PRICE
+  const charges = Math.min(
+    chargesToFill(stores, ship.type, ship.cannons),
+    Math.floor(afterMedicine / CHARGE_PRICE),
+  )
+  return { barrels, chests, charges }
+}
+
+/** Ducats a fill order costs in this port. */
+export const fillCost = (order: FillOrder, portId: PortId): number =>
+  order.barrels * barrelPrice(portId) + order.chests * MEDICINE_PRICE + order.charges * CHARGE_PRICE
+
+/** Whether food, medicine and charges are all topped up. */
+export const isStoreFull = (state: GameState): boolean => {
+  const { stores, ship } = state
+  return (
+    barrelsToFill(stores, ship.type) === 0 &&
+    chestsToFill(stores, ship.type) === 0 &&
+    chargesToFill(stores, ship.type, ship.cannons) === 0
+  )
+}
+
+/** Fill the store room with provisions, medicine and charges, or buy as much as the purse allows. */
 export const fillStoresHere = (state: GameState): StoresOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
-  const { barrels, chests } = fillOrder(state, portId)
-  if (barrels === 0 && chests === 0) {
-    const isFull =
-      barrelsToFill(state.stores, state.ship.type) === 0 &&
-      chestsToFill(state.stores, state.ship.type) === 0
-    return { ok: false, error: isFull ? 'store-full' : 'not-enough-gold' }
+  const order = fillOrder(state, portId)
+  if (order.barrels + order.chests + order.charges === 0)
+    return { ok: false, error: isStoreFull(state) ? 'store-full' : 'not-enough-gold' }
+  const steps: [number, (at: GameState, quantity: number) => StoresOutcome][] = [
+    [order.barrels, buyProvisionsHere],
+    [order.chests, buyMedicineHere],
+    [order.charges, buyChargesHere],
+  ]
+  let outcome: StoresOutcome = { ok: true, state, total: 0 }
+  for (const [quantity, buyStep] of steps) {
+    if (!outcome.ok || quantity === 0) continue
+    const bought = buyStep(outcome.state, quantity)
+    outcome = bought.ok ? { ...bought, total: bought.total + outcome.total } : bought
   }
-  const fed =
-    barrels > 0 ? buyProvisionsHere(state, barrels) : { ok: true as const, state, total: 0 }
-  if (!fed.ok || chests === 0) return fed
-  const healed = buyMedicineHere(fed.state, chests)
-  return healed.ok ? { ...healed, total: healed.total + fed.total } : healed
+  return outcome
 }
 
 /** True while the navies hunt the player. */
@@ -1466,6 +1512,7 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
         order,
         speed: state.shipSpeed,
         prowess,
+        charges: chargesOf(state.stores, state.ship.cannons),
         ...(aim !== undefined && { aim }),
       },
       rng,
@@ -1477,6 +1524,12 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
     return { result, spoils }
   })
   const { ship, crew } = result
+  const stores = withCharges(
+    state.stores,
+    ship.type,
+    state.ship.cannons,
+    (spoils?.charges ?? 0) - result.chargesUsed,
+  )
   const isBeaten = result.battle.end === 'sunk' || result.battle.end === 'captured'
   const afterSpoils = spoils ? settleBattle(state.player, spoils) : state.player
   const hunt = isBeaten
@@ -1490,6 +1543,7 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
       rngState,
       ship,
       crew,
+      stores,
       shipSpeed: skilledSpeed(state.career, crew, ship.type),
       player: hunt.player,
       reputation: hunt.reputation,

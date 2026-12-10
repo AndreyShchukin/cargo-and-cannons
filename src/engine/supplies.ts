@@ -4,6 +4,10 @@ import type { ShipTypeId } from '../data/ships.ts'
 import {
   barrelCapacity,
   barrelPrice,
+  CHARGE_PRICE,
+  chargeCapacity,
+  CHARGES_PER_CANNON,
+  OLD_SAVE_CHARGES_PER_CANNON,
   DEATH_SHARE_TREATED,
   DEATH_SHARE_UNTREATED,
   HUNGER_LOSS_SHARE,
@@ -23,6 +27,8 @@ export type Stores = {
   provisions: number
   /** Chests of medicine; absent in saves from before medicine was kept. */
   medicine?: number
+  /** Charges of powder and shot; absent in saves from before they were counted. */
+  charges?: number
 }
 
 export type StoresError = 'invalid-quantity' | 'store-full' | 'not-enough-gold'
@@ -56,6 +62,49 @@ export const barrelsToFill = (stores: Stores, type: ShipTypeId): number =>
 /** Stores with food for this many days for this crew, as far as the store room holds. */
 export const storesFor = (crew: Crew, type: ShipTypeId, days: number): Stores => ({
   provisions: Math.min(rationCapacity(type), mouthsOf(crew) * days),
+})
+
+/** Charges aboard; an old save without the count has ten for every cannon mounted. */
+export const chargesOf = (stores: Stores, cannons: number): number =>
+  stores.charges ?? cannons * OLD_SAVE_CHARGES_PER_CANNON
+
+/** Charges "fill up" buys: twenty a cannon mounted, as far as the store room holds. */
+export const chargesToFill = (stores: Stores, type: ShipTypeId, cannons: number): number =>
+  Math.max(
+    0,
+    Math.min(chargeCapacity(type), cannons * CHARGES_PER_CANNON) - chargesOf(stores, cannons),
+  )
+
+/** Buys charges in port, up to the store room's room. */
+export const buyCharges = (
+  player: Player,
+  stores: Stores,
+  type: ShipTypeId,
+  cannons: number,
+  charges: number,
+): StoresResult => {
+  if (!Number.isInteger(charges) || charges <= 0) return { ok: false, error: 'invalid-quantity' }
+  const aboard = chargesOf(stores, cannons)
+  if (aboard + charges > chargeCapacity(type)) return { ok: false, error: 'store-full' }
+  const total = charges * CHARGE_PRICE
+  if (total > player.gold) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    player: { ...player, gold: player.gold - total },
+    stores: { ...stores, charges: aboard + charges },
+    total,
+  }
+}
+
+/** Charges spent in battle are gone; charges taken from a prize go in, as far as they fit. */
+export const withCharges = (
+  stores: Stores,
+  type: ShipTypeId,
+  cannons: number,
+  change: number,
+): Stores => ({
+  ...stores,
+  charges: Math.max(0, Math.min(chargeCapacity(type), chargesOf(stores, cannons) + change)),
 })
 
 /** Chests of medicine aboard. */
@@ -121,7 +170,7 @@ export const atLeastFood = (
   provisions: Math.max(stores.provisions, storesFor(crew, type, days).provisions),
 })
 
-/** Food and medicine beyond a smaller ship's store room are sold back at the price paid. */
+/** Food, medicine and charges beyond a smaller ship's store room are sold back at the price paid. */
 export const fitStores = (
   stores: Stores,
   type: ShipTypeId,
@@ -129,13 +178,17 @@ export const fitStores = (
 ): { stores: Stores; refund: number } => {
   const extra = Math.max(0, stores.provisions - rationCapacity(type))
   const extraChests = Math.max(0, medicineOf(stores) - medicineCapacity(type))
+  const extraCharges = Math.max(0, (stores.charges ?? 0) - chargeCapacity(type))
   const refund =
-    Math.floor((extra / RATIONS_PER_BARREL) * barrelPrice(portId)) + extraChests * MEDICINE_PRICE
+    Math.floor((extra / RATIONS_PER_BARREL) * barrelPrice(portId)) +
+    extraChests * MEDICINE_PRICE +
+    extraCharges * CHARGE_PRICE
   return {
     stores: {
       ...stores,
       provisions: stores.provisions - extra,
       ...(stores.medicine !== undefined && { medicine: stores.medicine - extraChests }),
+      ...(stores.charges !== undefined && { charges: stores.charges - extraCharges }),
     },
     refund,
   }

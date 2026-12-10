@@ -4,6 +4,11 @@ import {
   barrelCapacity,
   barrelPrice,
   BARREL_PRICE,
+  CHARGE_PRICE,
+  chargeCapacity,
+  CHARGES_PER_CANNON,
+  OLD_SAVE_CHARGES_PER_CANNON,
+  PRIZE_CHARGES_PER_CANNON,
   CHEAP_BARREL_PRICE,
   MEDICINE_PRICE,
   medicineCapacity,
@@ -15,9 +20,13 @@ import {
 } from '../src/data/supplies.ts'
 import { dailyWages, layUp, recoverDay } from '../src/engine/crew.ts'
 import { applySeaEvent } from '../src/engine/events.ts'
+import { battleSpoils, fightRound, startBattle } from '../src/engine/battle.ts'
+import { createRng } from '../src/engine/rng.ts'
+import { SHIP_ARMS } from '../src/data/battle.ts'
 import {
   barrelsToFill,
   buyProvisions,
+  chargesOf,
   eatDay,
   fitStores,
   foodDays,
@@ -28,7 +37,10 @@ import {
 } from '../src/engine/supplies.ts'
 import { createPlayer } from '../src/engine/trade.ts'
 import {
+  buyChargesHere,
   buyMedicineHere,
+  fightEncounter,
+  fightRoundHere,
   buyProvisionsHere,
   createGame,
   fillStoresHere,
@@ -214,3 +226,87 @@ describe('medicine and the sick', () => {
     expect(buyMedicineHere(createGame(1), 1).ok).toBe(true)
   })
 })
+
+describe('charges of powder and shot', () => {
+  const armed = (charges?: number): GameState => {
+    const base = createGame(2)
+    return {
+      ...base,
+      ship: { ...base.ship, cannons: 2 },
+      stores: { ...base.stores, ...(charges !== undefined && { charges }) },
+      encounter: { foe: 'sale-rover' },
+    }
+  }
+
+  it('holds twenty a gun port and costs two ducats each', () => {
+    expect(chargeCapacity('hoy')).toBe(SHIP_TYPES.hoy.gunPorts * 20)
+    const bought = buyChargesHere(armed(0), 10)
+    expect(bought.ok && chargesOf(bought.state.stores, 2)).toBe(10)
+    expect(bought.ok && bought.total).toBe(10 * CHARGE_PRICE)
+    expect(buyChargesHere(armed(0), chargeCapacity('hoy') + 1)).toEqual({
+      ok: false,
+      error: 'store-full',
+    })
+  })
+
+  it('gives an old save ten for every cannon', () => {
+    expect(chargesOf({ provisions: 0 }, 4)).toBe(4 * OLD_SAVE_CHARGES_PER_CANNON)
+  })
+
+  it('spends a charge a cannon each volley', () => {
+    const started = fightEncounter(armed(5))
+    if (!started.ok) throw new Error(started.error)
+    const round = fightRoundHere(started.state, 'round')
+    expect(round.ok && chargesOf(round.state.stores, 2)).toBe(3)
+  })
+
+  it('leaves the guns silent without charges', () => {
+    const base = createGame(2)
+    const battle = startBattleFor('sale-rover')
+    const silent = fightRound(
+      {
+        battle,
+        ship: { ...base.ship, cannons: 2 },
+        crew: base.crew,
+        order: 'round',
+        speed: 85,
+        charges: 0,
+      },
+      createRng(1),
+    )
+    expect(silent.chargesUsed).toBe(0)
+    expect(silent.battle.log[0]?.hullDealt).toBe(0)
+  })
+
+  it('fires only as many guns as there are charges', () => {
+    const base = createGame(2)
+    const battle = startBattleFor('sale-rover')
+    const one = fightRound(
+      {
+        battle,
+        ship: { ...base.ship, cannons: 2 },
+        crew: base.crew,
+        order: 'round',
+        speed: 85,
+        charges: 1,
+      },
+      createRng(1),
+    )
+    expect(one.chargesUsed).toBe(1)
+  })
+
+  it('fills twenty a cannon with the rest of the stores', () => {
+    const { encounter: _none, ...docked } = armed(0)
+    const filled = fillStoresHere(docked)
+    expect(filled.ok && chargesOf(filled.state.stores, 2)).toBe(2 * CHARGES_PER_CANNON)
+  })
+
+  it('takes charges from a captured ship', () => {
+    const battle = { ...startBattleFor('sale-rover'), end: 'captured' as const }
+    expect(battleSpoils(battle, createRng(3)).charges).toBe(
+      SHIP_ARMS['sale-rover'].cannons * PRIZE_CHARGES_PER_CANNON,
+    )
+  })
+})
+
+const startBattleFor = (foe: 'sale-rover') => startBattle(foe, createRng(9))

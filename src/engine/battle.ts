@@ -51,6 +51,7 @@ import { NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
+import { PRIZE_CHARGES_PER_CANNON } from '../data/supplies.ts'
 import type { Crew } from './crew.ts'
 import { giveUpChase, headFor, type Fleet, type NpcShip } from './fleet.ts'
 import { randomInt, type Rng } from './rng.ts'
@@ -491,9 +492,12 @@ export type RoundInput = {
   /** When on the roll the guns were fired, 0 (worst) to 1 (best); half-way when not aimed. */
   aim?: number
   prowess?: Prowess
+  /** Charges of powder and shot aboard; each cannon fired spends one. Unlimited when left out. */
+  charges?: number
 }
 
-export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
+/** The round's outcome for the player's side, and the charges the guns spent. */
+export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew; chargesUsed: number }
 
 /**
  * One round: both captains give an order. Guns fire first (grape thins the
@@ -501,19 +505,30 @@ export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
  * maybe it is over.
  */
 export const fightRound = (
-  { battle, ship, crew, order, speed, aim = 0.5, prowess = NO_PROWESS }: RoundInput,
+  {
+    battle,
+    ship,
+    crew,
+    order,
+    speed,
+    aim = 0.5,
+    prowess = NO_PROWESS,
+    charges = Infinity,
+  }: RoundInput,
   rng: Rng,
 ): RoundResult => {
-  if (battle.end) return { battle, ship, crew }
+  if (battle.end) return { battle, ship, crew, chargesUsed: 0 }
   const from = battle.range
   const repairs = battle.repairs ?? 0
   const canRepair = order !== 'repair' || repairs < repairLimit(prowess)
   const ours: Order = ordersAt(from).includes(order) && canRepair ? order : 'round'
   const theirs =
     battle.intent && ordersAt(from).includes(battle.intent) ? battle.intent : foeOrder(battle, rng)
+  // Only as many guns fire as there are charges for.
+  const firing = isShot(ours) ? Math.min(ship.cannons, Math.max(0, charges)) : ship.cannons
   const us: Side = {
     hull: ship.hull,
-    cannons: ship.cannons,
+    cannons: firing,
     sailors: crew.sailors,
     rigging: battle.rigging,
   }
@@ -608,6 +623,7 @@ export const fightRound = (
     battle: end ? { ...settled, end } : withIntent(next, rng),
     ship: { ...ship, hull },
     crew: { ...crew, sailors },
+    chargesUsed: isShot(ours) ? firing : 0,
   }
 }
 
@@ -617,16 +633,19 @@ export type Spoils = {
   cargoTaken: boolean
   /** Goods taken from a captured merchant's hold. */
   prize?: { goodId: GoodId; quantity: number }
+  /** Charges of powder and shot taken from a captured ship's magazine. */
+  charges?: number
 }
 
 export const battleSpoils = (battle: Battle, rng: Rng, plunder = 1): Spoils => {
   const { purse } = SHIP_ARMS[battle.foe]
   if (battle.end === 'captured') {
     const gold = Math.round(randomInt(rng, purse.min, purse.max) * plunder)
-    if (kindOf(battle.foe) !== 'trader') return { gold, cargoTaken: false }
+    const charges = SHIP_ARMS[battle.foe].cannons * PRIZE_CHARGES_PER_CANNON
+    if (kindOf(battle.foe) !== 'trader') return { gold, cargoTaken: false, charges }
     const goodId = GOOD_IDS[Math.floor(rng() * GOOD_IDS.length)] ?? 'wine'
     const quantity = Math.round(randomInt(rng, PRIZE_CARGO.min, PRIZE_CARGO.max) * plunder)
-    return { gold, cargoTaken: false, prize: { goodId, quantity } }
+    return { gold, cargoTaken: false, prize: { goodId, quantity }, charges }
   }
   if (battle.end === 'sunk')
     return {
