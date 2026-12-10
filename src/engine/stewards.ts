@@ -1,6 +1,6 @@
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
-import { MANORS } from '../data/realEstate.ts'
+import { MANORS, manorYield } from '../data/realEstate.ts'
 import {
   STEWARD_ADVANCE_DAYS,
   STEWARD_BANK_FEE,
@@ -212,6 +212,28 @@ export const setSendToBank = (estate: Estate, portId: PortId, toBank: boolean): 
   return steward ? withSteward(estate, portId, { ...steward, toBank }) : estate
 }
 
+/**
+ * Most units of a good a steward sells here in a day. Buyers trust a clerk
+ * with no more than STEWARD_SELL_LIMIT, but he always keeps up with what his
+ * own workshops and land make in a day, so goods never pile up over the
+ * stock he was told to keep while the price holds.
+ */
+export const stewardSellLimit = (
+  estate: Estate,
+  portId: PortId,
+  goodId: GoodId,
+  craftBonus = 0,
+): number => {
+  const crafted = workshopsIn(portId)
+    .filter((base) => ownsWorkshop(estate, base.id))
+    .map((base) => ownedWorkshop(estate, base.id))
+    .filter((workshop) => workshop.output === goodId)
+    .reduce((sum, w) => sum + w.outputPerDay + Math.floor(w.outputPerDay * craftBonus), 0)
+  const holding = holdingIn(estate, portId)
+  const harvest = holding.hasManor && MANORS[portId].good === goodId ? manorYield(portId) : 0
+  return Math.max(STEWARD_SELL_LIMIT, crafted + harvest)
+}
+
 /** Most units, up to `most`, whose last unit still costs no more than `price`. */
 const unitsToBuy = (
   market: MarketState,
@@ -264,9 +286,10 @@ const sellOne = (
   order: StandingOrder,
   skim: number,
   commission: number,
+  limit: number,
 ) => {
   const lot = books.warehouse[goodId]
-  const most = Math.min(STEWARD_SELL_LIMIT, lot.quantity - order.keep)
+  const most = Math.min(limit, lot.quantity - order.keep)
   const units = most > 0 ? unitsToSell(books.market, portId, goodId, most, order.price) : 0
   if (units === 0) return { books, deal: undefined }
   const takings = quoteSell(books.market, portId, goodId, units)
@@ -327,6 +350,8 @@ export const runStewards = (
   market: MarketState,
   bank: Bank,
   day: number,
+  /** Extra output a master craftsman gets, so the steward keeps up with it. */
+  craftBonus = 0,
 ): StewardsDay => {
   if (!estate.stewards) return { estate, market, bank, quit: [] }
   let next = estate
@@ -352,7 +377,8 @@ export const runStewards = (
       for (const goodId of GOOD_IDS) {
         const order = steward.orders[goodId]
         if (order?.mode !== 'sell') continue
-        const done = sellOne(books, portId, goodId, order, skim, commission)
+        const limit = stewardSellLimit(next, portId, goodId, craftBonus)
+        const done = sellOne(books, portId, goodId, order, skim, commission, limit)
         books = done.books
         if (done.deal) sold.push(done.deal)
       }

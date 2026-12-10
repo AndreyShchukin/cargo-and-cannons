@@ -556,12 +556,10 @@ export const passDay = (state: GameState): DayOutcome => {
   }))
   const rebuilt = finishRebuilding(state.estate, day)
   const tended = tendHoldings(rebuilt.estate, state.towns)
-  const produced = produceDay(
-    tended.estate,
-    hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0,
-  )
+  const craftBonus = hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0
+  const produced = produceDay(tended.estate, craftBonus)
   const { made } = produced
-  const managed = runStewards(produced.estate, recovered, state.bank, day)
+  const managed = runStewards(produced.estate, recovered, state.bank, day, craftBonus)
   const upkept = payUpkeep(
     payWarehouseUpkeep(managed.estate, state.player),
     state.ship,
