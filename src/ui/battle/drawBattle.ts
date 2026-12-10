@@ -89,8 +89,10 @@ export const drawBattle = (
   drawWake(ctx, battle.us)
   drawArcs(ctx, battle.them, battle.us, false, reachOf(battle.theirShot))
   drawArcs(ctx, battle.us, battle.them, true, reachOf(battle.shot))
-  ctx.globalAlpha = battle.end === 'sunk' ? fade : 1
-  drawShip(ctx, battle.them, looks.theirs, battle.wind)
+  const sinking = battle.end === 'sunk'
+  if (sinking) drawSinking(ctx, battle.them, fade)
+  ctx.globalAlpha = sinking ? fade : 1
+  drawShip(ctx, battle.them, looks.theirs, battle.wind, sinking ? 0.7 + 0.3 * fade : 1)
   ctx.globalAlpha = 1
   drawShip(ctx, battle.us, looks.ours, battle.wind)
   if (battle.grapple) drawGrapnels(ctx, battle)
@@ -256,11 +258,13 @@ const drawShip = (
   ship: Vessel,
   look: ShipLook,
   wind: number,
+  scale = 1,
 ): void => {
   const { length, beam } = ship
   ctx.save()
   ctx.translate(ship.x, ship.y)
   ctx.rotate(ship.heading)
+  ctx.scale(scale, scale)
 
   // Shadow on the water.
   ctx.save()
@@ -391,6 +395,32 @@ const drawGrapnels = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void =
     ctx.beginPath()
     ctx.arc(mx + Math.cos(a) * 14, my + Math.sin(a) * 10, 3 + t * 9, 0, Math.PI * 2)
     ctx.fill()
+  }
+}
+
+/** Rings of foam and wreckage spreading where a ship goes down. */
+const drawSinking = (ctx: CanvasRenderingContext2D, ship: Vessel, fade: number): void => {
+  const t = 1 - fade
+  ctx.strokeStyle = `rgba(250, 246, 232, ${0.7 * fade})`
+  ctx.lineWidth = 2
+  for (const k of [0.6, 1, 1.4]) {
+    ctx.beginPath()
+    ctx.ellipse(
+      ship.x,
+      ship.y,
+      ship.length * (0.5 + t * k),
+      ship.beam * (0.8 + t * k * 2),
+      ship.heading,
+      0,
+      Math.PI * 2,
+    )
+    ctx.stroke()
+  }
+  ctx.fillStyle = `rgba(70, 48, 26, ${0.8 * fade})`
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + ship.heading
+    const r = ship.length * (0.3 + t * (0.4 + (i % 3) * 0.2))
+    ctx.fillRect(ship.x + Math.cos(a) * r - 2, ship.y + Math.sin(a) * r - 1, 5, 2)
   }
 }
 

@@ -21,6 +21,7 @@ import {
   type LiveSetup,
 } from '../../engine/liveBattle.ts'
 import type { LiveOutcome } from '../../state/game.ts'
+import { playBoom } from '../../audio/guns.ts'
 import { formatAmount } from '../format.ts'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -77,7 +78,12 @@ type Hud = {
   apart: number
   apartNeeded: number
   foeRunning: boolean
+  /** No broadside fired yet in the opening of the battle: the banner coaches. */
+  coaching: boolean
 }
+
+/** For this long, until the first broadside, the banner says what to do. */
+const COACH_SECONDS = 60
 
 /** Seconds a piece of news stays up on the screen. */
 const NEWS_SECONDS = 3
@@ -127,6 +133,7 @@ const hudOf = (battle: LiveBattle): Hud => {
     apart: battle.apartFor,
     apartNeeded: apartNeeded(battle),
     foeRunning: isRunning(battle),
+    coaching: battle.chargesUsed === 0 && battle.time < COACH_SECONDS,
   }
 }
 
@@ -138,6 +145,17 @@ const pointName = (offWind: number): string => {
   if (deg < 110) return 'Галфвінд'
   if (deg < 155) return 'Бакштаг'
   return 'Фордевінд'
+}
+
+/** A broadside that went off this step booms: ours loud, theirs fainter the farther off. */
+const playBooms = (before: LiveBattle, after: LiveBattle): void => {
+  const fired = (was: LiveBattle['us'], now: LiveBattle['us']) =>
+    BROADSIDES.some((side) => now.reload[side] > was.reload[side])
+  if (fired(before.us, after.us)) playBoom(1)
+  if (fired(before.them, after.them)) {
+    const d = Math.hypot(after.them.x - after.us.x, after.them.y - after.us.y)
+    playBoom(Math.max(0.25, 1 - d / 700))
+  }
 }
 
 const outcomeOf = (battle: LiveBattle): LiveOutcome => {
@@ -222,6 +240,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
         carry -= STEP
         const helm = helmRef.current
         const rudder = (helm.right ? 1 : 0) - (helm.left ? 1 : 0)
+        const before = battle
         battle = stepLive(
           battle,
           {
@@ -234,6 +253,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
           },
           STEP,
         )
+        playBooms(before, battle)
         helm.fire = undefined
         helm.board = false
         helm.repair = false
@@ -430,7 +450,6 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+9.5rem)] flex flex-col items-center gap-2 px-2 sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+8.5rem)]">
-        <Banner hud={hud} />
         {hud.canBoard && (
           <button
             type="button"
@@ -446,14 +465,18 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
         )}
       </div>
 
+      <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)] flex justify-center px-2">
+        <Banner hud={hud} />
+      </div>
+
       {paused && (
-        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/35 p-4">
+        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/35 p-3 sm:p-4">
           <section
-            className={`${PARCHMENT_CARD} flex w-full max-w-sm flex-col gap-3 px-4 py-4 text-center`}
+            className={`${PARCHMENT_CARD} flex max-h-full w-full max-w-md flex-col gap-3 px-4 py-4 text-center`}
           >
             <h2 className="text-xl font-bold text-stone-900">{started ? 'Пауза' : 'До бою!'}</h2>
             {!started && <p className="text-stone-700 italic">{opening}</p>}
-            <ul className="flex flex-col gap-1 text-left font-sans text-sm text-stone-700">
+            <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto text-left font-sans text-sm text-stone-700">
               <li>
                 <b>Кермо</b> повертає корабель. Проти вітру він ледве рухається, найшвидше йде, коли
                 вітер збоку або ззаду.
@@ -483,8 +506,8 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
                 поки не скінчиться відлік.
               </li>
               <li className="hidden text-stone-500 sm:list-item">
-                Клавіші: ← → або A D кермо, ↑ ↓ або W S вітрила, Q і E залпи, 1 2 3 ядра, пробіл
-                пауза.
+                Клавіші: ← → або A D кермо, ↑ ↓ або W S вітрила, Q і E залпи, 1 2 3 заряди, B
+                абордаж, R латати, пробіл пауза.
               </li>
             </ul>
             <button
@@ -494,7 +517,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
                 setStarted(true)
                 setPause(false)
               }}
-              className={`${SEAL_BUTTON} mx-auto w-44`}
+              className={`${SEAL_BUTTON} mx-auto w-44 shrink-0`}
             >
               {started ? 'Продовжити' : 'До бою!'}
             </button>
@@ -805,7 +828,7 @@ const Banner = ({ hud }: { hud: Hud }) => {
   if (!text) return null
   return (
     <p
-      className={`${PARCHMENT_CARD} rounded-full px-4 py-1.5 text-center text-sm font-semibold text-stone-900`}
+      className={`${PARCHMENT_CARD} max-w-sm rounded-full px-4 py-1.5 text-center text-sm font-semibold text-balance text-stone-900`}
       role="status"
     >
       {text}
@@ -822,6 +845,11 @@ const bannerText = (hud: Hud): string | undefined => {
   if (hud.apart > 1) {
     const left = Math.max(0, Math.ceil(hud.apartNeeded - hud.apart))
     return hud.foeRunning ? `Ворог відривається: ${left} с` : `Відриваєшся: ${left} с`
+  }
+  if (hud.coaching) {
+    if (hud.aimed.port || hud.aimed.starboard)
+      return `Ворог у секторі: тисни ${hud.aimed.port ? 'лівий' : 'правий'} залп!`
+    return 'Кермом постав ворога в сектор борту'
   }
   return undefined
 }
