@@ -13,6 +13,11 @@ export const useSeaClock = (
   onDay: () => void,
   /** Starts the day afresh when it changes, as on setting a new course. */
   resetKey: unknown,
+  /**
+   * Share of the day (0–1) at which this day ends early: the moment the ship
+   * reaches her destination, so she docks then instead of waiting out the day.
+   */
+  dayEndsAt = 1,
 ): number => {
   const [progress, setProgress] = useState<Progress>({ key: resetKey, fraction: 0 })
   const onDayRef = useRef(onDay)
@@ -34,8 +39,10 @@ export const useSeaClock = (
       last = now
       const current = elapsedRef.current
       current.ms += step
-      if (current.ms >= msPerDay) {
-        current.ms -= msPerDay
+      const end = Math.min(1, Math.max(0, dayEndsAt)) * msPerDay
+      if (current.ms >= end) {
+        // A day cut short by arrival starts the next one afresh; a full day carries its overshoot.
+        current.ms = end < msPerDay ? 0 : current.ms - msPerDay
         onDayRef.current()
       }
       setProgress({ key: resetKey, fraction: current.ms / msPerDay })
@@ -43,7 +50,7 @@ export const useSeaClock = (
     }
     handle = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(handle)
-  }, [isRunning, msPerDay, resetKey])
+  }, [isRunning, msPerDay, resetKey, dayEndsAt])
 
   return progress.key === resetKey ? progress.fraction : 0
 }
