@@ -46,7 +46,7 @@ export const PropertySection = (props: PropertySectionProps) => {
   const isTrusted = !isHostile(game.reputation, stateId)
   const isFriend = isFriendly(game.reputation, stateId)
   const housePrice = HOUSE_PRICES[portId]
-  const rent = rentIn(game.estate, portId)
+  const rent = rentIn(game.estate, portId, game.towns)
   const manor = MANORS[portId]
   const hasWarehouse = game.estate.warehouses[portId] !== undefined
   const canAddHouse = holding.houses < MAX_HOUSES_PER_PORT

@@ -50,14 +50,21 @@ export const createMarket = (): MarketState => {
   return Object.fromEntries(entries) as MarketState
 }
 
+/** Where each stock drifts to today; towns that grew or starve move it. */
+export type TargetOf = (portId: PortId, goodId: GoodId) => number
+
 /** One day passes: every stock moves 7.5–15% of the way back to its target. */
-export const advanceMarketDay = (market: MarketState, rng: Rng): MarketState => {
+export const advanceMarketDay = (
+  market: MarketState,
+  rng: Rng,
+  targetOf: TargetOf = targetStock,
+): MarketState => {
   const recoverPort = (portId: PortId): PortStocks => {
     const stocks = market[portId]
     const entries = GOOD_IDS.map((goodId) => {
       const rate = MIN_DAILY_RECOVERY + rng() * (MAX_DAILY_RECOVERY - MIN_DAILY_RECOVERY)
       const stock = stocks[goodId]
-      return [goodId, stock + (targetStock(portId, goodId) - stock) * rate] as const
+      return [goodId, stock + (targetOf(portId, goodId) - stock) * rate] as const
     })
     return Object.fromEntries(entries) as PortStocks
   }

@@ -1,3 +1,4 @@
+import type { TownClass } from '../../engine/towns.ts'
 import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
@@ -59,6 +60,8 @@ type SeaMapProps = {
   onShipClick?: () => void
   /** Ports where the player owns a workshop; their markers get a small house. */
   workshopPortIds?: readonly PortId[]
+  /** How big each town has grown: great cities get a bigger dot, small towns a smaller one. */
+  townClasses?: Partial<Record<PortId, TownClass>>
   /** Other ships in sight. */
   npcs?: readonly NpcSighting[]
   npcLabel?: (id: NpcId) => string
@@ -88,6 +91,7 @@ export const SeaMap = ({
   renderTooltip,
   onShipClick,
   workshopPortIds = [],
+  townClasses = {},
   npcs = [],
   npcLabel = (id) => id,
   renderNpcTooltip,
@@ -205,6 +209,7 @@ export const SeaMap = ({
               isCurrent={portId === currentPortId}
               isSelected={portId === selectedPortId}
               hasWorkshop={workshopPortIds.includes(portId)}
+              townClass={townClasses[portId] ?? 'town'}
               onSelect={onSelectPort}
               onHover={onHoverPort}
               hitRadius={hitRadius}
@@ -339,6 +344,7 @@ type PortMarkerProps = {
   isCurrent: boolean
   isSelected: boolean
   hasWorkshop: boolean
+  townClass: TownClass
   /** Known only by hearsay: the player has not seen its waters yet. */
   onSelect: (portId: PortId) => void
   onHover: ((portId: PortId | undefined) => void) | undefined
@@ -347,7 +353,9 @@ type PortMarkerProps = {
 }
 
 const PortMarker = (props: PortMarkerProps) => {
-  const { portId, isCurrent, isSelected, hasWorkshop, onSelect, onHover, hitRadius } = props
+  const { portId, isCurrent, isSelected, hasWorkshop, townClass, onSelect, onHover, hitRadius } =
+    props
+  const dot = DOT_RADIUS[townClass]
   const isTouch = useRef(false)
   const { x, y } = project(PORT_POSITIONS[portId])
   return (
@@ -389,7 +397,7 @@ const PortMarker = (props: PortMarkerProps) => {
       <circle
         cx={x}
         cy={y}
-        r={isSelected ? 6 : 4.5}
+        r={isSelected ? dot + 1.5 : dot}
         fill={isCurrent ? MAP_INK.gold : MAP_INK.paper}
         stroke={isSelected ? MAP_INK.red : MAP_INK.brown}
         strokeWidth={isSelected ? 2.5 : 1.5}
@@ -398,6 +406,12 @@ const PortMarker = (props: PortMarkerProps) => {
     </g>
   )
 }
+
+/** Port dot by town size, in map units. */
+const DOT_RADIUS = { village: 3.5, town: 4.5, city: 5.5 } as const satisfies Record<
+  TownClass,
+  number
+>
 
 /**
  * A small house drawn around the port dot, the way old maps marked a

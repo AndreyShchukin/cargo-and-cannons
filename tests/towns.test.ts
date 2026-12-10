@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { PORT_IDS, targetStock } from '../src/data/ports.ts'
+import { houseRent } from '../src/data/realEstate.ts'
+import { createMarket, setStock } from '../src/engine/market.ts'
+import {
+  MAX_TOWN_SIZE,
+  SHORTAGE_DAYS,
+  START_TOWN_SIZE,
+  advanceTowns,
+  createTowns,
+  marketTarget,
+  shortageOn,
+  sizeChange,
+  townClass,
+  townSupply,
+  townTarget,
+  type Towns,
+} from '../src/engine/towns.ts'
+import { createGame, passDay } from '../src/state/game.ts'
+
+describe('town targets', () => {
+  it('match the old market targets at size 1', () => {
+    for (const portId of PORT_IDS) {
+      expect(townTarget(portId, 'grain')).toBe(targetStock(portId, 'grain'))
+      expect(townTarget(portId, 'salt')).toBe(targetStock(portId, 'salt'))
+    }
+  })
+
+  it('a bigger town makes more of its goods and keeps less of what it eats', () => {
+    // Venice makes salt and eats grain
+    expect(townTarget('venice', 'salt', 1.5)).toBeGreaterThan(townTarget('venice', 'salt'))
+    expect(townTarget('venice', 'grain', 1.5)).toBeLessThan(townTarget('venice', 'grain'))
+    expect(townTarget('venice', 'wine', 1.5)).toBe(townTarget('venice', 'wine'))
+  })
+
+  it('a shortage cuts the target of the missing good while it lasts', () => {
+    const towns: Towns = {
+      ...createTowns(),
+      venice: {
+        size: 1,
+        shortage: { good: 'grain', until: 30, cause: 'harvest' },
+      },
+    }
+    expect(marketTarget(towns, 'venice', 'grain', 10)).toBeLessThan(targetStock('venice', 'grain'))
+    expect(marketTarget(towns, 'venice', 'grain', 30)).toBe(targetStock('venice', 'grain'))
+    expect(marketTarget(towns, 'venice', 'fish', 10)).toBe(targetStock('venice', 'fish'))
+  })
+})
+
+describe('town growth', () => {
+  it('an ordinary market neither grows nor shrinks a town', () => {
+    const market = createMarket()
+    expect(townSupply(market, 'venice', 1)).toBeCloseTo(1)
+    expect(sizeChange(1, townSupply(market, 'venice', 1))).toBe(0)
+  })
+
+  it('a town supplied above its needs grows, a starved one shrinks', () => {
+    const market = createMarket()
+    const fed = setStock(market, 'venice', 'grain', market.venice.grain * 2)
+    const starved = setStock(market, 'venice', 'grain', 0)
+    expect(advanceTowns(undefined, fed, 2).towns.venice.size).toBeGreaterThan(START_TOWN_SIZE)
+    expect(advanceTowns(undefined, starved, 2).towns.venice.size).toBeLessThan(START_TOWN_SIZE)
+  })
+
+  it('a grown town left alone settles back towards size 1', () => {
+    expect(sizeChange(1.5, 1)).toBeLessThan(0)
+    expect(sizeChange(0.8, 1)).toBeGreaterThan(0)
+  })
+
+  it('never grows past the largest size', () => {
+    const market = createMarket()
+    const fed = setStock(market, 'venice', 'grain', 10_000)
+    const towns: Towns = { ...createTowns(), venice: { size: MAX_TOWN_SIZE } }
+    expect(advanceTowns(towns, fed, 2).towns.venice.size).toBeLessThanOrEqual(MAX_TOWN_SIZE)
+  })
+
+  it('names towns by size', () => {
+    expect(townClass(0.7)).toBe('village')
+    expect(townClass(1)).toBe('town')
+    expect(townClass(1.5)).toBe('city')
+  })
+})
+
+describe('shortages', () => {
+  it('come now and then, last 20 days, and hit a good the town eats', () => {
+    const found = PORT_IDS.flatMap((portId) =>
+      Array.from({ length: 365 }, (_, day) => shortageOn(portId, day + 1)).filter(Boolean),
+    )
+    // about one per town every four months: 14 towns × 3 a year
+    expect(found.length).toBeGreaterThan(20)
+    expect(found.length).toBeLessThan(80)
+    const first = PORT_IDS.flatMap((portId) => {
+      const day = Array.from({ length: 365 }, (_, d) => d + 1).find((d) => shortageOn(portId, d))
+      return day ? [{ portId, day, shortage: shortageOn(portId, day) }] : []
+    })[0]
+    expect(first?.shortage?.until).toBe((first?.day ?? 0) + SHORTAGE_DAYS)
+  })
+})
+
+describe('towns in the game', () => {
+  it('a new game starts every town at size 1 and days keep them in the state', () => {
+    const game = createGame(7)
+    expect(Object.values(game.towns ?? {}).every((town) => town.size === 1)).toBe(true)
+    const next = passDay(game).state
+    expect(next.towns).toBeDefined()
+  })
+
+  it('an old save without towns still passes a day', () => {
+    const { towns: _towns, ...old } = createGame(7)
+    expect(passDay(old).state.towns?.lisbon.size).toBeDefined()
+  })
+
+  it('a bigger town pays more rent', () => {
+    expect(houseRent('venice', 1.5)).toBeGreaterThan(houseRent('venice'))
+  })
+})

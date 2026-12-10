@@ -1,3 +1,4 @@
+import { townSize, type Towns } from './towns.ts'
 import {
   HOUSE_PRICES,
   MANORS,
@@ -105,15 +106,15 @@ export const collectRent = (
 }
 
 /** Ducats a day all the player's houses bring in. */
-export const dailyRent = (estate: Estate): number =>
+export const dailyRent = (estate: Estate, towns?: Towns): number =>
   PORT_IDS.reduce(
-    (sum, portId) => sum + holdingIn(estate, portId).houses * rentIn(estate, portId),
+    (sum, portId) => sum + holdingIn(estate, portId).houses * rentIn(estate, portId, towns),
     0,
   )
 
-/** One house's rent a day in this town, with the landlord's skill. */
-export const rentIn = (estate: Estate, portId: PortId): number =>
-  Math.round(houseRent(portId) * (estate.perks?.rentFactor ?? 1))
+/** One house's rent a day in this town: bigger towns pay more, and so does a skilled landlord. */
+export const rentIn = (estate: Estate, portId: PortId, towns?: Towns): number =>
+  Math.round(houseRent(portId, townSize(towns, portId)) * (estate.perks?.rentFactor ?? 1))
 
 /** Raw goods each manor sent to its warehouse on one day. */
 export type HarvestReport = Partial<Record<PortId, { good: GoodId; units: number }>>
@@ -122,14 +123,17 @@ export type HarvestReport = Partial<Record<PortId, { good: GoodId; units: number
  * One day for the player's houses and land: rent goes to each town's till,
  * and each manor sends its harvest to the warehouse, as far as there is room.
  */
-export const tendHoldings = (estate: Estate): { estate: Estate; harvest: HarvestReport } => {
+export const tendHoldings = (
+  estate: Estate,
+  towns?: Towns,
+): { estate: Estate; harvest: HarvestReport } => {
   if (!estate.holdings) return { estate, harvest: {} }
   let next = estate
   const harvest: HarvestReport = {}
   for (const portId of PORT_IDS) {
     const holding = estate.holdings[portId]
     if (!holding) continue
-    const till = holding.till + holding.houses * rentIn(estate, portId)
+    const till = holding.till + holding.houses * rentIn(estate, portId, towns)
     next = withHolding(next, portId, { ...holding, till })
     const warehouse = next.warehouses[portId]
     if (!holding.hasManor || !warehouse) continue

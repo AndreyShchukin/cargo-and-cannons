@@ -1,3 +1,4 @@
+import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
@@ -776,7 +777,7 @@ export const useGame = (initial: GameState) => {
   }
 
   const nextDay = () => {
-    const { state, made, seized, lapsed, rebuilt, stewardsQuit } = passDay(game)
+    const { state, made, seized, lapsed, rebuilt, stewardsQuit, townChanges } = passDay(game)
     setGame(state, DAY_COSTS, dayParts({ seized, lapsed }))
     if (seized) {
       setNotice({ tone: 'loss', text: describeSeizure(seized) })
@@ -794,6 +795,10 @@ export const useGame = (initial: GameState) => {
     if (rebuilt) {
       const names = rebuilt.map((id) => WORKSHOPS[id].name).join(', ')
       setNotice({ tone: 'profit', text: `Будівельники закінчили: ${names} тепер більша.` })
+      return
+    }
+    if (townChanges) {
+      setNotice({ tone: 'info', text: describeTownChanges(townChanges) })
       return
     }
     const production = describeProduction(made)
@@ -1116,3 +1121,9 @@ export const useGame = (initial: GameState) => {
     },
   }
 }
+
+/** «Венеція тепер велике місто.» for towns that changed class today. */
+const describeTownChanges = (changes: readonly TownChange[]): string =>
+  changes
+    .map(({ portId, to }) => `${PORTS[portId].name} тепер ${TOWN_CLASS_NAMES[to].toLowerCase()}.`)
+    .join(' ')

@@ -15,6 +15,7 @@ import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
 import { PortScene, type PlaceId, type Places } from './PortScene.tsx'
 import { PortVignette } from './PortVignette.tsx'
 import { GoodCard } from './GoodCard.tsx'
+import { TownNeeds } from './TownNeeds.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import { MS_PER_DAY, type Notice } from './useGame.ts'
@@ -365,6 +366,7 @@ const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => 
 
 const Market = ({ game, portId, onBuy, onSell }: PortScreenProps) => (
   <>
+    <TownNeeds game={game} portId={portId} />
     <div className="grid grid-cols-1 gap-3 font-sans sm:grid-cols-2 lg:grid-cols-4">
       {GOOD_IDS.map((goodId) => (
         <GoodCard

@@ -1,3 +1,4 @@
+import { SHORTAGE_NAMES, shortagesNow } from '../engine/towns.ts'
 import type { ReactNode } from 'react'
 import { OFFICERS, type OfficerRole } from '../data/crew.ts'
 import { GOODS } from '../data/goods.ts'
@@ -64,6 +65,7 @@ export const TavernPanel = ({
       У задимленій залі гамір, пахне вином і смолою. Тут наймають матросів, а за столами сидять
       моряки з інших портів: пригости їх, і вони розкажуть, почому там товари.
     </p>
+    <TownGossip game={game} />
     <CrewCard game={game} portId={portId} actions={crewActions} />
     <TavernSteward game={game} portId={portId} onHire={stewardActions.hire} />
     <MagistrateCard game={game} portId={portId} onTake={onTakeErrand} onSupply={onSupplyErrand} />
@@ -85,6 +87,25 @@ export const TavernPanel = ({
     </p>
   </section>
 )
+
+/** Free talk at the bar: where a shortage is on, so goods fetch a high price there. */
+const TownGossip = ({ game }: { game: GameState }) => {
+  const now = shortagesNow(game.towns, game.day)
+  if (now.length === 0) return null
+  return (
+    <div className="rounded border border-amber-900/30 bg-[#efe1bd]/60 px-3 py-2 text-sm text-stone-700">
+      <p className="font-serif italic">Біля шинквасу говорять:</p>
+      <ul className="mt-0.5 list-disc pl-5">
+        {now.map(({ portId, shortage }) => (
+          <li key={portId}>
+            {PORTS[portId].name}: {SHORTAGE_NAMES[shortage.cause]}, бракує{' '}
+            {GOODS[shortage.good].name.toLowerCase()} ще {formatDays(shortage.until - game.day)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 type SailorTableProps = {
   game: GameState

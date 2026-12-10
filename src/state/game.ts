@@ -1,3 +1,10 @@
+import {
+  advanceTowns,
+  createTowns,
+  marketTarget,
+  type TownChange,
+  type Towns,
+} from '../engine/towns.ts'
 import { hireSteward, runStewards, type StewardError } from '../engine/stewards.ts'
 import {
   buyHouse,
@@ -260,6 +267,8 @@ export type GameState = {
   /** Where the ship is sailing; undefined in port or lying at anchor at sea. */
   voyage?: Voyage
   market: MarketState
+  /** How big each town has grown; absent in saves from before towns grew (all size 1). */
+  towns?: Towns
   player: Player
   /** Workshops and warehouses the player owns in ports. */
   estate: Estate
@@ -395,6 +404,10 @@ export type DayOutcome = {
   rebuilt?: WorkshopId[]
   /** Towns whose steward walked out unpaid that day. */
   stewardsQuit?: PortId[]
+  /** Towns that grew into, or fell to, another class that day. */
+  townChanges?: TownChange[]
+  /** Towns where a shortage began that day. */
+  shortages?: PortId[]
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -425,6 +438,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     bank: createBank(),
     location: { kind: 'port', portId: home },
     market: createMarket(),
+    towns: createTowns(),
     player: createPlayer(),
     estate: createEstate(),
     ship,
@@ -489,16 +503,20 @@ const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattl
 
 /** One day passes for the whole world: markets recover, workshops work, other ships sail. */
 export const passDay = (state: GameState): DayOutcome => {
-  const [recovered, afterMarket] = withRng(state.rngState, (rng) =>
-    advanceMarketDay(state.market, rng),
-  )
   const day = state.day + 1
+  const grown = advanceTowns(state.towns, state.market, day)
+  const { towns } = grown
+  const [recovered, afterMarket] = withRng(state.rngState, (rng) =>
+    advanceMarketDay(state.market, rng, (portId, goodId) =>
+      marketTarget(towns, portId, goodId, day),
+    ),
+  )
   const [{ fleet, seaBattles, yards }, rngState] = withRng(afterMarket, (rng) => ({
     ...patrolled(advanceFleet(state.fleet, rng), rng),
     yards: advanceYards(state.yards, day, rng),
   }))
   const rebuilt = finishRebuilding(state.estate, day)
-  const tended = tendHoldings(rebuilt.estate)
+  const tended = tendHoldings(rebuilt.estate, state.towns)
   const produced = produceDay(
     tended.estate,
     hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0,
@@ -518,6 +536,7 @@ export const passDay = (state: GameState): DayOutcome => {
     ...state,
     day,
     market,
+    towns,
     fleet,
     seaBattles,
     yards,
@@ -543,6 +562,8 @@ export const passDay = (state: GameState): DayOutcome => {
     deserted,
     ...(settled.seized && { seized: settled.seized }),
     ...(lapse.results.length > 0 && { lapsed: lapse.results }),
+    ...(grown.changes.length > 0 && { townChanges: grown.changes }),
+    ...(grown.shortages.length > 0 && { shortages: grown.shortages }),
   }
 }
 
