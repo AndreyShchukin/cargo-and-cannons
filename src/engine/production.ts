@@ -14,6 +14,7 @@ import {
   type WorkshopId,
 } from '../data/workshops.ts'
 import { buyCost, sellRevenue, type PortStocks } from './market.ts'
+import type { Holdings } from './realEstate.ts'
 import {
   TRADE_SPREAD,
   addToLot,
@@ -40,6 +41,8 @@ export type Estate = {
   workshopLevels?: Partial<Record<WorkshopId, number>>
   /** Workshops being rebuilt, and the day the builders finish. */
   rebuilding?: Partial<Record<WorkshopId, number>>
+  /** Rented houses and land the player owns in towns. */
+  holdings?: Holdings
 }
 
 export type UpgradeWorkshopError =

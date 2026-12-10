@@ -1,4 +1,11 @@
 import {
+  buyHouse,
+  buyManor,
+  collectRent,
+  tendHoldings,
+  type PropertyError,
+} from '../engine/realEstate.ts'
+import {
   createCareer,
   DEALER_SPREAD_CUT,
   gainXp,
@@ -437,8 +444,9 @@ export const passDay = (state: GameState): DayOutcome => {
     yards: advanceYards(state.yards, day, rng),
   }))
   const rebuilt = finishRebuilding(state.estate, day)
+  const tended = tendHoldings(rebuilt.estate)
   const { estate, made } = produceDay(
-    rebuilt.estate,
+    tended.estate,
     hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0,
   )
   const upkept = payUpkeep(payWarehouseUpkeep(estate, state.player), state.ship)
@@ -524,6 +532,31 @@ export const upgradeWorkshopHere = (
   if (!portId) return { ok: false, error: 'at-sea' }
   const { estate, player, day } = state
   return applyEstate(state, upgradeWorkshop({ estate, player, portId, workshopId, day }))
+}
+
+const propertyDeal =
+  (deal: typeof buyHouse) =>
+  (state: GameState): EstateOutcome<PropertyError> => {
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    const { estate, player, reputation } = state
+    return applyEstate(state, deal({ estate, player, portId, reputation }))
+  }
+
+/** Buy one more rented house in this town. */
+export const buyHouseHere = propertyDeal(buyHouse)
+
+/** Buy the land near this port; its harvest goes to the warehouse here. */
+export const buyManorHere = propertyDeal(buyManor)
+
+/** Take the rent waiting in this town. */
+export const collectRentHere = (
+  state: GameState,
+): { ok: true; state: GameState; collected: number } | { ok: false; error: AtSeaError } => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const { estate, player, collected } = collectRent(state.estate, state.player, portId)
+  return { ok: true, state: { ...state, estate, player }, collected }
 }
 
 /** Buy a warehouse in the port the player is in now. */

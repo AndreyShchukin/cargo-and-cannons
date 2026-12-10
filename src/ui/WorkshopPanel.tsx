@@ -41,6 +41,7 @@ import { clockText, hourOf } from './dayTime.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
 import { WorkshopIcon } from './WorkshopIcon.tsx'
+import { PropertySection } from './PropertySection.tsx'
 
 type WorkshopPanelProps = {
   game: GameState
@@ -49,6 +50,9 @@ type WorkshopPanelProps = {
   onBuyWarehouse: () => void
   onUpgradeWarehouse: () => void
   onUpgradeWorkshop: (workshopId: WorkshopId) => void
+  onBuyHouse: () => void
+  onBuyManor: () => void
+  onCollectRent: () => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   /** Set while the day runs on before the player's eyes. */
@@ -66,6 +70,9 @@ export const WorkshopPanel = ({
   onBuyWarehouse,
   onUpgradeWarehouse,
   onUpgradeWorkshop,
+  onBuyHouse,
+  onBuyManor,
+  onCollectRent,
   onStore,
   onTake,
   clock,
@@ -110,6 +117,13 @@ export const WorkshopPanel = ({
       ) : (
         <WarehouseOffer gold={game.player.gold} onBuy={onBuyWarehouse} />
       )}
+      <PropertySection
+        game={game}
+        portId={portId}
+        onBuyHouse={onBuyHouse}
+        onBuyManor={onBuyManor}
+        onCollectRent={onCollectRent}
+      />
     </section>
   )
 }
