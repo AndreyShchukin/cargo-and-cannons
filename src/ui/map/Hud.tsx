@@ -36,6 +36,8 @@ type HudProps = {
   onToggleCaptain: () => void
   isLedgerOpen: boolean
   onToggleLedger: () => void
+  isCrewOpen: boolean
+  onToggleCrew: () => void
   onOpenPort: () => void
   clock: Clock
   /** Hour of the day, 0–24. */
@@ -70,6 +72,8 @@ export const Hud = ({
   onToggleCaptain,
   isLedgerOpen,
   onToggleLedger,
+  isCrewOpen,
+  onToggleCrew,
   onOpenPort,
   clock,
   hour,
@@ -207,8 +211,9 @@ export const Hud = ({
         </Figure>
         <Figure
           icon={<SailorIcon />}
-          title={crewTitle(game)}
-          onClick={() => showNote(crewTitle(game))}
+          title={`${crewTitle(game)}. Натисни, щоб побачити всіх найнятих`}
+          onClick={onToggleCrew}
+          isOpen={isCrewOpen}
         >
           <span className={isShortHanded(game) ? LOSS_TEXT : ''}>{game.crew.sailors}</span>
           {sickCount(game.crew) > 0 && (

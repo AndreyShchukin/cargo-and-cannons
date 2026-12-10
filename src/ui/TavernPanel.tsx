@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
+import { OFFICERS, type OfficerRole } from '../data/crew.ts'
 import { GOODS } from '../data/goods.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
@@ -253,24 +253,6 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
         Охочих у таверні сьогодні: {left}.
       </p>
       <ul className="flex flex-col gap-2 empty:hidden">
-        {OFFICER_ROLES.map((role) => {
-          const aboard = crew[role]
-          return aboard ? (
-            <OfficerRow
-              key={role}
-              officer={aboard}
-              action={
-                <button
-                  type="button"
-                  onClick={() => actions.dismissOfficer(role)}
-                  className={SMALL_BUTTON}
-                >
-                  Звільнити
-                </button>
-              }
-            />
-          ) : null
-        })}
         {candidate && !crew[candidate.role] && (
           <OfficerRow
             officer={candidate}
@@ -292,11 +274,14 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
           />
         )}
       </ul>
-      {!candidate && (
+      {(!candidate || crew[candidate.role]) && (
         <p className="text-xs text-stone-500 italic">
           Штурманів і купців, що шукають корабель, сьогодні тут немає. Завтра можуть з’явитися.
         </p>
       )}
+      <p className="text-xs text-stone-500">
+        Усіх найнятих видно у верхньому меню: натисни на фігурку матроса.
+      </p>
     </article>
   )
 }

@@ -67,6 +67,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
         notice={notice}
         onEnterPort={sea.openPort}
         onLearnSkill={learnSkill}
+        onDismissOfficer={crew.dismissOfficer}
       />
       {sea.isPortShown && portId && (
         <PortScreen
