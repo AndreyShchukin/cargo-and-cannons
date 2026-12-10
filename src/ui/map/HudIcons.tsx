@@ -128,3 +128,13 @@ export const FleetIcon = (props: IconProps) => (
     <path d="M4 1 V-8 L8 -1 Z" fill={PAPER} strokeWidth="1.1" />
   </Icon>
 )
+
+/** A strongbox with a key in its lock: everything the player owns and keeps. */
+export const ChestIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M-8 -2 H8 V7 H-8 Z" fill={PAPER} />
+    <path d="M-8 -2 Q-8 -8 0 -8 Q8 -8 8 -2" fill="#d9c08f" />
+    <path d="M-8 -2 H8" />
+    <path d="M-1.6 1 H1.6 V4.6 H-1.6 Z" fill={GOLD} strokeWidth="1" />
+  </Icon>
+)

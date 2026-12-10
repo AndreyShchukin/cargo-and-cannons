@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import { isWanted, type GameState } from '../../state/game.ts'
-import { formatAmount, formatDays, formatDucats } from '../format.ts'
+import { formatAmount, formatDays, formatDucats, formatSignedDucats } from '../format.ts'
+import { dailyBudget } from '../../engine/budget.ts'
 import { barrelsAboard, chargesOf, foodDays, medicineOf } from '../../engine/supplies.ts'
 import { sickCount } from '../../engine/crew.ts'
 import {
@@ -12,7 +13,7 @@ import {
   medicineCapacity,
   PATIENTS_PER_CHEST,
 } from '../../data/supplies.ts'
-import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { GAIN_TEXT, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { DayClock } from './DayClock.tsx'
@@ -24,6 +25,7 @@ import {
   MedicineIcon,
   CannonIcon,
   CaskIcon,
+  ChestIcon,
   CoinIcon,
   DividersIcon,
   HullIcon,
@@ -47,6 +49,8 @@ type HudProps = {
   onToggleCrew: () => void
   isConvoysOpen: boolean
   onToggleConvoys: () => void
+  isHoldingsOpen: boolean
+  onToggleHoldings: () => void
   onOpenPort: () => void
   clock: Clock
   /** Hour of the day, 0–24. */
@@ -85,6 +89,8 @@ export const Hud = ({
   onToggleCrew,
   isConvoysOpen,
   onToggleConvoys,
+  isHoldingsOpen,
+  onToggleHoldings,
   onOpenPort,
   clock,
   hour,
@@ -99,6 +105,7 @@ export const Hud = ({
   const showNote = (text: string) => setNote((shown) => (shown === text ? undefined : text))
 
   const { player, ship } = game
+  const net = dailyBudget(game).net
   const shipType = SHIP_TYPES[ship.type]
   const hullShare = ship.hull / shipType.hull
   const load = cargoLoad(player)
@@ -254,6 +261,17 @@ export const Hud = ({
             {convoysOf(game.convoys).length}
           </Figure>
         )}
+        <Figure
+          icon={<ChestIcon />}
+          title={`Володіння: ${formatSignedDucats(net)} на день без твоєї торгівлі. Натисни, щоб побачити склади, майстерні, нерухомість і найнятих`}
+          onClick={onToggleHoldings}
+          isOpen={isHoldingsOpen}
+        >
+          <span className={net < 0 ? LOSS_TEXT : GAIN_TEXT}>
+            {net > 0 ? '+' : net < 0 ? '−' : ''}
+            {formatAmount(Math.abs(net))}
+          </span>
+        </Figure>
         {isWanted(game) && (
           <Figure icon={<PennantIcon />} title={wantedText} onClick={() => showNote(wantedText)}>
             <span className={LOSS_TEXT}>{game.wantedUntil - game.day}</span>

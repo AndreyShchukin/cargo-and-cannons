@@ -19,7 +19,7 @@ import { VoyagePanel } from './VoyagePanel.tsx'
 import { HoldCard } from './HoldCard.tsx'
 import { SkillTreeDialog } from './SkillTreeDialog.tsx'
 import { LedgerCard } from './LedgerCard.tsx'
-import { CrewCard } from './CrewCard.tsx'
+import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
 import type { OfficerRole } from '../../data/crew.ts'
 import { PortTooltip } from './PortTooltip.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
@@ -76,7 +76,9 @@ export const MapScreen = ({
   const [isHoldOpen, setHoldOpen] = useState(false)
   const [isCaptainOpen, setCaptainOpen] = useState(false)
   const [isLedgerOpen, setLedgerOpen] = useState(false)
-  const [isCrewOpen, setCrewOpen] = useState(false)
+  const [holdingsTab, setHoldingsTab] = useState<HoldingsTab | undefined>(undefined)
+  const toggleHoldings = (tab: HoldingsTab) =>
+    setHoldingsTab((open) => (open === tab ? undefined : tab))
   const [isConvoysOpen, setConvoysOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
@@ -170,8 +172,10 @@ export const MapScreen = ({
         onToggleCaptain={() => setCaptainOpen((open) => !open)}
         isLedgerOpen={isLedgerOpen}
         onToggleLedger={() => setLedgerOpen((open) => !open)}
-        isCrewOpen={isCrewOpen}
-        onToggleCrew={() => setCrewOpen((open) => !open)}
+        isCrewOpen={holdingsTab === 'people'}
+        onToggleCrew={() => toggleHoldings('people')}
+        isHoldingsOpen={holdingsTab !== undefined}
+        onToggleHoldings={() => toggleHoldings('ports')}
         isConvoysOpen={isConvoysOpen}
         onToggleConvoys={() => setConvoysOpen((open) => !open)}
         onOpenPort={onEnterPort}
@@ -186,13 +190,15 @@ export const MapScreen = ({
           <LedgerCard ledger={game.ledger ?? []} onClose={() => setLedgerOpen(false)} />
         </div>
       )}
-      {isCrewOpen && (
-        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
-          <CrewCard
+      {holdingsTab && (
+        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-96 max-w-[calc(100%-1.5rem)]">
+          <HoldingsCard
             game={game}
+            tab={holdingsTab}
+            onTab={setHoldingsTab}
             isDocked={currentPortId !== undefined}
             onDismissOfficer={onDismissOfficer}
-            onClose={() => setCrewOpen(false)}
+            onClose={() => setHoldingsTab(undefined)}
           />
         </div>
       )}
