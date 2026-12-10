@@ -28,6 +28,8 @@ import { SHIP_TYPES } from '../../data/ships.ts'
 import { DayClock } from './DayClock.tsx'
 import { freePoints, levelOf } from '../../engine/career.ts'
 import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
+import { MAX_ERRANDS } from '../../engine/errands.ts'
+import { daysLeftText, URGENT_DAYS } from '../errandReport.ts'
 import {
   AnchorIcon,
   BreadIcon,
@@ -42,6 +44,7 @@ import {
   SailorIcon,
   ScalesIcon,
   FleetIcon,
+  ScrollIcon,
 } from './HudIcons.tsx'
 
 type HudProps = {
@@ -60,6 +63,8 @@ type HudProps = {
   onToggleConvoys: () => void
   isHoldingsOpen: boolean
   onToggleHoldings: () => void
+  isErrandsOpen: boolean
+  onToggleErrands: () => void
   onOpenPort: () => void
   clock: Clock
   /** Hour of the day, 0–24. */
@@ -103,6 +108,8 @@ export const Hud = ({
   onToggleConvoys,
   isHoldingsOpen,
   onToggleHoldings,
+  isErrandsOpen,
+  onToggleErrands,
   onOpenPort,
   clock,
   hour,
@@ -219,7 +226,7 @@ export const Hud = ({
           <span className="relative">
             <span>
               {formatAmount(load)}
-              <span className="font-normal text-stone-500">
+              <span className="font-normal text-stone-500 max-sm:hidden">
                 /{formatAmount(player.holdCapacity)}
               </span>
             </span>
@@ -287,6 +294,17 @@ export const Hud = ({
           <span className={net < 0 ? LOSS_TEXT : GAIN_TEXT}>
             {net > 0 ? '+' : net < 0 ? '−' : ''}
             {formatAmount(Math.abs(net))}
+          </span>
+        </Figure>
+        <Figure
+          icon={<ScrollIcon />}
+          hint={hintFor(errandsText(game))}
+          onClick={onToggleErrands}
+          isOpen={isErrandsOpen}
+        >
+          <span className={errandsTone(game)}>
+            {(player.errands ?? []).length}
+            <span className="font-normal text-stone-500 max-sm:hidden">/{MAX_ERRANDS}</span>
           </span>
         </Figure>
         {isWanted(game) && (
@@ -437,6 +455,26 @@ const useHints = (headerRef: RefObject<HTMLElement | null>) => {
   })
 
   return { hint, hintFor }
+}
+
+/** «Доручення: 1 з 2, найближчий строк за 4 дн. Пасажирів 6.» */
+const errandsText = (game: GameState): string => {
+  const errands = game.player.errands ?? []
+  const people = (game.player.passengers ?? []).reduce((sum, { count }) => sum + count, 0)
+  const soonest = Math.min(...errands.map(({ dueDay }) => dueDay - game.day))
+  return (
+    `Доручення: ${errands.length} з ${MAX_ERRANDS}` +
+    (errands.length > 0 ? `, найближчий строк: ${daysLeftText(soonest)}` : '') +
+    (people > 0 ? `. Пасажирів на борту: ${people}` : '') +
+    '. Натисни, щоб побачити список'
+  )
+}
+
+/** Pale with nothing to do, brick when an errand is about to run out. */
+const errandsTone = (game: GameState): string => {
+  const errands = game.player.errands ?? []
+  if (errands.length === 0) return 'text-stone-400'
+  return errands.some(({ dueDay }) => dueDay - game.day <= URGENT_DAYS) ? LOSS_TEXT : ''
 }
 
 const Divider = ({ className = '' }: { className?: string }) => (

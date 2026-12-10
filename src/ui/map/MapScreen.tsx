@@ -34,6 +34,7 @@ import { NpcTooltip } from './NpcTooltip.tsx'
 import { AttackPrompt } from './AttackPrompt.tsx'
 import type { NpcId } from '../../data/fleet.ts'
 import { SeaEventCard } from './SeaEventCard.tsx'
+import { ErrandsCard } from './ErrandsCard.tsx'
 import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 
@@ -80,6 +81,7 @@ export const MapScreen = ({
   const toggleHoldings = (tab: HoldingsTab) =>
     setHoldingsTab((open) => (open === tab ? undefined : tab))
   const [isConvoysOpen, setConvoysOpen] = useState(false)
+  const [isErrandsOpen, setErrandsOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
 
@@ -178,6 +180,8 @@ export const MapScreen = ({
         onToggleHoldings={() => toggleHoldings('ports')}
         isConvoysOpen={isConvoysOpen}
         onToggleConvoys={() => setConvoysOpen((open) => !open)}
+        isErrandsOpen={isErrandsOpen}
+        onToggleErrands={() => setErrandsOpen((open) => !open)}
         onOpenPort={onEnterPort}
         clock={sea}
         hour={hour}
@@ -205,6 +209,11 @@ export const MapScreen = ({
       {isConvoysOpen && (
         <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-96 max-w-[calc(100%-1.5rem)]">
           <ConvoysCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
+        </div>
+      )}
+      {isErrandsOpen && (
+        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-96 max-w-[calc(100%-1.5rem)]">
+          <ErrandsCard game={game} onClose={() => setErrandsOpen(false)} />
         </div>
       )}
       {isHoldOpen && (

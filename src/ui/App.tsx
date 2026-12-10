@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { music } from '../audio/music.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
 import { browserStorage, loadGame } from '../state/save.ts'
+import { ErrandReportCard } from './ErrandReportCard.tsx'
 import { StartScreen } from './StartScreen.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
@@ -62,6 +63,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
     bank,
     steward,
     convoy,
+    errandReport,
+    dismissErrandReport,
   } = useGame(initial)
   const portId = dockedPort(game)
   useEffect(() => music.setMood(portId ? 'port' : 'sea'), [portId])
@@ -112,6 +115,9 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onWaitDay={nextDay}
           onClose={sea.closePort}
         />
+      )}
+      {errandReport && !sea.event && !game.encounter && (
+        <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
       )}
     </main>
   )

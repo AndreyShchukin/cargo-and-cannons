@@ -1,6 +1,7 @@
 import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
+import { errandReport, type ErrandReport } from './errandReport.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
 import { WAREHOUSE_LEVELS, WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
@@ -184,7 +185,7 @@ export const errandName = (errand: Errand): string => {
     case 'cargo':
       return `казенний вантаж ${portTo(errand.to)}`
     case 'supply':
-      return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORTS[errand.from].name}`
+      return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
     case 'hunt':
       return `пірат ${NPCS[errand.target].name.replace(/^[^«]*/, '')}`
   }
@@ -499,7 +500,11 @@ export const useGame = (initial: GameState) => {
       rest -= amount
     }
     setGameRaw({ ...next, ledger: record(ledger, next.day, label, rest) })
+    const report = errandReport(game, next)
+    if (report) setErrandReports((waiting) => [...waiting, report])
   }
+  /** Errands just done or failed, each waiting for the player to read its pop-up. */
+  const [errandReports, setErrandReports] = useState<ErrandReport[]>([])
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const level = levelOf(game.career)
   const lastLevel = useRef(level)
@@ -1047,7 +1052,12 @@ export const useGame = (initial: GameState) => {
   /** Time passes only under way: in port and at anchor the world waits for the player. */
   const isUnderWay = game.voyage !== undefined
   const dayFraction = useSeaClock(
-    isUnderWay && !isPaused && !isPortShown && !seaEvent && !game.encounter,
+    isUnderWay &&
+      !isPaused &&
+      !isPortShown &&
+      !seaEvent &&
+      !game.encounter &&
+      errandReports.length === 0,
     MS_PER_DAY / speed,
     sailOneDay,
     NO_RESET,
@@ -1187,6 +1197,8 @@ export const useGame = (initial: GameState) => {
     steward,
     convoy,
     learnSkill,
+    errandReport: errandReports[0],
+    dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
     sea: {
       dayFraction,
       speed,
