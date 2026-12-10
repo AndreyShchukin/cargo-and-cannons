@@ -21,6 +21,7 @@ import {
   dockedPort,
   fightEncounter,
   fightRoundHere,
+  fillStoresHere,
   fleeEncounter,
   hireOfficerHere,
   hireSailorsHere,
@@ -253,6 +254,9 @@ const shipScore = (t: ShipTypeId) => SHIP_TYPES[t].hold * SHIP_TYPES[t].speed
 const reserveFor = (t: ShipTypeId) => Math.max(1500, SHIP_TYPES[t].hold * 25)
 
 const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState => {
+  // provisions, medicine and gun charges: without them the crew starves at sea
+  const filled = fillStoresHere(s)
+  if (filled.ok) s = filled.state
   // repair
   const spec = SHIP_TYPES[s.ship.type]
   if (s.ship.hull < spec.hull * 0.75) {

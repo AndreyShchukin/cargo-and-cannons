@@ -18,7 +18,7 @@ const convoyGame = (
   const convoy: Convoy = {
     id: 'c1',
     name: 'Test',
-    ship: { type, hull: SHIP_TYPES[type].hull, cannons: 0 },
+    ship: { type, hull: SHIP_TYPES[type].hull, cannons: Number(process.env.GUNS ?? 0) },
     captain: { name: 'X', skill },
     sailors: SHIP_TYPES[type].crew.min,
     cargo: {},
@@ -56,9 +56,10 @@ const routes: Record<string, RouteStop[]> = {
 
 test('convoy income', () => {
   for (const [name, stops] of Object.entries(routes)) {
-    for (const type of ['hoy', 'fluyt'] as ShipTypeId[]) {
-      for (const skill of [1, 2, 3] as ConvoySkill[]) {
+    for (const type of (process.env.TYPES ?? 'hoy,fluyt').split(',') as ShipTypeId[]) {
+      for (const skill of [2] as ConvoySkill[]) {
         const per: number[] = []
+        const raids: Record<string, number> = {}
         for (const seed of [1, 2, 3]) {
           let g = convoyGame(type, skill, stops, seed)
           const base = createGame(seed, { startPort: stops[0]!.port })
@@ -68,14 +69,16 @@ test('convoy income', () => {
             quietUntil: 1e9,
           }
           for (let d = 0; d < DAYS; d++) {
-            g = passDay(g).state
+            const out = passDay(g)
+            g = out.state
+            for (const r of out.convoyRaids ?? []) raids[r.outcome] = (raids[r.outcome] ?? 0) + 1
             b = passDay(b).state
           }
           per.push((g.player.gold - b.player.gold) / DAYS)
         }
         const avg = per.reduce((a, x) => a + x, 0) / per.length
         console.log(
-          `${name} | ${type} skill${skill}: ${avg.toFixed(0)}/day (seeds ${per.map((x) => x.toFixed(0)).join(',')})`,
+          `${name} | ${type} skill${skill} guns${process.env.GUNS ?? 0}: ${avg.toFixed(0)}/day raids(3 seeds) ${JSON.stringify(raids)}`,
         )
       }
     }

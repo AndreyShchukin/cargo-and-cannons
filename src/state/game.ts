@@ -5,6 +5,8 @@ import {
   sellConvoyShip,
   setConvoyRoute,
   type ConvoyError,
+  type ConvoyRaid,
+  armConvoy,
   type ConvoyRoute,
   type Convoys,
 } from '../engine/convoys.ts'
@@ -367,6 +369,8 @@ export type SailDayOutcome = {
   lapsed?: ErrandResult[]
   /** What the convoys brought into the purse that day, less their wages and upkeep. */
   convoyIncome?: number
+  /** Pirates who went after the player's convoy ships that day. */
+  convoyRaids?: ConvoyRaid[]
 }
 
 /** The ship the player hunts, and how many days the chase has lasted. */
@@ -426,6 +430,8 @@ export type DayOutcome = {
   convoysQuit?: string[]
   /** What the convoys brought into the purse that day, less their wages and upkeep. */
   convoyIncome?: number
+  /** Pirates who went after the player's convoy ships that day. */
+  convoyRaids?: ConvoyRaid[]
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -549,7 +555,7 @@ export const passDay = (state: GameState): DayOutcome => {
   const { ship } = upkept
   const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
   const { crew, deserted } = paid
-  const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day)
+  const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day, fleet)
   const { market, player, convoys, estate } = sent
   const next = {
     ...state,
@@ -584,6 +590,7 @@ export const passDay = (state: GameState): DayOutcome => {
     ...(lapse.results.length > 0 && { lapsed: lapse.results }),
     ...(grown.changes.length > 0 && { townChanges: grown.changes }),
     ...(sent.quit.length > 0 && { convoysQuit: sent.quit }),
+    ...(sent.raids.length > 0 && { convoyRaids: sent.raids }),
     ...(player.gold !== paid.player.gold && { convoyIncome: player.gold - paid.player.gold }),
     ...(grown.shortages.length > 0 && { shortages: grown.shortages }),
   }
@@ -1214,6 +1221,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ...(handed.results.length > 0 && { delivered: handed.results }),
       ...(passed.lapsed && { lapsed: passed.lapsed }),
       ...(passed.convoyIncome && { convoyIncome: passed.convoyIncome }),
+      ...(passed.convoyRaids && { convoyRaids: passed.convoyRaids }),
     }
   }
   const at = courseFix(course).at
@@ -1261,6 +1269,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     ...(starved > 0 && { starved }),
     ...(passed.lapsed && { lapsed: passed.lapsed }),
     ...(passed.convoyIncome && { convoyIncome: passed.convoyIncome }),
+    ...(passed.convoyRaids && { convoyRaids: passed.convoyRaids }),
   }
 }
 
@@ -1751,6 +1760,15 @@ export const sellConvoyShipHere = (state: GameState, id: string): ConvoyOutcome 
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const result = sellConvoyShip(state.convoys, state.player, id, portId)
+  if (!result.ok) return result
+  return { ok: true, state: { ...state, convoys: result.convoys, player: result.player } }
+}
+
+/** Mounts cannons on a convoy ship lying in this port, at the yard's price. */
+export const armConvoyHere = (state: GameState, id: string, quantity: number): ConvoyOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = armConvoy(state.convoys, state.player, id, portId, quantity, cannonPriceFor(state))
   if (!result.ok) return result
   return { ok: true, state: { ...state, convoys: result.convoys, player: result.player } }
 }
