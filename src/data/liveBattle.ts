@@ -102,7 +102,7 @@ export const CHAIN_RIGGING_PER_BALL = 0.04
 export const CHAIN_HULL = 0.25
 
 /** Sailors one charge of grape kills when it sweeps the deck. */
-export const GRAPE_KILLS = 1
+export const GRAPE_KILLS = 0.6
 
 /**
  * How each kind of captain fights: the range she likes to lie at (share of
@@ -130,7 +130,7 @@ export const GRAPPLE_SECONDS = 2.5
 export const BOARD_COOLDOWN = 12
 
 /** How much stronger (by men squared) a foe must be before she tries to board: pirates are bold, merchants timid. */
-export const FOE_BOARDS_AT = { pirate: 1.1, trader: 2.5, navy: 1.4 } as const satisfies Record<
+export const FOE_BOARDS_AT = { pirate: 1.3, trader: 2.5, navy: 1.5 } as const satisfies Record<
   'pirate' | 'trader' | 'navy',
   number
 >
@@ -143,7 +143,7 @@ export const HULL_SOFT = { pirate: 0.75, trader: 0.4, navy: 0.5 } as const satis
   'pirate' | 'trader' | 'navy',
   number
 >
-export const RIGGING_SOFT = 0.6
+export const RIGGING_SOFT = 0.4
 
 /** Seconds a patch-up takes; the guns stand idle meanwhile. */
 export const REPAIR_SECONDS = 8
