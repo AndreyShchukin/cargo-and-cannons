@@ -749,3 +749,432 @@
     opacity: 1;
   }
 }
+
+/* Sea events: a wide scene with the player's ship in a storm, a fair wind, among flotsam or becalmed. */
+@keyframes sea-swell {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--swell, -40px));
+  }
+}
+@keyframes sea-drift {
+  from {
+    transform: translateX(-24px);
+  }
+  to {
+    transform: translateX(24px);
+  }
+}
+@keyframes sea-drift-fast {
+  from {
+    transform: translateX(40px);
+  }
+  to {
+    transform: translateX(-40px);
+  }
+}
+@keyframes sea-toss {
+  0%,
+  100% {
+    transform: rotate(-8deg) translateY(2px);
+  }
+  30% {
+    transform: rotate(3deg) translateY(-5px);
+  }
+  55% {
+    transform: rotate(9deg) translateY(1px);
+  }
+  80% {
+    transform: rotate(-2deg) translateY(-3px);
+  }
+}
+@keyframes sea-run {
+  0%,
+  100% {
+    transform: rotate(-1.4deg) translate(-3px, 0);
+  }
+  50% {
+    transform: rotate(1deg) translate(3px, 1px);
+  }
+}
+@keyframes sea-drowse {
+  0%,
+  100% {
+    transform: rotate(-0.7deg);
+  }
+  50% {
+    transform: rotate(0.7deg);
+  }
+}
+@keyframes sea-spray {
+  0%,
+  45%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  60% {
+    opacity: 0.9;
+    transform: scale(1.1);
+  }
+  80% {
+    opacity: 0;
+    transform: scale(1.3) translateY(-3px);
+  }
+}
+@keyframes sea-lightning {
+  0%,
+  9%,
+  13%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  12% {
+    opacity: 0.55;
+  }
+  11% {
+    opacity: 0.1;
+  }
+}
+@keyframes sea-rain {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-16px, 40px);
+  }
+}
+@keyframes sea-overboard {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0);
+  }
+  6% {
+    opacity: 1;
+  }
+  32% {
+    transform: translate(calc(var(--dx) * 0.55), -1px) rotate(-25deg);
+  }
+  60% {
+    transform: translate(var(--dx), var(--dy)) rotate(-70deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx) - 34px), calc(var(--dy) + 2px)) rotate(-95deg);
+  }
+}
+@keyframes sea-fall {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0);
+  }
+  6% {
+    opacity: 1;
+  }
+  25% {
+    transform: translate(calc(var(--dx) * 0.3), -9px) rotate(40deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy)) rotate(170deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx) + 6px), calc(var(--dy) + 6px)) rotate(180deg);
+  }
+}
+@keyframes sea-wake {
+  0%,
+  100% {
+    transform: scaleX(0.8);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scaleX(1.2);
+    opacity: 1;
+  }
+}
+@keyframes sea-gust {
+  0% {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+  20%,
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(330px);
+  }
+}
+@keyframes sea-hover {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(10px, -3px);
+  }
+}
+@keyframes sea-flap {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(-0.6);
+  }
+}
+@keyframes sea-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(1.5px) rotate(2deg);
+  }
+}
+@keyframes sea-rope {
+  0% {
+    stroke-dashoffset: 120;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  30% {
+    stroke-dashoffset: 0;
+  }
+  70% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes sea-haul {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(0, 1px);
+  }
+  30% {
+    transform: translate(0, -1px);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+@keyframes sea-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sea-glint {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.2) rotate(45deg);
+  }
+  60% {
+    opacity: 0;
+    transform: scale(0.4) rotate(90deg);
+  }
+}
+@keyframes sea-fever {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(1px);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-1.5px);
+  }
+}
+@keyframes sea-haze {
+  0%,
+  100% {
+    transform: translateX(-20px);
+  }
+  50% {
+    transform: translateX(20px);
+  }
+}
+@keyframes sea-outcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.sea-swell {
+  animation: sea-swell 6s linear infinite;
+}
+.sea-drift {
+  animation: sea-drift 9s ease-in-out infinite alternate;
+}
+.sea-drift-fast {
+  animation: sea-drift-fast 7s linear infinite;
+}
+.sea-toss,
+.sea-run,
+.sea-drowse,
+.sea-rock {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.sea-toss {
+  animation: sea-toss 2.6s ease-in-out infinite;
+}
+.sea-run {
+  animation: sea-run 1.8s ease-in-out infinite;
+}
+.sea-drowse {
+  animation: sea-drowse 5s ease-in-out infinite;
+}
+.sea-rock {
+  animation: battle-rock 3s ease-in-out infinite;
+}
+.sea-spray {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  opacity: 0;
+  animation: sea-spray 2.6s ease-out infinite;
+}
+.sea-lightning {
+  opacity: 0;
+  animation: sea-lightning 3.4s linear 0.3s infinite;
+}
+.sea-rain {
+  animation: sea-rain 0.45s linear infinite;
+}
+.sea-overboard,
+.sea-fall {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+.sea-overboard {
+  animation: sea-overboard 1.8s ease-in both;
+}
+.sea-fall {
+  animation: sea-fall 1.8s ease-in both;
+}
+.sea-wake {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: sea-wake 0.9s ease-in-out infinite;
+}
+.sea-gust {
+  opacity: 0;
+  animation: sea-gust 1.9s ease-in-out infinite;
+}
+.sea-hover {
+  animation: sea-hover 3s ease-in-out infinite;
+}
+.sea-flap {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: sea-flap 0.5s ease-in-out infinite;
+}
+.sea-bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sea-bob 2.6s ease-in-out infinite;
+}
+.sea-rope {
+  opacity: 0;
+  animation: sea-rope 1.8s ease-out both;
+}
+.sea-haul {
+  opacity: 0;
+  animation: sea-haul 1.8s ease-in-out both;
+}
+.sea-appear {
+  animation: sea-appear 0.5s ease-out both;
+}
+.sea-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: sea-glint 1.6s ease-in-out infinite;
+}
+.sea-fever {
+  opacity: 0;
+  animation: sea-fever 2s ease-in-out infinite;
+}
+.sea-haze {
+  animation: sea-haze 12s ease-in-out infinite;
+}
+.sea-outcome-in {
+  animation: sea-outcome-in 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sea-swell,
+  .sea-drift,
+  .sea-drift-fast,
+  .sea-toss,
+  .sea-run,
+  .sea-drowse,
+  .sea-rock,
+  .sea-wake,
+  .sea-gust,
+  .sea-hover,
+  .sea-flap,
+  .sea-bob,
+  .sea-fever,
+  .sea-haze,
+  .sea-rain,
+  .sea-appear,
+  .sea-outcome-in {
+    animation: none;
+  }
+  .sea-spray,
+  .sea-lightning {
+    animation: none;
+    opacity: 0;
+  }
+  .sea-gust {
+    opacity: 0.6;
+  }
+  .sea-glint {
+    animation: none;
+    opacity: 1;
+  }
+  .sea-toss {
+    transform: rotate(-6deg);
+  }
+  .sea-fever {
+    opacity: 0.6;
+  }
+}

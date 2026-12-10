@@ -260,7 +260,7 @@ export const MapScreen = ({
           }}
         />
       )}
-      {sea.event && <SeaEventCard event={sea.event} onClose={sea.dismissEvent} />}
+      {sea.event && <SeaEventCard event={sea.event} shipType={game.ship.type} onClose={sea.dismissEvent} />}
       {!sea.event && game.encounter && (
         <EncounterCard game={game} encounter={game.encounter} actions={sea.pirates} />
       )}
