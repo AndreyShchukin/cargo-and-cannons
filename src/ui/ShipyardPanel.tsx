@@ -1,3 +1,5 @@
+import { MAX_CONVOYS } from '../data/convoys.ts'
+import { convoysOf } from '../engine/convoys.ts'
 import { upkeepFactorOf } from '../engine/career.ts'
 import { OFFICER_ROLES, OFFICERS } from '../data/crew.ts'
 import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
@@ -32,6 +34,7 @@ type ShipyardPanelProps = {
   game: GameState
   portId: PortId
   onBuyShip: (type: ShipTypeId) => void
+  onBuyConvoyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void
   onBuyCannons: (quantity: number) => void
@@ -71,6 +74,7 @@ export const ShipyardPanel = (props: ShipyardPanelProps) => {
                 game={game}
                 type={type}
                 action={buyAction(game, type, () => props.onBuyShip(type))}
+                second={convoyAction(game, type, () => props.onBuyConvoyShip(type))}
               />
             ))}
           </div>
@@ -117,6 +121,23 @@ const buyAction = (game: GameState, type: ShipTypeId, onClick: () => void): Acti
     ducats: Math.max(0, deal.due),
     ...(blocked && { blocked }),
     note: dealNote(deal.tradeIn, deal.cannonsSold, deal.cannonRefund),
+    onClick,
+  }
+}
+
+const convoyAction = (game: GameState, type: ShipTypeId, onClick: () => void): Action => {
+  const price = SHIP_TYPES[type].price
+  const blocked =
+    convoysOf(game.convoys).length >= MAX_CONVOYS
+      ? `Більше ${MAX_CONVOYS} конвоїв не втримати`
+      : game.player.gold < price
+        ? 'Не вистачає грошей'
+        : undefined
+  return {
+    label: 'Для конвою',
+    ducats: price,
+    ...(blocked && { blocked }),
+    note: 'Другий корабель: найми в таверні капітана, і він возитиме товари сам.',
     onClick,
   }
 }
@@ -322,9 +343,9 @@ const Stat = ({ label, value, base, shown }: StatProps) => {
   )
 }
 
-type ShipOfferProps = { game: GameState; type: ShipTypeId; action: Action }
+type ShipOfferProps = { game: GameState; type: ShipTypeId; action: Action; second?: Action }
 
-const ShipOffer = ({ game, type, action }: ShipOfferProps) => {
+const ShipOffer = ({ game, type, action, second }: ShipOfferProps) => {
   const spec: ShipType = SHIP_TYPES[type]
   return (
     <article className={CARD}>
@@ -342,17 +363,22 @@ const ShipOffer = ({ game, type, action }: ShipOfferProps) => {
       </header>
       <Stats type={spec} compare={SHIP_TYPES[game.ship.type]} />
       <ActionButton action={action} />
+      {second && <ActionButton action={second} isSecondary />}
     </article>
   )
 }
 
-const ActionButton = ({ action }: { action: Action }) => (
+type ActionButtonProps = { action: Action; isSecondary?: boolean }
+
+const ActionButton = ({ action, isSecondary = false }: ActionButtonProps) => (
   <div className="flex flex-col gap-1">
     <button
       type="button"
       onClick={action.onClick}
       disabled={action.blocked !== undefined}
-      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap ${SEAL_BUTTON}`}
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap ${
+        isSecondary ? `${INK_BUTTON} py-2` : SEAL_BUTTON
+      }`}
     >
       {action.label}
       {action.ducats !== undefined && (

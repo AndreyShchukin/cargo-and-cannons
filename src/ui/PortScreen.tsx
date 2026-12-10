@@ -1,3 +1,4 @@
+import type { ConvoyActions } from './ConvoyPanel.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORTS, type PortId } from '../data/ports.ts'
@@ -52,6 +53,8 @@ type PortScreenProps = {
   crewActions: CrewActions
   bankActions: BankActions
   stewardActions: StewardActions
+  convoyActions: ConvoyActions
+  onBuyConvoyShip: (type: ShipTypeId) => void
   onBuyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void

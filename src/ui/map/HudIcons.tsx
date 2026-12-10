@@ -118,3 +118,13 @@ export const MedicineIcon = (props: IconProps) => (
     <path d="M0 -2 V5 M-3.5 1.5 H3.5" stroke="#8a3a1e" strokeWidth="1.8" />
   </Icon>
 )
+
+/** Two small sails one behind the other: the player's convoys. */
+export const FleetIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M-9 5 H1 L-1 8 H-7 Z" fill={PAPER} strokeWidth="1.1" />
+    <path d="M-4 5 V-4 L0 3 Z" fill={PAPER} strokeWidth="1.1" />
+    <path d="M-1 1 H9 L7 4.5 H1 Z" fill={PAPER} strokeWidth="1.1" />
+    <path d="M4 1 V-8 L8 -1 Z" fill={PAPER} strokeWidth="1.1" />
+  </Icon>
+)

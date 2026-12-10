@@ -1,4 +1,14 @@
 import {
+  buyConvoyShip,
+  hireConvoyCaptain,
+  runConvoys,
+  sellConvoyShip,
+  setConvoyRoute,
+  type ConvoyError,
+  type ConvoyRoute,
+  type Convoys,
+} from '../engine/convoys.ts'
+import {
   advanceTowns,
   createTowns,
   marketTarget,
@@ -270,6 +280,8 @@ export type GameState = {
   /** How big each town has grown; absent in saves from before towns grew (all size 1). */
   towns?: Towns
   player: Player
+  /** The player's other ships, sailing routes under hired captains; absent until the first. */
+  convoys?: Convoys
   /** Workshops and warehouses the player owns in ports. */
   estate: Estate
   /** The player's ship; her speed and hold are copied into `shipSpeed` and the player's hold. */
@@ -353,6 +365,8 @@ export type SailDayOutcome = {
   delivered?: ErrandResult[]
   /** Errands given up that day for being late. */
   lapsed?: ErrandResult[]
+  /** What the convoys brought into the purse that day, less their wages and upkeep. */
+  convoyIncome?: number
 }
 
 /** The ship the player hunts, and how many days the chase has lasted. */
@@ -408,6 +422,10 @@ export type DayOutcome = {
   townChanges?: TownChange[]
   /** Towns where a shortage began that day. */
   shortages?: PortId[]
+  /** Convoy ships whose captain walked off unpaid that day. */
+  convoysQuit?: string[]
+  /** What the convoys brought into the purse that day, less their wages and upkeep. */
+  convoyIncome?: number
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -523,7 +541,7 @@ export const passDay = (state: GameState): DayOutcome => {
   )
   const { made } = produced
   const managed = runStewards(produced.estate, recovered, state.bank, day)
-  const { estate, market } = managed
+  const { estate } = managed
   const upkept = payUpkeep(
     payWarehouseUpkeep(estate, state.player),
     state.ship,
@@ -531,7 +549,9 @@ export const passDay = (state: GameState): DayOutcome => {
   )
   const { ship } = upkept
   const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
-  const { player, crew, deserted } = paid
+  const { crew, deserted } = paid
+  const sent = runConvoys(state.convoys, managed.market, paid.player, day)
+  const { market, player, convoys } = sent
   const next = {
     ...state,
     day,
@@ -545,6 +565,7 @@ export const passDay = (state: GameState): DayOutcome => {
     player,
     ship,
     crew,
+    ...(state.convoys && { convoys }),
     bank: usurersShare(state, accrueInterest(managed.bank, day)),
   }
   const lapse = lapseErrands(player, state.reputation, day)
@@ -563,6 +584,8 @@ export const passDay = (state: GameState): DayOutcome => {
     ...(settled.seized && { seized: settled.seized }),
     ...(lapse.results.length > 0 && { lapsed: lapse.results }),
     ...(grown.changes.length > 0 && { townChanges: grown.changes }),
+    ...(sent.quit.length > 0 && { convoysQuit: sent.quit }),
+    ...(player.gold !== paid.player.gold && { convoyIncome: player.gold - paid.player.gold }),
     ...(grown.shortages.length > 0 && { shortages: grown.shortages }),
   }
 }
@@ -1191,6 +1214,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ...(landed.paid.length > 0 && { fares: landed.paid }),
       ...(handed.results.length > 0 && { delivered: handed.results }),
       ...(passed.lapsed && { lapsed: passed.lapsed }),
+      ...(passed.convoyIncome && { convoyIncome: passed.convoyIncome }),
     }
   }
   const at = courseFix(course).at
@@ -1237,6 +1261,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     event,
     ...(starved > 0 && { starved }),
     ...(passed.lapsed && { lapsed: passed.lapsed }),
+    ...(passed.convoyIncome && { convoyIncome: passed.convoyIncome }),
   }
 }
 
@@ -1672,3 +1697,61 @@ export const repayHere = banking((state, _portId, amount) =>
 /** The most this player can borrow today. */
 export const loanLimitOf = (state: GameState): number =>
   hasSkill(state.career, 'creditworthy') ? loanLimit(state, TRUSTED_LOAN_SHARE) : loanLimit(state)
+
+export type ConvoyOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: ConvoyError | 'at-sea' }
+
+/** Buys a ship off this port's yard to send out under a hired captain. */
+export const buyConvoyShipHere = (
+  state: GameState,
+  type: ShipTypeId,
+  name: string,
+): ConvoyOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = buyConvoyShip({
+    convoys: state.convoys,
+    player: state.player,
+    yard: state.yards[portId],
+    portId,
+    type,
+    name: cleanName(name) || `${state.captain.shipName} ${(state.convoys?.length ?? 0) + 2}`,
+    day: state.day,
+  })
+  if (!result.ok) return result
+  return {
+    ok: true,
+    state: {
+      ...state,
+      convoys: result.convoys,
+      player: result.player,
+      yards: { ...state.yards, [portId]: result.yard },
+    },
+  }
+}
+
+/** Hires the captain in this tavern for the ship waiting here. */
+export const hireConvoyCaptainHere = (state: GameState): ConvoyOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = hireConvoyCaptain(state.convoys, state.player, portId, state.day)
+  if (!result.ok) return result
+  return { ok: true, state: { ...state, convoys: result.convoys, player: result.player } }
+}
+
+/** Sends new orders to a convoy's captain; letters reach him wherever he is. */
+export const setConvoyRouteFor = (
+  state: GameState,
+  id: string,
+  route: ConvoyRoute | undefined,
+): GameState => ({ ...state, convoys: setConvoyRoute(state.convoys, id, route) })
+
+/** Sells an emptied convoy ship lying in this port back to the yard. */
+export const sellConvoyShipHere = (state: GameState, id: string): ConvoyOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = sellConvoyShip(state.convoys, state.player, id, portId)
+  if (!result.ok) return result
+  return { ok: true, state: { ...state, convoys: result.convoys, player: result.player } }
+}

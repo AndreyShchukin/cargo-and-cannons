@@ -1,3 +1,5 @@
+import { ConvoysCard, type ConvoyActions } from '../ConvoyPanel.tsx'
+import { convoySightings } from './fleetView.ts'
 import type { SkillId } from '../../data/skills.ts'
 import { useMemo, useState } from 'react'
 import type { PortId } from '../../data/ports.ts'
@@ -42,6 +44,7 @@ type MapScreenProps = {
   onEnterPort: () => void
   onLearnSkill: (skill: SkillId) => void
   onDismissOfficer: (role: OfficerRole) => void
+  convoyActions: ConvoyActions
 }
 
 type Ship = { at: MapPoint; heading: number }
@@ -66,6 +69,7 @@ export const MapScreen = ({
   onEnterPort,
   onLearnSkill,
   onDismissOfficer,
+  convoyActions,
 }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
@@ -73,11 +77,13 @@ export const MapScreen = ({
   const [isCaptainOpen, setCaptainOpen] = useState(false)
   const [isLedgerOpen, setLedgerOpen] = useState(false)
   const [isCrewOpen, setCrewOpen] = useState(false)
+  const [isConvoysOpen, setConvoysOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
 
   const coursePath = voyage?.course.path
   const townClasses = useMemo(() => townClassesOf(game.towns), [game.towns])
+  const convoyShips = convoySightings(game.convoys, sea.dayFraction)
   const drawnCourse = useMemo(() => coursePath && voyagePath(coursePath.points), [coursePath])
 
   /** In port, hovering a port previews the way there until something is chosen. */
@@ -143,6 +149,7 @@ export const MapScreen = ({
         onShipClick={() => setHoldOpen((open) => !open)}
         workshopPortIds={workshopPorts(game)}
         townClasses={townClasses}
+        convoys={convoyShips}
         npcs={npcs}
         npcLabel={npcLabel}
         onPickNpc={setAttackTarget}
@@ -165,6 +172,8 @@ export const MapScreen = ({
         onToggleLedger={() => setLedgerOpen((open) => !open)}
         isCrewOpen={isCrewOpen}
         onToggleCrew={() => setCrewOpen((open) => !open)}
+        isConvoysOpen={isConvoysOpen}
+        onToggleConvoys={() => setConvoysOpen((open) => !open)}
         onOpenPort={onEnterPort}
         clock={sea}
         hour={hour}
@@ -185,6 +194,11 @@ export const MapScreen = ({
             onDismissOfficer={onDismissOfficer}
             onClose={() => setCrewOpen(false)}
           />
+        </div>
+      )}
+      {isConvoysOpen && (
+        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-96 max-w-[calc(100%-1.5rem)]">
+          <ConvoysCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
         </div>
       )}
       {isHoldOpen && (

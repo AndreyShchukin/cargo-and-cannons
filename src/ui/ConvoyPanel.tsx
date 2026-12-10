@@ -1,0 +1,462 @@
+import { useState } from 'react'
+import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS } from '../data/convoys.ts'
+import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
+import { PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
+import { SHIP_TYPES } from '../data/ships.ts'
+import {
+  captainAdvance,
+  convoyCaptainInTavern,
+  convoyCrew,
+  convoyDailyCost,
+  convoyLoad,
+  convoySpeed,
+  convoysOf,
+  idleConvoyIn,
+  recentProfit,
+  SAILOR_HIRE_COST,
+  simpleRoute,
+  type Convoy,
+  type ConvoyLogEntry,
+  type ConvoyRoute,
+  type RouteStop,
+} from '../engine/convoys.ts'
+import { milesLeft } from '../engine/voyage.ts'
+import type { GameState } from '../state/game.ts'
+import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
+import { Coin } from './GoodIcon.tsx'
+import {
+  GAIN_TEXT,
+  INK_BUTTON,
+  INK_INPUT,
+  LOSS_TEXT,
+  PARCHMENT_CARD,
+  SEAL_BUTTON,
+} from './theme.ts'
+
+export type ConvoyActions = {
+  hire: () => void
+  setRoute: (id: string, route: ConvoyRoute | undefined) => void
+  sell: (id: string) => void
+}
+
+const CARD = 'flex flex-col gap-2 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
+
+const stars = (skill: number): string =>
+  '★'.repeat(skill) + '☆'.repeat(CONVOY_SKILLS.length - skill)
+
+/** In the tavern: a captain looking for a ship, when the player has one waiting here. */
+export const TavernConvoyCaptain = ({
+  game,
+  portId,
+  onHire,
+}: {
+  game: GameState
+  portId: PortId
+  onHire: () => void
+}) => {
+  const idle = idleConvoyIn(game.convoys, portId)
+  if (!idle) return null
+  const captain = convoyCaptainInTavern(portId, game.day, game.convoys)
+  const spec = CONVOY_CAPTAINS[captain.skill]
+  const crew = convoyCrew(idle.ship.type)
+  const advance = captainAdvance(captain.skill) + crew * SAILOR_HIRE_COST
+  const canPay = game.player.gold >= advance
+  return (
+    <article className={CARD}>
+      <h3 className="font-serif text-lg font-semibold text-stone-900">Капітан шукає корабель</h3>
+      <p className="text-sm text-stone-800">
+        {captain.name} <span className="text-amber-800">{stars(captain.skill)}</span> · {spec.title}
+      </p>
+      <p className="text-sm text-stone-600">
+        Візьме «{idle.name}» і сам набере {crew} матросів. Платня {spec.wage} дук. на день, матросам
+        по 1, бере собі третину прибутку з кожного рейсу.
+        {spec.skim > 0 && ` Прилипає до рук ${Math.round(spec.skim * 100)}%.`} Швидкість{' '}
+        {Math.round(spec.pace * 100)}% від найкращої.
+      </p>
+      <button
+        type="button"
+        onClick={onHire}
+        disabled={!canPay}
+        className={`inline-flex items-center justify-center gap-2 self-start whitespace-nowrap ${SEAL_BUTTON}`}
+      >
+        Найняти
+        <span className="inline-flex items-center gap-1 text-sm font-normal opacity-90">
+          <Coin className="h-4 w-4" />
+          {formatAmount(advance)}
+        </span>
+      </button>
+      <p className={`text-xs ${canPay ? 'text-stone-500' : LOSS_TEXT}`}>
+        {canPay ? 'Аванс за 5 днів і найм матросів.' : 'Не вистачає грошей на аванс.'}
+      </p>
+    </article>
+  )
+}
+
+/** Where the ship is and what she is doing, in a few words. */
+const statusOf = (convoy: Convoy): string => {
+  if (!convoy.captain) return `Чекає капітана в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
+  if (!convoy.route) return `Без наказу в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
+  if (convoy.course) {
+    const stop = convoy.route.stops[convoy.next % convoy.route.stops.length]
+    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy))))
+    return `У морі ${stop ? portTo(stop.port) : ''}, ще ${formatDays(days)}`
+  }
+  return `Вантажиться в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
+}
+
+const cargoText = (convoy: Convoy): string => {
+  const lots = GOOD_IDS.filter((goodId) => (convoy.cargo[goodId]?.quantity ?? 0) > 0)
+  if (lots.length === 0) return 'Трюм порожній'
+  return `Вантаж: ${lots
+    .map(
+      (goodId) =>
+        `${GOODS[goodId].name.toLowerCase()} ${formatAmount(convoy.cargo[goodId]?.quantity ?? 0)}`,
+    )
+    .join(', ')} з ${SHIP_TYPES[convoy.ship.type].hold}`
+}
+
+const dealsText = (deals: ConvoyLogEntry['sold']): string =>
+  deals
+    .map(
+      ({ goodId, units, ducats }) =>
+        `${GOODS[goodId].name.toLowerCase()} ${units} за ${formatAmount(ducats)}`,
+    )
+    .join(', ')
+
+const NOTE_TEXT = {
+  'no-gold': 'не вистачило грошей на закупівлю',
+  unpaid: 'людям не заплатили',
+  quit: 'капітан пішов, бо не платили',
+  'no-path': 'не знайшов шляху морем',
+} as const
+
+const logLine = (entry: ConvoyLogEntry): string => {
+  const where = entry.port ? `${PORTS[entry.port].name}: ` : ''
+  const parts = [
+    entry.sold.length > 0 ? `продав ${dealsText(entry.sold)}` : '',
+    entry.bought.length > 0 ? `купив ${dealsText(entry.bought)}` : '',
+    entry.note ? NOTE_TEXT[entry.note] : '',
+  ].filter(Boolean)
+  return `${where}${parts.length > 0 ? parts.join('; ') : 'нічого не вигідно'}`
+}
+
+/** On the map: every ship the player has sent out, with her route and her log. */
+export const ConvoysCard = ({
+  game,
+  actions,
+  onClose,
+}: {
+  game: GameState
+  actions: ConvoyActions
+  onClose: () => void
+}) => {
+  const convoys = convoysOf(game.convoys)
+  return (
+    <div
+      className={`${PARCHMENT_CARD} flex max-h-[calc(100dvh-7rem)] flex-col gap-2 px-3 py-3 font-serif`}
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="font-semibold text-stone-900">
+          Конвої {convoys.length}/{MAX_CONVOYS}
+        </h3>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-xl leading-none text-stone-500 hover:text-stone-900"
+          aria-label="Закрити"
+        >
+          ×
+        </button>
+      </div>
+      <div className="flex flex-col gap-3 overflow-y-auto font-sans">
+        {convoys.length === 0 && (
+          <p className="text-sm text-stone-500">
+            Купи на верфі ще один корабель «для конвою», найми в таверні капітана й дай йому
+            маршрут: він возитиме товари сам.
+          </p>
+        )}
+        {convoys.map((convoy) => (
+          <ConvoyEntry key={convoy.id} game={game} convoy={convoy} actions={actions} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const ConvoyEntry = ({
+  game,
+  convoy,
+  actions,
+}: {
+  game: GameState
+  convoy: Convoy
+  actions: ConvoyActions
+}) => {
+  const [isEditing, setEditing] = useState(false)
+  const month = recentProfit(convoy, game.day, 30)
+  const here = game.location.kind === 'port' ? game.location.portId : undefined
+  const canSell = here !== undefined && convoy.port === here && !convoy.course
+  return (
+    <article className={CARD}>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <h4 className="font-serif text-base font-semibold text-stone-900">
+          «{convoy.name}» · {SHIP_TYPES[convoy.ship.type].name}
+        </h4>
+        {convoy.captain && (
+          <span className="text-xs text-stone-600">
+            {convoy.captain.name}{' '}
+            <span className="text-amber-800">{stars(convoy.captain.skill)}</span>
+          </span>
+        )}
+      </header>
+      <p className="text-sm text-stone-800">{statusOf(convoy)}</p>
+      <p className="text-xs text-stone-600">{cargoText(convoy)}</p>
+      <p className="text-xs text-stone-600 tabular-nums">
+        За 30 днів:{' '}
+        <span className={month >= 0 ? GAIN_TEXT : LOSS_TEXT}>{formatSignedDucats(month)}</span> ·
+        усього:{' '}
+        <span className={convoy.earned >= 0 ? GAIN_TEXT : LOSS_TEXT}>
+          {formatSignedDucats(Math.round(convoy.earned))}
+        </span>{' '}
+        · утримання {formatDucats(convoyDailyCost(convoy))}/день
+      </p>
+      {convoy.route && !isEditing && <RouteSummary route={convoy.route} />}
+      {convoy.captain &&
+        (isEditing ? (
+          <RouteEditor
+            convoy={convoy}
+            onSave={(route) => {
+              actions.setRoute(convoy.id, route)
+              setEditing(false)
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className={`self-start whitespace-nowrap ${INK_BUTTON}`}
+          >
+            {convoy.route ? 'Змінити маршрут' : 'Дати маршрут'}
+          </button>
+        ))}
+      {convoy.log.length > 0 && (
+        <details className="text-xs text-stone-600">
+          <summary className="cursor-pointer">Журнал</summary>
+          <ol className="mt-1 flex flex-col gap-0.5">
+            {[...convoy.log].reverse().map((entry, index) => (
+              <li key={`${entry.day}-${index}`}>
+                <span className="text-stone-500 tabular-nums">День {entry.day}.</span>{' '}
+                {logLine(entry)}
+                {entry.profit !== 0 && (
+                  <span className={entry.profit > 0 ? GAIN_TEXT : LOSS_TEXT}>
+                    {' '}
+                    ({formatSignedDucats(Math.round(entry.profit))})
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {canSell && (
+        <button
+          type="button"
+          onClick={() => actions.sell(convoy.id)}
+          disabled={convoyLoad(convoy.cargo) > 0}
+          className={`self-start whitespace-nowrap ${INK_BUTTON}`}
+          title={convoyLoad(convoy.cargo) > 0 ? 'Спершу хай продасть вантаж' : undefined}
+        >
+          Продати корабель
+        </button>
+      )}
+    </article>
+  )
+}
+
+const RouteSummary = ({ route }: { route: ConvoyRoute }) => (
+  <ol className="flex flex-col gap-0.5 text-sm text-stone-800">
+    {route.stops.map((stop, index) => (
+      <li key={`${stop.port}-${index}`}>
+        {index + 1}. {PORTS[stop.port].name}
+        <span className="text-stone-600">
+          {stop.buy
+            ? `: купує ${GOODS[stop.buy.good].name.toLowerCase()} до ${stop.buy.maxPrice}`
+            : ': лише продає'}
+        </span>
+      </li>
+    ))}
+    <li className="text-xs text-stone-500">
+      Продає, коли ціна на {Math.round(route.sellMargin * 100)}% вища за купівлю
+    </li>
+  </ol>
+)
+
+/** Price a captain may pay by default: a fifth under the usual price, so he buys only cheap. */
+const defaultMaxPrice = (goodId: GoodId): number => Math.round(GOODS[goodId].basePrice * 0.8)
+
+const SELECT =
+  'min-w-0 rounded border border-amber-900/40 bg-[#fbf5e4] px-2 py-1.5 text-sm text-stone-900'
+const STEP_BUTTON = `inline-flex h-9 w-9 shrink-0 items-center justify-center ${INK_BUTTON} px-0`
+
+const RouteEditor = ({
+  convoy,
+  onSave,
+  onCancel,
+}: {
+  convoy: Convoy
+  onSave: (route: ConvoyRoute) => void
+  onCancel: () => void
+}) => {
+  const start = convoy.port ?? 'lisbon'
+  const [route, setRoute] = useState<ConvoyRoute>(
+    convoy.route ?? simpleRoute(start, PORT_IDS.find((id) => id !== start) ?? 'antwerp'),
+  )
+  const setStop = (index: number, stop: RouteStop) =>
+    setRoute({ ...route, stops: route.stops.map((other, i) => (i === index ? stop : other)) })
+  const isValid = route.stops.every(
+    (stop, i) => stop.port !== route.stops[(i + 1) % route.stops.length]?.port,
+  )
+  return (
+    <div className="flex flex-col gap-2 rounded border border-amber-900/20 bg-[#f4e9cc]/60 p-2">
+      {route.stops.map((stop, index) => (
+        <StopEditor
+          key={index}
+          index={index}
+          stop={stop}
+          onChange={(next) => setStop(index, next)}
+        />
+      ))}
+      <label className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
+        Продавати від
+        <span className="flex items-center gap-1">
+          <button
+            type="button"
+            className={STEP_BUTTON}
+            aria-label="Менша націнка"
+            onClick={() => setRoute({ ...route, sellMargin: Math.max(0, route.sellMargin - 0.05) })}
+          >
+            −
+          </button>
+          <span className="w-12 text-center font-semibold tabular-nums">
+            +{Math.round(route.sellMargin * 100)}%
+          </span>
+          <button
+            type="button"
+            className={STEP_BUTTON}
+            aria-label="Більша націнка"
+            onClick={() => setRoute({ ...route, sellMargin: Math.min(1, route.sellMargin + 0.05) })}
+          >
+            +
+          </button>
+        </span>
+        до ціни купівлі
+      </label>
+      {!isValid && (
+        <p className={`text-xs ${LOSS_TEXT}`}>Сусідні зупинки мають бути різними портами.</p>
+      )}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={!isValid}
+          onClick={() => onSave(route)}
+          className={`whitespace-nowrap ${SEAL_BUTTON}`}
+        >
+          Віддати наказ
+        </button>
+        <button type="button" onClick={onCancel} className={`whitespace-nowrap ${INK_BUTTON}`}>
+          Скасувати
+        </button>
+      </div>
+      <p className="text-xs text-stone-500">
+        Наказ дійде листом, де б корабель не був. Звичайна ціна товару вказана в дужках.
+      </p>
+    </div>
+  )
+}
+
+const StopEditor = ({
+  index,
+  stop,
+  onChange,
+}: {
+  index: number
+  stop: RouteStop
+  onChange: (stop: RouteStop) => void
+}) => {
+  const buy = stop.buy
+  const step = buy ? Math.max(1, Math.round(GOODS[buy.good].basePrice / 20)) : 1
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="text-xs font-semibold text-stone-600">Зупинка {index + 1}</legend>
+      <select
+        className={SELECT}
+        value={stop.port}
+        aria-label={`Порт зупинки ${index + 1}`}
+        onChange={(event) => onChange({ ...stop, port: event.target.value as PortId })}
+      >
+        {PORT_IDS.map((id) => (
+          <option key={id} value={id}>
+            {PORTS[id].name}
+          </option>
+        ))}
+      </select>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-sm text-stone-700">Купити</span>
+        <select
+          className={`${SELECT} min-w-[9rem] flex-1`}
+          value={buy?.good ?? ''}
+          aria-label={`Що купувати на зупинці ${index + 1}`}
+          onChange={(event) => {
+            const good = event.target.value as GoodId | ''
+            if (good === '') {
+              const { buy: _none, ...rest } = stop
+              onChange(rest)
+            } else onChange({ ...stop, buy: { good, maxPrice: defaultMaxPrice(good) } })
+          }}
+        >
+          <option value="">Нічого</option>
+          {GOOD_IDS.map((goodId) => (
+            <option key={goodId} value={goodId}>
+              {GOODS[goodId].name} ({GOODS[goodId].basePrice})
+            </option>
+          ))}
+        </select>
+        {buy && (
+          <span className="flex items-center gap-1 text-sm text-stone-700">
+            до
+            <button
+              type="button"
+              className={STEP_BUTTON}
+              aria-label="Дешевше"
+              onClick={() =>
+                onChange({ ...stop, buy: { ...buy, maxPrice: Math.max(1, buy.maxPrice - step) } })
+              }
+            >
+              −
+            </button>
+            <input
+              className={`${INK_INPUT} w-14`}
+              inputMode="numeric"
+              aria-label="Найвища ціна"
+              value={buy.maxPrice}
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                if (Number.isFinite(value) && value > 0)
+                  onChange({ ...stop, buy: { ...buy, maxPrice: Math.round(value) } })
+              }}
+            />
+            <button
+              type="button"
+              className={STEP_BUTTON}
+              aria-label="Дорожче"
+              onClick={() => onChange({ ...stop, buy: { ...buy, maxPrice: buy.maxPrice + step } })}
+            >
+              +
+            </button>
+          </span>
+        )}
+      </div>
+    </fieldset>
+  )
+}

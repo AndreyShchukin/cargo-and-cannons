@@ -1,0 +1,83 @@
+import { test } from 'vitest'
+import { createGame, passDay, type GameState } from '../src/state/game.ts'
+import { SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
+import type { ConvoySkill } from '../src/data/convoys.ts'
+import { PORT_POSITIONS } from '../src/data/map.ts'
+import type { Convoy, RouteStop } from '../src/engine/convoys.ts'
+import { DEFAULT_SELL_MARGIN } from '../src/data/convoys.ts'
+
+const DAYS = Number(process.env.DAYS ?? 365)
+
+const convoyGame = (
+  type: ShipTypeId,
+  skill: ConvoySkill,
+  stops: RouteStop[],
+  seed: number,
+): GameState => {
+  const g = createGame(seed, { startPort: stops[0]!.port })
+  const convoy: Convoy = {
+    id: 'c1',
+    name: 'Test',
+    ship: { type, hull: SHIP_TYPES[type].hull, cannons: 0 },
+    captain: { name: 'X', skill },
+    sailors: SHIP_TYPES[type].crew.min,
+    cargo: {},
+    at: PORT_POSITIONS[stops[0]!.port],
+    port: stops[0]!.port,
+    restDays: 0,
+    route: { stops, sellMargin: DEFAULT_SELL_MARGIN },
+    next: 0,
+    unpaid: 0,
+    log: [],
+    earned: 0,
+    since: 1,
+  }
+  return { ...g, convoys: [convoy], player: { ...g.player, gold: 1_000_000 }, quietUntil: 1e9 }
+}
+
+const routes: Record<string, RouteStop[]> = {
+  'gdansk grain->amsterdam, cloth back': [
+    { port: 'gdansk', buy: { good: 'grain', maxPrice: 8 } },
+    { port: 'amsterdam', buy: { good: 'cloth', maxPrice: 26 } },
+  ],
+  'lisbon wine->antwerp, cloth back': [
+    { port: 'lisbon', buy: { good: 'wine', maxPrice: 20 } },
+    { port: 'antwerp', buy: { good: 'cloth', maxPrice: 26 } },
+  ],
+  'alexandria spices->marseille, wine->alexandria? (none)': [
+    { port: 'alexandria', buy: { good: 'spices', maxPrice: 50 } },
+    { port: 'marseille' },
+  ],
+  'lubeck furs->london, cloth back': [
+    { port: 'lubeck', buy: { good: 'furs', maxPrice: 60 } },
+    { port: 'london', buy: { good: 'cloth', maxPrice: 26 } },
+  ],
+}
+
+test('convoy income', () => {
+  for (const [name, stops] of Object.entries(routes)) {
+    for (const type of ['hoy', 'fluyt'] as ShipTypeId[]) {
+      for (const skill of [1, 2, 3] as ConvoySkill[]) {
+        const per: number[] = []
+        for (const seed of [1, 2, 3]) {
+          let g = convoyGame(type, skill, stops, seed)
+          const base = createGame(seed, { startPort: stops[0]!.port })
+          let b: GameState = {
+            ...base,
+            player: { ...base.player, gold: 1_000_000 },
+            quietUntil: 1e9,
+          }
+          for (let d = 0; d < DAYS; d++) {
+            g = passDay(g).state
+            b = passDay(b).state
+          }
+          per.push((g.player.gold - b.player.gold) / DAYS)
+        }
+        const avg = per.reduce((a, x) => a + x, 0) / per.length
+        console.log(
+          `${name} | ${type} skill${skill}: ${avg.toFixed(0)}/day (seeds ${per.map((x) => x.toFixed(0)).join(',')})`,
+        )
+      }
+    }
+  }
+})
