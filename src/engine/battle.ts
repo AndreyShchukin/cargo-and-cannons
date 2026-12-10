@@ -148,6 +148,8 @@ export type Battle = {
   hint?: Order
   /** Patch-ups made so far this battle. */
   repairs?: number
+  /** Set when the battle was fought at the helm: how long it lasted and the men it cost. */
+  live?: { seconds: number; lost: number }
 }
 
 /**
