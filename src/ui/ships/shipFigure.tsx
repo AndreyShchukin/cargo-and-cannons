@@ -75,9 +75,17 @@ const SAILS = { square: SquareSails, lateen: LateenSail, gaff: GaffSail } as con
  * drawing serves the shipyard's cards, the player's ship and every other
  * ship on the map; only the inks change.
  */
-export const ShipFigure = ({ type, look }: { type: ShipTypeId; look: ShipLook }) => {
+type ShipFigureProps = {
+  type: ShipTypeId
+  look: ShipLook
+  /** The pennant flown halfway down the mast, in mourning. */
+  halfMast?: boolean
+}
+
+export const ShipFigure = ({ type, look, halfMast = false }: ShipFigureProps) => {
   const b: Build = BUILDS[type]
   const tallest = b.masts.reduce((top, mast) => (mast.height > top.height ? mast : top))
+  const pennantAt = halfMast ? -(b.deck + tallest.height) / 2 - 2 : -tallest.height
   return (
     <g stroke={INK} strokeWidth="0.75" strokeLinejoin="round" strokeLinecap="round">
       {b.oars > 0 && (
@@ -105,7 +113,7 @@ export const ShipFigure = ({ type, look }: { type: ShipTypeId; look: ShipLook })
         return <Sail key={mast.x} mast={mast} deck={b.deck} sail={look.sail} />
       })}
       <path
-        d={`M ${tallest.x} ${-tallest.height} l -5.5 0.8 l 5.5 0.8 Z`}
+        d={`M ${tallest.x} ${pennantAt} l -5.5 0.8 l 5.5 0.8 Z`}
         fill={look.pennant}
         strokeWidth="0.3"
       />
