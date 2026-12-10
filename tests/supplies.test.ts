@@ -303,9 +303,10 @@ describe('charges of powder and shot', () => {
 
   it('takes charges from a captured ship', () => {
     const battle = { ...startBattleFor('sale-rover'), end: 'captured' as const }
-    expect(battleSpoils(battle, createRng(3)).charges).toBe(
-      SHIP_ARMS['sale-rover'].cannons * PRIZE_CHARGES_PER_CANNON,
-    )
+    const { cannons } = SHIP_ARMS['sale-rover']
+    const { charges } = battleSpoils(battle, createRng(3))
+    expect(charges).toBeGreaterThanOrEqual(cannons * PRIZE_CHARGES_PER_CANNON.min)
+    expect(charges).toBeLessThanOrEqual(cannons * PRIZE_CHARGES_PER_CANNON.max)
   })
 })
 

@@ -473,6 +473,7 @@ const ATTACK_ERROR_TEXT = {
 const CHASE_END_TEXT = {
   harbour: 'Здобич сховалася в порту. Погоню скінчено.',
   tired: 'Команда втомилася від погоні, здобич пішла.',
+  gone: 'Здобичі більше немає: її пустили на дно інші. Погоню скінчено.',
 } as const satisfies Record<ChaseEnd, string>
 
 export const SAIL_SPEEDS = [1, 2, 4] as const

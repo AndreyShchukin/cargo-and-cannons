@@ -1,7 +1,7 @@
 import { convoySpeed, convoysOf, type Convoys } from '../../engine/convoys.ts'
 import { NPCS, type NpcId, type NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
-import { isInPort, type Fleet, type NpcShip } from '../../engine/fleet.ts'
+import { isOutOfSight, type Fleet, type NpcShip } from '../../engine/fleet.ts'
 import { fixAlong } from '../../engine/voyage.ts'
 import type { SeaBattle } from '../../engine/patrol.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
@@ -45,7 +45,7 @@ export const sightedShips = (
   radius?: number,
 ): NpcSighting[] =>
   fleet
-    .filter((ship) => !isInPort(ship))
+    .filter((ship) => !isOutOfSight(ship))
     .map((ship) => sightingOf(ship, dayFraction))
     .filter(({ at }) => isInSight(at, lookout, radius))
 

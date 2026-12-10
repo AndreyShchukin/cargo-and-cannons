@@ -1,5 +1,5 @@
 import { SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
-import { NPCS, type NpcId } from '../../data/fleet.ts'
+import { LADEN_LOAD, NPCS, type NpcId } from '../../data/fleet.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import type { GameState } from '../../state/game.ts'
 import { INK_BUTTON, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -13,6 +13,14 @@ type AttackPromptProps = {
   onCancel: () => void
 }
 
+/** What the lookout makes of a merchant's cargo from how she sits in the water. */
+const loadSeen = (load: number | undefined): string | undefined => {
+  if (load === undefined) return undefined
+  if (load === 0) return 'Сидить високо у воді: йде порожняком.'
+  if (load >= LADEN_LOAD) return 'Сидить низько у воді: трюм, схоже, забитий доверху.'
+  return 'Осідає не надто глибоко: трюм, на око, заповнений частково.'
+}
+
 const KIND_COLUMN = { trader: 'Купець', pirate: 'Пірати', navy: 'Військові' } as const
 
 /** Before giving chase: who she is, how she is armed, and what attacking her will cost. */
@@ -21,6 +29,8 @@ export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptP
   const arms = SHIP_ARMS[target]
   const isCrime = spec.kind !== 'pirate'
   const isFaster = spec.speed > game.shipSpeed
+  const ship = game.fleet.find(({ id }) => id === target)
+  const lookout = spec.kind === 'trader' && ship ? loadSeen(ship.load) : undefined
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/40 p-3">
       <article
@@ -47,6 +57,7 @@ export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptP
             ['Швидкість', game.shipSpeed, spec.speed],
           ]}
         />
+        {lookout && <p className="text-center text-stone-700 italic">{lookout}</p>}
         {isCrime && (
           <p
             role="alert"

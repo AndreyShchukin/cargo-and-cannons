@@ -74,8 +74,8 @@ export const CHARGES_PER_CANNON = 20
 /** Charges a save from before they were counted finds aboard for each cannon. */
 export const OLD_SAVE_CHARGES_PER_CANNON = 10
 
-/** Charges taken from a captured ship's magazine for each of her guns. */
-export const PRIZE_CHARGES_PER_CANNON = 5
+/** Charges taken from a captured ship's magazine for each of her guns, at least and at most. */
+export const PRIZE_CHARGES_PER_CANNON = { min: 5, max: 10 } as const
 
 /** Fewer charges than this many volleys turns the figure brick red. */
 export const LOW_CHARGES_VOLLEYS = 3

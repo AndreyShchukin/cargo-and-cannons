@@ -6,6 +6,7 @@ import { prowessOf } from '../../engine/career.ts'
 import { chargesOf } from '../../engine/supplies.ts'
 import { WANTED_DAYS } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
+import { RATIONS_PER_BARREL } from '../../data/supplies.ts'
 import { tributeFor, type GameState, type LiveOutcome } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { Coin } from '../GoodIcon.tsx'
@@ -193,8 +194,8 @@ const endingOf = (end: Battle['end'], kind: NpcKind, ship: string): Ending => {
         title: 'Корабель захоплено',
         story:
           kind === 'trader'
-            ? 'Купці спустили прапор. Їхні гроші й частина вантажу тепер твої.'
-            : `${they} здалися. Їхня скарбниця тепер твоя.`,
+            ? 'Купці спустили прапор. Їхні гроші й вантаж тепер твої.'
+            : `${they} здалися. Їхня скарбниця й комора тепер твої.`,
         won: true,
       }
     case 'beaten':
@@ -253,11 +254,21 @@ const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
       <p className="text-stone-700 italic">{ending.story}</p>
       <ul className="flex flex-col gap-1 font-sans text-sm font-semibold text-stone-800">
         {spoils && spoils.gold > 0 && <li>Здобич: {formatDucats(spoils.gold)}</li>}
-        {spoils?.prize && spoils.prize.quantity > 0 && (
-          <li>
-            У трюм: {formatAmount(spoils.prize.quantity)} од. «{GOODS[spoils.prize.goodId].name}»
+        {spoils?.goods?.map(({ goodId, quantity }) => (
+          <li key={goodId}>
+            У трюм: {formatAmount(quantity)} од. «{GOODS[goodId].name}»
           </li>
-        )}
+        ))}
+        {spoils?.leftBehind ? (
+          <li className="font-normal text-stone-600">
+            Не влізло в трюм: {formatAmount(spoils.leftBehind)} од.
+          </li>
+        ) : null}
+        {spoils?.emptyHold && <li className="font-normal text-stone-600">Трюм у купця був порожній</li>}
+        {spoils?.provisions ? (
+          <li>Провізія: {formatAmount(Math.floor(spoils.provisions / RATIONS_PER_BARREL))} бочок</li>
+        ) : null}
+        {spoils?.medicine ? <li>Скрині ліків: {formatAmount(spoils.medicine)}</li> : null}
         {spoils?.charges ? <li>Заряди з їхнього погреба: {formatAmount(spoils.charges)}</li> : null}
         {spoils?.cargoTaken && <li>{DEFEAT_LOSS[kind]}</li>}
         {encounter.ourAttack && kind !== 'pirate' && (
