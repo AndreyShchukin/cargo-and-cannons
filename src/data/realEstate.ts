@@ -29,9 +29,9 @@ export const HOUSE_PRICES = {
 /** Days of rent that pay a house back. */
 export const HOUSE_PAYBACK_DAYS = 200
 
-/** Ducats a day one rented house brings in this town. */
-export const houseRent = (portId: PortId): number =>
-  Math.round(HOUSE_PRICES[portId] / HOUSE_PAYBACK_DAYS)
+/** Ducats a day one rented house brings in this town; a bigger town pays more rent. */
+export const houseRent = (portId: PortId, townSize = 1): number =>
+  Math.round((HOUSE_PRICES[portId] * townSize) / HOUSE_PAYBACK_DAYS)
 
 export type Manor = {
   /** What the land is called: a vineyard, a farmstead, fishing grounds. */

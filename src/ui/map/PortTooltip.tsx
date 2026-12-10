@@ -16,6 +16,7 @@ import { formatAmount, formatDays, formatPrice, formatSignedDucats } from '../fo
 import { Coin, GoodIcon } from '../GoodIcon.tsx'
 import { GAIN_TEXT, LOSS_TEXT } from '../theme.ts'
 import { WorkshopIcon } from '../WorkshopIcon.tsx'
+import { ShortageNote, TownBadge } from '../TownNeeds.tsx'
 import { CoatOfArms } from './CoatOfArms.tsx'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
@@ -42,12 +43,14 @@ export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
           </svg>
           <div className="min-w-0">
             <p className="truncate text-lg leading-tight font-bold text-stone-900">{port.name}</p>
-            {STATES[stateId].name !== port.name && (
-              <p className="text-xs text-stone-600 italic">{STATES[stateId].name}</p>
-            )}
+            <p className="text-xs text-stone-600 italic">
+              <TownBadge game={game} portId={portId} />
+              {STATES[stateId].name !== port.name && ` · ${STATES[stateId].name}`}
+            </p>
           </div>
         </header>
         <RouteLine game={game} portId={portId} isHere={isHere} />
+        <ShortageNote game={game} portId={portId} />
         <Divider />
         <GoodsLine label="Купити дешево" goods={port.produces} price={prices?.buy} />
         <GoodsLine label="Продати дорого" goods={port.consumes} price={prices?.sell} />

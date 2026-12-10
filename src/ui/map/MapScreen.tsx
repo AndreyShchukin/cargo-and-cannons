@@ -23,6 +23,7 @@ import { PortTooltip } from './PortTooltip.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
 import { project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
+import { townClassesOf } from '../../engine/towns.ts'
 import { Hud } from './Hud.tsx'
 import { hourOf } from '../dayTime.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
@@ -76,6 +77,7 @@ export const MapScreen = ({
   const { voyage } = game
 
   const coursePath = voyage?.course.path
+  const townClasses = useMemo(() => townClassesOf(game.towns), [game.towns])
   const drawnCourse = useMemo(() => coursePath && voyagePath(coursePath.points), [coursePath])
 
   /** In port, hovering a port previews the way there until something is chosen. */
@@ -140,6 +142,7 @@ export const MapScreen = ({
         renderTooltip={(portId) => <PortTooltip game={game} portId={portId} />}
         onShipClick={() => setHoldOpen((open) => !open)}
         workshopPortIds={workshopPorts(game)}
+        townClasses={townClasses}
         npcs={npcs}
         npcLabel={npcLabel}
         onPickNpc={setAttackTarget}

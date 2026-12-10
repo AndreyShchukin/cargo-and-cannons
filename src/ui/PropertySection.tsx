@@ -1,3 +1,4 @@
+import { townSize } from '../engine/towns.ts'
 import { GOODS } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
 import {
@@ -47,7 +48,7 @@ export const PropertySection = (props: PropertySectionProps) => {
   const isTrusted = !isHostile(game.reputation, stateId)
   const isFriend = isFriendly(game.reputation, stateId)
   const housePrice = HOUSE_PRICES[portId]
-  const rent = houseRent(portId)
+  const rent = houseRent(portId, townSize(game.towns, portId))
   const manor = MANORS[portId]
   const hasWarehouse = game.estate.warehouses[portId] !== undefined
   const canAddHouse = holding.houses < MAX_HOUSES_PER_PORT
