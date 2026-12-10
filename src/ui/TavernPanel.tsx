@@ -414,7 +414,7 @@ type MagistrateCardProps = {
 const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps) => {
   const taken = game.player.errands ?? []
   const offer = errandHere(game, portId)
-  const isOfferOpen = offer && !taken.some((each) => each.id === offer.id)
+  const isOfferOpen = offer && !wasTaken(game.player, offer.id)
   const isDistrusted = isHostile(game.reputation, PORT_STATE[portId])
   const isFull = taken.length >= MAX_ERRANDS
   return (
@@ -437,7 +437,11 @@ const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps)
                   <button
                     type="button"
                     onClick={() => onSupply(errand.id)}
-                    disabled={game.player.cargo[errand.goodId].quantity < errand.quantity}
+                    disabled={
+                      !errand.voyaged ||
+                      game.player.cargo[errand.goodId].quantity < errand.quantity
+                    }
+                    title={errand.voyaged ? undefined : 'Спершу привези товар з рейсу'}
                     className={SMALL_BUTTON}
                   >
                     Здати

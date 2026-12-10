@@ -175,6 +175,7 @@ const ERRAND_ERROR_TEXT = {
   hostile: 'Влада цієї країни тобі не довіряє і доручень не дає.',
   'not-enough-hold-space': 'У трюмі не вистачає місця для казенного вантажу.',
   'not-enough-goods': 'У трюмі немає стільки товару.',
+  'needs-voyage': 'Товар треба привезти: спершу вийди в море і повернись.',
   'at-sea': 'Доручення дають лише в порту.',
 } as const satisfies Record<ErrandError | AtSeaError, string>
 

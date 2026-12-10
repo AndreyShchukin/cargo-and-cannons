@@ -8,6 +8,9 @@ import { changeStanding, type Reputation } from './reputation.ts'
 import { createRng, type Rng } from './rng.ts'
 import { freeHoldSpace, removeFromLot, type Player } from './trade.ts'
 
+/** How many taken errand ids are remembered, so none is taken twice. */
+export const TAKEN_MEMORY = 30
+
 /** Errands the player may carry at once. */
 export const MAX_ERRANDS = 2
 
@@ -65,8 +68,18 @@ export type Consignment = ErrandBase & {
   value: number
 }
 
-/** Goods the town wants brought in, bought wherever the player likes. */
-export type Supply = ErrandBase & { kind: 'supply'; goodId: GoodId; quantity: number }
+/**
+ * Goods the town wants brought in, bought wherever the player likes. They can
+ * only be handed over after a voyage: goods already aboard, or bought in the
+ * same harbour, do not count until the ship has been to sea and come back.
+ */
+export type Supply = ErrandBase & {
+  kind: 'supply'
+  goodId: GoodId
+  quantity: number
+  /** Set once the ship has docked anywhere after taking it. */
+  voyaged?: boolean
+}
 
 /** A pirate the authorities want beaten: sunk or taken, it counts the same. */
 export type Hunt = ErrandBase & { kind: 'hunt'; target: PirateId }
@@ -80,6 +93,7 @@ export type ErrandError =
   | 'hostile'
   | 'not-enough-hold-space'
   | 'not-enough-goods'
+  | 'needs-voyage'
 
 const HOY_SPEED = SHIP_TYPES.hoy.speed
 
@@ -141,6 +155,10 @@ export const errandIn = (
   }
 }
 
+/** Whether this errand was ever taken, done or still carried. */
+export const wasTaken = (player: Player, id: string): boolean =>
+  (player.errandsTaken ?? []).includes(id) || (player.errands ?? []).some((each) => each.id === id)
+
 /** Takes an errand from the magistrate's table. */
 export const takeErrand = (
   player: Player,
@@ -151,11 +169,18 @@ export const takeErrand = (
   if (isHostile) return { ok: false, error: 'hostile' }
   if (!offer || offer.id !== id) return { ok: false, error: 'no-such-errand' }
   const errands = player.errands ?? []
-  if (errands.some((each) => each.id === id)) return { ok: false, error: 'already-taken' }
+  if (wasTaken(player, id)) return { ok: false, error: 'already-taken' }
   if (errands.length >= MAX_ERRANDS) return { ok: false, error: 'too-many-errands' }
   if (offer.kind === 'cargo' && offer.quantity > freeHoldSpace(player))
     return { ok: false, error: 'not-enough-hold-space' }
-  return { ok: true, player: { ...player, errands: [...errands, offer] } }
+  return {
+    ok: true,
+    player: {
+      ...player,
+      errands: [...errands, offer],
+      errandsTaken: [...(player.errandsTaken ?? []), id].slice(-TAKEN_MEMORY),
+    },
+  }
 }
 
 /** An errand settled, for good or ill, and what it brought or cost. */
@@ -166,13 +191,19 @@ type Settled = { player: Player; reputation: Reputation; results: ErrandResult[]
 const credit = (reputation: Reputation, errand: Errand, change: number): Reputation =>
   changeStanding(reputation, PORT_STATE[errand.from], change)
 
-/** Letters and crown goods for this port are handed over and paid for. */
+/**
+ * The ship docks after a voyage: letters and crown goods for this port are
+ * handed over and paid for, and goods for supply errands may now be given in.
+ */
 export const deliverErrands = (player: Player, reputation: Reputation, portId: PortId): Settled => {
-  const errands = player.errands ?? []
+  const errands = (player.errands ?? []).map((errand) =>
+    errand.kind === 'supply' && !errand.voyaged ? { ...errand, voyaged: true } : errand,
+  )
   const done = errands.filter(
     (errand) => (errand.kind === 'dispatch' || errand.kind === 'cargo') && errand.to === portId,
   )
-  if (done.length === 0) return { player, reputation, results: [] }
+  if (done.length === 0)
+    return { player: player.errands ? { ...player, errands } : player, reputation, results: [] }
   return {
     player: {
       ...player,
@@ -217,6 +248,7 @@ export const supplyErrand = (
   const errand = errands.find((each) => each.id === id)
   if (!errand || errand.kind !== 'supply' || errand.from !== portId)
     return { ok: false, error: 'no-such-errand' }
+  if (!errand.voyaged) return { ok: false, error: 'needs-voyage' }
   const lot = player.cargo[errand.goodId]
   if (lot.quantity < errand.quantity) return { ok: false, error: 'not-enough-goods' }
   return {
