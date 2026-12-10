@@ -1,5 +1,5 @@
 /**
- * Background music: calm tunes in harbour, dances at sea, one track at a time
+ * Background music and the clink of coins: calm tunes in harbour, dances at sea, one track at a time
  * and never the same twice in a row. The tracks are rendered by
  * scripts/build-music.ts into public/music.
  *
@@ -18,6 +18,15 @@ export const TRACKS: readonly Track[] = [
   { file: 'passamezzo-antico', title: 'Гальярда на пассамеццо антіко', mood: 'sea' },
   { file: 'passamezzo-moderno', title: 'Танець на пассамеццо модерно', mood: 'sea' },
 ]
+
+/** At or above this many ducats the purse pours; below it, a few coins clink. */
+export const BIG_SUM = 500
+
+/** Which coin sound fits a sum moved in or out of the purse. */
+export const coinSound = (amount: number): 'coins-few' | 'coins-many' =>
+  Math.abs(amount) >= BIG_SUM ? 'coins-many' : 'coins-few'
+
+const COINS_VOLUME = 0.5
 
 export const MUTE_KEY = 'cargo-and-cannons/muted'
 
@@ -75,6 +84,32 @@ const createMusic = () => {
   let playing: Track | undefined
   let fadeTimer: ReturnType<typeof setInterval> | undefined
   let gapTimer: ReturnType<typeof setTimeout> | undefined
+  const effects = new Map<string, HTMLAudioElement>()
+
+  const effect = (file: string): HTMLAudioElement => {
+    const known = effects.get(file)
+    if (known) return known
+    const made = new Audio(`${import.meta.env.BASE_URL}sfx/${file}.mp3`)
+    made.preload = 'auto'
+    made.volume = COINS_VOLUME
+    effects.set(file, made)
+    return made
+  }
+
+  /** Safari lets an element sound later only if it played inside a tap once. */
+  const wake = (player: HTMLAudioElement) => {
+    player.muted = true
+    player.play().then(
+      () => {
+        // Unless a real sound took it over meanwhile.
+        if (!player.muted) return
+        player.pause()
+        player.currentTime = 0
+        player.muted = false
+      },
+      () => (player.muted = false),
+    )
+  }
 
   const element = (): HTMLAudioElement => {
     if (audio) return audio
@@ -138,18 +173,9 @@ const createMusic = () => {
     window.removeEventListener('pointerdown', unlock, true)
     window.removeEventListener('keydown', unlock, true)
     // Called inside the tap itself, which is what Safari needs to allow sound later.
-    if (muted) {
-      const player = element()
-      player.muted = true
-      player.play().then(
-        () => {
-          player.pause()
-          player.muted = false
-        },
-        () => (player.muted = false),
-      )
-      return
-    }
+    wake(effect('coins-few'))
+    wake(effect('coins-many'))
+    if (muted) return wake(element())
     resume()
   }
 
@@ -176,6 +202,14 @@ const createMusic = () => {
       listeners.forEach((l) => l())
       if (muted) fadeOut(() => {})
       else resume()
+    },
+    /** Coins clinking as ducats change hands. */
+    playCoins: (amount: number) => {
+      if (muted || !unlocked || amount === 0) return
+      const player = effect(coinSound(amount))
+      player.muted = false
+      player.currentTime = 0
+      player.play().catch(() => {})
     },
     /** Harbour or open sea; a change fades the old tune out and starts a fitting one. */
     setMood: (next: Mood | undefined) => {

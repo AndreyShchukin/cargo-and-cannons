@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MUTE_KEY, pickTrack, readMuted, TRACKS } from '../src/audio/music.ts'
+import { coinSound, MUTE_KEY, pickTrack, readMuted, TRACKS } from '../src/audio/music.ts'
+import { coinsHeard } from '../src/ui/useGame.ts'
 
 describe('background music', () => {
   it('plays calm tunes in port and dances at sea', () => {
@@ -27,5 +28,19 @@ describe('background music', () => {
     store.set(MUTE_KEY, '1')
     expect(readMuted(storage)).toBe(true)
     expect(readMuted(undefined)).toBe(false)
+  })
+
+  it('pours a purse for big sums and clinks a few coins for small ones', () => {
+    expect(coinSound(40)).toBe('coins-few')
+    expect(coinSound(-120)).toBe('coins-few')
+    expect(coinSound(500)).toBe('coins-many')
+    expect(coinSound(-2000)).toBe('coins-many')
+  })
+
+  it('clinks for deals and arrival pay, not for daily wages', () => {
+    expect(coinsHeard('Ринок: купівля', -300, [])).toBe(-300)
+    expect(coinsHeard('Щоденні витрати', -12, [])).toBe(0)
+    expect(coinsHeard('Щоденні витрати', 140, [['Доручення: винагорода', 150]])).toBe(150)
+    expect(coinsHeard('Щоденні витрати', 50, [['Конвої', 60]])).toBe(0)
   })
 })

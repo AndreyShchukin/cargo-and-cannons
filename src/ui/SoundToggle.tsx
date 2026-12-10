@@ -4,10 +4,10 @@ import { music } from '../audio/music.ts'
 const LOOK =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-stone-700 hover:bg-amber-900/10'
 
-/** A small speaker that silences the music, and remembers it. The look can be replaced whole. */
+/** A small speaker that silences the music and the coins, and remembers it. The look can be replaced whole. */
 export const SoundToggle = ({ className = LOOK }: { className?: string }) => {
   const muted = useSyncExternalStore(music.subscribe, music.isMuted, music.isMuted)
-  const label = muted ? 'Увімкнути музику' : 'Вимкнути музику'
+  const label = muted ? 'Увімкнути звук' : 'Вимкнути звук'
   return (
     <button
       type="button"
