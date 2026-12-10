@@ -204,8 +204,11 @@ import {
   pursuePlayer,
   settleBattle,
   startBattle,
+  type BattleEnd,
   type Encounter,
   type Order,
+  type RoundResult,
+  type Side,
 } from '../engine/battle.ts'
 import {
   BEATEN_NAVY_REST_DAYS,
@@ -1622,26 +1625,72 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
   if (!encounter) return { ok: false, error: 'no-encounter' }
   const { battle } = encounter
   if (!battle || battle.end) return { ok: false, error: 'not-fighting' }
-  const prowess = prowessOf(state.career)
-  const [{ result, spoils }, rngState] = withRng(state.rngState, (rng) => {
-    const result = fightRound(
+  const [result, rngState] = withRng(state.rngState, (rng) =>
+    fightRound(
       {
         battle,
         ship: state.ship,
         crew: state.crew,
         order,
         speed: state.shipSpeed,
-        prowess,
+        prowess: prowessOf(state.career),
         charges: chargesOf(state.stores, state.ship.cannons),
         ...(aim !== undefined && { aim }),
       },
       rng,
-    )
-    const won = result.battle.end ? battleSpoils(result.battle, rng, prowess.plunder) : undefined
+    ),
+  )
+  return concludeRound({ ...state, rngState }, encounter, result)
+}
+
+/** What the battle fought at the helm came to, for the game to settle. */
+export type LiveOutcome = {
+  end: BattleEnd
+  /** Our hull and crew when the guns fell silent. */
+  hull: number
+  sailors: number
+  chargesUsed: number
+  /** What is left of the other ship. */
+  enemy: Side
+  seconds: number
+}
+
+/** The battle fought at the helm is over: hull, crew and charges as they were left, then the spoils. */
+export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): EncounterOutcome => {
+  const { encounter } = state
+  if (!encounter) return { ok: false, error: 'no-encounter' }
+  const { battle } = encounter
+  if (!battle || battle.end) return { ok: false, error: 'not-fighting' }
+  const maxHull = SHIP_TYPES[state.ship.type].hull
+  const hull = Math.round(Math.min(state.ship.hull, Math.max(1, outcome.hull)))
+  const sailors = Math.max(0, Math.min(state.crew.sailors, Math.round(outcome.sailors)))
+  const { intent: _spent, hint: _read, ...settled } = battle
+  return concludeRound(state, encounter, {
+    battle: {
+      ...settled,
+      enemy: outcome.enemy,
+      end: outcome.end,
+      live: { seconds: Math.round(outcome.seconds), lost: state.crew.sailors - sailors },
+    },
+    ship: { ...state.ship, hull: Math.min(maxHull, hull) },
+    crew: { ...state.crew, sailors },
+    chargesUsed: Math.max(0, Math.round(outcome.chargesUsed)),
+  })
+}
+
+/** After a round, or the whole battle at the helm: the ship and crew as left, and the spoils if it is over. */
+const concludeRound = (
+  state: GameState,
+  encounter: Encounter,
+  result: RoundResult,
+): EncounterOutcome => {
+  const { battle } = result
+  const prowess = prowessOf(state.career)
+  const [spoils, rngState] = withRng(state.rngState, (rng) => {
+    const won = battle.end ? battleSpoils(battle, rng, prowess.plunder) : undefined
     // Only what fits in the hold is taken; the card shows what was stowed.
     const prize = won?.prize && { ...won.prize, quantity: prizeStowed(state.player, won) }
-    const spoils = won && (prize ? { ...won, prize } : won)
-    return { result, spoils }
+    return won && (prize ? { ...won, prize } : won)
   })
   const { ship, crew } = result
   const stores = withCharges(
@@ -1650,7 +1699,7 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
     state.ship.cannons,
     (spoils?.charges ?? 0) - result.chargesUsed,
   )
-  const isBeaten = result.battle.end === 'sunk' || result.battle.end === 'captured'
+  const isBeaten = battle.end === 'sunk' || battle.end === 'captured'
   const afterSpoils = spoils ? settleBattle(state.player, spoils) : state.player
   const hunt = isBeaten
     ? huntDone(afterSpoils, state.reputation, battle.foe)
@@ -1672,7 +1721,7 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
         (isBeaten ? BATTLE_XP : 0) + earnedXp(hunt.results.map(({ gold }) => gold)),
       ),
       fleet: isBeaten ? sendBeatenAway(state.fleet, battle.foe) : state.fleet,
-      encounter: { ...encounter, battle: result.battle, ...(spoils && { spoils }) },
+      encounter: { ...encounter, battle, ...(spoils && { spoils }) },
     },
   }
 }

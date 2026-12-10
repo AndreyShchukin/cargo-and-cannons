@@ -1,0 +1,574 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { NPCS } from '../../data/fleet.ts'
+import { SAIL_LEVELS } from '../../data/liveBattle.ts'
+import type { Side } from '../../engine/battle.ts'
+import {
+  BROADSIDES,
+  gunsOn,
+  inArc,
+  reloadTime,
+  startLive,
+  stepLive,
+  turnBetween,
+  type Broadside,
+  type LiveBattle,
+  type LiveSetup,
+} from '../../engine/liveBattle.ts'
+import type { LiveOutcome } from '../../state/game.ts'
+import { formatAmount } from '../format.ts'
+import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { drawBattle, followCamera, type Camera } from './drawBattle.ts'
+
+type LiveBattleSceneProps = {
+  setup: LiveSetup
+  /** What the card says as the battle opens: why it came to this. */
+  opening: string
+  onFinish: (outcome: LiveOutcome) => void
+}
+
+/** Physics runs in steady steps whatever the screen's frame rate. */
+const STEP = 1 / 60
+/** A frame that took longer than this (a hidden tab, a stall) is not caught up. */
+const MAX_FRAME = 0.1
+/** The HUD under the canvas is redrawn this often, in milliseconds. */
+const HUD_MS = 120
+/** The last moments play out on the sea before the card comes up. */
+const FINALE_SECONDS = 1.8
+
+/** What the HUD shows, copied out of the battle a few times a second. */
+type Hud = {
+  hull: number
+  maxHull: number
+  sailors: number
+  charges: number
+  theirHull: number
+  theirMaxHull: number
+  theirSailors: number
+  sails: number
+  /** Wind direction as seen from our deck, radians: 0 means it blows from dead ahead. */
+  windFrom: number
+  pointName: string
+  reload: Record<Broadside, number>
+  aimed: Record<Broadside, boolean>
+  guns: Record<Broadside, number>
+}
+
+const hudOf = (battle: LiveBattle): Hud => {
+  const { us, them } = battle
+  const full = reloadTime(us)
+  const windFrom = turnBetween(us.heading, battle.wind + Math.PI)
+  return {
+    hull: us.hull,
+    maxHull: us.maxHull,
+    sailors: us.sailors,
+    charges: battle.chargesLeft,
+    theirHull: them.hull,
+    theirMaxHull: them.maxHull,
+    theirSailors: them.sailors,
+    sails: us.sails,
+    windFrom,
+    pointName: pointName(Math.abs(windFrom)),
+    reload: { port: us.reload.port / full, starboard: us.reload.starboard / full },
+    aimed: { port: inArc(us, 'port', them), starboard: inArc(us, 'starboard', them) },
+    guns: {
+      port: Math.min(gunsOn(us.cannons, 'port'), battle.chargesLeft),
+      starboard: Math.min(gunsOn(us.cannons, 'starboard'), battle.chargesLeft),
+    },
+  }
+}
+
+/** The old names for how the wind stands to the ship. */
+const pointName = (offWind: number): string => {
+  const deg = (offWind * 180) / Math.PI
+  if (deg < 40) return 'Проти вітру'
+  if (deg < 70) return 'Бейдевінд'
+  if (deg < 110) return 'Галфвінд'
+  if (deg < 155) return 'Бакштаг'
+  return 'Фордевінд'
+}
+
+const outcomeOf = (battle: LiveBattle): LiveOutcome => {
+  const enemy: Side = {
+    hull: Math.max(0, Math.round(battle.them.hull)),
+    cannons: battle.them.cannons,
+    sailors: battle.them.sailors,
+    rigging: 1,
+  }
+  return {
+    end: battle.end ?? 'withdrew',
+    hull: battle.us.hull,
+    sailors: battle.us.sailors,
+    chargesUsed: battle.chargesUsed,
+    enemy,
+    seconds: battle.time,
+  }
+}
+
+/** The keys a captain at a keyboard steers and fires with. */
+const KEYS_LEFT = ['ArrowLeft', 'a', 'A', 'ф', 'Ф']
+const KEYS_RIGHT = ['ArrowRight', 'd', 'D', 'в', 'В']
+const KEYS_UP = ['ArrowUp', 'w', 'W', 'ц', 'Ц']
+const KEYS_DOWN = ['ArrowDown', 's', 'S', 'і', 'І']
+const KEYS_PORT = ['q', 'Q', 'й', 'Й']
+const KEYS_STARBOARD = ['e', 'E', 'у', 'У']
+
+/**
+ * The battle fought at the helm, full screen: the sea on a canvas, the ship
+ * steered with the helm buttons or the arrow keys, broadsides fired off
+ * either beam. Our bow always points up the screen, so port is on the left.
+ */
+export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleSceneProps) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [first] = useState(() => startLive(setup))
+  const battleRef = useRef<LiveBattle>(first)
+  const cameraRef = useRef<Camera | undefined>(undefined)
+  const helmRef = useRef({ left: false, right: false, fire: undefined as Broadside | undefined })
+  const sailsRef = useRef(first.us.sails)
+  const finishedRef = useRef(false)
+  const [paused, setPaused] = useState(true)
+  const [started, setStarted] = useState(false)
+  const pausedRef = useRef(true)
+  const [hud, setHud] = useState<Hud>(() => hudOf(first))
+  const onFinishRef = useRef(onFinish)
+  useEffect(() => {
+    onFinishRef.current = onFinish
+  }, [onFinish])
+  const foeName = NPCS[setup.foe].name
+  const foeKind = NPCS[setup.foe].kind
+
+  const setPause = useCallback((value: boolean) => {
+    pausedRef.current = value
+    setPaused(value)
+  }, [])
+
+  // The game loop: steady physics steps, one drawing per screen frame.
+  useEffect(() => {
+    const looks = { ours: PLAYER_LOOK, theirs: NPC_LOOKS[foeKind] }
+    let frame = 0
+    let last = performance.now()
+    let carry = 0
+    let lastHud = 0
+    let endedAt: number | undefined
+    const tick = (now: number) => {
+      const canvas = canvasRef.current
+      const elapsed = Math.min(MAX_FRAME, (now - last) / 1000)
+      last = now
+      if (!pausedRef.current) carry += elapsed
+      let battle = battleRef.current
+      while (carry >= STEP) {
+        carry -= STEP
+        const helm = helmRef.current
+        const rudder = (helm.right ? 1 : 0) - (helm.left ? 1 : 0)
+        battle = stepLive(
+          battle,
+          { rudder, sails: sailsRef.current, ...(helm.fire && { fire: helm.fire }) },
+          STEP,
+        )
+        helm.fire = undefined
+        if (battle.end && endedAt === undefined) endedAt = battle.time
+        if (battle.end) {
+          // The sea runs on a little after the end so the last shots land and smoke clears.
+          battle = { ...battle, time: battle.time + STEP }
+        }
+      }
+      battleRef.current = battle
+      if (canvas) {
+        const ctx = canvas.getContext('2d')
+        const { clientWidth: width, clientHeight: height } = canvas
+        const ratio = Math.min(2, window.devicePixelRatio || 1)
+        if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio)
+        if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio)
+        if (ctx) {
+          ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+          cameraRef.current = followCamera(battle, cameraRef.current, width, height)
+          const fade =
+            endedAt === undefined ? 1 : Math.max(0, 1 - (battle.time - endedAt) / FINALE_SECONDS)
+          drawBattle(ctx, battle, cameraRef.current, width, height, looks, fade)
+        }
+      }
+      if (now - lastHud > HUD_MS) {
+        lastHud = now
+        setHud(hudOf(battle))
+      }
+      if (
+        endedAt !== undefined &&
+        battle.time - endedAt >= FINALE_SECONDS &&
+        !finishedRef.current
+      ) {
+        finishedRef.current = true
+        onFinishRef.current(outcomeOf(battle))
+        return
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+    // The loop reads everything else through refs; it starts once.
+  }, [foeKind])
+
+  const changeSails = useCallback((by: number) => {
+    sailsRef.current = Math.max(0, Math.min(SAIL_LEVELS.length - 1, sailsRef.current + by))
+  }, [])
+
+  const fire = useCallback((side: Broadside) => {
+    helmRef.current.fire = side
+  }, [])
+
+  // Keyboard: arrows or WASD steer and trim, Q and E fire, Escape or Space pauses.
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      const { key } = event
+      if (KEYS_LEFT.includes(key)) helmRef.current.left = true
+      else if (KEYS_RIGHT.includes(key)) helmRef.current.right = true
+      else if (KEYS_UP.includes(key)) {
+        if (!event.repeat) changeSails(1)
+      } else if (KEYS_DOWN.includes(key)) {
+        if (!event.repeat) changeSails(-1)
+      } else if (KEYS_PORT.includes(key)) fire('port')
+      else if (KEYS_STARBOARD.includes(key)) fire('starboard')
+      else if (key === 'Escape' || key === ' ') {
+        if (!event.repeat) {
+          setStarted(true)
+          setPause(!pausedRef.current)
+        }
+      } else return
+      event.preventDefault()
+    }
+    const up = (event: KeyboardEvent) => {
+      if (KEYS_LEFT.includes(event.key)) helmRef.current.left = false
+      if (KEYS_RIGHT.includes(event.key)) helmRef.current.right = false
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [changeSails, fire, setPause])
+
+  const hold = (which: 'left' | 'right') => ({
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      event.currentTarget.setPointerCapture(event.pointerId)
+      helmRef.current[which] = true
+    },
+    onPointerUp: () => {
+      helmRef.current[which] = false
+    },
+    onPointerCancel: () => {
+      helmRef.current[which] = false
+    },
+    onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
+  })
+
+  return (
+    <div
+      className="fixed inset-0 z-30 touch-none overflow-hidden bg-[#5f736d] font-serif select-none"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Бій з ${foeName}`}
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <ShipPanel
+          title="Твій корабель"
+          hull={hud.hull}
+          maxHull={hud.maxHull}
+          sailors={hud.sailors}
+          extra={Number.isFinite(hud.charges) ? `Заряди ${formatAmount(hud.charges)}` : undefined}
+        />
+        <WindRose windFrom={hud.windFrom} name={hud.pointName} />
+        <ShipPanel
+          title={capitalized(foeName)}
+          hull={hud.theirHull}
+          maxHull={hud.theirMaxHull}
+          sailors={hud.theirSailors}
+          isFoe
+        />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          setStarted(true)
+          setPause(!paused)
+        }}
+        className="absolute top-[calc(max(0.5rem,env(safe-area-inset-top))+4.75rem)] right-2 flex h-10 w-10 items-center justify-center rounded-full border border-amber-900/50 bg-[#f4e9cc]/90 text-stone-800 shadow"
+        aria-label={paused ? 'Продовжити бій' : 'Пауза'}
+      >
+        {paused ? <PlayIcon /> : <PauseIcon />}
+      </button>
+
+      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="flex flex-col items-center gap-2">
+          <SailControl level={hud.sails} onChange={changeSails} />
+          <div className="flex gap-2">
+            <ControlButton label="Кермо ліворуч" {...hold('left')}>
+              <HelmIcon flip />
+            </ControlButton>
+            <ControlButton label="Кермо праворуч" {...hold('right')}>
+              <HelmIcon />
+            </ControlButton>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {BROADSIDES.map((side) => (
+            <FireButton
+              key={side}
+              side={side}
+              reload={hud.reload[side]}
+              aimed={hud.aimed[side]}
+              guns={hud.guns[side]}
+              onFire={() => fire(side)}
+            />
+          ))}
+        </div>
+      </div>
+
+      {paused && (
+        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/35 p-4">
+          <section
+            className={`${PARCHMENT_CARD} flex w-full max-w-sm flex-col gap-3 px-4 py-4 text-center`}
+          >
+            <h2 className="text-xl font-bold text-stone-900">{started ? 'Пауза' : 'До бою!'}</h2>
+            {!started && <p className="text-stone-700 italic">{opening}</p>}
+            <ul className="flex flex-col gap-1 text-left font-sans text-sm text-stone-700">
+              <li>
+                <b>Кермо</b> повертає корабель. Проти вітру він ледве рухається, найшвидше йде, коли
+                вітер збоку або ззаду.
+              </li>
+              <li>
+                <b>Вітрила</b>: більше вітрил означає більшу швидкість.
+              </li>
+              <li>
+                <b>Залп</b> б’є лівим чи правим бортом. Сектор світиться золотом, коли ворог у ньому
+                і гармати заряджені.
+              </li>
+              <li>Потопи ворога або відірвися від нього, щоб закінчити бій.</li>
+              <li className="hidden text-stone-500 sm:list-item">
+                Клавіші: ← → або A D кермо, ↑ ↓ або W S вітрила, Q і E залпи, пробіл пауза.
+              </li>
+            </ul>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                setStarted(true)
+                setPause(false)
+              }}
+              className={`${SEAL_BUTTON} mx-auto w-44`}
+            >
+              {started ? 'Продовжити' : 'До бою!'}
+            </button>
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
+type ShipPanelProps = {
+  title: string
+  hull: number
+  maxHull: number
+  sailors: number
+  extra?: string | undefined
+  isFoe?: boolean
+}
+
+const ShipPanel = ({ title, hull, maxHull, sailors, extra, isFoe }: ShipPanelProps) => (
+  <div
+    className={`${PARCHMENT_CARD} flex w-[min(11rem,36vw)] flex-col gap-1 px-2 py-1.5 ${isFoe ? 'text-right' : ''}`}
+  >
+    <p className="truncate text-sm font-semibold text-stone-900">{title}</p>
+    <span className="h-2 overflow-hidden rounded-full bg-stone-300/80">
+      <span
+        className={`block h-full rounded-full ${isFoe ? 'ml-auto bg-[#8a3a1e]' : 'bg-[#7a4a22]'}`}
+        style={{ width: `${Math.max(0, Math.round((hull / maxHull) * 100))}%` }}
+      />
+    </span>
+    <p
+      className={`flex flex-wrap gap-x-2 font-sans text-xs text-stone-600 tabular-nums ${isFoe ? 'justify-end' : ''}`}
+    >
+      <span className="whitespace-nowrap">Корпус {formatAmount(Math.round(hull))}</span>
+      <span className="whitespace-nowrap">Команда {sailors}</span>
+      {extra && <span className="whitespace-nowrap">{extra}</span>}
+    </p>
+  </div>
+)
+
+/** The wind as it stands to our bow (the bow is always up), with the old name for it. */
+const WindRose = ({ windFrom, name }: { windFrom: number; name: string }) => (
+  <div className={`${PARCHMENT_CARD} flex shrink-0 flex-col items-center px-2 py-1`}>
+    <svg viewBox="-20 -20 40 40" className="h-11 w-11" aria-hidden="true">
+      <circle r="17" fill="none" stroke="#7a5a32" strokeWidth="1" />
+      <path d="M0 -17 V -13 M17 0 H 13 M0 17 V 13 M-17 0 H -13" stroke="#7a5a32" strokeWidth="1" />
+      <path d="M0 -6 L 3 5 L 0 3 L -3 5 Z" fill="#5a3a1c" />
+      {/* The wind arrow comes in from where the wind blows, pointing the way it goes. */}
+      <g transform={`rotate(${(windFrom * 180) / Math.PI})`}>
+        <path
+          d="M0 -18 V -8 M -3.5 -11.5 L 0 -7.5 L 3.5 -11.5"
+          stroke="#3f5a66"
+          strokeWidth="2.2"
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+    <span className="font-sans text-[11px] whitespace-nowrap text-stone-700">{name}</span>
+  </div>
+)
+
+type ControlButtonProps = {
+  label: string
+  children: ReactNode
+  onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void
+  onPointerUp: () => void
+  onPointerCancel: () => void
+  onContextMenu: (event: { preventDefault: () => void }) => void
+}
+
+const ROUND_BUTTON =
+  'flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-950/70 bg-[#f4e9cc]/90 text-stone-800 shadow-lg shadow-black/30 active:scale-95 active:bg-[#e8d6a8] sm:h-14 sm:w-14'
+
+const ControlButton = ({ label, children, ...handlers }: ControlButtonProps) => (
+  <button type="button" aria-label={label} className={ROUND_BUTTON} {...handlers}>
+    {children}
+  </button>
+)
+
+type SailControlProps = { level: number; onChange: (by: number) => void }
+
+/** Furled, half sail, full sail: two small buttons and the sails drawn between them. */
+const SailControl = ({ level, onChange }: SailControlProps) => (
+  <div
+    className={`${PARCHMENT_CARD} flex items-center gap-0.5 rounded-full px-1 py-0.5`}
+    aria-label="Вітрила"
+  >
+    <button
+      type="button"
+      onClick={() => onChange(-1)}
+      disabled={level === 0}
+      aria-label="Прибрати вітрила"
+      className="flex h-9 w-9 items-center justify-center rounded-full text-2xl leading-none text-stone-800 active:bg-[#e8d6a8] disabled:opacity-30"
+    >
+      −
+    </button>
+    <SailIcon level={level} />
+    <button
+      type="button"
+      onClick={() => onChange(1)}
+      disabled={level === SAIL_LEVELS.length - 1}
+      aria-label="Додати вітрил"
+      className="flex h-9 w-9 items-center justify-center rounded-full text-2xl leading-none text-stone-800 active:bg-[#e8d6a8] disabled:opacity-30"
+    >
+      +
+    </button>
+  </div>
+)
+
+type FireButtonProps = {
+  side: Broadside
+  /** Share of the reload still to go: 0 when the guns are ready. */
+  reload: number
+  aimed: boolean
+  guns: number
+  onFire: () => void
+}
+
+const FireButton = ({ side, reload, aimed, guns, onFire }: FireButtonProps) => {
+  const ready = reload === 0 && guns > 0
+  const done = Math.round((1 - reload) * 360)
+  return (
+    <button
+      type="button"
+      onPointerDown={(event) => {
+        event.preventDefault()
+        onFire()
+      }}
+      disabled={guns === 0}
+      aria-label={side === 'port' ? 'Залп лівим бортом' : 'Залп правим бортом'}
+      className={`relative flex h-16 w-16 items-center justify-center rounded-full border-2 shadow-lg shadow-black/30 active:scale-95 disabled:opacity-40 sm:h-14 sm:w-14 ${
+        ready && aimed
+          ? 'border-amber-200 bg-[#5a3a1c] text-amber-100'
+          : ready
+            ? 'border-amber-950/70 bg-[#7a4a22] text-amber-50'
+            : 'border-amber-950/40 bg-stone-600/80 text-stone-200'
+      }`}
+      style={
+        ready
+          ? undefined
+          : {
+              backgroundImage: `conic-gradient(rgba(244,233,204,0.45) ${done}deg, transparent ${done}deg)`,
+            }
+      }
+    >
+      <CannonIcon flip={side === 'port'} />
+      <span className="absolute -bottom-1 rounded-full bg-[#f4e9cc] px-1.5 font-sans text-[11px] font-semibold text-stone-800 tabular-nums">
+        {guns}
+      </span>
+    </button>
+  )
+}
+
+const HelmIcon = ({ flip }: { flip?: boolean }) => (
+  <svg viewBox="0 0 24 24" className="h-8 w-8" aria-hidden="true">
+    <g
+      transform={flip ? 'translate(24 0) scale(-1 1)' : undefined}
+      fill="none"
+      stroke="#3d2410"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 18 A 9 9 0 0 1 17 6" />
+      <path d="M13 4.5 L 17.5 6 L 16 10.5" />
+      <circle cx="12" cy="15" r="2.5" />
+    </g>
+  </svg>
+)
+
+const CannonIcon = ({ flip }: { flip?: boolean }) => (
+  <svg viewBox="0 0 24 24" className="h-8 w-8" aria-hidden="true">
+    <g transform={flip ? 'translate(24 0) scale(-1 1)' : undefined}>
+      <path d="M3 10 h11 l3 -1.5 v7 l-3 -1.5 h-11 z" fill="currentColor" />
+      <circle cx="7" cy="17" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="21" cy="12" r="1.6" fill="currentColor" />
+    </g>
+  </svg>
+)
+
+const SailIcon = ({ level }: { level: number }) => {
+  const belly = [1, 4, 7][level] ?? 7
+  return (
+    <svg viewBox="0 0 24 24" className="h-8 w-8" aria-hidden="true">
+      <path d="M12 3 V 21" stroke="#3d2410" strokeWidth="1.6" />
+      <path d="M6 5 H 18 M6 15 H 18" stroke="#3d2410" strokeWidth="1.4" />
+      {level > 0 && (
+        <path
+          d={`M6 5 Q ${12} ${5 + belly} 6 ${5 + belly * 1.4} H 18 Q 12 ${5 + belly} 18 5 Z`}
+          fill="#f6ecd2"
+          stroke="#5a3a1c"
+          strokeWidth="1"
+        />
+      )}
+      {level === 0 && <path d="M6 5.5 H 18" stroke="#efe1bd" strokeWidth="2.5" />}
+    </svg>
+  )
+}
+
+const PauseIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+    <path d="M8 5 V 19 M16 5 V 19" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+  </svg>
+)
+
+const PlayIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+    <path d="M7 5 L 19 12 L 7 19 Z" fill="currentColor" />
+  </svg>
+)

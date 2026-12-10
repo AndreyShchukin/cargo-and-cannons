@@ -34,7 +34,6 @@ import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import type { CrewError } from '../engine/crew.ts'
 import type { SeaEvent } from '../engine/events.ts'
-import type { Order } from '../engine/battle.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -66,7 +65,7 @@ import {
   fleeEncounter,
   payOffEncounter,
   fightEncounter,
-  fightRoundHere,
+  finishLiveBattle,
   closeEncounter,
   buyShipHere,
   buyCannonsHere,
@@ -92,6 +91,7 @@ import {
   shipPosition,
   sellGoods,
   type GameState,
+  type LiveOutcome,
   type Location,
   type MidDay,
   type TradeOutcome,
@@ -1076,8 +1076,7 @@ export const useGame = (initial: GameState) => {
       convoysDismissed,
     } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
-    if (convoysSold || convoysDismissed)
-      setNotice(fleetNotice(game, convoysSold, convoysDismissed))
+    if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
     if (convoyRaids) setNotice(raidNotice(state, convoyRaids))
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
@@ -1214,7 +1213,7 @@ export const useGame = (initial: GameState) => {
       )
     },
     fight: () => applyEncounter(fightEncounter(game)),
-    round: (order: Order, aim?: number) => applyEncounter(fightRoundHere(game, order, aim)),
+    finish: (outcome: LiveOutcome) => applyEncounter(finishLiveBattle(game, outcome)),
     close: () => setGame(closeEncounter(game), 'Бій'),
   }
 
