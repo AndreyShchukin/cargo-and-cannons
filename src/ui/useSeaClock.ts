@@ -2,10 +2,45 @@ import { useEffect, useRef, useState } from 'react'
 
 type Progress = { key: unknown; fraction: number }
 
+/** Time banked into the current day, in real milliseconds; may run days ahead after a hidden spell. */
+export type ClockTime = { ms: number }
+
+/** How often a hidden tab checks the clock; browsers stop drawing frames there. */
+export const HIDDEN_TICK_MS = 1000
+
+/**
+ * Banks `step` real milliseconds and tells whether a day ended. At most one
+ * day ends per call, so the game can stop between days (an event card, a
+ * pirate, arrival) instead of rushing past them; the rest stays banked and
+ * is caught up a day per frame.
+ */
+export const advanceClock = (
+  time: ClockTime,
+  step: number,
+  msPerDay: number,
+  dayEndsAt = 1,
+): boolean => {
+  time.ms += Math.max(0, step)
+  const end = Math.min(1, Math.max(0, dayEndsAt)) * msPerDay
+  if (time.ms < end) return false
+  // A day cut short by arrival starts the next one afresh; a full day carries its overshoot.
+  time.ms = end < msPerDay ? 0 : time.ms - msPerDay
+  return true
+}
+
+/** Drops whole days still banked when the clock stops: what follows a pause starts fresh. */
+export const settleClock = (time: ClockTime, msPerDay: number) => {
+  if (time.ms >= msPerDay) time.ms %= msPerDay
+}
+
+const isHidden = () => typeof document !== 'undefined' && document.hidden
+
 /**
  * Real time ticking game days while the ship is under way. Calls `onDay`
  * every `msPerDay` and returns how far into the current day it is (0–1), so
- * the ship can glide between one day's position and the next.
+ * the ship can glide between one day's position and the next. Keeps going
+ * while the tab is hidden: a timer stands in for the frames the browser
+ * stops drawing, and days the browser held back are caught up on return.
  */
 export const useSeaClock = (
   isRunning: boolean,
@@ -30,26 +65,38 @@ export const useSeaClock = (
   useEffect(() => {
     if (!isRunning) return
     let last: number | undefined
-    let handle = 0
-    const tick = (now: number) => {
-      const elapsed = elapsedRef.current
-      if (elapsed.key !== resetKey) elapsedRef.current = { key: resetKey, ms: 0 }
-      // A background tab pauses frames; never jump more than a day on return.
-      const step = last === undefined ? 0 : Math.min(now - last, msPerDay)
-      last = now
-      const current = elapsedRef.current
-      current.ms += step
-      const end = Math.min(1, Math.max(0, dayEndsAt)) * msPerDay
-      if (current.ms >= end) {
-        // A day cut short by arrival starts the next one afresh; a full day carries its overshoot.
-        current.ms = end < msPerDay ? 0 : current.ms - msPerDay
-        onDayRef.current()
-      }
-      setProgress({ key: resetKey, fraction: current.ms / msPerDay })
-      handle = requestAnimationFrame(tick)
+    let frame = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      if (isHidden()) timer = setTimeout(tick, HIDDEN_TICK_MS)
+      else frame = requestAnimationFrame(tick)
     }
-    handle = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(handle)
+    const tick = () => {
+      frame = 0
+      timer = undefined
+      const now = performance.now()
+      if (elapsedRef.current.key !== resetKey) elapsedRef.current = { key: resetKey, ms: 0 }
+      const current = elapsedRef.current
+      const step = last === undefined ? 0 : now - last
+      last = now
+      if (advanceClock(current, step, msPerDay, dayEndsAt)) onDayRef.current()
+      setProgress({ key: resetKey, fraction: Math.min(1, current.ms / msPerDay) })
+      schedule()
+    }
+    // Hiding or showing the tab switches between frames and the timer at once.
+    const onVisibility = () => {
+      cancelAnimationFrame(frame)
+      if (timer !== undefined) clearTimeout(timer)
+      schedule()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    schedule()
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      cancelAnimationFrame(frame)
+      if (timer !== undefined) clearTimeout(timer)
+      settleClock(elapsedRef.current, msPerDay)
+    }
   }, [isRunning, msPerDay, resetKey, dayEndsAt])
 
   return progress.key === resetKey ? progress.fraction : 0

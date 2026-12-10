@@ -141,7 +141,7 @@ const createMusic = () => {
     }, 50)
   }
 
-  const canPlay = () => unlocked && !muted && mood !== undefined && !document.hidden
+  const canPlay = () => unlocked && !muted && mood !== undefined
 
   function startNext() {
     if (gapTimer !== undefined) clearTimeout(gapTimer)
@@ -182,10 +182,6 @@ const createMusic = () => {
   if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', unlock, true)
     window.addEventListener('keydown', unlock, true)
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) audio?.pause()
-      else resume()
-    })
   }
 
   return {
