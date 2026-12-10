@@ -5,7 +5,9 @@ import {
   STEWARD_ADVANCE_DAYS,
   STEWARD_BANK_FEE,
   STEWARD_CHANCE,
+  STEWARD_COMMISSION,
   STEWARD_DAILY_LIMIT,
+  STEWARD_SELL_LIMIT,
   STEWARD_NAMES,
   STEWARDS,
   type StewardSkill,
@@ -263,11 +265,11 @@ const sellOne = (
   skim: number,
 ) => {
   const lot = books.warehouse[goodId]
-  const most = Math.min(STEWARD_DAILY_LIMIT, lot.quantity - order.keep)
+  const most = Math.min(STEWARD_SELL_LIMIT, lot.quantity - order.keep)
   const units = most > 0 ? unitsToSell(books.market, portId, goodId, most, order.price) : 0
   if (units === 0) return { books, deal: undefined }
   const takings = quoteSell(books.market, portId, goodId, units)
-  const ducats = Math.floor(takings * (1 - skim))
+  const ducats = Math.floor(takings * (1 - skim - STEWARD_COMMISSION))
   return {
     books: {
       ...books,

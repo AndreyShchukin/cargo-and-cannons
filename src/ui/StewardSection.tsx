@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
-import { STEWARD_BANK_FEE, STEWARDS, type StewardSkill } from '../data/stewards.ts'
+import {
+  STEWARD_BANK_FEE,
+  STEWARD_COMMISSION,
+  STEWARD_SELL_LIMIT,
+  STEWARDS,
+  type StewardSkill,
+} from '../data/stewards.ts'
 import {
   goodsToManage,
   hasSomethingToManage,
@@ -95,8 +101,9 @@ export const TavernSteward = ({ game, portId, onHire }: TavernStewardProps) => {
           </p>
           <p className="text-sm text-stone-600">{skillLine(candidate.skill)}.</p>
           <p className="text-xs text-stone-500">
-            Сам купуватиме сировину, продаватиме вироби, збиратиме оренду й відсилатиме гроші в
-            банк, поки ти в морі.
+            Сам купуватиме сировину, продаватиме вироби (до {STEWARD_SELL_LIMIT} од. на день, бере{' '}
+            {percent(STEWARD_COMMISSION)} з продажів), збиратиме оренду й відсилатиме гроші в банк,
+            поки ти в морі.
           </p>
         </div>
       </div>
@@ -190,7 +197,8 @@ export const StewardSection = ({ game, portId, actions }: StewardSectionProps) =
           </button>
         </div>
         <p className="text-xs text-stone-500">
-          Платню бере з міської каси, а коли там порожньо, з твого рахунку в банку. Без грошей піде.
+          Крім платні бере {percent(STEWARD_COMMISSION)} з продажів. Платню бере з міської каси, а
+          коли там порожньо, з твого рахунку в банку. Без грошей піде.
         </p>
       </article>
       {goods.length === 0 ? (

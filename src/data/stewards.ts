@@ -26,8 +26,17 @@ export const STEWARD_ADVANCE_DAYS = 10
 /** Chance that a steward looking for a post sits in a given tavern on a given day. */
 export const STEWARD_CHANCE = 0.45
 
-/** Most units of one good a steward buys or sells in a day, so a market is not emptied. */
+/** Most units of one good a steward buys in a day, so a market is not emptied. */
 export const STEWARD_DAILY_LIMIT = 60
+
+/** Most units of one good a steward sells in a day: buyers trust a captain more than a clerk. */
+export const STEWARD_SELL_LIMIT = 15
+
+/**
+ * Share of every sale a steward keeps as his commission, on top of the wage,
+ * so that a steward-run workshop pays well but never better than sailing.
+ */
+export const STEWARD_COMMISSION = 0.25
 
 /** Share the bank keeps for each bill a steward sends to the player's account. */
 export const STEWARD_BANK_FEE = 0.01

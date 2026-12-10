@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STEWARD_BANK_FEE, STEWARD_DAILY_LIMIT, STEWARDS } from '../src/data/stewards.ts'
+import { STEWARD_BANK_FEE, STEWARD_SELL_LIMIT, STEWARDS } from '../src/data/stewards.ts'
 import { createBank } from '../src/engine/bank.ts'
 import { createMarket } from '../src/engine/market.ts'
 import { buyWarehouse, buyWorkshop, createEstate, type Estate } from '../src/engine/production.ts'
@@ -114,7 +114,7 @@ describe('a steward at work', () => {
       createBank(),
       1,
     )
-    expect(day.estate.warehouses.gdansk?.wine.quantity).toBe(150 - STEWARD_DAILY_LIMIT)
+    expect(day.estate.warehouses.gdansk?.wine.quantity).toBe(150 - STEWARD_SELL_LIMIT)
     const report = stewardIn(day.estate, 'gdansk')?.last
     const takings = report?.sold[0]?.ducats ?? 0
     expect(takings).toBeGreaterThan(0)
