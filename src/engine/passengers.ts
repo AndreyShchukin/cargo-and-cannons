@@ -40,9 +40,19 @@ export type FarePaid = { passage: Passage; paid: number; daysLate: number }
 
 export type PassageError = 'no-such-offer' | 'already-aboard' | 'not-enough-hold-space'
 
+/**
+ * Sea miles found so far between ports. Ports never move and a passage is as
+ * long either way, so each pair is searched once: the search is slow.
+ */
+const milesBetween = new Map<string, number | undefined>()
+
 /** Miles by sea between two ports, or undefined when no water joins them. */
-export const seaMiles = (from: PortId, to: PortId): number | undefined =>
-  findSeaPath(PORT_POSITIONS[from], PORT_POSITIONS[to])?.distance
+export const seaMiles = (from: PortId, to: PortId): number | undefined => {
+  const key = [from, to].sort().join('>')
+  if (!milesBetween.has(key))
+    milesBetween.set(key, findSeaPath(PORT_POSITIONS[from], PORT_POSITIONS[to])?.distance)
+  return milesBetween.get(key)
+}
 
 const HOY_SPEED = SHIP_TYPES.hoy.speed
 

@@ -15,7 +15,7 @@ import {
 import { PORT_FROM, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { passengersIn } from '../engine/passengers.ts'
-import { MAX_ERRANDS } from '../engine/errands.ts'
+import { MAX_ERRANDS, wasTaken } from '../engine/errands.ts'
 import { isHostile } from '../engine/reputation.ts'
 import { errandHere, sailorPriceFor } from '../state/game.ts'
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
