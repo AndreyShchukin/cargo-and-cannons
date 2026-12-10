@@ -3,24 +3,25 @@ import { OFFICER_ROLES, OFFICERS, SAILOR_WAGE, type OfficerRole } from '../../da
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { STEWARDS } from '../../data/stewards.ts'
+import { CONVOY_CAPTAINS, type ConvoySkill } from '../../data/convoys.ts'
+import { convoysOf } from '../../engine/convoys.ts'
 import { dailyWages } from '../../engine/crew.ts'
 import type { Steward } from '../../engine/stewards.ts'
 import type { GameState } from '../../state/game.ts'
-import { formatAmount, formatDucats } from '../format.ts'
+import { formatAmount, formatDucats, formatSailors } from '../format.ts'
 import { Stars } from '../StewardSection.tsx'
-import { INK_BUTTON, LOSS_TEXT, PARCHMENT_CARD } from '../theme.ts'
-import { DividersIcon, SailorIcon, ScalesIcon } from './HudIcons.tsx'
+import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
+import { DividersIcon, FleetIcon, SailorIcon, ScalesIcon } from './HudIcons.tsx'
 
-type CrewCardProps = {
+type PeopleTabProps = {
   game: GameState
   /** Officers go ashore only in port; at sea there is nowhere to put them. */
   isDocked: boolean
   onDismissOfficer: (role: OfficerRole) => void
-  onClose: () => void
 }
 
-/** Everyone in the player's pay, opened from the sailors in the HUD: crew aboard and stewards ashore. */
-export const CrewCard = ({ game, isDocked, onDismissOfficer, onClose }: CrewCardProps) => {
+/** Everyone in the player's pay: crew aboard, stewards ashore and convoy captains at sea. */
+export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) => {
   const { crew } = game
   const { min, max } = SHIP_TYPES[game.ship.type].crew
   const stewards = PORT_IDS.flatMap((portId) => {
@@ -28,23 +29,16 @@ export const CrewCard = ({ game, isDocked, onDismissOfficer, onClose }: CrewCard
     return steward ? [{ portId, steward }] : []
   })
   const stewardWages = stewards.reduce((sum, { steward }) => sum + STEWARDS[steward.skill].wage, 0)
+  const captains = convoysOf(game.convoys).flatMap((convoy) =>
+    convoy.captain ? [{ convoy, captain: convoy.captain }] : [],
+  )
+  const captainWages = captains.reduce(
+    (sum, { convoy, captain }) => sum + convoyWage(captain.skill, convoy.sailors),
+    0,
+  )
   const isShort = crew.sailors < min
   return (
-    <div
-      className={`${PARCHMENT_CARD} flex max-h-[calc(100dvh-var(--hud-bottom,4.5rem)-1.5rem)] flex-col gap-3 overflow-y-auto px-4 py-3 font-serif`}
-    >
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-semibold text-stone-900">Команда</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-xl leading-none text-stone-500 hover:text-stone-900"
-          aria-label="Закрити"
-        >
-          ×
-        </button>
-      </div>
-
+    <>
       <ul className="flex flex-col gap-2 font-sans text-sm">
         <Row
           icon={<SailorIcon className="h-6 w-6" />}
@@ -116,10 +110,32 @@ export const CrewCard = ({ game, isDocked, onDismissOfficer, onClose }: CrewCard
         )}
       </section>
 
+      {captains.length > 0 && (
+        <section className="flex flex-col gap-2 border-t border-amber-900/20 pt-2">
+          <h4 className="text-xs tracking-wide text-stone-500 uppercase">Капітани конвоїв</h4>
+          <ul className="flex flex-col gap-2 font-sans text-sm">
+            {captains.map(({ convoy, captain }) => (
+              <Row
+                key={convoy.id}
+                icon={<FleetIcon className="h-6 w-6" />}
+                title={
+                  <>
+                    «{convoy.name}» <Stars skill={captain.skill} />
+                  </>
+                }
+                name={captain.name}
+                detail={`${SHIP_TYPES[convoy.ship.type].name}, ${formatSailors(convoy.sailors)}. Платня разом з матросами.`}
+                wage={convoyWage(captain.skill, convoy.sailors)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
       <p className="flex justify-between border-t border-amber-900/20 pt-2 font-sans text-sm tabular-nums">
         <span className="text-stone-600">Усього на день</span>
         <span className="font-semibold text-stone-900">
-          {formatDucats(dailyWages(crew) + stewardWages)}
+          {formatDucats(dailyWages(crew) + stewardWages + captainWages)}
         </span>
       </p>
       {stewards.length > 0 && (
@@ -127,9 +143,12 @@ export const CrewCard = ({ game, isDocked, onDismissOfficer, onClose }: CrewCard
           Управителі беруть платню з міської каси, а коли там порожньо, з банку.
         </p>
       )}
-    </div>
+    </>
   )
 }
+
+const convoyWage = (skill: ConvoySkill, sailors: number): number =>
+  CONVOY_CAPTAINS[skill].wage + sailors * SAILOR_WAGE
 
 type RowProps = {
   icon: ReactNode
