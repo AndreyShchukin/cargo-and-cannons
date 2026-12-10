@@ -15,7 +15,7 @@ import { dockedShip, pointAlong, remainingPath, voyagePath } from './voyagePath.
 import { SeaMap } from './SeaMap.tsx'
 import { VoyagePanel } from './VoyagePanel.tsx'
 import { HoldCard } from './HoldCard.tsx'
-import { CaptainCard } from './CaptainCard.tsx'
+import { SkillTreeDialog } from './SkillTreeDialog.tsx'
 import { LedgerCard } from './LedgerCard.tsx'
 import { CrewCard } from './CrewCard.tsx'
 import type { OfficerRole } from '../../data/crew.ts'
@@ -167,9 +167,7 @@ export const MapScreen = ({
         hour={hour}
       />
       {isCaptainOpen && (
-        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
-          <CaptainCard game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
-        </div>
+        <SkillTreeDialog game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
       )}
       {isLedgerOpen && (
         <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">

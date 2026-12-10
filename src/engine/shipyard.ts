@@ -206,11 +206,16 @@ export type CannonResult =
 const isCount = (quantity: number): boolean => Number.isInteger(quantity) && quantity > 0
 
 /** Buys cannons into the ship's empty gun ports; they never take hold space. */
-export const buyCannons = (player: Player, ship: OwnedShip, quantity: number): CannonResult => {
+export const buyCannons = (
+  player: Player,
+  ship: OwnedShip,
+  quantity: number,
+  price: number = CANNON_PRICE,
+): CannonResult => {
   if (!isCount(quantity)) return { ok: false, error: 'invalid-quantity' }
   if (ship.cannons + quantity > SHIP_TYPES[ship.type].gunPorts)
     return { ok: false, error: 'no-free-gun-ports' }
-  const cost = quantity * CANNON_PRICE
+  const cost = quantity * price
   if (player.gold < cost) return { ok: false, error: 'not-enough-gold' }
   return {
     ok: true,
@@ -261,15 +266,15 @@ export const repairShip = (player: Player, ship: OwnedShip): RepairResult => {
   }
 }
 
-export const dailyUpkeep = (type: ShipTypeId): number =>
-  Math.round(SHIP_TYPES[type].price * DAILY_UPKEEP_SHARE)
+export const dailyUpkeep = (type: ShipTypeId, factor = 1): number =>
+  Math.round(SHIP_TYPES[type].price * DAILY_UPKEEP_SHARE * factor)
 
 /**
  * A day's upkeep is paid from the purse. When the purse cannot cover it,
  * the ship goes untended and her hull wears by a point.
  */
-export const payUpkeep = (player: Player, ship: OwnedShip): Swap => {
-  const due = dailyUpkeep(ship.type)
+export const payUpkeep = (player: Player, ship: OwnedShip, factor = 1): Swap => {
+  const due = dailyUpkeep(ship.type, factor)
   if (player.gold >= due) return { player: { ...player, gold: player.gold - due }, ship }
   return { player: { ...player, gold: 0 }, ship: { ...ship, hull: Math.max(1, ship.hull - 1) } }
 }

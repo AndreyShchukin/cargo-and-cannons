@@ -5,11 +5,10 @@ import {
   MANOR_PRICE,
   MANORS,
   MAX_HOUSES_PER_PORT,
-  houseRent,
   manorYield,
 } from '../data/realEstate.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
-import { holdingIn } from '../engine/realEstate.ts'
+import { holdingIn, rentIn } from '../engine/realEstate.ts'
 import { FRIENDLY_FROM, isFriendly, isHostile } from '../engine/reputation.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDucats } from './format.ts'
@@ -47,7 +46,7 @@ export const PropertySection = (props: PropertySectionProps) => {
   const isTrusted = !isHostile(game.reputation, stateId)
   const isFriend = isFriendly(game.reputation, stateId)
   const housePrice = HOUSE_PRICES[portId]
-  const rent = houseRent(portId)
+  const rent = rentIn(game.estate, portId)
   const manor = MANORS[portId]
   const hasWarehouse = game.estate.warehouses[portId] !== undefined
   const canAddHouse = holding.houses < MAX_HOUSES_PER_PORT

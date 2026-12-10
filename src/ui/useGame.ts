@@ -31,7 +31,7 @@ import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import type { CrewError } from '../engine/crew.ts'
 import type { SeaEvent } from '../engine/events.ts'
-import { tribute, type Order } from '../engine/battle.ts'
+import type { Order } from '../engine/battle.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -103,6 +103,7 @@ import {
   repayHere,
   type BankOutcome,
   type BankHereError,
+  tributeFor,
 } from '../state/game.ts'
 import type { BankError } from '../engine/bank.ts'
 import { daysToDue, loanDue } from '../engine/bank.ts'
@@ -1041,7 +1042,7 @@ export const useGame = (initial: GameState) => {
       )
     },
     payOff: () => {
-      const due = tribute(game.player)
+      const due = tributeFor(game)
       const paid =
         due > game.player.gold
           ? `${formatDucats(game.player.gold)} і частину вантажу`

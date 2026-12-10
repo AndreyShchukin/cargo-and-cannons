@@ -46,6 +46,20 @@ export type Estate = {
   holdings?: Holdings
   /** Stewards hired to run the player's holdings, one per town. */
   stewards?: Stewards
+  /**
+   * What the captain's merchant skills do for the estate, written here when a
+   * skill is learnt (there is no unlearning), so the estate's own rules see it.
+   */
+  perks?: EstatePerks
+}
+
+export type EstatePerks = {
+  /** Warehouse room against the usual. */
+  storeFactor: number
+  /** Rent against the usual. */
+  rentFactor: number
+  /** Stewards' share of their sales, when not the usual. */
+  commission?: number
 }
 
 export type UpgradeWorkshopError =
@@ -172,7 +186,8 @@ export const warehouseLevelIn = (estate: Estate, portId: PortId): number =>
 /** Units the player's warehouse in this port holds; 0 when there is none. */
 export const warehouseCapacityIn = (estate: Estate, portId: PortId): number => {
   const level = warehouseLevelIn(estate, portId)
-  return level === 0 ? 0 : warehouseLevel(level).capacity
+  if (level === 0) return 0
+  return Math.round(warehouseLevel(level).capacity * (estate.perks?.storeFactor ?? 1))
 }
 
 export const freeWarehouseSpace = (
