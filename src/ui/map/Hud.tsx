@@ -275,7 +275,7 @@ export const Hud = ({
           <Figure
             icon={<FleetIcon />}
             hint={hintFor(
-              `Конвої: ${convoysOf(game.convoys).length}. Натисни, щоб побачити їхні маршрути`,
+              `Флот: ще ${convoysOf(game.convoys).length} під капітанами. Натисни, щоб дати наказ, розформувати чи продати`,
             )}
             onClick={onToggleConvoys}
             isOpen={isConvoysOpen}

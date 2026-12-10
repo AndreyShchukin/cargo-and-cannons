@@ -1,5 +1,6 @@
 import { MAX_CONVOYS } from '../data/convoys.ts'
 import { convoysOf } from '../engine/convoys.ts'
+import { HarbourFleet, type ConvoyActions } from './ConvoyPanel.tsx'
 import { upkeepFactorOf } from '../engine/career.ts'
 import { OFFICER_ROLES, OFFICERS } from '../data/crew.ts'
 import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
@@ -50,6 +51,7 @@ type ShipyardPanelProps = {
   onSellCannons: (quantity: number) => void
   onRepair: () => void
   supplies: SuppliesActions
+  convoyActions: ConvoyActions
 }
 
 const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
@@ -67,6 +69,7 @@ export const ShipyardPanel = (props: ShipyardPanelProps) => {
         голими: гармати купуються окремо й стають у гарматні порти, трюм лишається для товарів.
       </p>
       <OwnShip {...props} />
+      <HarbourFleet game={game} portId={portId} actions={props.convoyActions} />
       <SuppliesCard game={game} portId={portId} supplies={props.supplies} />
       {game.order && <OrderCard {...props} />}
       <div className="flex flex-col gap-2">

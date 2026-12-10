@@ -17,12 +17,15 @@ import {
   SAILOR_HIRE_COST,
   simpleRoute,
   type Convoy,
+  type ConvoyOrder,
+  type ConvoyOrderKind,
   type ConvoyLogEntry,
   type ConvoyNote,
   type ConvoyRoute,
   type RouteStop,
 } from '../engine/convoys.ts'
 import { milesLeft } from '../engine/voyage.ts'
+import { tradeInValue } from '../engine/shipyard.ts'
 import { cannonPriceFor, type GameState } from '../state/game.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
@@ -38,8 +41,11 @@ import {
 export type ConvoyActions = {
   hire: () => void
   setRoute: (id: string, route: ConvoyRoute | undefined) => void
-  sell: (id: string) => void
   arm: (id: string) => void
+  /** Sends the captain an order to carry out in a port, wherever he is now. */
+  order: (id: string, order: ConvoyOrder) => void
+  /** Sells or pays off a ship lying in the player's own port, on the spot. */
+  settle: (id: string, kind: 'sell' | 'dismiss') => void
 }
 
 const CARD = 'flex flex-col gap-2 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
@@ -96,8 +102,20 @@ export const TavernConvoyCaptain = ({
 }
 
 /** Where the ship is and what she is doing, in a few words. */
+const ORDER_GOAL = {
+  recall: 'і чекатиме наказу',
+  dismiss: 'щоб розпустити команду',
+  sell: 'щоб продати вантаж і корабель',
+} as const satisfies Record<ConvoyOrderKind, string>
+
 const statusOf = (convoy: Convoy): string => {
-  if (!convoy.captain) return `Чекає капітана в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
+  if (!convoy.captain) return `Стоїть без капітана в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
+  if (convoy.order) {
+    const goal = ORDER_GOAL[convoy.order.kind]
+    if (!convoy.course) return `За наказом іде ${portTo(convoy.order.port)}, ${goal}`
+    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy))))
+    return `За наказом пливе ${portTo(convoy.order.port)}, ${goal}, ще ${formatDays(days)}`
+  }
   if (!convoy.route) return `Без наказу в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
   if (convoy.course) {
     const stop = convoy.route.stops[convoy.next % convoy.route.stops.length]
@@ -138,6 +156,8 @@ const NOTE_TEXT = {
   'beat-pirates': 'відбився від піратів',
   robbed: 'пірати забрали весь вантаж',
   repaired: 'полагодив корпус на верфі',
+  recalled: 'прибув за наказом, чекає',
+  dismissed: 'команду розпущено, корабель стоїть у порту',
 } as const satisfies Record<ConvoyNote, string>
 
 const logLine = (entry: ConvoyLogEntry): string => {
@@ -173,7 +193,7 @@ export const ConvoysCard = ({
     >
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-semibold text-stone-900">
-          Конвої {convoys.length}/{MAX_CONVOYS}
+          Флот · під капітанами {convoys.length}/{MAX_CONVOYS}
         </h3>
         <button
           type="button"
@@ -185,6 +205,9 @@ export const ConvoysCard = ({
         </button>
       </div>
       <div className="flex flex-col gap-3 overflow-y-auto font-sans">
+        <p className="text-sm text-stone-700">
+          «{game.captain.shipName}» · {SHIP_TYPES[game.ship.type].name}: під твоєю командою.
+        </p>
         {convoys.length === 0 && (
           <p className="text-sm text-stone-500">
             Купи на верфі ще один корабель «для конвою», найми в таверні капітана й дай йому
@@ -211,10 +234,10 @@ const ConvoyEntry = ({
   const [isEditing, setEditing] = useState(false)
   const month = recentProfit(convoy, game.day, 30)
   const here = game.location.kind === 'port' ? game.location.portId : undefined
-  const canSell = here !== undefined && convoy.port === here && !convoy.course
+  const isHere = here !== undefined && convoy.port === here && !convoy.course
   const spec = SHIP_TYPES[convoy.ship.type]
   const hullShare = convoy.ship.hull / spec.hull
-  const canArm = canSell && convoy.ship.cannons < spec.gunPorts
+  const canArm = isHere && convoy.ship.cannons < spec.gunPorts
   return (
     <article className={CARD}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -296,20 +319,192 @@ const ConvoyEntry = ({
           {formatAmount(cannonPriceFor(game))}
         </button>
       )}
-      {canSell && (
-        <button
-          type="button"
-          onClick={() => actions.sell(convoy.id)}
-          disabled={convoyLoad(convoy.cargo) > 0}
-          className={`self-start whitespace-nowrap ${INK_BUTTON}`}
-          title={convoyLoad(convoy.cargo) > 0 ? 'Спершу хай продасть вантаж' : undefined}
-        >
-          Продати корабель
-        </button>
-      )}
+      <FleetOrders game={game} convoy={convoy} isHere={isHere} actions={actions} />
     </article>
   )
 }
+
+/**
+ * What the player can do with a ship: on the spot when she lies in his port,
+ * by letter to her captain when she is elsewhere.
+ */
+const FleetOrders = ({
+  game,
+  convoy,
+  isHere,
+  actions,
+}: {
+  game: GameState
+  convoy: Convoy
+  isHere: boolean
+  actions: ConvoyActions
+}) => {
+  const price = tradeInValue(convoy.ship)
+  const here = game.location.kind === 'port' ? game.location.portId : undefined
+  const bound = convoy.route?.stops[convoy.next % convoy.route.stops.length]?.port
+  const [port, setPort] = useState<PortId>(
+    convoy.order?.port ?? here ?? convoy.port ?? bound ?? 'lisbon',
+  )
+  const [confirming, setConfirming] = useState<ConvoyOrderKind | undefined>()
+  const hasCargo = convoyLoad(convoy.cargo) > 0
+  const cargoNote = hasCargo ? ' Вантаж продасть на ринку за будь-яку ціну.' : ''
+  if (isHere) {
+    return (
+      <div className="flex flex-col gap-1 border-t border-amber-900/20 pt-2">
+        <p className="text-xs text-stone-600">
+          Корабель тут, поруч із тобою. Верф дасть за нього {formatDucats(price)} (половину
+          ціни без ремонту).{hasCargo ? ' Вантаж спершу піде на ринок.' : ''}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <ConfirmButton
+            label="Продати"
+            confirmLabel={`Так, продати за ${formatAmount(price)}`}
+            isConfirming={confirming === 'sell'}
+            onAsk={() => setConfirming('sell')}
+            onCancel={() => setConfirming(undefined)}
+            onConfirm={() => actions.settle(convoy.id, 'sell')}
+          />
+          {convoy.captain && (
+            <ConfirmButton
+              label="Розформувати"
+              confirmLabel="Так, розпустити команду"
+              isConfirming={confirming === 'dismiss'}
+              onAsk={() => setConfirming('dismiss')}
+              onCancel={() => setConfirming(undefined)}
+              onConfirm={() => actions.settle(convoy.id, 'dismiss')}
+            />
+          )}
+        </div>
+      </div>
+    )
+  }
+  if (!convoy.captain) {
+    return (
+      <p className="border-t border-amber-900/20 pt-2 text-xs text-stone-600">
+        Без капітана корабель нікуди не піде. Продати його можна, коли сам прибудеш у{' '}
+        {PORTS[convoy.port ?? 'lisbon'].name}, або найми там у таверні капітана.
+      </p>
+    )
+  }
+  const send = (kind: ConvoyOrderKind) => {
+    setConfirming(undefined)
+    actions.order(convoy.id, { kind, port })
+  }
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-amber-900/20 pt-2">
+      <label className="flex flex-wrap items-center gap-2 text-sm text-stone-800">
+        Наказ: пливти в
+        <select
+          value={port}
+          onChange={(event) => setPort(event.target.value as PortId)}
+          className={INK_INPUT}
+        >
+          {PORT_IDS.map((id) => (
+            <option key={id} value={id}>
+              {PORTS[id].name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => send('recall')}
+          className={`whitespace-nowrap ${INK_BUTTON}`}
+        >
+          Відкликати
+        </button>
+        <ConfirmButton
+          label="Розформувати там"
+          confirmLabel="Так, розпустити"
+          isConfirming={confirming === 'dismiss'}
+          onAsk={() => setConfirming('dismiss')}
+          onCancel={() => setConfirming(undefined)}
+          onConfirm={() => send('dismiss')}
+        />
+        <ConfirmButton
+          label="Продати там"
+          confirmLabel={`Так, продати ≈${formatAmount(price)}`}
+          isConfirming={confirming === 'sell'}
+          onAsk={() => setConfirming('sell')}
+          onCancel={() => setConfirming(undefined)}
+          onConfirm={() => send('sell')}
+        />
+      </div>
+      <p className="text-xs text-stone-500">
+        Відкликати: капітан припливе й чекатиме. Розформувати: розрахує людей і залишить корабель
+        у порту. Продати: верф дасть ≈{formatDucats(price)}, гроші прийдуть тобі.{cargoNote}
+      </p>
+    </div>
+  )
+}
+
+/** In the yard: the player's other ships lying in this port, to sell or pay off on the spot. */
+export const HarbourFleet = ({
+  game,
+  portId,
+  actions,
+}: {
+  game: GameState
+  portId: PortId
+  actions: ConvoyActions
+}) => {
+  const ships = convoysOf(game.convoys).filter(
+    (convoy) => convoy.port === portId && !convoy.course,
+  )
+  if (ships.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="font-serif text-lg font-semibold text-stone-900">Твої кораблі в гавані</h3>
+      {ships.map((convoy) => (
+        <article key={convoy.id} className={CARD}>
+          <h4 className="font-serif text-base font-semibold text-stone-900">
+            «{convoy.name}» · {SHIP_TYPES[convoy.ship.type].name}
+          </h4>
+          <p className="text-xs text-stone-600">
+            {convoy.captain
+              ? `Капітан ${convoy.captain.name}, матросів ${convoy.sailors}`
+              : 'Без капітана'}{' '}
+            · корпус {Math.round((convoy.ship.hull / SHIP_TYPES[convoy.ship.type].hull) * 100)}% ·{' '}
+            {cargoText(convoy)}
+          </p>
+          <FleetOrders game={game} convoy={convoy} isHere actions={actions} />
+        </article>
+      ))}
+    </div>
+  )
+}
+
+/** A button that asks once more before an act that cannot be undone. */
+const ConfirmButton = ({
+  label,
+  confirmLabel,
+  isConfirming,
+  onAsk,
+  onCancel,
+  onConfirm,
+}: {
+  label: string
+  confirmLabel: string
+  isConfirming: boolean
+  onAsk: () => void
+  onCancel: () => void
+  onConfirm: () => void
+}) =>
+  isConfirming ? (
+    <span className="inline-flex flex-wrap gap-2">
+      <button type="button" onClick={onConfirm} className={`whitespace-nowrap ${SEAL_BUTTON}`}>
+        {confirmLabel}
+      </button>
+      <button type="button" onClick={onCancel} className={`whitespace-nowrap ${INK_BUTTON}`}>
+        Ні
+      </button>
+    </span>
+  ) : (
+    <button type="button" onClick={onAsk} className={`whitespace-nowrap ${INK_BUTTON}`}>
+      {label}
+    </button>
+  )
 
 const stopText = (stop: RouteStop): string => {
   const parts = [
