@@ -81,10 +81,41 @@ export const BATTLE_SECONDS = 300
 /** Share of hull or crew below which a pirate or merchant gives up and runs; warships fight on. */
 export const BREAK_SHARE = 0.3
 
-/** The foe opens fire once you sit this deep inside her range. */
+/** The foe opens fire once you sit this deep inside the reach of the shot she has loaded. */
 export const FOE_FIRE_RANGE = 0.85
-/** The foe tries to lie at this share of gun range, beam on. */
-export const FOE_STANDOFF = 0.6
+
+/** The three kinds of shot: round for the hull, chain for the rigging, grape for the men. */
+export const SHOT_KINDS = ['round', 'chain', 'grape'] as const
+export type ShotKind = (typeof SHOT_KINDS)[number]
+
+/** How far each kind of shot carries, as a share of GUN_RANGE: light chain and scattering grape fall short. */
+export const SHOT_REACH = { round: 1, chain: 0.75, grape: 0.5 } as const satisfies Record<
+  ShotKind,
+  number
+>
+
+/** Grape scatters wider than ball, degrees either side. */
+export const GRAPE_SPREAD = 14
+
+/** What one chain-shot ball tears from the rigging (1 is whole), and its share of a round ball's hull damage. */
+export const CHAIN_RIGGING_PER_BALL = 0.04
+export const CHAIN_HULL = 0.25
+
+/** Sailors one charge of grape kills when it sweeps the deck. */
+export const GRAPE_KILLS = 1
+
+/**
+ * How each kind of captain fights: the range she likes to lie at (share of
+ * gun range), and whether she runs from the start.
+ */
+export const FOE_TACTICS = {
+  /** Pirates close in hard: grape at close quarters, chain to stop a runner. */
+  pirate: { standoff: 0.35, runs: false },
+  /** Merchants only want to get away, firing when the chaser crosses their beam. */
+  trader: { standoff: 0.8, runs: true },
+  /** Warships lie off at long range and pound the hull. */
+  navy: { standoff: 0.65, runs: false },
+} as const satisfies Record<'pirate' | 'trader' | 'navy', { standoff: number; runs: boolean }>
 
 /** Degrees off the wind no captain tries to steer: she would lose all way. */
 export const NO_GO = 48

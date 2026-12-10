@@ -1,4 +1,4 @@
-import { SHIP_ARMS, VOLLEY_DAMAGE_PER_CANNON } from '../data/battle.ts'
+import { RIGGING_FLOOR, SHIP_ARMS, VOLLEY_DAMAGE_PER_CANNON } from '../data/battle.ts'
 import { NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
 import {
   APART_DISTANCE,
@@ -9,8 +9,12 @@ import {
   BATTLE_SECONDS,
   BREAK_SHARE,
   BROADSIDE_ARC,
+  CHAIN_HULL,
+  CHAIN_RIGGING_PER_BALL,
   FOE_FIRE_RANGE,
-  FOE_STANDOFF,
+  FOE_TACTICS,
+  GRAPE_KILLS,
+  GRAPE_SPREAD,
   GUN_RANGE,
   HULL_PER_SAILOR,
   MEN_PER_GUN,
@@ -23,12 +27,14 @@ import {
   RIPPLE_SECONDS,
   SAIL_LEVELS,
   SHIP_BEAM,
+  SHOT_REACH,
   SHIP_LENGTH,
   SPEED_LAG,
   SPEED_SCALE,
   START_DISTANCE,
   TURN_AT_REST,
   TURN_RATE,
+  type ShotKind,
 } from '../data/liveBattle.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import type { BattleEnd } from './battle.ts'
@@ -64,6 +70,8 @@ export type Vessel = {
   maxHull: number
   sailors: number
   cannons: number
+  /** What is left of her sails and rigging, 1 whole; torn rigging slows her. */
+  rigging: number
   /** Seconds left until each broadside is loaded again; 0 when ready. */
   reload: Record<Broadside, number>
   length: number
@@ -80,6 +88,8 @@ export type Ball = {
   /** Seconds before she leaves the muzzle: the guns of one side go off in a ripple. */
   wait: number
   by: 'us' | 'them'
+  shot: ShotKind
+  /** Hull points a round ball knocks off; chain and grape do their own share. */
   damage: number
 }
 
@@ -98,6 +108,10 @@ export type LiveBattle = {
   them: Vessel
   balls: readonly Ball[]
   flashes: readonly Flash[]
+  /** The kind of shot our gunners load next. */
+  shot: ShotKind
+  /** The kind the foe's gunners have loaded, for the scene to show. */
+  theirShot: ShotKind
   /** Charges of powder and shot left aboard; each gun fired spends one. */
   chargesLeft: number
   chargesUsed: number
@@ -120,6 +134,8 @@ export type Helm = {
   rudder: number
   sails?: number
   fire?: Broadside
+  /** Change the shot the gunners load. */
+  shot?: ShotKind
 }
 
 export type LiveSetup = {
@@ -173,6 +189,7 @@ const vessel = (
   maxHull: SHIP_TYPES[type].hull,
   sailors,
   cannons,
+  rigging: 1,
   reload: { port: 0, starboard: 0 },
   ...hullSize(type),
 })
@@ -218,6 +235,8 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
     them: { ...them, heading: aimOffWind(them.heading, start.wind) },
     balls: [],
     flashes: [],
+    shot: 'round',
+    theirShot: 'round',
     chargesLeft: setup.charges ?? Infinity,
     chargesUsed: 0,
     gunnery: setup.gunnery ?? 1,
@@ -242,7 +261,11 @@ export const pointOfSail = (heading: number, wind: number): number => {
 
 /** The speed the sails would settle at on this heading. */
 export const sailingSpeed = (ship: Vessel, wind: number): number =>
-  ship.top * SPEED_SCALE * pointOfSail(ship.heading, wind) * (SAIL_LEVELS[ship.sails] ?? 1)
+  ship.top *
+  SPEED_SCALE *
+  pointOfSail(ship.heading, wind) *
+  (SAIL_LEVELS[ship.sails] ?? 1) *
+  Math.max(RIGGING_FLOOR, ship.rigging)
 
 /** Guns along each side: the odd one goes to port. */
 export const gunsOn = (cannons: number, side: Broadside): number =>
@@ -264,9 +287,17 @@ const distance = (a: { x: number; y: number }, b: { x: number; y: number }): num
 const bearingTo = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
   Math.atan2(b.y - a.y, b.x - a.x)
 
-/** True when the target lies inside this broadside's arc and within reach of the guns. */
-export const inArc = (ship: Vessel, side: Broadside, target: Vessel): boolean =>
-  distance(ship, target) <= GUN_RANGE &&
+/** How far this kind of shot carries. */
+export const reachOf = (shot: ShotKind): number => GUN_RANGE * SHOT_REACH[shot]
+
+/** True when the target lies inside this broadside's arc and within reach of the shot. */
+export const inArc = (
+  ship: Vessel,
+  side: Broadside,
+  target: Vessel,
+  reach: number = GUN_RANGE,
+): boolean =>
+  distance(ship, target) <= reach &&
   Math.abs(turnBetween(beamOf(ship, side), bearingTo(ship, target))) <= BROADSIDE_ARC * DEG
 
 /** The heading nearest `wanted` that does not point the ship into the wind. */
@@ -287,17 +318,59 @@ export const isBroken = (battle: LiveBattle): boolean => {
   )
 }
 
+/** The best heading to run away on: as straight away as the wind allows, at good speed. */
+const runningHeading = (ship: Vessel, away: number, wind: number): number => {
+  let best = away
+  let score = -Infinity
+  for (let i = 0; i < 24; i++) {
+    const heading = away + ((i - 12) / 12) * Math.PI
+    const off = Math.cos(turnBetween(heading, away))
+    if (off <= 0) continue
+    // A little weight on the present heading keeps her from yawing back and forth.
+    const value =
+      pointOfSail(heading, wind) * off + 0.08 * Math.cos(turnBetween(heading, ship.heading))
+    if (value > score) {
+      score = value
+      best = heading
+    }
+  }
+  return best
+}
+
+/** The shot the foe's gunners load for the range and what they want of us. */
+export const foeShot = (battle: LiveBattle): ShotKind => {
+  const d = distance(battle.them, battle.us)
+  const near = (shot: ShotKind) => d < reachOf(shot) * FOE_FIRE_RANGE
+  switch (battle.kind) {
+    case 'pirate':
+      if (near('grape')) return 'grape'
+      return near('chain') && battle.us.rigging > 0.55 ? 'chain' : 'round'
+    case 'trader':
+      // A merchant only wants to cripple her pursuer's sails.
+      return near('chain') && battle.us.rigging > 0.4 ? 'chain' : 'round'
+    case 'navy':
+      if (near('grape') && battle.us.sailors > battle.them.sailors / 3) return 'grape'
+      return 'round'
+  }
+}
+
+/** True when the foe wants nothing but to get away: a merchant always, a pirate badly hurt. */
+export const isRunning = (battle: LiveBattle): boolean =>
+  FOE_TACTICS[battle.kind].runs || isBroken(battle)
+
 /**
- * The other captain at the helm: close in, then lie beam-on at her chosen
- * range and fire whenever we sit in her arc. Hurt badly, she runs downwind.
+ * The other captain at the helm, by her trade: a pirate closes to grapeshot
+ * range, a warship lies off and pounds the hull, a merchant runs and fires
+ * only when the chaser crosses her beam. Hurt badly, a pirate runs too.
  */
 export const foeHelm = (battle: LiveBattle): Helm => {
   const { them, us } = battle
   const d = distance(them, us)
   const toUs = bearingTo(them, us)
-  const standoff = GUN_RANGE * FOE_STANDOFF
+  const standoff = GUN_RANGE * FOE_TACTICS[battle.kind].standoff
+  const running = isRunning(battle)
   let wanted: number
-  if (isBroken(battle)) wanted = toUs + Math.PI
+  if (running) wanted = runningHeading(them, toUs + Math.PI, battle.wind)
   else if (d > standoff * 1.5) wanted = toUs
   else {
     const left = toUs - Math.PI / 2
@@ -312,16 +385,18 @@ export const foeHelm = (battle: LiveBattle): Helm => {
   }
   const heading = aimOffWind(wanted, battle.wind)
   const rudder = clamp(turnBetween(them.heading, heading) / (25 * DEG), -1, 1)
-  const fire = isBroken(battle)
-    ? undefined
-    : BROADSIDES.find(
-        (side) =>
-          them.reload[side] === 0 &&
-          gunsOn(them.cannons, side) > 0 &&
-          inArc(them, side, us) &&
-          d <= GUN_RANGE * FOE_FIRE_RANGE,
-      )
-  return { rudder, ...(fire && { fire }) }
+  const shot = foeShot(battle)
+  // A broken pirate saves her powder for the getaway; a merchant fires as she runs.
+  const fire =
+    isBroken(battle) && battle.kind !== 'trader'
+      ? undefined
+      : BROADSIDES.find(
+          (side) =>
+            them.reload[side] === 0 &&
+            gunsOn(them.cannons, side) > 0 &&
+            inArc(them, side, us, reachOf(shot) * FOE_FIRE_RANGE),
+        )
+  return { rudder, shot, ...(fire && { fire }) }
 }
 
 /** Turns, trims and moves one ship through `dt` seconds. */
@@ -357,11 +432,14 @@ const broadside = (
   guns: number,
   damage: number,
   by: Ball['by'],
+  shot: ShotKind,
   rng: Rng,
 ): Ball[] => {
   const beam = beamOf(ship, side)
+  const range = reachOf(shot)
+  const spread = shot === 'grape' ? GRAPE_SPREAD : BALL_SPREAD
   let aim = beam
-  if (inArc(ship, side, target)) {
+  if (inArc(ship, side, target, range)) {
     // The gunners lead a moving target by her speed over the ball's flight.
     const flight = distance(ship, target) / BALL_SPEED
     const ahead = {
@@ -373,8 +451,8 @@ const broadside = (
   }
   return Array.from({ length: guns }, (_, i) => {
     const along = guns > 1 ? (i / (guns - 1) - 0.5) * ship.length * 0.7 : 0
-    const angle = aim + (rng() * 2 - 1) * BALL_SPREAD * DEG
-    const reach = GUN_RANGE * (1 + (rng() * 2 - 1) * RANGE_SPREAD)
+    const angle = aim + (rng() * 2 - 1) * spread * DEG
+    const reach = range * (1 + (rng() * 2 - 1) * RANGE_SPREAD)
     return {
       x: ship.x + Math.cos(ship.heading) * along + Math.cos(beam) * ship.beam * 0.5,
       y: ship.y + Math.sin(ship.heading) * along + Math.sin(beam) * ship.beam * 0.5,
@@ -383,6 +461,7 @@ const broadside = (
       left: reach,
       wait: i * RIPPLE_SECONDS,
       by,
+      shot,
       damage,
     }
   })
@@ -403,18 +482,33 @@ export const strikes = (ship: Vessel, x: number, y: number): boolean => {
 
 const FLASH_SECONDS = 1.6
 
-/** Hull points knocked off and men killed: one sailor for every ten points, the odd share by chance. */
+/** What an ordinary ball does; the gunnery skill scales every kind of shot from it. */
+const BASE_BALL = VOLLEY_DAMAGE_PER_CANNON * BALL_HULL_SHARE
+
+/**
+ * What one ball does where it strikes: round shot smashes the hull (and the
+ * men behind it, one for every ten points), chain tears the rigging and
+ * scratches the hull, grape sweeps the deck. Odd fractions of a sailor carry
+ * over to the next hit.
+ */
 const wound = (
   ship: Vessel,
-  damage: number,
+  ball: Ball,
   owed: number,
   floor: number,
 ): { ship: Vessel; killed: number; owed: number } => {
-  const hull = Math.max(floor, ship.hull - damage)
-  const men = owed + (ship.hull - hull) / HULL_PER_SAILOR
+  const struck =
+    ball.shot === 'round' ? ball.damage : ball.shot === 'chain' ? ball.damage * CHAIN_HULL : 0
+  const hull = Math.max(floor, ship.hull - struck)
+  const swept = ball.shot === 'grape' ? GRAPE_KILLS * (ball.damage / BASE_BALL) : 0
+  const men = owed + (ship.hull - hull) / HULL_PER_SAILOR + swept
   const killed = Math.min(ship.sailors, Math.floor(men))
+  const rigging =
+    ball.shot === 'chain'
+      ? Math.max(0, ship.rigging - CHAIN_RIGGING_PER_BALL * (ball.damage / BASE_BALL))
+      : ship.rigging
   return {
-    ship: { ...ship, hull, sailors: ship.sailors - killed },
+    ship: { ...ship, hull, rigging, sailors: ship.sailors - killed },
     killed,
     owed: men - Math.floor(men),
   }
@@ -448,11 +542,12 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   const flashes: Flash[] = battle.flashes.filter((flash) => time - flash.born < FLASH_SECONDS)
   let { chargesLeft, chargesUsed } = battle
 
-  const ourDamage = VOLLEY_DAMAGE_PER_CANNON * BALL_HULL_SHARE * battle.gunnery
+  const shot = helm.shot ?? battle.shot
+  const ourDamage = BASE_BALL * battle.gunnery
   if (helm.fire && us.reload[helm.fire] === 0) {
     const guns = Math.min(gunsOn(us.cannons, helm.fire), Math.max(0, chargesLeft))
     if (guns > 0) {
-      balls.push(...broadside(us, helm.fire, them, guns, ourDamage, 'us', rng))
+      balls.push(...broadside(us, helm.fire, them, guns, ourDamage, 'us', shot, rng))
       chargesLeft -= guns
       chargesUsed += guns
       us = { ...us, reload: { ...us.reload, [helm.fire]: reloadTime(us) } }
@@ -461,8 +556,9 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   }
   if (theirHelm.fire) {
     const side = theirHelm.fire
-    const theirDamage = VOLLEY_DAMAGE_PER_CANNON * BALL_HULL_SHARE
-    balls.push(...broadside(them, side, us, gunsOn(them.cannons, side), theirDamage, 'them', rng))
+    const theirShot = theirHelm.shot ?? 'round'
+    const guns = gunsOn(them.cannons, side)
+    balls.push(...broadside(them, side, us, guns, BASE_BALL, 'them', theirShot, rng))
     them = { ...them, reload: { ...them.reload, [side]: reloadTime(them) } }
     flashes.push(...smokeOf(them, side, time))
   }
@@ -482,12 +578,12 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     if (strikes(target, x, y)) {
       flashes.push({ kind: 'hit', x, y, born: time })
       if (ball.by === 'us') {
-        const hit = wound(them, ball.damage, owed.them, 0)
+        const hit = wound(them, ball, owed.them, 0)
         them = hit.ship
         killed += hit.killed
         owed.them = hit.owed
       } else {
-        const hit = wound(us, ball.damage, owed.us, 1)
+        const hit = wound(us, ball, owed.us, 1)
         us = hit.ship
         lost += hit.killed
         owed.us = hit.owed
@@ -508,6 +604,8 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     them,
     balls: flying,
     flashes,
+    shot,
+    theirShot: theirHelm.shot ?? battle.theirShot,
     chargesLeft,
     chargesUsed,
     lost,
