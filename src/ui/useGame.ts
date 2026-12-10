@@ -124,6 +124,7 @@ import { project } from './map/projection.ts'
 import { isInSight, sightRadiusFor } from './map/sight.ts'
 import { addReports, rebuildDoneDay, warehouseCapacityIn } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
+import { milesLeft } from '../engine/voyage.ts'
 import {
   formatAmount,
   formatDays,
@@ -421,6 +422,17 @@ export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32)
  * merchantmen of 1600 made.
  */
 export const MS_PER_DAY = 8000
+
+/**
+ * Share of today at which the ship reaches her destination, or 1 when she
+ * sails the whole day. The day ends then, so she docks the moment she
+ * arrives. A chase keeps whole days: its quarry moves on.
+ */
+export const arrivalFraction = (state: GameState): number => {
+  const miles = milesToday(state)
+  if (!state.voyage || state.chase || miles <= 0) return 1
+  return Math.min(1, milesLeft(state.voyage.course) / miles)
+}
 
 const ATTACK_ERROR_TEXT = {
   'unknown-ship': 'Цього корабля вже не видно.',
@@ -1020,6 +1032,7 @@ export const useGame = (initial: GameState) => {
     MS_PER_DAY / speed,
     sailOneDay,
     NO_RESET,
+    arrivalFraction(game),
   )
 
   /** Heads for a port or a point at sea; from a port this is setting sail. */
