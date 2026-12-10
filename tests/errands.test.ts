@@ -7,6 +7,7 @@ import {
   ERRAND_FAILURE_PENALTY,
   errandIn,
   huntDone,
+  HUNT_BOUNTY,
   lapseErrands,
   MAX_ERRANDS,
   supplyErrand,
@@ -82,6 +83,19 @@ describe('reputation', () => {
 })
 
 describe('errands', () => {
+  it('pays a pirate hunt by how hard the pirate is to beat', () => {
+    const hunts = PORT_IDS.flatMap((port) =>
+      Array.from({ length: 60 }, (_, day) => errandIn(port, day)),
+    ).filter((each): each is Hunt => each?.kind === 'hunt')
+    expect(hunts.length).toBeGreaterThan(20)
+    for (const hunt of hunts) {
+      const { min, max } = HUNT_BOUNTY[hunt.target]
+      expect(hunt.reward).toBeGreaterThanOrEqual(min)
+      expect(hunt.reward).toBeLessThanOrEqual(max)
+    }
+    expect(HUNT_BOUNTY.dunkirker.min).toBeGreaterThan(HUNT_BOUNTY['sale-rover'].max)
+  })
+
   it('offers one fixed errand a day, richer for a friend', () => {
     const offers = PORT_IDS.flatMap((port) => [1, 2, 3, 4, 5].map((day) => errandIn(port, day)))
     expect(offers.filter(Boolean).length).toBeGreaterThan(60)
