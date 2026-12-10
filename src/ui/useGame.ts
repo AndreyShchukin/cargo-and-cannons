@@ -1,4 +1,5 @@
 import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
+import { music } from '../audio/music.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { errandReport, type ErrandReport } from './errandReport.ts'
@@ -215,6 +216,20 @@ const sumOf = (results: readonly { gold: number }[]): number =>
   results.reduce((sum, each) => sum + each.gold, 0)
 
 /** The sums a day or a passage brings that deserve their own lines. */
+const FARES = 'Пасажири: плата'
+const REWARDS = 'Доручення: винагорода'
+
+/**
+ * The sum the player should hear clink: a deal they made, or money paid to
+ * them on arrival (fares, rewards). Daily wages and upkeep stay silent.
+ */
+export const coinsHeard = (label: string, change: number, parts: readonly Part[]): number => {
+  if (label !== DAY_COSTS) return change
+  return parts
+    .filter(([part]) => part === FARES || part === REWARDS)
+    .reduce((sum, [, amount]) => sum + amount, 0)
+}
+
 const dayParts = (day: {
   seized?: Seizure | undefined
   fares?: readonly FarePaid[] | undefined
@@ -223,10 +238,8 @@ const dayParts = (day: {
   convoyIncome?: number | undefined
 }): Part[] => [
   ...(day.convoyIncome ? [['Конвої', day.convoyIncome] as const] : []),
-  ...(day.fares
-    ? [['Пасажири: плата', day.fares.reduce((sum, each) => sum + each.paid, 0)] as const]
-    : []),
-  ...(day.delivered ? [['Доручення: винагорода', sumOf(day.delivered)] as const] : []),
+  ...(day.fares ? [[FARES, day.fares.reduce((sum, each) => sum + each.paid, 0)] as const] : []),
+  ...(day.delivered ? [[REWARDS, sumOf(day.delivered)] as const] : []),
   ...(day.lapsed ? [['Доручення: стягнення', sumOf(day.lapsed)] as const] : []),
   ...(day.seized
     ? [['Банк стягнув борг', (day.seized.ship?.change ?? 0) - day.seized.purse] as const]
@@ -502,6 +515,8 @@ export const useGame = (initial: GameState) => {
     setGameRaw({ ...next, ledger: record(ledger, next.day, label, rest) })
     const report = errandReport(game, next)
     if (report) setErrandReports((waiting) => [...waiting, report])
+    const clink = coinsHeard(label, next.player.gold - game.player.gold, parts)
+    if (clink) music.playCoins(clink)
   }
   /** Errands just done or failed, each waiting for the player to read its pop-up. */
   const [errandReports, setErrandReports] = useState<ErrandReport[]>([])

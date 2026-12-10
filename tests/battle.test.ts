@@ -454,3 +454,48 @@ describe('balance fixes', () => {
     expect(createGame(1).quietUntil).toBe(NEWCOMER_QUIET_DAYS)
   })
 })
+
+describe('boarding a sinking or outnumbered ship', () => {
+  it('a pirate shot to pieces as she boards sinks: she cannot carry the boarding', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const rng = createRng(seed)
+      const start = startBattle('sale-rover', rng)
+      // She is all but wrecked and coming over the side; we have more men and fire a full broadside.
+      const battle: Battle = {
+        ...start,
+        range: 'alongside',
+        intent: 'board',
+        enemy: { ...start.enemy, hull: 5 },
+      }
+      const ship = { ...createShip('caravel'), cannons: 10 }
+      const result = fightRound(
+        { battle, ship, crew: { sailors: 60 }, order: 'round', speed: 85 },
+        rng,
+      )
+      expect(result.battle.enemy.hull).toBe(0)
+      expect(result.battle.end).toBe('sunk')
+      expect(result.battle.log[0]?.boarding).toMatchObject({ by: 'them', carried: false })
+    }
+  })
+
+  it('a crew twice the size wins most boardings, even when caught at the guns', () => {
+    const rng = createRng(11)
+    let carried = 0
+    let tries = 0
+    for (let i = 0; i < 2000; i++) {
+      const start = startBattle('sale-rover', rng)
+      const battle: Battle = { ...start, range: 'alongside', intent: 'board' }
+      const ship = { ...createShip('caravel'), cannons: 0 }
+      const result = fightRound(
+        { battle, ship, crew: { sailors: 80 }, order: 'round', speed: 85 },
+        rng,
+      )
+      const boarding = result.battle.log[0]?.boarding
+      if (boarding?.by !== 'them' || boarding.slipped) continue
+      tries++
+      if (boarding.carried) carried++
+    }
+    expect(tries).toBeGreaterThan(0)
+    expect(carried / tries).toBeLessThan(0.25)
+  })
+})
