@@ -8,6 +8,7 @@ import {
   CONVOY_UNPAID_DAYS,
   DEFAULT_SELL_MARGIN,
   MAX_CONVOYS,
+  MAX_ROUTE_STOPS,
   type ConvoySkill,
 } from '../data/convoys.ts'
 import { SAILOR_WAGE } from '../data/crew.ts'
@@ -16,16 +17,29 @@ import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { setStock, unitPrice, type MarketState } from './market.ts'
+import { freeWarehouseSpace, warehouseCapacityIn, type Estate } from './production.ts'
 import { findSeaPath } from './navigation.ts'
 import { createRng } from './rng.ts'
 import { createShip, dailyUpkeep, tradeInValue, type OwnedShip, type Yard } from './shipyard.ts'
-import { TRADE_SPREAD, quoteBuy, quoteSell, type CargoLot, type Player } from './trade.ts'
+import {
+  TRADE_SPREAD,
+  addToLot,
+  quoteBuy,
+  quoteSell,
+  removeFromLot,
+  type CargoLot,
+  type Player,
+} from './trade.ts'
 import { courseFix, isCourseDone, sailCourse, startCourse, type Course } from './voyage.ts'
 
 /** What the captain does in one port of the route: buy one good, up to a price. */
 export type RouteStop = {
   port: PortId
   buy?: { good: GoodId; maxPrice: number }
+  /** Take all of this good from the player's own warehouse here, as far as the hold allows. */
+  load?: GoodId
+  /** Put all of this good into the player's own warehouse here instead of selling it. */
+  unload?: GoodId
 }
 
 /**
@@ -47,6 +61,10 @@ export type ConvoyLogEntry = {
   port?: PortId
   sold: readonly ConvoyDeal[]
   bought: readonly ConvoyDeal[]
+  /** Put into the player's warehouse here; ducats are what the goods had cost. */
+  stored?: readonly ConvoyDeal[]
+  /** Taken from the player's warehouse here. */
+  loaded?: readonly ConvoyDeal[]
   /** Ducats the sales brought over what the goods had cost, after the captain's share. */
   profit: number
   note?: ConvoyNote
@@ -246,7 +264,8 @@ export const setConvoyRoute = (
       const { route: _dropped, ...rest } = convoy
       return { ...rest, next: 0 }
     }
-    return { ...convoy, route, next: startIndex(convoy, route) }
+    const kept = { ...route, stops: route.stops.slice(0, MAX_ROUTE_STOPS) }
+    return { ...convoy, route: kept, next: startIndex(convoy, kept) }
   })
 
 /** A route between two ports, buying at the first only; the player fills in the rest. */
@@ -319,7 +338,65 @@ type Call = {
   convoy: Convoy
   market: MarketState
   player: Player
+  estate: Estate
   entry: ConvoyLogEntry
+}
+
+type Day = Omit<Call, 'entry'>
+
+/** Unloads one good into the warehouse here, as far as it has room; undefined if nothing moved. */
+const unloadAt = (
+  cargo: ConvoyCargo,
+  estate: Estate,
+  portId: PortId,
+  goodId: GoodId,
+): { cargo: ConvoyCargo; estate: Estate; deal: ConvoyDeal } | undefined => {
+  const warehouse = estate.warehouses[portId]
+  const lot = cargo[goodId]
+  if (!warehouse || !lot || lot.quantity === 0) return undefined
+  const room = freeWarehouseSpace(warehouse, warehouseCapacityIn(estate, portId))
+  const units = Math.min(room, lot.quantity)
+  if (units === 0) return undefined
+  const cost = units * lot.averageCost
+  return {
+    cargo: { ...cargo, [goodId]: removeFromLot(lot, units) },
+    estate: {
+      ...estate,
+      warehouses: {
+        ...estate.warehouses,
+        [portId]: { ...warehouse, [goodId]: addToLot(warehouse[goodId], units, cost) },
+      },
+    },
+    deal: { goodId, units, ducats: Math.round(cost) },
+  }
+}
+
+/** Loads one good from the warehouse here, as far as the hold has room. */
+const loadAt = (
+  cargo: ConvoyCargo,
+  estate: Estate,
+  portId: PortId,
+  goodId: GoodId,
+  hold: number,
+): { cargo: ConvoyCargo; estate: Estate; deal: ConvoyDeal } | undefined => {
+  const warehouse = estate.warehouses[portId]
+  if (!warehouse) return undefined
+  const stored = warehouse[goodId]
+  const units = Math.min(stored.quantity, hold - convoyLoad(cargo))
+  if (units <= 0) return undefined
+  const cost = units * stored.averageCost
+  const lot = cargo[goodId] ?? { quantity: 0, averageCost: 0 }
+  return {
+    cargo: { ...cargo, [goodId]: addToLot(lot, units, cost) },
+    estate: {
+      ...estate,
+      warehouses: {
+        ...estate.warehouses,
+        [portId]: { ...warehouse, [goodId]: removeFromLot(stored, units) },
+      },
+    },
+    deal: { goodId, units, ducats: Math.round(cost) },
+  }
 }
 
 /** The captain's business in port: sell what pays, then buy the port's good. */
@@ -328,19 +405,30 @@ const tradeAt = (
   stop: RouteStop,
   market: MarketState,
   player: Player,
+  estate: Estate,
   day: number,
 ): Call => {
   const portId = stop.port
   const skim = convoy.captain ? CONVOY_CAPTAINS[convoy.captain.skill].skim : 0
   const margin = convoy.route?.sellMargin ?? DEFAULT_SELL_MARGIN
+  const hold = SHIP_TYPES[convoy.ship.type].hold
   let cargo: ConvoyCargo = { ...convoy.cargo }
+  let nextEstate = estate
+  const stored: ConvoyDeal[] = []
+  const unloaded = stop.unload && unloadAt(cargo, nextEstate, portId, stop.unload)
+  if (unloaded) {
+    cargo = unloaded.cargo
+    nextEstate = unloaded.estate
+    stored.push(unloaded.deal)
+  }
+  const kept = new Set([stop.buy?.good, stop.load, stop.unload])
   let nextMarket = market
   let gold = player.gold
   let profit = 0
   const sold: ConvoyDeal[] = []
   for (const goodId of GOOD_IDS) {
     const lot = cargo[goodId]
-    if (!lot || lot.quantity === 0 || goodId === stop.buy?.good) continue
+    if (!lot || lot.quantity === 0 || kept.has(goodId)) continue
     const floor = (lot.averageCost * (1 + margin)) / (1 - skim)
     const units = unitsAbove(nextMarket, portId, goodId, lot.quantity, floor)
     if (units === 0) continue
@@ -354,11 +442,18 @@ const tradeAt = (
     cargo = { ...cargo, [goodId]: { quantity: left, averageCost: left > 0 ? lot.averageCost : 0 } }
     sold.push({ goodId, units, ducats: revenue - share })
   }
+  const loadedDeals: ConvoyDeal[] = []
+  const loaded = stop.load && loadAt(cargo, nextEstate, portId, stop.load, hold)
+  if (loaded) {
+    cargo = loaded.cargo
+    nextEstate = loaded.estate
+    loadedDeals.push(loaded.deal)
+  }
   const bought: ConvoyDeal[] = []
   let note: ConvoyNote | undefined
   if (stop.buy) {
     const { good, maxPrice } = stop.buy
-    const room = SHIP_TYPES[convoy.ship.type].hold - convoyLoad(cargo)
+    const room = hold - convoyLoad(cargo)
     let units = unitsBelow(nextMarket, portId, good, room, maxPrice / (1 + skim))
     const priceOf = (n: number): number =>
       Math.ceil(quoteBuy(nextMarket, portId, good, n) * (1 + skim))
@@ -381,7 +476,17 @@ const tradeAt = (
     convoy: { ...convoy, cargo, earned: convoy.earned + profit },
     market: nextMarket,
     player: { ...player, gold },
-    entry: { day, port: portId, sold, bought, profit, ...(note && { note }) },
+    estate: nextEstate,
+    entry: {
+      day,
+      port: portId,
+      sold,
+      bought,
+      profit,
+      ...(stored.length > 0 && { stored }),
+      ...(loadedDeals.length > 0 && { loaded: loadedDeals }),
+      ...(note && { note }),
+    },
   }
 }
 
@@ -424,31 +529,29 @@ export type ConvoysDay = {
   convoys: Convoys
   market: MarketState
   player: Player
+  estate: Estate
   /** Ships whose captain walked off unpaid today. */
   quit: string[]
 }
 
 /** One ship's day under her captain: lie in port, trade, or sail on and arrive. */
-const convoyDay = (
-  convoy: Convoy,
-  market: MarketState,
-  player: Player,
-  day: number,
-): Call | { convoy: Convoy; market: MarketState; player: Player } => {
+const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day => {
+  const same: Day = { ...world, convoy }
   const { route } = convoy
-  if (!convoy.captain || !route || route.stops.length < 2) return { convoy, market, player }
-  if (convoy.restDays > 0)
-    return { convoy: { ...convoy, restDays: convoy.restDays - 1 }, market, player }
+  if (!convoy.captain || !route || route.stops.length < 2) return same
+  if (convoy.restDays > 0) return { ...same, convoy: { ...convoy, restDays: convoy.restDays - 1 } }
   const stop = route.stops[convoy.next % route.stops.length]
-  if (!stop) return { convoy, market, player }
-  if (!convoy.course && convoy.port === stop.port) {
-    const call = tradeAt(convoy, stop, market, player, day)
+  if (!stop) return same
+  const call = (docked: Convoy): Day => {
+    const done = tradeAt(docked, stop, world.market, world.player, world.estate, day)
     const next = (convoy.next + 1) % route.stops.length
+    const { entry, ...rest } = done
     return {
-      ...call,
-      convoy: withLog({ ...call.convoy, next, restDays: CONVOY_PORT_DAYS }, call.entry),
+      ...rest,
+      convoy: withLog({ ...done.convoy, next, restDays: CONVOY_PORT_DAYS }, entry),
     }
   }
+  if (!convoy.course && convoy.port === stop.port) return call(convoy)
   const course =
     convoy.course ??
     (() => {
@@ -457,26 +560,19 @@ const convoyDay = (
     })()
   if (!course) {
     return {
+      ...same,
       convoy: withLog(convoy, { day, sold: [], bought: [], profit: 0, note: 'no-path' }),
-      market,
-      player,
     }
   }
   const sailed = sailCourse(course, convoySpeed(convoy))
   const at = courseFix(sailed).at
   if (!isCourseDone(sailed)) {
     const { port: _left, ...atSea } = convoy
-    return { convoy: { ...atSea, course: sailed, at }, market, player }
+    return { ...same, convoy: { ...atSea, course: sailed, at } }
   }
   // arrived: she trades the same day and lies a day to load
   const { course: _done, ...arrived } = convoy
-  const docked: Convoy = { ...arrived, at: PORT_POSITIONS[stop.port], port: stop.port }
-  const call = tradeAt(docked, stop, market, player, day)
-  const next = (convoy.next + 1) % route.stops.length
-  return {
-    ...call,
-    convoy: withLog({ ...call.convoy, next, restDays: CONVOY_PORT_DAYS }, call.entry),
-  }
+  return call({ ...arrived, at: PORT_POSITIONS[stop.port], port: stop.port })
 }
 
 /** A day for every convoy: pay its people, then let each captain about his business. */
@@ -484,21 +580,19 @@ export const runConvoys = (
   convoys: Convoys | undefined,
   market: MarketState,
   player: Player,
+  estate: Estate,
   day: number,
 ): ConvoysDay => {
-  let nextMarket = market
-  let nextPlayer = player
+  let world: Omit<Day, 'convoy'> = { market, player, estate }
   const quit: string[] = []
   const after = convoysOf(convoys).map((convoy) => {
-    const paid = payConvoy(convoy, nextPlayer, day)
-    nextPlayer = paid.player
+    const paid = payConvoy(convoy, world.player, day)
     if (convoy.captain && !paid.convoy.captain) quit.push(convoy.id)
-    const done = convoyDay(paid.convoy, nextMarket, nextPlayer, day)
-    nextMarket = done.market
-    nextPlayer = done.player
-    return done.convoy
+    const { convoy: done, ...rest } = convoyDay(paid.convoy, { ...world, player: paid.player }, day)
+    world = rest
+    return done
   })
-  return { convoys: after, market: nextMarket, player: nextPlayer, quit }
+  return { convoys: after, ...world, quit }
 }
 
 /** Ducats she made over the last `days` days, from her log and her daily cost. */

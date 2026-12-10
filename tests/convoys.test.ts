@@ -14,6 +14,7 @@ import {
   type Convoys,
 } from '../src/engine/convoys.ts'
 import { createMarket } from '../src/engine/market.ts'
+import { emptyCargo } from '../src/engine/trade.ts'
 import {
   buyConvoyShipHere,
   createGame,
@@ -106,7 +107,7 @@ describe('captains', () => {
     let player = { ...game.player, gold: 0 }
     let quit: string[] = []
     for (let day = 0; day < CONVOY_UNPAID_DAYS; day++) {
-      const result = runConvoys(convoys, game.market, player, 10 + day)
+      const result = runConvoys(convoys, game.market, player, game.estate, 10 + day)
       convoys = result.convoys
       player = result.player
       quit = result.quit
@@ -144,7 +145,7 @@ describe('sailing a route', () => {
     if (!convoy) throw new Error('no convoy')
     // grain bought dear: the cheap market in Gdansk will not pay the margin
     const loaded = [{ ...convoy, cargo: { wine: { quantity: 50, averageCost: 1000 } } }]
-    const result = runConvoys(loaded, createMarket(), game.player, 5)
+    const result = runConvoys(loaded, createMarket(), game.player, game.estate, 5)
     expect(result.convoys[0]?.cargo.wine?.quantity).toBe(50)
   })
 
@@ -167,5 +168,73 @@ describe('sailing a route', () => {
     if (!sold.ok) throw new Error(sold.error)
     expect(sold.convoys).toHaveLength(0)
     expect(sold.player.gold).toBeGreaterThan(game.player.gold)
+  })
+})
+
+describe('warehouses on the route', () => {
+  const stocked = (): GameState => {
+    const game = withConvoy()
+    const warehouse = emptyCargo()
+    return {
+      ...game,
+      estate: {
+        ...game.estate,
+        warehouses: {
+          gdansk: { ...warehouse, wood: { quantity: 80, averageCost: 5 } },
+          amsterdam: emptyCargo(),
+        },
+      },
+    }
+  }
+
+  it('takes a good from the warehouse and leaves another in one', () => {
+    let game = stocked()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    game = setConvoyRouteFor(game, convoy.id, {
+      stops: [
+        { port: 'gdansk', load: 'wood', buy: { good: 'grain', maxPrice: 8 } },
+        { port: 'amsterdam', unload: 'grain' },
+      ],
+      sellMargin: 0.1,
+    })
+    let loaded = false
+    for (let day = 0; day < 40; day++) {
+      game = passDay(game).state
+      if (game.convoys?.[0]?.log.some((entry) => entry.loaded)) loaded = true
+    }
+    expect(loaded).toBe(true)
+    expect(game.estate.warehouses.gdansk?.wood.quantity).toBeLessThan(80)
+    // the grain went into the Amsterdam warehouse instead of being sold
+    expect(game.estate.warehouses.amsterdam?.grain.quantity).toBeGreaterThan(0)
+  })
+
+  it('keeps at most four stops', () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const ports = ['gdansk', 'amsterdam', 'london', 'bergen', 'lubeck'] as const
+    const set = setConvoyRouteFor(game, convoy.id, {
+      stops: ports.map((port) => ({ port })),
+      sellMargin: 0.1,
+    })
+    expect(set.convoys?.[0]?.route?.stops).toHaveLength(4)
+  })
+
+  it('sails a round of three ports in order', () => {
+    let game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    game = setConvoyRouteFor(game, convoy.id, {
+      stops: [{ port: 'gdansk' }, { port: 'lubeck' }, { port: 'bergen' }],
+      sellMargin: 0.1,
+    })
+    const calls: string[] = []
+    for (let day = 0; day < 60; day++) {
+      game = passDay(game).state
+      const last = game.convoys?.[0]?.log.at(-1)
+      if (last?.port && last.day === game.day && calls.at(-1) !== last.port) calls.push(last.port)
+    }
+    expect(calls.slice(0, 4)).toEqual(['gdansk', 'lubeck', 'bergen', 'gdansk'])
   })
 })
