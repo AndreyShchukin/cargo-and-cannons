@@ -84,8 +84,8 @@ type TavernStewardProps = { game: GameState; portId: PortId; onHire: () => void 
 /** The steward looking for a post in this tavern today, for the tavern's tables. */
 export const TavernSteward = ({ game, portId, onHire }: TavernStewardProps) => {
   const candidate = stewardInTavern(portId, game.day)
-  if (!candidate) return null
-  const hired = stewardIn(game.estate, portId)
+  // Once a steward serves in this town, nobody else is looking for his post here.
+  if (!candidate || stewardIn(game.estate, portId)) return null
   const canManage = hasSomethingToManage(game.estate, portId)
   const advance = stewardAdvance(candidate.skill)
   return (
@@ -108,17 +108,15 @@ export const TavernSteward = ({ game, portId, onHire }: TavernStewardProps) => {
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-amber-900/20 pt-2">
-        {hired ? (
-          <p className="mr-auto text-sm text-stone-500">Тут уже служить {hired.name}.</p>
-        ) : !canManage ? (
+        {!canManage && (
           <p className="mr-auto text-sm text-stone-500">
             Йому нічим керувати: купи тут склад або дім.
           </p>
-        ) : null}
+        )}
         <button
           type="button"
           onClick={onHire}
-          disabled={hired !== undefined || !canManage || game.player.gold < advance}
+          disabled={!canManage || game.player.gold < advance}
           className={`${SEAL_BUTTON} flex items-center gap-2 whitespace-nowrap`}
         >
           Найняти <Coin /> {formatAmount(advance)}
