@@ -1,9 +1,19 @@
-import { RIGGING_FLOOR, SHIP_ARMS, VOLLEY_DAMAGE_PER_CANNON } from '../data/battle.ts'
+import {
+  BOARDING_SURPRISE,
+  REPAIR_HULL_SHARE,
+  REPAIR_RIGGING,
+  REPELLED_LOSS,
+  RIGGING_FLOOR,
+  SHIP_ARMS,
+  VOLLEY_DAMAGE_PER_CANNON,
+} from '../data/battle.ts'
 import { NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
 import {
   APART_DISTANCE,
   APART_SECONDS,
   BALL_HULL_SHARE,
+  BOARD_COOLDOWN,
+  BOARD_RANGE,
   BALL_SPEED,
   BALL_SPREAD,
   BATTLE_SECONDS,
@@ -11,11 +21,14 @@ import {
   BROADSIDE_ARC,
   CHAIN_HULL,
   CHAIN_RIGGING_PER_BALL,
+  FOE_BOARDS_AT,
   FOE_FIRE_RANGE,
   FOE_TACTICS,
   GRAPE_KILLS,
   GRAPE_SPREAD,
+  GRAPPLE_SECONDS,
   GUN_RANGE,
+  HULL_SOFT,
   HULL_PER_SAILOR,
   MEN_PER_GUN,
   NO_GO,
@@ -23,7 +36,9 @@ import {
   POINTS_OF_SAIL,
   RANGE_SPREAD,
   RELOAD_SECONDS,
+  REPAIR_SECONDS,
   RELOAD_SLOWEST,
+  RIGGING_SOFT,
   RIPPLE_SECONDS,
   SAIL_LEVELS,
   SHIP_BEAM,
@@ -37,7 +52,7 @@ import {
   type ShotKind,
 } from '../data/liveBattle.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
-import type { BattleEnd } from './battle.ts'
+import { NO_PROWESS, repairLimit, type BattleEnd, type Prowess } from './battle.ts'
 import { withRng, type Rng, type RngState } from './rng.ts'
 
 /**
@@ -115,8 +130,18 @@ export type LiveBattle = {
   /** Charges of powder and shot left aboard; each gun fired spends one. */
   chargesLeft: number
   chargesUsed: number
-  /** Our gunnery skill: multiplies what our balls do. */
-  gunnery: number
+  /** What the captain's fighting skills add: gunnery, boarding, escape, repair. */
+  prowess: Prowess
+  /** Crews locked hand to hand: who boarded, and seconds until the deck is carried or the boarders thrown back. */
+  grapple?: { by: 'us' | 'them'; left: number; surprised: boolean } | undefined
+  /** How the last boarding went, for the scene to tell. */
+  lastBoarding?: { by: 'us' | 'them'; carried: boolean; at: number }
+  /** Seconds before anyone tries to board again. */
+  boardWait: number
+  /** Seconds left of the carpenters' patch-up, if one is under way. */
+  repairing?: number | undefined
+  /** Patch-ups made this battle. */
+  repairs: number
   /** Sailors each side has lost. */
   lost: number
   killed: number
@@ -136,6 +161,10 @@ export type Helm = {
   fire?: Broadside
   /** Change the shot the gunners load. */
   shot?: ShotKind
+  /** Throw the grapnels and send the boarders across. */
+  board?: boolean
+  /** Set the carpenters to patch the hull and rigging. */
+  repair?: boolean
 }
 
 export type LiveSetup = {
@@ -146,7 +175,7 @@ export type LiveSetup = {
   /** The player's speed at sea today, miles a day: crew and navigator already counted. */
   speed: number
   charges?: number
-  gunnery?: number
+  prowess?: Prowess
   seed: RngState
 }
 
@@ -239,7 +268,9 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
     theirShot: 'round',
     chargesLeft: setup.charges ?? Infinity,
     chargesUsed: 0,
-    gunnery: setup.gunnery ?? 1,
+    prowess: setup.prowess ?? NO_PROWESS,
+    boardWait: 0,
+    repairs: 0,
     lost: 0,
     killed: 0,
     owed: { us: 0, them: 0 },
@@ -371,7 +402,14 @@ export const foeHelm = (battle: LiveBattle): Helm => {
   const running = isRunning(battle)
   let wanted: number
   if (running) wanted = runningHeading(them, toUs + Math.PI, battle.wind)
-  else if (d > standoff * 1.5) wanted = toUs
+  else if (d > standoff * 1.5 || (outnumbers(battle) && battle.boardWait === 0)) {
+    // Steer for where we will be: a boarder lays herself alongside.
+    const lead = Math.min(4, d / Math.max(20, them.speed))
+    wanted = bearingTo(them, {
+      x: us.x + Math.cos(us.heading) * us.speed * lead,
+      y: us.y + Math.sin(us.heading) * us.speed * lead,
+    })
+  }
   else {
     const left = toUs - Math.PI / 2
     const right = toUs + Math.PI / 2
@@ -400,15 +438,25 @@ export const foeHelm = (battle: LiveBattle): Helm => {
 }
 
 /** Turns, trims and moves one ship through `dt` seconds. */
-const sail = (ship: Vessel, helm: Helm, wind: number, dt: number): Vessel => {
+const sail = (
+  ship: Vessel,
+  helm: Helm,
+  wind: number,
+  dt: number,
+  /** Grappled to the other ship: she loses way fast and cannot steer. */
+  held = false,
+  /** The gun crews are busy elsewhere and the reload stands still. */
+  idleGuns = false,
+): Vessel => {
   const sails = clamp(Math.round(helm.sails ?? ship.sails), 0, SAIL_LEVELS.length - 1)
-  const rudder = clamp(helm.rudder, -1, 1)
+  const rudder = held ? 0 : clamp(helm.rudder, -1, 1)
   const fullSpeed = ship.top * SPEED_SCALE
   const way = fullSpeed > 0 ? clamp(ship.speed / fullSpeed, 0, 1) : 0
   const turn = rudder * TURN_RATE * DEG * (TURN_AT_REST + (1 - TURN_AT_REST) * way) * dt
   const heading = ship.heading + turn
-  const target = sailingSpeed({ ...ship, heading, sails }, wind)
-  const speed = ship.speed + (target - ship.speed) * Math.min(1, dt / SPEED_LAG)
+  const target = held ? 0 : sailingSpeed({ ...ship, heading, sails }, wind)
+  const lag = held ? SPEED_LAG / 4 : SPEED_LAG
+  const speed = ship.speed + (target - ship.speed) * Math.min(1, dt / lag)
   return {
     ...ship,
     sails,
@@ -417,10 +465,79 @@ const sail = (ship: Vessel, helm: Helm, wind: number, dt: number): Vessel => {
     speed,
     x: ship.x + Math.cos(heading) * speed * dt,
     y: ship.y + Math.sin(heading) * speed * dt,
-    reload: {
-      port: Math.max(0, ship.reload.port - dt),
-      starboard: Math.max(0, ship.reload.starboard - dt),
-    },
+    reload: idleGuns
+      ? ship.reload
+      : {
+          port: Math.max(0, ship.reload.port - dt),
+          starboard: Math.max(0, ship.reload.starboard - dt),
+        },
+  }
+}
+
+/** True when the ships lie close enough to throw grapnels and nobody is locked already. */
+export const canBoard = (battle: LiveBattle): boolean =>
+  !battle.grapple && battle.boardWait === 0 && distance(battle.us, battle.them) <= BOARD_RANGE
+
+/** A captain who outnumbers us enough, by her kind's boldness, sends her boarders across. */
+export const foeBoards = (battle: LiveBattle): boolean => canBoard(battle) && outnumbers(battle)
+
+/** Our ship is battered enough, and the foe's crew strong enough for her kind's boldness, to carry our deck. */
+const outnumbers = (battle: LiveBattle): boolean => {
+  if (isRunning(battle)) return false
+  const { us } = battle
+  const softened = us.hull < us.maxHull * HULL_SOFT[battle.kind] || us.rigging < RIGGING_SOFT
+  if (!softened) return false
+  const ours = battle.us.sailors * battle.prowess.boarding
+  return battle.them.sailors ** 2 >= FOE_BOARDS_AT[battle.kind] * ours ** 2
+}
+
+/** Patch-ups still allowed this battle. */
+export const repairsLeft = (battle: LiveBattle): number =>
+  Math.max(0, repairLimit(battle.prowess) - battle.repairs)
+
+/** True when the carpenters can start a patch-up now. */
+export const canRepair = (battle: LiveBattle): boolean =>
+  !battle.grapple &&
+  battle.repairing === undefined &&
+  repairsLeft(battle) > 0 &&
+  (battle.us.hull < battle.us.maxHull || battle.us.rigging < 1)
+
+/** Seconds out of gunshot the player needs to get clean away: a slippery captain needs fewer. */
+export const apartNeeded = (battle: LiveBattle): number =>
+  APART_SECONDS * Math.max(0.4, 1 - battle.prowess.escape)
+
+type Melee = { us: Vessel; them: Vessel; lost: number; killed: number; end?: BattleEnd }
+
+/**
+ * The boarders and defenders fight it out: strength goes as the square of the
+ * men (a crew twice the size wins about four times in five), better for
+ * boarders who catch the enemy at the guns. Thrown back, the boarders leave a
+ * quarter of their number behind.
+ */
+const melee = (battle: LiveBattle, by: 'us' | 'them', surprised: boolean, rng: Rng): Melee => {
+  const { us, them } = battle
+  const attackers = by === 'us' ? us.sailors * battle.prowess.boarding : them.sailors
+  const defenders = by === 'us' ? them.sailors : us.sailors * battle.prowess.boarding
+  const strength = attackers ** 2 * (surprised ? BOARDING_SURPRISE : 1)
+  const total = strength + defenders ** 2
+  const carried = total > 0 && rng() < strength / total
+  const ourMen = us.sailors
+  const theirMen = them.sailors
+  // Both sides bleed: the losers far more.
+  const ourLoss = Math.min(
+    ourMen,
+    Math.ceil(ourMen * ((by === 'us') === carried ? 0.1 : REPELLED_LOSS)),
+  )
+  const theirLoss = Math.min(
+    theirMen,
+    Math.ceil(theirMen * ((by === 'them') === carried ? 0.1 : REPELLED_LOSS)),
+  )
+  return {
+    us: { ...us, sailors: us.sailors - ourLoss },
+    them: { ...them, sailors: them.sailors - theirLoss },
+    lost: ourLoss,
+    killed: theirLoss,
+    ...(carried && { end: by === 'us' ? 'captured' : 'beaten' }),
   }
 }
 
@@ -520,7 +637,7 @@ const endOf = (battle: LiveBattle): BattleEnd | undefined => {
   if (them.hull <= 0) return 'sunk'
   if (them.sailors <= 0) return 'captured'
   if (us.hull <= 1 || us.sailors <= 0) return 'beaten'
-  if (distance(us, them) > PARTING_DISTANCE || battle.apartFor >= APART_SECONDS)
+  if (distance(us, them) > PARTING_DISTANCE || battle.apartFor >= apartNeeded(battle))
     return battle.ourAttack || isBroken(battle) ? 'withdrew' : 'escaped'
   if (battle.time >= BATTLE_SECONDS) return 'withdrew'
   return undefined
@@ -535,16 +652,65 @@ export const stepLive = (battle: LiveBattle, helm: Helm, dt: number): LiveBattle
 
 const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBattle => {
   const time = battle.time + dt
-  const theirHelm = foeHelm(battle)
-  let us = sail(battle.us, helm, battle.wind, dt)
-  let them = sail(battle.them, theirHelm, battle.wind, dt)
+  const held = battle.grapple !== undefined
+  const theirHelm: Helm = held ? { rudder: 0 } : foeHelm(battle)
+  let us = sail(battle.us, helm, battle.wind, dt, held, battle.repairing !== undefined)
+  let them = sail(battle.them, theirHelm, battle.wind, dt, held)
   const balls: Ball[] = []
   const flashes: Flash[] = battle.flashes.filter((flash) => time - flash.born < FLASH_SECONDS)
-  let { chargesLeft, chargesUsed } = battle
+  let { chargesLeft, chargesUsed, lost, killed } = battle
+  let grapple = battle.grapple
+  let lastBoarding = battle.lastBoarding
+  let boardWait = Math.max(0, battle.boardWait - dt)
+  let boardEnd: BattleEnd | undefined
+  let { repairing, repairs } = battle
+
+  // The carpenters at work: a share of the hull and rigging mended over the patch-up.
+  if (repairing !== undefined) {
+    const share = Math.min(dt, repairing) / REPAIR_SECONDS
+    us = {
+      ...us,
+      hull: Math.min(
+        us.maxHull,
+        us.hull + us.maxHull * REPAIR_HULL_SHARE * battle.prowess.repair * share,
+      ),
+      rigging: Math.min(1, us.rigging + REPAIR_RIGGING * battle.prowess.repair * share),
+    }
+    repairing = repairing - dt > 0 ? repairing - dt : undefined
+  } else if (helm.repair && canRepair(battle)) {
+    repairing = REPAIR_SECONDS
+    repairs += 1
+  }
+
+  // Grapnels away: ours when the captain calls it, theirs when they outnumber us.
+  if (grapple) {
+    const left = grapple.left - dt
+    if (left > 0) grapple = { ...grapple, left }
+    else {
+      const fought = melee({ ...battle, us, them }, grapple.by, grapple.surprised, rng)
+      us = fought.us
+      them = fought.them
+      lost += fought.lost
+      killed += fought.killed
+      boardEnd = fought.end
+      lastBoarding = { by: grapple.by, carried: fought.end !== undefined, at: time }
+      grapple = undefined
+      boardWait = BOARD_COOLDOWN
+    }
+  } else if (helm.board && canBoard(battle)) {
+    const atTheGuns = them.reload.port > 0 || them.reload.starboard > 0
+    grapple = { by: 'us', left: GRAPPLE_SECONDS, surprised: atTheGuns }
+    repairing = undefined
+  } else if (foeBoards(battle)) {
+    const atTheGuns = us.reload.port > 0 || us.reload.starboard > 0 || repairing !== undefined
+    grapple = { by: 'them', left: GRAPPLE_SECONDS, surprised: atTheGuns }
+    repairing = undefined
+  }
+  const gunsQuiet = grapple !== undefined
 
   const shot = helm.shot ?? battle.shot
-  const ourDamage = BASE_BALL * battle.gunnery
-  if (helm.fire && us.reload[helm.fire] === 0) {
+  const ourDamage = BASE_BALL * battle.prowess.gunnery
+  if (helm.fire && !gunsQuiet && repairing === undefined && us.reload[helm.fire] === 0) {
     const guns = Math.min(gunsOn(us.cannons, helm.fire), Math.max(0, chargesLeft))
     if (guns > 0) {
       balls.push(...broadside(us, helm.fire, them, guns, ourDamage, 'us', shot, rng))
@@ -554,7 +720,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       flashes.push(...smokeOf(us, helm.fire, time))
     }
   }
-  if (theirHelm.fire) {
+  if (theirHelm.fire && !gunsQuiet) {
     const side = theirHelm.fire
     const theirShot = theirHelm.shot ?? 'round'
     const guns = gunsOn(them.cannons, side)
@@ -563,7 +729,6 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     flashes.push(...smokeOf(them, side, time))
   }
 
-  let { lost, killed } = battle
   const owed = { ...battle.owed }
   const flying: Ball[] = []
   for (const ball of [...battle.balls, ...balls]) {
@@ -611,9 +776,14 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     lost,
     killed,
     owed,
+    boardWait,
+    repairs,
+    grapple,
+    repairing,
+    ...(lastBoarding && { lastBoarding }),
     apartFor: distance(us, them) > APART_DISTANCE ? battle.apartFor + dt : 0,
   }
-  const end = endOf(next)
+  const end = boardEnd ?? endOf(next)
   return end ? { ...next, end } : next
 }
 

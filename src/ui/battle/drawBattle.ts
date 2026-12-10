@@ -93,6 +93,7 @@ export const drawBattle = (
   drawShip(ctx, battle.them, looks.theirs, battle.wind)
   ctx.globalAlpha = 1
   drawShip(ctx, battle.us, looks.ours, battle.wind)
+  if (battle.grapple) drawGrapnels(ctx, battle)
   drawBalls(ctx, battle)
   drawFlashes(ctx, battle)
   ctx.restore()
@@ -364,6 +365,33 @@ const drawShip = (
     }
   }
   ctx.restore()
+}
+
+/** Grapnel lines between the hulls and the smoke of muskets while the crews fight it out. */
+const drawGrapnels = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void => {
+  const { us, them } = battle
+  ctx.strokeStyle = 'rgba(40, 26, 12, 0.85)'
+  ctx.lineWidth = 1.2
+  ctx.beginPath()
+  for (const share of [-0.3, 0, 0.3]) {
+    const ax = us.x + Math.cos(us.heading) * us.length * share
+    const ay = us.y + Math.sin(us.heading) * us.length * share
+    const bx = them.x + Math.cos(them.heading) * them.length * share
+    const by = them.y + Math.sin(them.heading) * them.length * share
+    ctx.moveTo(ax, ay)
+    ctx.quadraticCurveTo((ax + bx) / 2 + 4, (ay + by) / 2 + 4, bx, by)
+  }
+  ctx.stroke()
+  const mx = (us.x + them.x) / 2
+  const my = (us.y + them.y) / 2
+  for (let i = 0; i < 5; i++) {
+    const t = (battle.time * 1.7 + i * 0.37) % 1
+    const a = i * 2.1 + battle.time
+    ctx.fillStyle = `rgba(232, 226, 210, ${0.55 * (1 - t)})`
+    ctx.beginPath()
+    ctx.arc(mx + Math.cos(a) * 14, my + Math.sin(a) * 10, 3 + t * 9, 0, Math.PI * 2)
+    ctx.fill()
+  }
 }
 
 const drawBalls = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void => {

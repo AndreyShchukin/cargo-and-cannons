@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { NPCS } from '../../data/fleet.ts'
-import { SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
+import { REPAIR_SECONDS, SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
 import type { Side } from '../../engine/battle.ts'
 import {
   BROADSIDES,
   gunsOn,
+  apartNeeded,
+  canBoard,
+  canRepair,
   inArc,
+  isRunning,
   reachOf,
+  repairsLeft,
   reloadTime,
   startLive,
   stepLive,
@@ -18,7 +23,7 @@ import {
 import type { LiveOutcome } from '../../state/game.ts'
 import { formatAmount } from '../format.ts'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
-import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { drawBattle, followCamera, type Camera } from './drawBattle.ts'
 
 type LiveBattleSceneProps = {
@@ -57,7 +62,28 @@ type Hud = {
   reload: Record<Broadside, number>
   aimed: Record<Broadside, boolean>
   guns: Record<Broadside, number>
+  /** Seconds until each broadside is loaded, ours and theirs; undefined for a side with no guns. */
+  ourSeconds: Record<Broadside, number | undefined>
+  theirSeconds: Record<Broadside, number | undefined>
+  canBoard: boolean
+  grapple?: 'us' | 'them' | undefined
+  /** How the last boarding went, while it is still news. */
+  boarding?: { by: 'us' | 'them'; carried: boolean } | undefined
+  canRepair: boolean
+  repairsLeft: number
+  /** Share of the patch-up still to go, while the carpenters work. */
+  repairing?: number | undefined
+  /** Seconds the ships have been out of gunshot, and how many it takes to part. */
+  apart: number
+  apartNeeded: number
+  foeRunning: boolean
 }
+
+/** Seconds a piece of news stays up on the screen. */
+const NEWS_SECONDS = 3
+
+const secondsOf = (ship: LiveBattle['us'], side: Broadside): number | undefined =>
+  gunsOn(ship.cannons, side) > 0 ? ship.reload[side] : undefined
 
 const hudOf = (battle: LiveBattle): Hud => {
   const { us, them } = battle
@@ -87,6 +113,20 @@ const hudOf = (battle: LiveBattle): Hud => {
       port: Math.min(gunsOn(us.cannons, 'port'), battle.chargesLeft),
       starboard: Math.min(gunsOn(us.cannons, 'starboard'), battle.chargesLeft),
     },
+    ourSeconds: { port: secondsOf(us, 'port'), starboard: secondsOf(us, 'starboard') },
+    theirSeconds: { port: secondsOf(them, 'port'), starboard: secondsOf(them, 'starboard') },
+    canBoard: canBoard(battle),
+    grapple: battle.grapple?.by,
+    boarding:
+      battle.lastBoarding && battle.time - battle.lastBoarding.at < NEWS_SECONDS
+        ? battle.lastBoarding
+        : undefined,
+    canRepair: canRepair(battle),
+    repairsLeft: repairsLeft(battle),
+    repairing: battle.repairing === undefined ? undefined : battle.repairing / REPAIR_SECONDS,
+    apart: battle.apartFor,
+    apartNeeded: apartNeeded(battle),
+    foeRunning: isRunning(battle),
   }
 }
 
@@ -124,6 +164,8 @@ const KEYS_UP = ['ArrowUp', 'w', 'W', 'ц', 'Ц']
 const KEYS_DOWN = ['ArrowDown', 's', 'S', 'і', 'І']
 const KEYS_PORT = ['q', 'Q', 'й', 'Й']
 const KEYS_STARBOARD = ['e', 'E', 'у', 'У']
+const KEYS_BOARD = ['b', 'B', 'и', 'И']
+const KEYS_REPAIR = ['r', 'R', 'к', 'К']
 const KEYS_SHOT: Record<string, ShotKind> = { '1': 'round', '2': 'chain', '3': 'grape' }
 
 /**
@@ -136,7 +178,13 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
   const [first] = useState(() => startLive(setup))
   const battleRef = useRef<LiveBattle>(first)
   const cameraRef = useRef<Camera | undefined>(undefined)
-  const helmRef = useRef({ left: false, right: false, fire: undefined as Broadside | undefined })
+  const helmRef = useRef({
+    left: false,
+    right: false,
+    fire: undefined as Broadside | undefined,
+    board: false,
+    repair: false,
+  })
   const shotRef = useRef<ShotKind>(first.shot)
   const sailsRef = useRef(first.us.sails)
   const finishedRef = useRef(false)
@@ -181,10 +229,14 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
             sails: sailsRef.current,
             shot: shotRef.current,
             ...(helm.fire && { fire: helm.fire }),
+            ...(helm.board && { board: true }),
+            ...(helm.repair && { repair: true }),
           },
           STEP,
         )
         helm.fire = undefined
+        helm.board = false
+        helm.repair = false
         if (battle.end && endedAt === undefined) endedAt = battle.time
         if (battle.end) {
           // The sea runs on a little after the end so the last shots land and smoke clears.
@@ -234,6 +286,14 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
     helmRef.current.fire = side
   }, [])
 
+  const board = useCallback(() => {
+    helmRef.current.board = true
+  }, [])
+
+  const repair = useCallback(() => {
+    helmRef.current.repair = true
+  }, [])
+
   const load = useCallback((shot: ShotKind) => {
     shotRef.current = shot
     setHud((hud) => ({ ...hud, shot }))
@@ -252,6 +312,8 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
       } else if (KEYS_PORT.includes(key)) fire('port')
       else if (KEYS_STARBOARD.includes(key)) fire('starboard')
       else if (KEYS_SHOT[key]) load(KEYS_SHOT[key])
+      else if (KEYS_BOARD.includes(key)) board()
+      else if (KEYS_REPAIR.includes(key)) repair()
       else if (key === 'Escape' || key === ' ') {
         if (!event.repeat) {
           setStarted(true)
@@ -270,7 +332,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [changeSails, fire, load, setPause])
+  }, [board, changeSails, fire, load, repair, setPause])
 
   const hold = (which: 'left' | 'right') => ({
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
@@ -302,6 +364,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
           maxHull={hud.maxHull}
           sailors={hud.sailors}
           rigging={hud.rigging}
+          reload={hud.ourSeconds}
           extra={Number.isFinite(hud.charges) ? `Заряди ${formatAmount(hud.charges)}` : undefined}
         />
         <div className="pointer-events-auto flex flex-col items-center gap-2">
@@ -324,6 +387,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
           maxHull={hud.theirMaxHull}
           sailors={hud.theirSailors}
           rigging={hud.theirRigging}
+          reload={hud.theirSeconds}
           shot={hud.theirShot}
           isFoe
         />
@@ -341,6 +405,12 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
             </ControlButton>
           </div>
         </div>
+        <RepairButton
+          canRepair={hud.canRepair}
+          left={hud.repairsLeft}
+          working={hud.repairing}
+          onRepair={repair}
+        />
         <div className="flex flex-col items-center gap-2">
           <ShotPicker shot={hud.shot} onPick={load} />
           <div className="flex gap-2">
@@ -349,6 +419,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
                 key={side}
                 side={side}
                 reload={hud.reload[side]}
+                seconds={hud.ourSeconds[side]}
                 aimed={hud.aimed[side]}
                 guns={hud.guns[side]}
                 onFire={() => fire(side)}
@@ -356,6 +427,23 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
             ))}
           </div>
         </div>
+      </div>
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+9.5rem)] flex flex-col items-center gap-2 px-2 sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+8.5rem)]">
+        <Banner hud={hud} />
+        {hud.canBoard && (
+          <button
+            type="button"
+            onPointerDown={(event) => {
+              event.preventDefault()
+              board()
+            }}
+            className={`${SEAL_BUTTON} pointer-events-auto flex items-center gap-2 rounded-full border-2 border-amber-200 px-5 py-3 text-lg shadow-lg shadow-black/40`}
+          >
+            <BoardIcon />
+            На абордаж!
+          </button>
+        )}
       </div>
 
       {paused && (
@@ -381,7 +469,19 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
                 <b>Ядра</b> б’ють корпус і летять найдалі. <b>Книпелі</b> рвуть вітрила, і ворог
                 сповільнюється. <b>Картеч</b> косить команду, але лише зблизька.
               </li>
-              <li>Потопи ворога або відірвися від нього, щоб закінчити бій.</li>
+              <li>
+                <b>Абордаж</b>: підійди впритул і тисни «На абордаж!». Перемагає більша команда,
+                особливо коли ворог саме перезаряджає гармати. Ворог теж може кинутися на абордаж,
+                коли тебе потріпає.
+              </li>
+              <li>
+                <b>Латати</b>: теслярі кілька секунд латають корпус і вітрила, гармати тим часом
+                мовчать. Лише кілька разів за бій.
+              </li>
+              <li>
+                Потопи ворога, візьми його на абордаж або відірвися: протримайся поза пострілом,
+                поки не скінчиться відлік.
+              </li>
               <li className="hidden text-stone-500 sm:list-item">
                 Клавіші: ← → або A D кермо, ↑ ↓ або W S вітрила, Q і E залпи, 1 2 3 ядра, пробіл
                 пауза.
@@ -416,6 +516,8 @@ type ShipPanelProps = {
   extra?: string | undefined
   /** The shot the foe has loaded, shown beside her name. */
   shot?: ShotKind
+  /** Seconds until each broadside is loaded again. */
+  reload: Record<Broadside, number | undefined>
   isFoe?: boolean
 }
 
@@ -427,6 +529,7 @@ const ShipPanel = ({
   rigging,
   extra,
   shot,
+  reload,
   isFoe,
 }: ShipPanelProps) => (
   <div
@@ -454,6 +557,7 @@ const ShipPanel = ({
       <span className="whitespace-nowrap">Корпус {formatAmount(Math.round(hull))}</span>
       <span className="whitespace-nowrap">Команда {sailors}</span>
       <span className="whitespace-nowrap">Вітрила {Math.round(rigging * 100)}%</span>
+      <ReloadLine reload={reload} />
       {extra && <span className="whitespace-nowrap">{extra}</span>}
     </p>
   </div>
@@ -532,6 +636,8 @@ const SailControl = ({ level, onChange }: SailControlProps) => (
 
 type FireButtonProps = {
   side: Broadside
+  /** Seconds until loaded. */
+  seconds: number | undefined
   /** Share of the reload still to go: 0 when the guns are ready. */
   reload: number
   aimed: boolean
@@ -539,7 +645,7 @@ type FireButtonProps = {
   onFire: () => void
 }
 
-const FireButton = ({ side, reload, aimed, guns, onFire }: FireButtonProps) => {
+const FireButton = ({ side, seconds, reload, aimed, guns, onFire }: FireButtonProps) => {
   const ready = reload === 0 && guns > 0
   const done = Math.round((1 - reload) * 360)
   return (
@@ -566,7 +672,11 @@ const FireButton = ({ side, reload, aimed, guns, onFire }: FireButtonProps) => {
             }
       }
     >
-      <CannonIcon flip={side === 'port'} />
+      {ready || !seconds ? (
+        <CannonIcon flip={side === 'port'} />
+      ) : (
+        <span className="font-sans text-xl font-semibold tabular-nums">{Math.ceil(seconds)}</span>
+      )}
       <span className="absolute -bottom-1 rounded-full bg-[#f4e9cc] px-1.5 font-sans text-[11px] font-semibold text-stone-800 tabular-nums">
         {guns}
       </span>
@@ -688,3 +798,91 @@ const ShotIcon = ({ kind, small }: { kind: ShotKind; small?: boolean }) => (
     )}
   </svg>
 )
+
+/** What is happening that the captain must know: a boarding, its outcome, or ships drawing apart. */
+const Banner = ({ hud }: { hud: Hud }) => {
+  const text = bannerText(hud)
+  if (!text) return null
+  return (
+    <p
+      className={`${PARCHMENT_CARD} rounded-full px-4 py-1.5 text-center text-sm font-semibold text-stone-900`}
+      role="status"
+    >
+      {text}
+    </p>
+  )
+}
+
+const bannerText = (hud: Hud): string | undefined => {
+  if (hud.grapple === 'us') return 'Абордаж! Твої люди б’ються на їхній палубі…'
+  if (hud.grapple === 'them') return 'Вони йдуть на абордаж! Б’ємося на палубі…'
+  if (hud.boarding && !hud.boarding.carried)
+    return hud.boarding.by === 'us' ? 'Твоїх абордажників відкинули' : 'Абордаж відбито!'
+  if (hud.repairing !== undefined) return 'Теслярі латають пробоїни…'
+  if (hud.apart > 1) {
+    const left = Math.max(0, Math.ceil(hud.apartNeeded - hud.apart))
+    return hud.foeRunning ? `Ворог відривається: ${left} с` : `Відриваєшся: ${left} с`
+  }
+  return undefined
+}
+
+type RepairButtonProps = {
+  canRepair: boolean
+  left: number
+  working: number | undefined
+  onRepair: () => void
+}
+
+/** Sets the carpenters to work; shows how many patch-ups are left and how far along this one is. */
+const RepairButton = ({ canRepair, left, working, onRepair }: RepairButtonProps) => {
+  const done = working === undefined ? 0 : Math.round((1 - working) * 360)
+  return (
+    <button
+      type="button"
+      onClick={onRepair}
+      disabled={!canRepair}
+      aria-label={`Латати пробоїни, лишилося ${left}`}
+      title="Латати (R)"
+      className="relative mb-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-amber-950/60 bg-[#f4e9cc]/90 text-stone-800 shadow-lg shadow-black/30 active:scale-95 disabled:opacity-45"
+      style={
+        working === undefined
+          ? undefined
+          : {
+              backgroundImage: `conic-gradient(rgba(122,74,34,0.45) ${done}deg, transparent ${done}deg)`,
+            }
+      }
+    >
+      <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
+        <path d="M14 4 l6 6 l-3 3 l-6 -6 Z" fill="currentColor" />
+        <path d="M12 9 L4 17 l3 3 l8 -8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      </svg>
+      <span className="absolute -bottom-1 rounded-full bg-[#f4e9cc] px-1.5 font-sans text-[11px] font-semibold text-stone-800 tabular-nums">
+        {left}
+      </span>
+    </button>
+  )
+}
+
+const BoardIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
+    <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M5 19 L17 7 M15 5 L19 9" />
+      <path d="M19 19 L7 7 M9 5 L5 9" />
+    </g>
+  </svg>
+)
+
+/** Both broadsides in one line: «◀ 5 с · ✓ ▶», port on the left as on the screen. */
+const ReloadLine = ({ reload }: { reload: Record<Broadside, number | undefined> }) => {
+  const mark = (side: Broadside) => {
+    const seconds = reload[side]
+    if (seconds === undefined) return <span className="text-stone-400">—</span>
+    if (seconds === 0) return <span className={`font-semibold ${GAIN_TEXT}`}>✓</span>
+    return <span>{Math.ceil(seconds)} с</span>
+  }
+  return (
+    <span className="whitespace-nowrap" title="Перезарядка лівого і правого борту">
+      ◀ {mark('port')} · {mark('starboard')} ▶
+    </span>
+  )
+}

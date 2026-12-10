@@ -1662,7 +1662,7 @@ export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): Encoun
   const { battle } = encounter
   if (!battle || battle.end) return { ok: false, error: 'not-fighting' }
   const maxHull = SHIP_TYPES[state.ship.type].hull
-  const hull = Math.round(Math.min(state.ship.hull, Math.max(1, outcome.hull)))
+  const hull = Math.round(Math.min(maxHull, Math.max(1, outcome.hull)))
   const sailors = Math.max(0, Math.min(state.crew.sailors, Math.round(outcome.sailors)))
   const { intent: _spent, hint: _read, ...settled } = battle
   return concludeRound(state, encounter, {

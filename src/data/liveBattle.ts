@@ -119,3 +119,31 @@ export const FOE_TACTICS = {
 
 /** Degrees off the wind no captain tries to steer: she would lose all way. */
 export const NO_GO = 48
+
+/** Ships this close (centre to centre, yards) can throw grapnels and board. */
+export const BOARD_RANGE = 80
+
+/** Seconds the crews fight hand to hand before one side carries the deck. */
+export const GRAPPLE_SECONDS = 2.5
+
+/** After a boarding is beaten off, neither side tries again for this long. */
+export const BOARD_COOLDOWN = 12
+
+/** How much stronger (by men squared) a foe must be before she tries to board: pirates are bold, merchants timid. */
+export const FOE_BOARDS_AT = { pirate: 1.1, trader: 2.5, navy: 1.4 } as const satisfies Record<
+  'pirate' | 'trader' | 'navy',
+  number
+>
+
+/**
+ * A foe softens us up with her guns first: she tries to board only once our
+ * hull is below this share, or our rigging torn below RIGGING_SOFT.
+ */
+export const HULL_SOFT = { pirate: 0.75, trader: 0.4, navy: 0.5 } as const satisfies Record<
+  'pirate' | 'trader' | 'navy',
+  number
+>
+export const RIGGING_SOFT = 0.6
+
+/** Seconds a patch-up takes; the guns stand idle meanwhile. */
+export const REPAIR_SECONDS = 8
