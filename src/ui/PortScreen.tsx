@@ -1,4 +1,5 @@
 import type { ConvoyActions } from './ConvoyPanel.tsx'
+import { SoundToggle } from './SoundToggle.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORTS, type PortId } from '../data/ports.ts'
@@ -340,6 +341,7 @@ const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => 
             <StandingBadge standing={standingWith(game.reputation, stateId)} />
           </p>
         </div>
+        <SoundToggle className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 text-stone-700 hover:bg-amber-100" />
         <dl className="flex gap-2 font-sans text-sm sm:text-base">
           <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
             <Coin className="h-5 w-5" />

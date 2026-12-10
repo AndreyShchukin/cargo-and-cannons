@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { music } from '../audio/music.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
 import { browserStorage, loadGame } from '../state/save.ts'
 import { StartScreen } from './StartScreen.tsx'
@@ -17,6 +18,10 @@ const CURSORS = {
 export const App = () => {
   const [saved] = useState(() => loadGame(browserStorage()))
   const [game, setGame] = useState<GameState | undefined>(undefined)
+  // The start screen gets a harbour tune; it begins with the first tap.
+  useEffect(() => {
+    if (!game) music.setMood('port')
+  }, [game])
   if (!game)
     return (
       <StartScreen
@@ -59,6 +64,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     convoy,
   } = useGame(initial)
   const portId = dockedPort(game)
+  useEffect(() => music.setMood(portId ? 'port' : 'sea'), [portId])
 
   return (
     <main className="themed-cursors fixed inset-0 overflow-hidden bg-stone-900" style={CURSORS}>

@@ -1,4 +1,5 @@
 import type { ConvoySighting } from './fleetView.ts'
+import { SoundToggle } from '../SoundToggle.tsx'
 import { flipStyle, pose } from './shipPose.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { PLAYER_LOOK, SHIP_SCALE } from '../ships/shipLooks.ts'
@@ -346,6 +347,7 @@ const ZoomControls = ({ onZoomIn, onZoomOut, onReset, canReset }: ZoomControlsPr
     >
       ⤢
     </button>
+    <SoundToggle className={`${CONTROL_STYLE} mt-2`} />
   </div>
 )
 

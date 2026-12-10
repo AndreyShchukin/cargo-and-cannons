@@ -1,0 +1,192 @@
+/**
+ * Background music: calm tunes in harbour, dances at sea, one track at a time
+ * and never the same twice in a row. The tracks are rendered by
+ * scripts/build-music.ts into public/music.
+ *
+ * Browsers only let a page make sound after the player has touched it, so
+ * the music waits for the first tap or key. The mute choice is remembered.
+ */
+
+export type Mood = 'port' | 'sea'
+
+export type Track = { file: string; title: string; mood: Mood }
+
+export const TRACKS: readonly Track[] = [
+  { file: 'greensleeves', title: 'Greensleeves', mood: 'port' },
+  { file: 'romanesca', title: 'Павана на романеску', mood: 'port' },
+  { file: 'folia', title: 'Фолія', mood: 'sea' },
+  { file: 'passamezzo-antico', title: 'Гальярда на пассамеццо антіко', mood: 'sea' },
+  { file: 'passamezzo-moderno', title: 'Танець на пассамеццо модерно', mood: 'sea' },
+]
+
+export const MUTE_KEY = 'cargo-and-cannons/muted'
+
+/** Quiet enough to talk over: music sits under the game, not on top of it. */
+export const MUSIC_VOLUME = 0.35
+
+const FADE_MS = 1500
+/** Silence between two tracks, like players turning a page. */
+const GAP_MS = 3000
+
+/** The next track for the mood, never the one that just played (when there is a choice). */
+export const pickTrack = (mood: Mood, last: string | undefined, random: () => number): Track => {
+  const fitting = TRACKS.filter((t) => t.mood === mood)
+  const fresh = fitting.filter((t) => t.file !== last)
+  const pool = fresh.length > 0 ? fresh : fitting
+  return pool[Math.floor(random() * pool.length)] ?? pool[0]!
+}
+
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
+
+export const readMuted = (storage: Storage | undefined): boolean => {
+  try {
+    return storage?.getItem(MUTE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+const writeMuted = (storage: Storage | undefined, muted: boolean) => {
+  try {
+    storage?.setItem(MUTE_KEY, muted ? '1' : '0')
+  } catch {
+    // A locked-down browser forgets the choice; the music still obeys it now.
+  }
+}
+
+const storageOrUndefined = (): Storage | undefined => {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage
+  } catch {
+    return undefined
+  }
+}
+
+type Listener = () => void
+
+/** The one music player of the page. */
+const createMusic = () => {
+  const storage = storageOrUndefined()
+  const listeners = new Set<Listener>()
+  let muted = readMuted(storage)
+  let mood: Mood | undefined
+  let unlocked = false
+  let audio: HTMLAudioElement | undefined
+  let playing: Track | undefined
+  let fadeTimer: ReturnType<typeof setInterval> | undefined
+  let gapTimer: ReturnType<typeof setTimeout> | undefined
+
+  const element = (): HTMLAudioElement => {
+    if (audio) return audio
+    audio = new Audio()
+    audio.preload = 'auto'
+    audio.volume = MUSIC_VOLUME
+    audio.addEventListener('ended', () => {
+      gapTimer = setTimeout(startNext, GAP_MS)
+    })
+    return audio
+  }
+
+  const stopFade = () => {
+    if (fadeTimer !== undefined) clearInterval(fadeTimer)
+    fadeTimer = undefined
+  }
+
+  const fadeOut = (then: () => void) => {
+    const player = element()
+    stopFade()
+    if (player.paused) return then()
+    const step = MUSIC_VOLUME / (FADE_MS / 50)
+    fadeTimer = setInterval(() => {
+      player.volume = Math.max(0, player.volume - step)
+      if (player.volume > 0) return
+      stopFade()
+      player.pause()
+      then()
+    }, 50)
+  }
+
+  const canPlay = () => unlocked && !muted && mood !== undefined && !document.hidden
+
+  function startNext() {
+    if (gapTimer !== undefined) clearTimeout(gapTimer)
+    gapTimer = undefined
+    if (!canPlay() || !mood) return
+    const track = pickTrack(mood, playing?.file, Math.random)
+    const player = element()
+    playing = track
+    player.src = `${import.meta.env.BASE_URL}music/${track.file}.mp3`
+    player.volume = MUSIC_VOLUME
+    player.play().catch(() => {
+      // Refused (no tap yet on this browser): the next tap tries again.
+    })
+  }
+
+  const resume = () => {
+    if (!canPlay()) return
+    const player = element()
+    if (!playing || playing.mood !== mood) return startNext()
+    if (player.ended) return
+    stopFade()
+    player.volume = MUSIC_VOLUME
+    player.play().catch(() => {})
+  }
+
+  const unlock = () => {
+    if (unlocked) return
+    unlocked = true
+    window.removeEventListener('pointerdown', unlock, true)
+    window.removeEventListener('keydown', unlock, true)
+    // Called inside the tap itself, which is what Safari needs to allow sound later.
+    if (muted) {
+      const player = element()
+      player.muted = true
+      player.play().then(
+        () => {
+          player.pause()
+          player.muted = false
+        },
+        () => (player.muted = false),
+      )
+      return
+    }
+    resume()
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', unlock, true)
+    window.addEventListener('keydown', unlock, true)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) audio?.pause()
+      else resume()
+    })
+  }
+
+  return {
+    isMuted: () => muted,
+    subscribe: (listener: Listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    toggleMuted: () => {
+      muted = !muted
+      writeMuted(storage, muted)
+      listeners.forEach((l) => l())
+      if (muted) fadeOut(() => {})
+      else resume()
+    },
+    /** Harbour or open sea; a change fades the old tune out and starts a fitting one. */
+    setMood: (next: Mood | undefined) => {
+      if (next === mood) return
+      mood = next
+      if (!unlocked || muted) return
+      if (!next) return fadeOut(() => {})
+      if (playing?.mood === next && audio && !audio.paused) return
+      fadeOut(startNext)
+    },
+  }
+}
+
+export const music = createMusic()
