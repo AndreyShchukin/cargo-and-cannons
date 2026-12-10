@@ -1,3 +1,4 @@
+import { TavernConvoyCaptain, type ConvoyActions } from './ConvoyPanel.tsx'
 import { SHORTAGE_NAMES, shortagesNow } from '../engine/towns.ts'
 import type { ReactNode } from 'react'
 import { OFFICERS, type OfficerRole } from '../data/crew.ts'
@@ -47,6 +48,7 @@ type TavernPanelProps = {
   onSupplyErrand: (id: string) => void
   crewActions: CrewActions
   stewardActions: StewardActions
+  convoyActions: ConvoyActions
 }
 
 /** Foreign sailors at their tables: buy them a round and hear what goods cost back home. */
@@ -59,6 +61,7 @@ export const TavernPanel = ({
   onSupplyErrand,
   crewActions,
   stewardActions,
+  convoyActions,
 }: TavernPanelProps) => (
   <section className="flex flex-col gap-3 font-sans">
     <p className="font-serif text-stone-700 italic">
@@ -67,6 +70,7 @@ export const TavernPanel = ({
     </p>
     <TownGossip game={game} />
     <CrewCard game={game} portId={portId} actions={crewActions} />
+    <TavernConvoyCaptain game={game} portId={portId} onHire={convoyActions.hire} />
     <TavernSteward game={game} portId={portId} onHire={stewardActions.hire} />
     <MagistrateCard game={game} portId={portId} onTake={onTakeErrand} onSupply={onSupplyErrand} />
     <PassengersCard game={game} portId={portId} onBoard={onBoardPassengers} />

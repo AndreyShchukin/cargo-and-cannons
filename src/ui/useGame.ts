@@ -106,6 +106,14 @@ import {
   type BankHereError,
   tributeFor,
 } from '../state/game.ts'
+import {
+  buyConvoyShipHere,
+  hireConvoyCaptainHere,
+  sellConvoyShipHere,
+  setConvoyRouteFor,
+  type ConvoyOutcome,
+} from '../state/game.ts'
+import type { ConvoyError, ConvoyRoute } from '../engine/convoys.ts'
 import type { BankError } from '../engine/bank.ts'
 import { daysToDue, loanDue } from '../engine/bank.ts'
 import type { Seizure } from '../engine/debt.ts'
@@ -209,7 +217,9 @@ const dayParts = (day: {
   fares?: readonly FarePaid[] | undefined
   delivered?: readonly ErrandResult[] | undefined
   lapsed?: readonly ErrandResult[] | undefined
+  convoyIncome?: number | undefined
 }): Part[] => [
+  ...(day.convoyIncome ? [['Конвої', day.convoyIncome] as const] : []),
   ...(day.fares
     ? [['Пасажири: плата', day.fares.reduce((sum, each) => sum + each.paid, 0)] as const]
     : []),
@@ -230,6 +240,17 @@ const describeFares = (fares: readonly FarePaid[] | undefined): string => {
     late ? ', менше, бо запізнились' : ''
   }.`
 }
+
+const CONVOY_ERROR_TEXT = {
+  'too-many': 'Більше двох конвоїв не втримати.',
+  'not-in-stock': 'Цього корабля вже немає на верфі.',
+  'not-enough-gold': 'Не вистачає грошей.',
+  'no-ship-here': 'Тут немає твого корабля без капітана.',
+  'nobody-here': 'Сьогодні тут нікого немає.',
+  'has-captain': 'У корабля вже є капітан.',
+  'cargo-aboard': 'Спершу хай капітан продасть вантаж.',
+  'at-sea': 'Це можна лише в порту.',
+} as const satisfies Record<ConvoyError | 'at-sea', string>
 
 const SHIPYARD_ERROR_TEXT = {
   'not-sold-here': 'Ця верф такого корабля не будує.',
@@ -777,8 +798,9 @@ export const useGame = (initial: GameState) => {
   }
 
   const nextDay = () => {
-    const { state, made, seized, lapsed, rebuilt, stewardsQuit, townChanges } = passDay(game)
-    setGame(state, DAY_COSTS, dayParts({ seized, lapsed }))
+    const { state, made, seized, lapsed, rebuilt, stewardsQuit, townChanges, convoyIncome } =
+      passDay(game)
+    setGame(state, DAY_COSTS, dayParts({ seized, lapsed, convoyIncome }))
     if (seized) {
       setNotice({ tone: 'loss', text: describeSeizure(seized) })
       return
@@ -841,6 +863,36 @@ export const useGame = (initial: GameState) => {
       ),
     setToBank: (toBank: boolean) =>
       setGame(manageHere(game, (estate, portId) => setSendToBank(estate, portId, toBank))),
+  }
+
+  const applyConvoy = (outcome: ConvoyOutcome, success: string, label: string) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: CONVOY_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state, label)
+    setNotice({ tone: 'info', text: success })
+  }
+
+  const convoy = {
+    buyShip: (type: ShipTypeId) =>
+      applyConvoy(
+        buyConvoyShipHere(game, type, ''),
+        `${SHIP_TYPES[type].name} чекає в гавані. Найми їй капітана в таверні.`,
+        'Верф: корабель для конвою',
+      ),
+    hire: () =>
+      applyConvoy(
+        hireConvoyCaptainHere(game),
+        'Капітан прийняв корабель. Дай йому маршрут: значок конвоїв угорі на мапі.',
+        'Конвой: аванс капітану',
+      ),
+    setRoute: (id: string, route: ConvoyRoute | undefined) => {
+      setGame(setConvoyRouteFor(game, id, route))
+      setNotice({ tone: 'info', text: 'Наказ відіслано капітанові.' })
+    },
+    sell: (id: string) =>
+      applyConvoy(sellConvoyShipHere(game, id), 'Корабель продано верфі.', 'Верф: продаж корабля'),
   }
 
   const bank = {
@@ -931,6 +983,7 @@ export const useGame = (initial: GameState) => {
       fares,
       delivered,
       lapsed,
+      convoyIncome,
     } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (event) setSeaEvent(event)
@@ -951,7 +1004,7 @@ export const useGame = (initial: GameState) => {
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
-    setGame(state, DAY_COSTS, dayParts({ seized, fares, delivered, lapsed }))
+    setGame(state, DAY_COSTS, dayParts({ seized, fares, delivered, lapsed, convoyIncome }))
     if (!arrived) return
     reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
       ...(delivered && { delivered }),
@@ -1100,6 +1153,7 @@ export const useGame = (initial: GameState) => {
     crew,
     bank,
     steward,
+    convoy,
     learnSkill,
     sea: {
       dayFraction,

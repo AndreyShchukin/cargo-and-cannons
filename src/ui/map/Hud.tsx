@@ -1,3 +1,4 @@
+import { convoysOf } from '../../engine/convoys.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
@@ -29,6 +30,7 @@ import {
   PennantIcon,
   SailorIcon,
   ScalesIcon,
+  FleetIcon,
 } from './HudIcons.tsx'
 
 type HudProps = {
@@ -43,6 +45,8 @@ type HudProps = {
   onToggleLedger: () => void
   isCrewOpen: boolean
   onToggleCrew: () => void
+  isConvoysOpen: boolean
+  onToggleConvoys: () => void
   onOpenPort: () => void
   clock: Clock
   /** Hour of the day, 0–24. */
@@ -79,6 +83,8 @@ export const Hud = ({
   onToggleLedger,
   isCrewOpen,
   onToggleCrew,
+  isConvoysOpen,
+  onToggleConvoys,
   onOpenPort,
   clock,
   hour,
@@ -238,6 +244,16 @@ export const Hud = ({
             game.crew[role] ? <OfficerMark key={role} role={role} /> : null,
           )}
         </Figure>
+        {convoysOf(game.convoys).length > 0 && (
+          <Figure
+            icon={<FleetIcon />}
+            title={`Конвої: ${convoysOf(game.convoys).length}. Натисни, щоб побачити їхні маршрути`}
+            onClick={onToggleConvoys}
+            isOpen={isConvoysOpen}
+          >
+            {convoysOf(game.convoys).length}
+          </Figure>
+        )}
         {isWanted(game) && (
           <Figure icon={<PennantIcon />} title={wantedText} onClick={() => showNote(wantedText)}>
             <span className={LOSS_TEXT}>{game.wantedUntil - game.day}</span>

@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest'
+import { CONVOY_UNPAID_DAYS, MAX_CONVOYS } from '../src/data/convoys.ts'
+import { SHIP_TYPES } from '../src/data/ships.ts'
+import {
+  buyConvoyShip,
+  convoyCaptainInTavern,
+  convoyLoad,
+  hireConvoyCaptain,
+  idleConvoyIn,
+  runConvoys,
+  sellConvoyShip,
+  setConvoyRoute,
+  type ConvoyRoute,
+  type Convoys,
+} from '../src/engine/convoys.ts'
+import { createMarket } from '../src/engine/market.ts'
+import {
+  buyConvoyShipHere,
+  createGame,
+  hireConvoyCaptainHere,
+  passDay,
+  setConvoyRouteFor,
+  type GameState,
+} from '../src/state/game.ts'
+
+const rich = (game: GameState, gold = 100_000): GameState => ({
+  ...game,
+  player: { ...game.player, gold },
+  quietUntil: 1e9,
+  yards: { ...game.yards, gdansk: { ...game.yards.gdansk, stock: ['flyboat', 'hulk', 'flyboat'] } },
+})
+
+const route: ConvoyRoute = {
+  stops: [
+    { port: 'gdansk', buy: { good: 'grain', maxPrice: 8 } },
+    { port: 'amsterdam', buy: { good: 'cloth', maxPrice: 26 } },
+  ],
+  sellMargin: 0.1,
+}
+
+const withConvoy = (): GameState => {
+  const game = rich(createGame(3, { startPort: 'gdansk' }))
+  const bought = buyConvoyShipHere(game, 'flyboat', 'Чайка')
+  if (!bought.ok) throw new Error(bought.error)
+  const hired = hireConvoyCaptainHere(bought.state)
+  if (!hired.ok) throw new Error(hired.error)
+  const convoy = hired.state.convoys?.[0]
+  if (!convoy) throw new Error('no convoy')
+  return setConvoyRouteFor(hired.state, convoy.id, route)
+}
+
+describe('buying a convoy ship', () => {
+  it('takes a ship off the yard at full price and leaves her waiting in port', () => {
+    const game = rich(createGame(3, { startPort: 'gdansk' }))
+    const result = buyConvoyShip({
+      convoys: undefined,
+      player: game.player,
+      yard: game.yards.gdansk,
+      portId: 'gdansk',
+      type: 'flyboat',
+      name: 'Чайка',
+      day: 1,
+    })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.player.gold).toBe(game.player.gold - SHIP_TYPES.flyboat.price)
+    expect(result.yard.stock).toHaveLength(2)
+    expect(idleConvoyIn(result.convoys, 'gdansk')?.name).toBe('Чайка')
+  })
+
+  it('allows only so many convoys', () => {
+    let game = rich(createGame(3, { startPort: 'gdansk' }))
+    for (let i = 0; i < MAX_CONVOYS; i++) {
+      const bought = buyConvoyShipHere(game, i === 0 ? 'flyboat' : 'hulk', '')
+      if (!bought.ok) throw new Error(bought.error)
+      game = bought.state
+    }
+    const third = buyConvoyShipHere(game, 'flyboat', '')
+    expect(third.ok).toBe(false)
+  })
+})
+
+describe('captains', () => {
+  it('the same tavern seats the same captain on the same day', () => {
+    expect(convoyCaptainInTavern('gdansk', 5)).toEqual(convoyCaptainInTavern('gdansk', 5))
+  })
+
+  it('a captain takes the idle ship and signs on her least crew', () => {
+    const game = rich(createGame(3, { startPort: 'gdansk' }))
+    const bought = buyConvoyShipHere(game, 'flyboat', 'Чайка')
+    if (!bought.ok) throw new Error(bought.error)
+    const hired = hireConvoyCaptain(bought.state.convoys, bought.state.player, 'gdansk', 1)
+    if (!hired.ok) throw new Error(hired.error)
+    expect(hired.convoy.captain).toBeDefined()
+    expect(hired.convoy.sailors).toBe(SHIP_TYPES.flyboat.crew.min)
+    expect(hired.player.gold).toBeLessThan(bought.state.player.gold)
+  })
+
+  it('nobody to hire for without an idle ship here', () => {
+    const game = rich(createGame(3, { startPort: 'gdansk' }))
+    expect(hireConvoyCaptain(undefined, game.player, 'gdansk', 1).ok).toBe(false)
+  })
+
+  it('walks off after days unpaid', () => {
+    const game = withConvoy()
+    let convoys: Convoys | undefined = game.convoys
+    let player = { ...game.player, gold: 0 }
+    let quit: string[] = []
+    for (let day = 0; day < CONVOY_UNPAID_DAYS; day++) {
+      const result = runConvoys(convoys, game.market, player, 10 + day)
+      convoys = result.convoys
+      player = result.player
+      quit = result.quit
+    }
+    expect(quit).toHaveLength(1)
+    expect(convoys?.[0]?.captain).toBeUndefined()
+  })
+})
+
+describe('sailing a route', () => {
+  it('buys at the first stop, sails, sells at the second and brings money in', () => {
+    let game = withConvoy()
+    const start = game.player.gold
+    let sawCargo = false
+    let sold = false
+    for (let day = 0; day < 60; day++) {
+      game = passDay(game).state
+      const convoy = game.convoys?.[0]
+      if (convoy && convoyLoad(convoy.cargo) > 0) sawCargo = true
+      if (convoy?.log.some((entry) => entry.sold.length > 0)) sold = true
+    }
+    expect(sawCargo).toBe(true)
+    expect(sold).toBe(true)
+    expect(game.convoys?.[0]?.earned).toBeGreaterThan(0)
+    // the player's own ship costs too, so compare against a game without a convoy
+    let plain = rich(createGame(3, { startPort: 'gdansk' }))
+    plain = { ...plain, player: { ...plain.player, gold: start } }
+    for (let day = 0; day < 60; day++) plain = passDay(plain).state
+    expect(game.player.gold).toBeGreaterThan(plain.player.gold)
+  })
+
+  it('sells only above the margin over what it paid', () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    // grain bought dear: the cheap market in Gdansk will not pay the margin
+    const loaded = [{ ...convoy, cargo: { wine: { quantity: 50, averageCost: 1000 } } }]
+    const result = runConvoys(loaded, createMarket(), game.player, 5)
+    expect(result.convoys[0]?.cargo.wine?.quantity).toBe(50)
+  })
+
+  it('a new route starts from the port she lies in', () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const turned = setConvoyRoute(game.convoys, convoy.id, {
+      ...route,
+      stops: [...route.stops].reverse(),
+    })
+    expect(turned[0]?.next).toBe(1)
+  })
+
+  it('an emptied ship can be sold back to the yard where she lies', () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const sold = sellConvoyShip(game.convoys, game.player, convoy.id, 'gdansk')
+    if (!sold.ok) throw new Error(sold.error)
+    expect(sold.convoys).toHaveLength(0)
+    expect(sold.player.gold).toBeGreaterThan(game.player.gold)
+  })
+})

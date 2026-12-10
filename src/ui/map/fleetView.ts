@@ -1,3 +1,4 @@
+import { convoySpeed, convoysOf, type Convoys } from '../../engine/convoys.ts'
 import { NPCS, type NpcId, type NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { isInPort, type Fleet, type NpcShip } from '../../engine/fleet.ts'
@@ -59,3 +60,28 @@ const accusative = (name: string): string => name.replace(/^шебека/, 'ше
 /** The news of a sea fight, as a line in the log. */
 export const battleNews = ({ winner, loser }: SeaBattle): string =>
   `Морський бій на обрії: ${NPCS[winner].name} розбиває ${accusative(NPCS[loser].name)}.`
+
+/** One of the player's convoy ships as drawn on the map this frame. */
+export type ConvoySighting = {
+  id: string
+  name: string
+  type: ShipTypeId
+  at: MapPoint
+  heading: number
+}
+
+/** The player's convoy ships at sea, gliding along their courses; those in port are not drawn. */
+export const convoySightings = (
+  convoys: Convoys | undefined,
+  dayFraction: number,
+): ConvoySighting[] =>
+  convoysOf(convoys).flatMap((convoy) => {
+    const { course } = convoy
+    if (!course) return []
+    const sailed = Math.min(course.path.distance, course.sailed + dayFraction * convoySpeed(convoy))
+    const here = project(fixAlong(course.path, Math.max(0, sailed)).at)
+    const behind = project(fixAlong(course.path, Math.max(0, sailed - 2)).at)
+    const heading =
+      here.x === behind.x && here.y === behind.y ? RESTING_HEADING : mapHeading(behind, here)
+    return [{ id: convoy.id, name: convoy.name, type: convoy.ship.type, at: here, heading }]
+  })

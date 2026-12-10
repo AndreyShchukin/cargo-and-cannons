@@ -1,3 +1,7 @@
+import type { ConvoySighting } from './fleetView.ts'
+import { flipStyle, pose } from './shipPose.ts'
+import { ShipFigure } from '../ships/shipFigure.tsx'
+import { PLAYER_LOOK, SHIP_SCALE } from '../ships/shipLooks.ts'
 import type { TownClass } from '../../engine/towns.ts'
 import basemapUrl from '../../assets/basemap.webp'
 import { COASTLINE_PATH } from '../../data/coastline.ts'
@@ -64,6 +68,8 @@ type SeaMapProps = {
   townClasses?: Partial<Record<PortId, TownClass>>
   /** Other ships in sight. */
   npcs?: readonly NpcSighting[]
+  /** The player's own convoy ships at sea, always shown wherever they are. */
+  convoys?: readonly ConvoySighting[]
   npcLabel?: (id: NpcId) => string
   renderNpcTooltip?: (id: NpcId) => ReactNode
   /** Clicking another ship: offer to give chase. */
@@ -93,6 +99,7 @@ export const SeaMap = ({
   workshopPortIds = [],
   townClasses = {},
   npcs = [],
+  convoys = [],
   npcLabel = (id) => id,
   renderNpcTooltip,
   onPickNpc,
@@ -183,6 +190,9 @@ export const SeaMap = ({
             />
           )}
           {mark && <DestinationMark at={mark} />}
+          {convoys.map((convoy) => (
+            <ConvoyShipMarker key={convoy.id} {...convoy} />
+          ))}
           {/* other ships under the ports, so a tap near a port always reaches the port */}
           {npcs.map(({ id, kind, type, at, heading }) => (
             <NpcShipMarker
@@ -403,6 +413,26 @@ const PortMarker = (props: PortMarkerProps) => {
         strokeWidth={isSelected ? 2.5 : 1.5}
       />
       <MapText label={portLabel(portId)} bold={isSelected || isCurrent} clickable />
+    </g>
+  )
+}
+
+/** One of the player's convoy ships: the player's colours, small, and only a picture. */
+const ConvoyShipMarker = ({ name, type, at, heading }: ConvoySighting) => {
+  const { facing, tilt } = pose(heading)
+  const scale = 0.5 * SHIP_SCALE[type]
+  return (
+    <g
+      transform={`translate(${at.x} ${at.y}) rotate(${tilt}) scale(${scale})`}
+      pointerEvents="none"
+    >
+      <title>«{name}»</title>
+      <ellipse cx="0" cy="2.4" rx="15" ry="2.2" fill={MAP_INK.brown} opacity="0.2" />
+      <g className="map-ship-rock">
+        <g style={flipStyle(facing)}>
+          <ShipFigure type={type} look={PLAYER_LOOK} />
+        </g>
+      </g>
     </g>
   )
 }

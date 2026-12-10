@@ -56,6 +56,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     crew,
     bank,
     steward,
+    convoy,
   } = useGame(initial)
   const portId = dockedPort(game)
 
@@ -68,6 +69,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
         onEnterPort={sea.openPort}
         onLearnSkill={learnSkill}
         onDismissOfficer={crew.dismissOfficer}
+        convoyActions={convoy}
       />
       {sea.isPortShown && portId && (
         <PortScreen
@@ -92,6 +94,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
           crewActions={crew}
           bankActions={bank}
           stewardActions={steward}
+          convoyActions={convoy}
+          onBuyConvoyShip={convoy.buyShip}
           onBuyShip={shipyard.buy}
           onOrderShip={shipyard.order}
           onCollectShip={shipyard.collect}
