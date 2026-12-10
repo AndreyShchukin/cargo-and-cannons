@@ -55,7 +55,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
           sailors: game.crew.sailors,
           speed: game.shipSpeed,
           charges: chargesOf(game.stores, game.ship.cannons),
-          gunnery: prowessOf(game.career).gunnery,
+          prowess: prowessOf(game.career),
           seed: game.rngState,
         }}
         opening={openingOf(encounter)}

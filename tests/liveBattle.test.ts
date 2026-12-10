@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { GUN_RANGE, BATTLE_SECONDS } from '../src/data/liveBattle.ts'
 import { startBattle } from '../src/engine/battle.ts'
 import {
+  canBoard,
+  repairsLeft,
   foeHelm,
   foeShot,
   gunsOn,
@@ -141,11 +143,74 @@ describe('how each kind of captain fights', () => {
   })
 })
 
+describe('boarding', () => {
+  const alongside = (sailors: number, foe: LiveSetup['foe'] = 'anna'): LiveBattle =>
+    placed(startLive({ ...SETUP, foe, sailors, ourAttack: true }), 0, 40)
+
+  it('is offered only when the ships lie close', () => {
+    expect(canBoard(alongside(30))).toBe(true)
+    expect(canBoard(placed(startLive(SETUP), 0, 200))).toBe(false)
+  })
+
+  it('locks the ships together, then the bigger crew usually carries the deck', () => {
+    let carried = 0
+    for (let seed = 0; seed < 20; seed++) {
+      const start = { ...alongside(60), rngState: seed }
+      const grappled = stepLive(start, { rudder: 0, board: true }, 1 / 60)
+      expect(grappled.grapple?.by).toBe('us')
+      const done = run(grappled, 3)
+      if (done.end === 'captured') carried++
+      else expect(done.lastBoarding?.carried).toBe(false)
+    }
+    expect(carried).toBeGreaterThan(14)
+  })
+
+  it('thrown back, the boarders lose men and must wait to try again', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const start = { ...alongside(5), rngState: seed }
+      const done = run(stepLive(start, { rudder: 0, board: true }, 1 / 60), 3)
+      if (done.end) continue
+      expect(done.us.sailors).toBeLessThan(5)
+      expect(canBoard(done)).toBe(false)
+      return
+    }
+    throw new Error('every tiny boarding party carried the deck')
+  })
+
+  it('a pirate who outnumbers a battered ship boards her', () => {
+    const battle = placed(startLive({ ...SETUP, foe: 'algiers-corsair', sailors: 20 }), 0, 50)
+    const battered = { ...battle, us: { ...battle.us, hull: 40 } }
+    expect(stepLive(battered, { rudder: 0 }, 1 / 60).grapple?.by).toBe('them')
+    // A ship still sound is shot at first.
+    expect(stepLive(battle, { rudder: 0 }, 1 / 60).grapple).toBeUndefined()
+  })
+})
+
+describe('patching up', () => {
+  it('mends the hull while the guns stand idle, a limited number of times', () => {
+    const battle = placed(startLive(SETUP), 0, 700)
+    const hurt = {
+      ...battle,
+      us: { ...battle.us, hull: 50, rigging: 0.5, reload: { port: 3, starboard: 0 } },
+    }
+    const started = stepLive(hurt, { rudder: 0, repair: true }, 1 / 60)
+    expect(started.repairing).toBeGreaterThan(0)
+    const busy = stepLive(started, { rudder: 0, fire: 'starboard' }, 1 / 60)
+    expect(busy.chargesUsed).toBe(0)
+    expect(busy.us.reload.port).toBe(started.us.reload.port)
+    const done = run(started, 9)
+    expect(done.repairing).toBeUndefined()
+    expect(done.us.hull).toBeGreaterThan(55)
+    expect(done.us.rigging).toBeGreaterThan(0.6)
+    expect(repairsLeft(done)).toBe(1)
+  })
+})
+
 describe('how a battle ends', () => {
   it('a foe left to fight a ship lying still wins in the end', () => {
     const battle = run(startLive({ ...SETUP, foe: 'dunkirker', seed: 3 }), BATTLE_SECONDS, 0)
+    // Shot to pieces or boarded once battered: beaten either way.
     expect(battle.end).toBe('beaten')
-    expect(battle.us.hull).toBe(1)
   })
 
   it('sailing clear of a pirate is an escape; of a chased merchant, a prize lost', () => {
