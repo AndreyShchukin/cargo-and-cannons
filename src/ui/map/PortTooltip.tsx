@@ -4,7 +4,13 @@ import { PORTS, type PortId } from '../../data/ports.ts'
 import { PORT_STATE, STATES } from '../../data/states.ts'
 import { workshopsIn } from '../../data/workshops.ts'
 import { buyCost, sellRevenue, type PortStocks } from '../../engine/market.ts'
-import { dailyOutput, daysOfInputLeft, ownsWorkshop, warehouseIn } from '../../engine/production.ts'
+import {
+  dailyOutput,
+  daysOfInputLeft,
+  ownedWorkshop,
+  ownsWorkshop,
+  warehouseIn,
+} from '../../engine/production.ts'
 import { dockedPort, planVoyage, termsIn, toPort, type GameState } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice, formatSignedDucats } from '../format.ts'
 import { Coin, GoodIcon } from '../GoodIcon.tsx'
@@ -189,7 +195,9 @@ const OrderLine = ({ game, portId }: PortTooltipProps) => {
 const WorkshopLines = ({ game, portId }: PortTooltipProps) => {
   const warehouse = warehouseIn(game.estate, portId)
   if (!warehouse) return null
-  const owned = workshopsIn(portId).filter((workshop) => ownsWorkshop(game.estate, workshop.id))
+  const owned = workshopsIn(portId)
+    .filter((workshop) => ownsWorkshop(game.estate, workshop.id))
+    .map((workshop) => ownedWorkshop(game.estate, workshop.id))
   const stored = GOOD_IDS.filter((goodId) => warehouse[goodId].quantity > 0)
   return (
     <Section title="Твоє господарство">

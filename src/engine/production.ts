@@ -4,8 +4,11 @@ import {
   MAX_WAREHOUSE_LEVEL,
   WAREHOUSE_CAPACITY,
   WAREHOUSE_UPKEEP_PER_LEVEL,
+  MAX_WORKSHOP_LEVEL,
   WORKSHOP_IDS,
   warehouseLevel,
+  workshopAtLevel,
+  workshopLevel,
   WORKSHOPS,
   type Workshop,
   type WorkshopId,
@@ -33,7 +36,18 @@ export type Estate = {
    * level 1, so saves from before levels existed need no change.
    */
   warehouseLevels?: Partial<Record<PortId, number>>
+  /** How far each workshop has been rebuilt; missing means level 1. */
+  workshopLevels?: Partial<Record<WorkshopId, number>>
+  /** Workshops being rebuilt, and the day the builders finish. */
+  rebuilding?: Partial<Record<WorkshopId, number>>
 }
+
+export type UpgradeWorkshopError =
+  | 'wrong-port'
+  | 'not-owned'
+  | 'max-level'
+  | 'already-rebuilding'
+  | 'not-enough-gold'
 
 export type WarehouseError = 'already-owned' | 'no-warehouse' | 'max-level' | 'not-enough-gold'
 
@@ -74,6 +88,76 @@ export const ownsWorkshop = (estate: Estate, workshopId: WorkshopId): boolean =>
 
 export const warehouseIn = (estate: Estate, portId: PortId): Cargo | undefined =>
   estate.warehouses[portId]
+
+/** The level of one of the player's workshops; 0 when it isn't theirs. */
+export const workshopLevelOf = (estate: Estate, workshopId: WorkshopId): number =>
+  ownsWorkshop(estate, workshopId) ? (estate.workshopLevels?.[workshopId] ?? 1) : 0
+
+/** The player's workshop as it works now, at the level it has been rebuilt to. */
+export const ownedWorkshop = (estate: Estate, workshopId: WorkshopId): Workshop =>
+  workshopAtLevel(workshopId, Math.max(1, workshopLevelOf(estate, workshopId)))
+
+/** The day the rebuilding of this workshop ends, while it is going on. */
+export const rebuildDoneDay = (estate: Estate, workshopId: WorkshopId): number | undefined =>
+  estate.rebuilding?.[workshopId]
+
+/** What the next rebuilding costs, or undefined at the top level. */
+export const nextWorkshopLevel = (estate: Estate, workshopId: WorkshopId) => {
+  const level = workshopLevelOf(estate, workshopId)
+  return level === 0 || level >= MAX_WORKSHOP_LEVEL ? undefined : workshopLevel(level + 1)
+}
+
+type UpgradeOrder = {
+  estate: Estate
+  player: Player
+  portId: PortId
+  workshopId: WorkshopId
+  /** Today, to know when the builders finish. */
+  day: number
+}
+
+const upgradeError = (order: UpgradeOrder): UpgradeWorkshopError | undefined => {
+  const { estate, player, portId, workshopId } = order
+  if (WORKSHOPS[workshopId].portId !== portId) return 'wrong-port'
+  if (!ownsWorkshop(estate, workshopId)) return 'not-owned'
+  if (rebuildDoneDay(estate, workshopId) !== undefined) return 'already-rebuilding'
+  const next = nextWorkshopLevel(estate, workshopId)
+  if (!next) return 'max-level'
+  if (next.price > player.gold) return 'not-enough-gold'
+  return undefined
+}
+
+/** Pays the builders; the workshop reaches its next level when they finish. */
+export const upgradeWorkshop = (order: UpgradeOrder): EstateResult<UpgradeWorkshopError> => {
+  const error = upgradeError(order)
+  if (error) return { ok: false, error }
+  const { estate, player, workshopId, day } = order
+  const next = nextWorkshopLevel(estate, workshopId) ?? workshopLevel(1)
+  return {
+    ok: true,
+    estate: { ...estate, rebuilding: { ...estate.rebuilding, [workshopId]: day + next.buildDays } },
+    player: { ...player, gold: player.gold - next.price },
+  }
+}
+
+/** Workshops whose builders are done by this day go up a level; returns which. */
+export const finishRebuilding = (
+  estate: Estate,
+  day: number,
+): { estate: Estate; finished: WorkshopId[] } => {
+  const finished = WORKSHOP_IDS.filter((id) => {
+    const done = estate.rebuilding?.[id]
+    return done !== undefined && done <= day
+  })
+  if (finished.length === 0) return { estate, finished }
+  const rebuilding = { ...estate.rebuilding }
+  const workshopLevels = { ...estate.workshopLevels }
+  for (const id of finished) {
+    delete rebuilding[id]
+    workshopLevels[id] = workshopLevelOf(estate, id) + 1
+  }
+  return { estate: { ...estate, rebuilding, workshopLevels }, finished }
+}
 
 /** The level of the player's warehouse in this port, or 0 when there is none. */
 export const warehouseLevelIn = (estate: Estate, portId: PortId): number =>
@@ -223,19 +307,17 @@ export const takeGoods = (order: StorageOrder): EstateResult<StorageError> => {
   }
 }
 
+/** Whole output units the input in the warehouse is enough for. */
+const unitsFromInput = (workshop: Workshop, warehouse: Cargo): number =>
+  Math.floor(warehouse[workshop.input].quantity / workshop.inputPerOutput + 1e-9)
+
 /** Output units the workshop will make today from the input in its warehouse. */
 export const dailyOutput = (workshop: Workshop, warehouse: Cargo): number =>
-  Math.min(
-    workshop.outputPerDay,
-    Math.floor(warehouse[workshop.input].quantity / workshop.inputPerOutput),
-  )
+  Math.min(workshop.outputPerDay, unitsFromInput(workshop, warehouse))
 
 /** Days the workshop keeps working on the input it has; a short last day counts. */
 export const daysOfInputLeft = (workshop: Workshop, warehouse: Cargo): number =>
-  Math.ceil(
-    Math.floor(warehouse[workshop.input].quantity / workshop.inputPerOutput) /
-      workshop.outputPerDay,
-  )
+  Math.ceil(unitsFromInput(workshop, warehouse) / workshop.outputPerDay)
 
 /**
  * One day of work: input is used up and output appears in the same warehouse.
@@ -245,7 +327,7 @@ export const runWorkshop = (workshop: Workshop, warehouse: Cargo): Cargo => {
   const made = dailyOutput(workshop, warehouse)
   if (made === 0) return warehouse
   const input = warehouse[workshop.input]
-  const used = made * workshop.inputPerOutput
+  const used = Math.ceil(made * workshop.inputPerOutput - 1e-9)
   return {
     ...warehouse,
     [workshop.input]: removeFromLot(input, used),
@@ -265,13 +347,14 @@ export const produceDay = (
   let next = estate
   const made: ProductionReport = {}
   for (const workshopId of estate.workshops) {
-    const workshop: Workshop = WORKSHOPS[workshopId]
+    const workshop = ownedWorkshop(next, workshopId)
     const warehouse = warehouseIn(next, workshop.portId)
     if (!warehouse) continue
     const output = dailyOutput(workshop, warehouse)
     if (output === 0) continue
     const worked = runWorkshop(workshop, warehouse)
-    const extra = Math.min(Math.floor(output * bonus), freeWarehouseSpace(worked))
+    const room = freeWarehouseSpace(worked, warehouseCapacityIn(next, workshop.portId))
+    const extra = Math.min(Math.floor(output * bonus), room)
     made[workshopId] = output + extra
     const lot = worked[workshop.output]
     const stocked = extra > 0 ? { ...worked, [workshop.output]: addToLot(lot, extra, 0) } : worked

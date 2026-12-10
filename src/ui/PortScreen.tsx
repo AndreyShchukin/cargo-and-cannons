@@ -36,6 +36,7 @@ type PortScreenProps = {
   onBuyWorkshop: (workshopId: WorkshopId) => void
   onBuyWarehouse: () => void
   onUpgradeWarehouse: () => void
+  onUpgradeWorkshop: (workshopId: WorkshopId) => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void

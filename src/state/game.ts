@@ -125,6 +125,9 @@ import {
   upgradeWarehouse,
   type WarehouseError,
   produceDay,
+  finishRebuilding,
+  upgradeWorkshop,
+  type UpgradeWorkshopError,
   storeGoods,
   takeGoods,
   type BuyWorkshopError,
@@ -334,6 +337,8 @@ export type DayOutcome = {
   seized?: Seizure
   /** Errands given up that day for being late. */
   lapsed?: ErrandResult[]
+  /** Workshops whose rebuilding was finished that day. */
+  rebuilt?: WorkshopId[]
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -431,8 +436,9 @@ export const passDay = (state: GameState): DayOutcome => {
     ...patrolled(advanceFleet(state.fleet, rng), rng),
     yards: advanceYards(state.yards, day, rng),
   }))
+  const rebuilt = finishRebuilding(state.estate, day)
   const { estate, made } = produceDay(
-    state.estate,
+    rebuilt.estate,
     hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0,
   )
   const upkept = payUpkeep(payWarehouseUpkeep(estate, state.player), state.ship)
@@ -463,6 +469,7 @@ export const passDay = (state: GameState): DayOutcome => {
   return {
     state: settled.state,
     made,
+    ...(rebuilt.finished.length > 0 && { rebuilt: rebuilt.finished }),
     deserted,
     ...(settled.seized && { seized: settled.seized }),
     ...(lapse.results.length > 0 && { lapsed: lapse.results }),
@@ -507,6 +514,17 @@ const warehouseDeal =
     if (!portId) return { ok: false, error: 'at-sea' }
     return applyEstate(state, deal({ estate: state.estate, player: state.player, portId }))
   }
+
+/** Pay builders to rebuild one of the player's workshops in this port a level up. */
+export const upgradeWorkshopHere = (
+  state: GameState,
+  workshopId: WorkshopId,
+): EstateOutcome<UpgradeWorkshopError> => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const { estate, player, day } = state
+  return applyEstate(state, upgradeWorkshop({ estate, player, portId, workshopId, day }))
+}
 
 /** Buy a warehouse in the port the player is in now. */
 export const buyWarehouseHere = warehouseDeal(buyWarehouse)
