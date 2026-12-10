@@ -4,7 +4,10 @@ import {
   WAREHOUSE_CAPACITY,
   WAREHOUSE_LEVELS,
   WAREHOUSE_UPKEEP_PER_LEVEL,
+  MAX_WORKSHOP_LEVEL,
   warehouseLevel,
+  workshopAtLevel,
+  workshopLevel,
   workshopsIn,
   type Workshop,
   type WorkshopId,
@@ -14,7 +17,10 @@ import {
   daysOfInputLeft,
   freeWarehouseSpace,
   nextWarehousePrice,
+  ownedWorkshop,
   ownsWorkshop,
+  rebuildDoneDay,
+  workshopLevelOf,
   warehouseLevelIn,
   paybackDays,
   warehouseIn,
@@ -42,6 +48,7 @@ type WorkshopPanelProps = {
   onBuyWorkshop: (workshopId: WorkshopId) => void
   onBuyWarehouse: () => void
   onUpgradeWarehouse: () => void
+  onUpgradeWorkshop: (workshopId: WorkshopId) => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   /** Set while the day runs on before the player's eyes. */
@@ -58,6 +65,7 @@ export const WorkshopPanel = ({
   onBuyWorkshop,
   onBuyWarehouse,
   onUpgradeWarehouse,
+  onUpgradeWorkshop,
   onStore,
   onTake,
   clock,
@@ -73,7 +81,12 @@ export const WorkshopPanel = ({
         ownsWorkshop(game.estate, workshop.id) && warehouse ? (
           <WorkshopStatus
             key={workshop.id}
-            workshop={workshop}
+            workshop={ownedWorkshop(game.estate, workshop.id)}
+            level={workshopLevelOf(game.estate, workshop.id)}
+            rebuildDay={rebuildDoneDay(game.estate, workshop.id)}
+            today={game.day}
+            gold={game.player.gold}
+            onUpgrade={onUpgradeWorkshop}
             warehouse={warehouse}
             dayFraction={clock?.dayFraction}
             isPaused={clock?.isPaused ?? true}
@@ -237,13 +250,21 @@ const OutputRow = ({
 
 type WorkshopStatusProps = {
   workshop: Workshop
+  level: number
+  /** Day the builders finish, while the workshop is being rebuilt. */
+  rebuildDay: number | undefined
+  today: number
+  gold: number
+  onUpgrade: (workshopId: WorkshopId) => void
   warehouse: Cargo
   /** How far into the day, while the player watches; undefined when time stands still. */
   dayFraction?: number | undefined
   isPaused: boolean
 }
 
-const WorkshopStatus = ({ workshop, warehouse, dayFraction, isPaused }: WorkshopStatusProps) => {
+const WorkshopStatus = (props: WorkshopStatusProps) => {
+  const { workshop, level, rebuildDay, today: day, gold, onUpgrade } = props
+  const { warehouse, dayFraction, isPaused } = props
   const today = dailyOutput(workshop, warehouse)
   const days = daysOfInputLeft(workshop, warehouse)
   const input = GOODS[workshop.input].name.toLowerCase()
@@ -265,6 +286,9 @@ const WorkshopStatus = ({ workshop, warehouse, dayFraction, isPaused }: Workshop
           >
             {isWorking ? 'працює' : 'стоїть'}
           </span>
+          <span className="ml-auto text-sm whitespace-nowrap text-stone-500">
+            рівень {level} з {MAX_WORKSHOP_LEVEL}
+          </span>
         </div>
         <RecipeLine workshop={workshop} />
         {isWorking && dayFraction !== undefined && (
@@ -276,7 +300,56 @@ const WorkshopStatus = ({ workshop, warehouse, dayFraction, isPaused }: Workshop
             : `Привези ${input} і вивантаж на склад нижче.`}
         </p>
       </div>
+      <WorkshopUpgrade
+        workshop={workshop}
+        level={level}
+        rebuildDay={rebuildDay}
+        today={day}
+        gold={gold}
+        onUpgrade={onUpgrade}
+      />
     </article>
+  )
+}
+
+/** The next rebuilding on offer, or the builders at work, under the workshop. */
+const WorkshopUpgrade = ({
+  workshop,
+  level,
+  rebuildDay,
+  today,
+  gold,
+  onUpgrade,
+}: Omit<WorkshopStatusProps, 'warehouse' | 'dayFraction' | 'isPaused'>) => {
+  if (rebuildDay !== undefined) {
+    const left = Math.max(1, rebuildDay - today)
+    return (
+      <p className="w-full border-t border-amber-900/20 pt-2 text-sm text-stone-600">
+        Будівельники працюють, закінчать за {formatDays(left)} (день {rebuildDay}). Майстерня тим
+        часом не стоїть.
+      </p>
+    )
+  }
+  if (level >= MAX_WORKSHOP_LEVEL) return null
+  const next = workshopLevel(level + 1)
+  const better = workshopAtLevel(workshop.id, level + 1)
+  const saving = better.inputPerOutput < workshop.inputPerOutput
+  return (
+    <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-amber-900/20 pt-2">
+      <p className="text-sm text-stone-600">
+        Рівень {level + 1}: до {formatAmount(better.outputPerDay)} на день
+        {saving ? `, сировини ${better.inputPerOutput} замість ${workshop.inputPerOutput}` : ''}.
+        Будують {formatDays(next.buildDays)}.
+      </p>
+      <button
+        type="button"
+        onClick={() => onUpgrade(workshop.id)}
+        disabled={gold < next.price}
+        className={`${INK_BUTTON} flex items-center gap-2 whitespace-nowrap`}
+      >
+        Перебудувати <Coin /> {formatAmount(next.price)}
+      </button>
+    </div>
   )
 }
 

@@ -69,5 +69,39 @@ export const WAREHOUSE_UPKEEP_PER_LEVEL = 1
 export const warehouseLevel = (level: number): WarehouseLevel =>
   WAREHOUSE_LEVELS[Math.min(Math.max(level, 1), MAX_WAREHOUSE_LEVEL) - 1] ?? WAREHOUSE_LEVELS[0]
 
+export type WorkshopLevel = {
+  /** Output per day compared with a new workshop. */
+  outputFactor: number
+  /** Input used per unit of output compared with a new workshop. */
+  inputFactor: number
+  /** Ducats to rebuild up to this level; a new workshop's own price for level 1. */
+  price: number
+  /** Days the rebuilding takes; the workshop keeps working meanwhile. */
+  buildDays: number
+}
+
+/** Index 0 is the workshop as bought. */
+export const WORKSHOP_LEVELS = [
+  { outputFactor: 1, inputFactor: 1, price: 0, buildDays: 0 },
+  { outputFactor: 1.5, inputFactor: 1, price: 2500, buildDays: 7 },
+  { outputFactor: 2, inputFactor: 0.9, price: 5000, buildDays: 14 },
+] as const satisfies readonly WorkshopLevel[]
+
+export const MAX_WORKSHOP_LEVEL = WORKSHOP_LEVELS.length
+
+export const workshopLevel = (level: number): WorkshopLevel =>
+  WORKSHOP_LEVELS[Math.min(Math.max(level, 1), MAX_WORKSHOP_LEVEL) - 1] ?? WORKSHOP_LEVELS[0]
+
+/** The workshop as it works at this level: more output, and at the top less input. */
+export const workshopAtLevel = (workshopId: WorkshopId, level: number): Workshop => {
+  const base: Workshop = WORKSHOPS[workshopId]
+  const { outputFactor, inputFactor } = workshopLevel(level)
+  return {
+    ...base,
+    outputPerDay: Math.round(base.outputPerDay * outputFactor),
+    inputPerOutput: Math.round(base.inputPerOutput * inputFactor * 100) / 100,
+  }
+}
+
 export const workshopsIn = (portId: PortId): Workshop[] =>
   Object.values(WORKSHOPS).filter((workshop: Workshop) => workshop.portId === portId)

@@ -7,6 +7,7 @@ import type {
   BuyWorkshopError,
   ProductionReport,
   StorageError,
+  UpgradeWorkshopError,
   WarehouseError,
 } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
@@ -29,6 +30,7 @@ import {
   buyGoods,
   buyWorkshopHere,
   buyWarehouseHere,
+  upgradeWorkshopHere,
   dockedPort,
   upgradeWarehouseHere,
   hearRumour,
@@ -89,7 +91,7 @@ import { NPCS, type NpcId } from '../data/fleet.ts'
 import { battleNews } from './map/fleetView.ts'
 import { project } from './map/projection.ts'
 import { isInSight, sightRadiusFor } from './map/sight.ts'
-import { addReports, warehouseCapacityIn } from '../engine/production.ts'
+import { addReports, rebuildDoneDay, warehouseCapacityIn } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import {
   formatAmount,
@@ -281,6 +283,15 @@ const desertionNotice = (deserted: number): Notice => ({
   tone: 'loss',
   text: `Платні немає: ${formatAmount(deserted)} матр. зійшли на берег, а офіцери пішли.`,
 })
+
+const UPGRADE_ERROR_TEXT = {
+  'wrong-port': 'Ця майстерня в іншому порту.',
+  'not-owned': 'Спершу купи майстерню.',
+  'max-level': 'Майстерня вже найбільша.',
+  'already-rebuilding': 'Будівельники вже працюють.',
+  'not-enough-gold': 'Не вистачає дукатів.',
+  'at-sea': 'Перебудову замовляють лише в порту.',
+} as const satisfies Record<UpgradeWorkshopError | AtSeaError, string>
 
 const WAREHOUSE_ERROR_TEXT = {
   'already-owned': 'Склад у цьому порту в тебе вже є.',
@@ -517,6 +528,17 @@ export const useGame = (initial: GameState) => {
     if (outcome.ok) setGame(outcome.state)
   }
 
+  const upgradeWorkshop = (workshopId: WorkshopId) => {
+    const outcome = upgradeWorkshopHere(game, workshopId)
+    const done = outcome.ok ? rebuildDoneDay(outcome.state.estate, workshopId) : undefined
+    applyEstate(
+      outcome,
+      UPGRADE_ERROR_TEXT,
+      `Будівельники взялися до роботи: ${WORKSHOPS[workshopId].name.toLowerCase()} буде більшою на день ${done ?? ''}. Тим часом вона працює.`,
+      `Майстерня: перебудова`,
+    )
+  }
+
   const buyWarehouse = () =>
     applyEstate(
       buyWarehouseHere(game),
@@ -651,7 +673,7 @@ export const useGame = (initial: GameState) => {
   }
 
   const nextDay = () => {
-    const { state, made, seized, lapsed } = passDay(game)
+    const { state, made, seized, lapsed, rebuilt } = passDay(game)
     setGame(state, DAY_COSTS, dayParts({ seized, lapsed }))
     if (seized) {
       setNotice({ tone: 'loss', text: describeSeizure(seized) })
@@ -659,6 +681,11 @@ export const useGame = (initial: GameState) => {
     }
     if (lapsed) {
       setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
+      return
+    }
+    if (rebuilt) {
+      const names = rebuilt.map((id) => WORKSHOPS[id].name).join(', ')
+      setNotice({ tone: 'profit', text: `Будівельники закінчили: ${names} тепер більша.` })
       return
     }
     const production = describeProduction(made)
@@ -902,6 +929,7 @@ export const useGame = (initial: GameState) => {
     buyWorkshop,
     buyWarehouse,
     upgradeWarehouse,
+    upgradeWorkshop,
     hearRumour: hearRumourAbout,
     boardPassengers,
     takeErrand,
