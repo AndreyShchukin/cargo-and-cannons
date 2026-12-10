@@ -22,7 +22,7 @@ import {
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
-import type { Crew } from './crew.ts'
+import { layUp, type Crew } from './crew.ts'
 import { randomInt, type Rng } from './rng.ts'
 import type { OwnedShip } from './shipyard.ts'
 import { addToLot, freeHoldSpace, removeFromLot, type Player } from './trade.ts'
@@ -34,7 +34,18 @@ export type SeaEvent =
   | { kind: 'storm'; hullLost: number; washedOverboard?: GoodsLot; sailorsLost?: number }
   | { kind: 'wreck'; found: GoodsLot }
   | { kind: 'wreck'; gold: number }
-  | { kind: 'sickness'; sick: number }
+  | {
+      kind: 'sickness'
+      /** Sailors taken ill. */
+      sick: number
+      /** Of them, those treated from the medicine chests, and the chests opened. */
+      treated?: number
+      chestsUsed?: number
+      /** Of them, those who died. */
+      died?: number
+      /** Days the survivors lie abed. */
+      days?: number
+    }
   | { kind: 'fair-wind' }
 
 export type SeaEventKind = SeaEvent['kind']
@@ -145,8 +156,15 @@ export const applySeaEvent = (voyager: Aftermath, event: SeaEvent): Aftermath =>
       const lot = addToLot(player.cargo[goodId], quantity, 0)
       return { player: { ...player, cargo: { ...player.cargo, [goodId]: lot } }, ship, crew }
     }
-    case 'sickness':
-      return { player, ship, crew: { ...crew, sailors: Math.max(0, crew.sailors - event.sick) } }
+    case 'sickness': {
+      const died = event.died ?? event.sick
+      const thinned = { ...crew, sailors: Math.max(0, crew.sailors - died) }
+      return {
+        player,
+        ship,
+        crew: layUp(thinned, Math.min(thinned.sailors, event.sick - died), event.days ?? 0),
+      }
+    }
     case 'fair-wind':
       return voyager
   }

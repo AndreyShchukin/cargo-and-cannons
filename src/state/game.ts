@@ -81,6 +81,8 @@ import {
   hireSailors,
   isShortHanded,
   payWages,
+  recoverAll,
+  recoverDay,
   shipSpeedWith,
   tradeTerms,
   type Crew,
@@ -183,14 +185,24 @@ import {
 } from '../data/battle.ts'
 import { NPCS, type NpcId, type NpcSpec } from '../data/fleet.ts'
 import { PORT_STATE } from '../data/states.ts'
-import { RESCUE_FOOD_DAYS, STARTING_FOOD_DAYS } from '../data/supplies.ts'
+import {
+  barrelPrice,
+  RESCUE_FOOD_DAYS,
+  STARTING_FOOD_DAYS,
+  STARTING_MEDICINE,
+} from '../data/supplies.ts'
 import {
   affordableBarrels,
   atLeastFood,
+  affordableChests,
   barrelsToFill,
+  buyMedicine,
   buyProvisions,
+  chestsToFill,
   eatDay,
   fitStores,
+  medicineOf,
+  treatSick,
   storesFor,
   type Stores,
   type StoresError,
@@ -400,7 +412,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     ship,
     shipSpeed: shipSpeedWith(crew, ship.type),
     crew,
-    stores: storesFor(crew, ship.type, STARTING_FOOD_DAYS),
+    stores: { ...storesFor(crew, ship.type, STARTING_FOOD_DAYS), medicine: STARTING_MEDICINE },
     daysAtSea: 0,
     run: 1,
     quietUntil: NEWCOMER_QUIET_DAYS,
@@ -710,6 +722,16 @@ const seasoned = (career: Career, event: SeaEvent | undefined): SeaEvent | undef
     return { ...event, sick: Math.max(1, Math.round(event.sick / 2)) }
   return event
 }
+
+/** The ship's surgeon opens the medicine chests for the sick. */
+const treated = (event: SeaEvent | undefined, stores: Stores): SeaEvent | undefined =>
+  event?.kind === 'sickness' ? { ...event, ...treatSick(event.sick, stores) } : event
+
+/** Medicine chests opened for the sick are gone. */
+const storesAfter = (stores: Stores, event: SeaEvent): Stores =>
+  event.kind === 'sickness' && event.chestsUsed
+    ? { ...stores, medicine: medicineOf(stores) - event.chestsUsed }
+    : stores
 
 /** The ship's speed with this crew, quickened by what the captain knows. */
 const skilledSpeed = (career: Career, crew: Crew, type: ShipTypeId): number =>
@@ -1040,7 +1062,9 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       voyage.destination.kind === 'port'
         ? deliverErrands(landed.player, rest.reputation, voyage.destination.portId)
         : { player: landed.player, reputation: rest.reputation, results: [] }
-    const rescued = isHome ? rescueBroke(handed.player, rest.crew, rest.ship.type) : rest
+    // Ashore the sick are nursed back to health at once.
+    const nursed = isHome ? recoverAll(rest.crew) : rest.crew
+    const rescued = isHome ? rescueBroke(handed.player, nursed, rest.ship.type) : rest
     // A broke captain is given food enough to sail on, as he is given hands.
     const stores =
       isHome && handed.player.gold < RESCUE_GOLD_BELOW
@@ -1099,8 +1123,13 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     daysAtSea: passed.state.daysAtSea + 1,
   }
   const [{ event, after, pursuit }, rngState] = withRng(sailed.rngState, (rng) => {
-    const event = seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng))
-    const after = event ? applySeaEvent(sailed, event) : sailed
+    const event = treated(
+      seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng)),
+      sailed.stores,
+    )
+    const after = event
+      ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
+      : sailed
     const shipSpeed = skilledSpeed(state.career, after.crew, after.ship.type)
     const next = fixAlong(course.path, course.sailed + shipSpeed * runAfter(event)).at
     const quarry = {
@@ -1137,7 +1166,7 @@ const eatAtSea = (passed: DayOutcome): DayOutcome & { starved: number } => {
   const meal = eatDay(passed.state.stores, passed.state.crew)
   return {
     ...passed,
-    state: { ...passed.state, stores: meal.stores, crew: meal.crew },
+    state: { ...passed.state, stores: meal.stores, crew: recoverDay(meal.crew) },
     starved: meal.starved,
   }
 }
@@ -1159,17 +1188,45 @@ export const buyProvisionsHere = (state: GameState, barrels: number): StoresOutc
   }
 }
 
-/** Fill the store room with provisions, or buy as many as the purse allows. */
+/** Buy chests of medicine in this port. */
+export const buyMedicineHere = (state: GameState, chests: number): StoresOutcome => {
+  if (!dockedPort(state)) return { ok: false, error: 'at-sea' }
+  const result = buyMedicine(state.player, state.stores, state.ship.type, chests)
+  if (!result.ok) return result
+  return {
+    ok: true,
+    state: { ...state, player: result.player, stores: result.stores },
+    total: result.total,
+  }
+}
+
+/** What filling the store room costs: food first, then medicine, as far as the purse goes. */
+export const fillOrder = (
+  state: GameState,
+  portId: PortId,
+): { barrels: number; chests: number } => {
+  const { player, stores, ship } = state
+  const barrels = affordableBarrels(player, stores, ship.type, portId)
+  const left = player.gold - barrels * barrelPrice(portId)
+  return { barrels, chests: affordableChests(left, stores, ship.type) }
+}
+
+/** Fill the store room with provisions and medicine, or buy as much as the purse allows. */
 export const fillStoresHere = (state: GameState): StoresOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
-  const barrels = affordableBarrels(state.player, state.stores, state.ship.type, portId)
-  if (barrels === 0)
-    return {
-      ok: false,
-      error: barrelsToFill(state.stores, state.ship.type) === 0 ? 'store-full' : 'not-enough-gold',
-    }
-  return buyProvisionsHere(state, barrels)
+  const { barrels, chests } = fillOrder(state, portId)
+  if (barrels === 0 && chests === 0) {
+    const isFull =
+      barrelsToFill(state.stores, state.ship.type) === 0 &&
+      chestsToFill(state.stores, state.ship.type) === 0
+    return { ok: false, error: isFull ? 'store-full' : 'not-enough-gold' }
+  }
+  const fed =
+    barrels > 0 ? buyProvisionsHere(state, barrels) : { ok: true as const, state, total: 0 }
+  if (!fed.ok || chests === 0) return fed
+  const healed = buyMedicineHere(fed.state, chests)
+  return healed.ok ? { ...healed, total: healed.total + fed.total } : healed
 }
 
 /** True while the navies hunt the player. */

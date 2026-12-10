@@ -3,8 +3,9 @@ import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import { isWanted, type GameState } from '../../state/game.ts'
 import { formatAmount, formatDays, formatDucats } from '../format.ts'
-import { barrelsAboard, foodDays } from '../../engine/supplies.ts'
-import { FOOD_WARNING_DAYS } from '../../data/supplies.ts'
+import { barrelsAboard, foodDays, medicineOf } from '../../engine/supplies.ts'
+import { sickCount } from '../../engine/crew.ts'
+import { FOOD_WARNING_DAYS, medicineCapacity, PATIENTS_PER_CHEST } from '../../data/supplies.ts'
 import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
@@ -14,6 +15,7 @@ import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
 import {
   AnchorIcon,
   BreadIcon,
+  MedicineIcon,
   CannonIcon,
   CaskIcon,
   CoinIcon,
@@ -90,12 +92,13 @@ export const Hud = ({
   const gunsText = `Гармати: ${ship.cannons} з ${shipType.gunPorts} гнізд`
   const food = foodDays(game.stores, game.crew)
   const foodText = `Провізії на ${Number.isFinite(food) ? formatDays(food) : 'скільки завгодно'} (${formatAmount(barrelsAboard(game.stores))} бочок). Поповнюють у порту`
+  const medicineText = `Ліки: ${medicineOf(game.stores)} з ${medicineCapacity(ship.type)} скринь, кожна лікує ${PATIENTS_PER_CHEST} хворих. Поповнюють у порту`
   const wantedText = `Тебе шукає флот ще ${game.wantedUntil - game.day} дн. за напад на купця. Штраф флоту знімає розшук`
 
   return (
     <header
       ref={headerRef}
-      className={`${PARCHMENT_CARD} absolute top-2 right-2 left-2 flex flex-col gap-1 px-2.5 py-1.5 font-serif sm:top-3 sm:right-auto sm:left-3 sm:max-w-[calc(100%-1.5rem)] sm:flex-row sm:items-center sm:gap-3 sm:px-3`}
+      className={`${PARCHMENT_CARD} absolute top-2 right-2 left-2 flex flex-col gap-1 px-1.5 py-1.5 font-serif sm:top-3 sm:right-auto sm:left-3 sm:max-w-[calc(100%-1.5rem)] sm:flex-row sm:items-center sm:gap-3 sm:px-3`}
     >
       <div className="flex min-w-0 items-center gap-2 sm:contents">
         <button
@@ -162,7 +165,7 @@ export const Hud = ({
         )}
       </div>
       <Divider className="hidden sm:block" />
-      <ul className="flex flex-wrap items-center gap-x-1 gap-y-0.5 sm:gap-x-3">
+      <ul className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5 sm:gap-x-3">
         <Figure
           icon={<CoinIcon />}
           title={`Гаманець: ${formatDucats(player.gold)}. Натисни, щоб відкрити рахункову книгу`}
@@ -184,7 +187,8 @@ export const Hud = ({
         </Figure>
         <Figure icon={<HullIcon />} title={hullText} onClick={() => showNote(hullText)}>
           <span className={hullShare < WEAK_HULL ? LOSS_TEXT : ''}>
-            {Math.round(hullShare * 100)}%
+            {Math.round(hullShare * 100)}
+            <span className="hidden sm:inline">%</span>
           </span>
         </Figure>
         <Figure icon={<CannonIcon />} title={gunsText} onClick={() => showNote(gunsText)}>
@@ -196,12 +200,20 @@ export const Hud = ({
             {Number.isFinite(food) ? food : '∞'}
           </span>
         </Figure>
+        <Figure icon={<MedicineIcon />} title={medicineText} onClick={() => showNote(medicineText)}>
+          <span className={medicineOf(game.stores) === 0 ? LOSS_TEXT : ''}>
+            {medicineOf(game.stores)}
+          </span>
+        </Figure>
         <Figure
           icon={<SailorIcon />}
           title={crewTitle(game)}
           onClick={() => showNote(crewTitle(game))}
         >
           <span className={isShortHanded(game) ? LOSS_TEXT : ''}>{game.crew.sailors}</span>
+          {sickCount(game.crew) > 0 && (
+            <span className={`text-xs ${LOSS_TEXT}`}>+{sickCount(game.crew)}</span>
+          )}
           {OFFICER_ROLES.map((role) =>
             game.crew[role] ? <OfficerMark key={role} role={role} /> : null,
           )}
@@ -272,7 +284,7 @@ const Figure = ({
       title={title}
       aria-label={title}
       aria-expanded={isOpen}
-      className={`flex h-7 items-center gap-1 rounded px-0.5 font-sans sm:px-1 text-sm font-bold whitespace-nowrap text-stone-800 tabular-nums hover:bg-amber-900/10 ${isOpen ? 'bg-amber-900/10' : ''}`}
+      className={`flex h-7 items-center gap-0.5 rounded px-0.5 font-sans text-[13px] max-sm:[&>svg]:h-3.5 max-sm:[&>svg]:w-3.5 sm:gap-1 sm:px-1 sm:text-sm font-bold whitespace-nowrap text-stone-800 tabular-nums hover:bg-amber-900/10 ${isOpen ? 'bg-amber-900/10' : ''}`}
     >
       {icon}
       <span className="flex items-center gap-0.5">{children}</span>
@@ -340,5 +352,7 @@ const crewTitle = (game: GameState): string => {
     const officer = game.crew[role]
     return officer ? [`${OFFICERS[role].title}: ${officer.name}`] : []
   })
-  return [`Матросів ${game.crew.sailors} з ${min}–${max}`, ...officers].join('. ')
+  const sick = game.crew.sick
+  const abed = sick ? [`Хворих ${sick.count}, стануть до роботи за ${formatDays(sick.days)}`] : []
+  return [`Матросів ${game.crew.sailors} з ${min}–${max}`, ...abed, ...officers].join('. ')
 }

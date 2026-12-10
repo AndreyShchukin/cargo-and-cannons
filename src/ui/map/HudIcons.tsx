@@ -109,3 +109,12 @@ export const BreadIcon = (props: IconProps) => (
     <path d="M-9 4 H9" />
   </Icon>
 )
+
+/** A surgeon's chest with a cross on the lid: medicine. */
+export const MedicineIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="-8" y="-5" width="16" height="12" rx="1.5" fill={PAPER} />
+    <path d="M-3 -5 V-7.5 H3 V-5" />
+    <path d="M0 -2 V5 M-3.5 1.5 H3.5" stroke="#8a3a1e" strokeWidth="1.8" />
+  </Icon>
+)
