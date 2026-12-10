@@ -270,35 +270,37 @@ const WorkshopStatus = (props: WorkshopStatusProps) => {
   const input = GOODS[workshop.input].name.toLowerCase()
   const isWorking = today > 0
   return (
-    <article className={`${CARD} flex flex-wrap items-center gap-4`}>
-      <WorkshopIcon
-        workshopId={workshop.id}
-        isRunning={isWorking && dayFraction !== undefined && !isPaused}
-        className={`h-20 w-20 shrink-0 ${isWorking ? '' : 'opacity-60 grayscale'}`}
-      />
-      <div className="flex min-w-48 flex-1 flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
-          <span
-            className={`rotate-[-6deg] rounded border-2 px-1.5 text-[0.65rem] font-bold tracking-widest uppercase ${
-              isWorking ? `border-[#4f6b2a] ${GAIN_TEXT}` : `border-[#8a3a1e] ${LOSS_TEXT}`
-            }`}
-          >
-            {isWorking ? 'працює' : 'стоїть'}
-          </span>
-          <span className="ml-auto text-sm whitespace-nowrap text-stone-500">
-            рівень {level} з {MAX_WORKSHOP_LEVEL}
-          </span>
+    <article className={`${CARD} flex flex-col gap-3`}>
+      <div className="flex items-start gap-3 sm:items-center sm:gap-4">
+        <WorkshopIcon
+          workshopId={workshop.id}
+          isRunning={isWorking && dayFraction !== undefined && !isPaused}
+          className={`h-14 w-14 shrink-0 sm:h-20 sm:w-20 ${isWorking ? '' : 'opacity-60 grayscale'}`}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
+            <span
+              className={`rotate-[-6deg] rounded border-2 px-1.5 text-[0.65rem] font-bold tracking-widest uppercase ${
+                isWorking ? `border-[#4f6b2a] ${GAIN_TEXT}` : `border-[#8a3a1e] ${LOSS_TEXT}`
+              }`}
+            >
+              {isWorking ? 'працює' : 'стоїть'}
+            </span>
+          </div>
+          <p className="text-sm text-stone-500">
+            Рівень {level} з {MAX_WORKSHOP_LEVEL}
+          </p>
+          <RecipeLine workshop={workshop} />
+          {isWorking && dayFraction !== undefined && (
+            <OutputRow workshop={workshop} made={Math.floor(dayFraction * today)} total={today} />
+          )}
+          <p className="text-sm text-stone-600">
+            {isWorking
+              ? `За день зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
+              : `Привези ${input} і вивантаж на склад нижче.`}
+          </p>
         </div>
-        <RecipeLine workshop={workshop} />
-        {isWorking && dayFraction !== undefined && (
-          <OutputRow workshop={workshop} made={Math.floor(dayFraction * today)} total={today} />
-        )}
-        <p className="text-sm text-stone-600">
-          {isWorking
-            ? `За день зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
-            : `Привези ${input} і вивантаж на склад нижче.`}
-        </p>
       </div>
       <WorkshopUpgrade
         workshop={workshop}
