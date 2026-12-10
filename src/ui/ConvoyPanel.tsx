@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS } from '../data/convoys.ts'
+import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS, MAX_ROUTE_STOPS } from '../data/convoys.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import { PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
@@ -123,6 +123,9 @@ const dealsText = (deals: ConvoyLogEntry['sold']): string =>
     )
     .join(', ')
 
+const unitsText = (deals: ConvoyLogEntry['sold']): string =>
+  deals.map(({ goodId, units }) => `${GOODS[goodId].name.toLowerCase()} ${units}`).join(', ')
+
 const NOTE_TEXT = {
   'no-gold': 'не вистачило грошей на закупівлю',
   unpaid: 'людям не заплатили',
@@ -135,6 +138,8 @@ const logLine = (entry: ConvoyLogEntry): string => {
   const parts = [
     entry.sold.length > 0 ? `продав ${dealsText(entry.sold)}` : '',
     entry.bought.length > 0 ? `купив ${dealsText(entry.bought)}` : '',
+    entry.stored ? `здав на склад ${unitsText(entry.stored)}` : '',
+    entry.loaded ? `узяв зі складу ${unitsText(entry.loaded)}` : '',
     entry.note ? NOTE_TEXT[entry.note] : '',
   ].filter(Boolean)
   return `${where}${parts.length > 0 ? parts.join('; ') : 'нічого не вигідно'}`
@@ -225,6 +230,7 @@ const ConvoyEntry = ({
         (isEditing ? (
           <RouteEditor
             convoy={convoy}
+            warehousePorts={warehousePorts(game)}
             onSave={(route) => {
               actions.setRoute(convoy.id, route)
               setEditing(false)
@@ -274,16 +280,21 @@ const ConvoyEntry = ({
   )
 }
 
+const stopText = (stop: RouteStop): string => {
+  const parts = [
+    stop.unload ? `здає на склад ${GOODS[stop.unload].name.toLowerCase()}` : '',
+    stop.load ? `бере зі складу ${GOODS[stop.load].name.toLowerCase()}` : '',
+    stop.buy ? `купує ${GOODS[stop.buy.good].name.toLowerCase()} до ${stop.buy.maxPrice}` : '',
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(', ') : 'лише продає'
+}
+
 const RouteSummary = ({ route }: { route: ConvoyRoute }) => (
   <ol className="flex flex-col gap-0.5 text-sm text-stone-800">
     {route.stops.map((stop, index) => (
       <li key={`${stop.port}-${index}`}>
         {index + 1}. {PORTS[stop.port].name}
-        <span className="text-stone-600">
-          {stop.buy
-            ? `: купує ${GOODS[stop.buy.good].name.toLowerCase()} до ${stop.buy.maxPrice}`
-            : ': лише продає'}
-        </span>
+        <span className="text-stone-600">: {stopText(stop)}</span>
       </li>
     ))}
     <li className="text-xs text-stone-500">
@@ -299,12 +310,18 @@ const SELECT =
   'min-w-0 rounded border border-amber-900/40 bg-[#fbf5e4] px-2 py-1.5 text-sm text-stone-900'
 const STEP_BUTTON = `inline-flex h-9 w-9 shrink-0 items-center justify-center ${INK_BUTTON} px-0`
 
+/** Ports where the player keeps a warehouse, where a convoy may load and unload. */
+const warehousePorts = (game: GameState): readonly PortId[] =>
+  PORT_IDS.filter((id) => game.estate.warehouses[id] !== undefined)
+
 const RouteEditor = ({
   convoy,
+  warehousePorts,
   onSave,
   onCancel,
 }: {
   convoy: Convoy
+  warehousePorts: readonly PortId[]
   onSave: (route: ConvoyRoute) => void
   onCancel: () => void
 }) => {
@@ -314,6 +331,14 @@ const RouteEditor = ({
   )
   const setStop = (index: number, stop: RouteStop) =>
     setRoute({ ...route, stops: route.stops.map((other, i) => (i === index ? stop : other)) })
+  const removeStop = (index: number) =>
+    setRoute({ ...route, stops: route.stops.filter((_, i) => i !== index) })
+  const addStop = () => {
+    const last = route.stops[route.stops.length - 1]?.port
+    const first = route.stops[0]?.port
+    const port = PORT_IDS.find((id) => id !== last && id !== first) ?? 'antwerp'
+    setRoute({ ...route, stops: [...route.stops, { port }] })
+  }
   const isValid = route.stops.every(
     (stop, i) => stop.port !== route.stops[(i + 1) % route.stops.length]?.port,
   )
@@ -324,9 +349,20 @@ const RouteEditor = ({
           key={index}
           index={index}
           stop={stop}
+          hasWarehouse={warehousePorts.includes(stop.port)}
           onChange={(next) => setStop(index, next)}
+          onRemove={route.stops.length > 2 ? () => removeStop(index) : undefined}
         />
       ))}
+      {route.stops.length < MAX_ROUTE_STOPS && (
+        <button
+          type="button"
+          onClick={addStop}
+          className={`self-start whitespace-nowrap ${INK_BUTTON}`}
+        >
+          + Додати зупинку
+        </button>
+      )}
       <label className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
         Продавати від
         <span className="flex items-center gap-1">
@@ -369,7 +405,8 @@ const RouteEditor = ({
         </button>
       </div>
       <p className="text-xs text-stone-500">
-        Наказ дійде листом, де б корабель не був. Звичайна ціна товару вказана в дужках.
+        Наказ дійде листом, де б корабель не був. Звичайна ціна товару вказана в дужках. Брати й
+        здавати товар можна там, де в тебе склад.
       </p>
     </div>
   )
@@ -378,31 +415,70 @@ const RouteEditor = ({
 const StopEditor = ({
   index,
   stop,
+  hasWarehouse,
   onChange,
+  onRemove,
 }: {
   index: number
   stop: RouteStop
+  hasWarehouse: boolean
   onChange: (stop: RouteStop) => void
+  onRemove: (() => void) | undefined
 }) => {
   const buy = stop.buy
   const step = buy ? Math.max(1, Math.round(GOODS[buy.good].basePrice / 20)) : 1
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="text-xs font-semibold text-stone-600">Зупинка {index + 1}</legend>
-      <select
-        className={SELECT}
-        value={stop.port}
-        aria-label={`Порт зупинки ${index + 1}`}
-        onChange={(event) => onChange({ ...stop, port: event.target.value as PortId })}
-      >
-        {PORT_IDS.map((id) => (
-          <option key={id} value={id}>
-            {PORTS[id].name}
-          </option>
-        ))}
-      </select>
+      <div className="flex items-center gap-1.5">
+        <select
+          className={`${SELECT} flex-1`}
+          value={stop.port}
+          aria-label={`Порт зупинки ${index + 1}`}
+          onChange={(event) => {
+            const { load: _l, unload: _u, ...rest } = stop
+            onChange({ ...rest, port: event.target.value as PortId })
+          }}
+        >
+          {PORT_IDS.map((id) => (
+            <option key={id} value={id}>
+              {PORTS[id].name}
+            </option>
+          ))}
+        </select>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className={STEP_BUTTON}
+            aria-label={`Прибрати зупинку ${index + 1}`}
+          >
+            ×
+          </button>
+        )}
+      </div>
+      {hasWarehouse && (
+        <>
+          <WarehouseChoice
+            label="Зі складу"
+            value={stop.load}
+            onChange={(good) => {
+              const { load: _old, ...rest } = stop
+              onChange(good ? { ...rest, load: good } : rest)
+            }}
+          />
+          <WarehouseChoice
+            label="На склад"
+            value={stop.unload}
+            onChange={(good) => {
+              const { unload: _old, ...rest } = stop
+              onChange(good ? { ...rest, unload: good } : rest)
+            }}
+          />
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-sm text-stone-700">Купити</span>
+        <span className="w-20 shrink-0 text-sm text-stone-700">Купити</span>
         <select
           className={`${SELECT} min-w-[9rem] flex-1`}
           value={buy?.good ?? ''}
@@ -460,3 +536,31 @@ const StopEditor = ({
     </fieldset>
   )
 }
+
+/** «Зі складу [товар]»: one good to take from, or leave in, the player's warehouse at a stop. */
+const WarehouseChoice = ({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: GoodId | undefined
+  onChange: (good: GoodId | undefined) => void
+}) => (
+  <div className="flex items-center gap-1.5">
+    <span className="w-20 shrink-0 text-sm text-stone-700">{label}</span>
+    <select
+      className={`${SELECT} flex-1`}
+      value={value ?? ''}
+      aria-label={label}
+      onChange={(event) => onChange((event.target.value || undefined) as GoodId | undefined)}
+    >
+      <option value="">Нічого</option>
+      {GOOD_IDS.map((goodId) => (
+        <option key={goodId} value={goodId}>
+          {GOODS[goodId].name}
+        </option>
+      ))}
+    </select>
+  </div>
+)

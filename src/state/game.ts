@@ -541,17 +541,16 @@ export const passDay = (state: GameState): DayOutcome => {
   )
   const { made } = produced
   const managed = runStewards(produced.estate, recovered, state.bank, day)
-  const { estate } = managed
   const upkept = payUpkeep(
-    payWarehouseUpkeep(estate, state.player),
+    payWarehouseUpkeep(managed.estate, state.player),
     state.ship,
     upkeepFactorOf(state.career),
   )
   const { ship } = upkept
   const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
   const { crew, deserted } = paid
-  const sent = runConvoys(state.convoys, managed.market, paid.player, day)
-  const { market, player, convoys } = sent
+  const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day)
+  const { market, player, convoys, estate } = sent
   const next = {
     ...state,
     day,
