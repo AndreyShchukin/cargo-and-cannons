@@ -1,14 +1,28 @@
 import type { PortId } from '../data/ports.ts'
-import { barrelCapacity, barrelPrice, FOOD_WARNING_DAYS } from '../data/supplies.ts'
-import { affordableBarrels, barrelsAboard, barrelsToFill, foodDays } from '../engine/supplies.ts'
-import type { GameState } from '../state/game.ts'
+import {
+  barrelCapacity,
+  barrelPrice,
+  FOOD_WARNING_DAYS,
+  MEDICINE_PRICE,
+  medicineCapacity,
+  PATIENTS_PER_CHEST,
+} from '../data/supplies.ts'
+import {
+  barrelsAboard,
+  barrelsToFill,
+  chestsToFill,
+  foodDays,
+  medicineOf,
+} from '../engine/supplies.ts'
+import { fillOrder, type GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
-import { BreadIcon } from './map/HudIcons.tsx'
+import { BreadIcon, MedicineIcon } from './map/HudIcons.tsx'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
 export type SuppliesActions = {
   buyProvisions: (barrels: number) => void
+  buyMedicine: (chests: number) => void
   fill: () => void
 }
 
@@ -27,8 +41,10 @@ const FoodDays = ({ game }: { game: GameState }) => {
 }
 
 /** The cost of filling the store room, or of as much as the purse allows. */
-const fillCost = (game: GameState, portId: PortId): number =>
-  affordableBarrels(game.player, game.stores, game.ship.type, portId) * barrelPrice(portId)
+const fillCost = (game: GameState, portId: PortId): number => {
+  const { barrels, chests } = fillOrder(game, portId)
+  return barrels * barrelPrice(portId) + chests * MEDICINE_PRICE
+}
 
 /** The one-tap restock button, used on the quay and in the yard. */
 const FillButton = ({
@@ -37,7 +53,8 @@ const FillButton = ({
   supplies,
   className,
 }: SuppliesProps & { className: string }) => {
-  const missing = barrelsToFill(game.stores, game.ship.type)
+  const missing =
+    barrelsToFill(game.stores, game.ship.type) + chestsToFill(game.stores, game.ship.type)
   const cost = fillCost(game, portId)
   return (
     <button
@@ -63,12 +80,19 @@ const FillButton = ({
   )
 }
 
-/** On the quay: how long the food lasts, and one button to top it up before sailing. */
+/** On the quay: how long the food lasts, the medicine, and one button to top both up. */
 export const QuayStores = (props: SuppliesProps) => (
   <div className="flex items-center gap-2 rounded border border-amber-900/30 bg-[#fbf5e4] px-3 py-2 font-sans text-sm">
-    <BreadIcon className="h-5 w-5" />
+    <BreadIcon className="h-5 w-5 shrink-0" />
     <span className="min-w-0 truncate text-stone-700">
-      Провізії на <FoodDays game={props.game} />
+      <FoodDays game={props.game} />
+    </span>
+    <MedicineIcon className="h-5 w-5 shrink-0" />
+    <span className="shrink-0 font-semibold text-stone-700 tabular-nums">
+      {formatAmount(medicineOf(props.game.stores))}
+      <span className="font-normal text-stone-500">
+        /{formatAmount(medicineCapacity(props.game.ship.type))}
+      </span>
     </span>
     <FillButton {...props} className={`ml-auto shrink-0 px-3! py-1.5! ${SEAL_BUTTON}`} />
   </div>
@@ -84,8 +108,8 @@ export const SuppliesCard = (props: SuppliesProps) => {
     <article className="flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 font-sans shadow-sm">
       <h3 className="font-serif text-lg font-semibold text-stone-900">Припаси</h3>
       <p className="text-sm text-stone-600">
-        Комора окремо від трюму. Бочка провізії годує 10 людей один день. Без їжі щодня гине кожен
-        десятий матрос.
+        Комора окремо від трюму. Бочка провізії годує 10 людей один день, без їжі щодня гине кожен
+        десятий матрос. Без ліків половина хворих помирає, з ліками лише кожен десятий.
       </p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <BreadIcon className="h-5 w-5" />
@@ -113,9 +137,34 @@ export const SuppliesCard = (props: SuppliesProps) => {
             </span>
           </button>
         ))}
-        <FillButton {...props} className={SMALL_BUTTON} />
         <span className="text-xs text-stone-500">бочка тут {formatAmount(price)} дук.</span>
       </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <MedicineIcon className="h-5 w-5" />
+        <span className="w-20 shrink-0 text-stone-500">Ліки</span>
+        <span className="font-semibold tabular-nums">
+          {formatAmount(medicineOf(game.stores))}/{formatAmount(medicineCapacity(game.ship.type))}
+        </span>
+        <span className="text-stone-600">скринь</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <button
+          type="button"
+          onClick={() => supplies.buyMedicine(1)}
+          disabled={
+            chestsToFill(game.stores, game.ship.type) === 0 || game.player.gold < MEDICINE_PRICE
+          }
+          className={SMALL_BUTTON}
+        >
+          +1
+          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+            <Coin className="h-3.5 w-3.5" />
+            {formatAmount(MEDICINE_PRICE)}
+          </span>
+        </button>
+        <span className="text-xs text-stone-500">скриня лікує {PATIENTS_PER_CHEST} хворих</span>
+      </div>
+      <FillButton {...props} className={`self-start ${SMALL_BUTTON}`} />
     </article>
   )
 }

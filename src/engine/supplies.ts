@@ -4,16 +4,25 @@ import type { ShipTypeId } from '../data/ships.ts'
 import {
   barrelCapacity,
   barrelPrice,
+  DEATH_SHARE_TREATED,
+  DEATH_SHARE_UNTREATED,
   HUNGER_LOSS_SHARE,
+  MEDICINE_PRICE,
+  medicineCapacity,
+  PATIENTS_PER_CHEST,
   RATIONS_PER_BARREL,
+  SICK_DAYS_TREATED,
+  SICK_DAYS_UNTREATED,
 } from '../data/supplies.ts'
-import type { Crew } from './crew.ts'
+import { sickCount, type Crew } from './crew.ts'
 import type { Player } from './trade.ts'
 
 /** What the ship carries for the crew, apart from the hold. */
 export type Stores = {
   /** Rations of food: one feeds one hand for one day; a barrel holds ten. */
   provisions: number
+  /** Chests of medicine; absent in saves from before medicine was kept. */
+  medicine?: number
 }
 
 export type StoresError = 'invalid-quantity' | 'store-full' | 'not-enough-gold'
@@ -24,7 +33,7 @@ export type StoresResult =
 
 /** Mouths to feed: every sailor and every officer. */
 export const mouthsOf = (crew: Crew): number =>
-  crew.sailors + OFFICER_ROLES.filter((role) => crew[role]).length
+  crew.sailors + sickCount(crew) + OFFICER_ROLES.filter((role) => crew[role]).length
 
 /** Rations the ship's store room holds. */
 export const rationCapacity = (type: ShipTypeId): number =>
@@ -49,6 +58,58 @@ export const storesFor = (crew: Crew, type: ShipTypeId, days: number): Stores =>
   provisions: Math.min(rationCapacity(type), mouthsOf(crew) * days),
 })
 
+/** Chests of medicine aboard. */
+export const medicineOf = (stores: Stores): number => stores.medicine ?? 0
+
+/** Chests that still fit in the store room. */
+export const chestsToFill = (stores: Stores, type: ShipTypeId): number =>
+  Math.max(0, medicineCapacity(type) - medicineOf(stores))
+
+/** Buys chests of medicine in port. */
+export const buyMedicine = (
+  player: Player,
+  stores: Stores,
+  type: ShipTypeId,
+  chests: number,
+): StoresResult => {
+  if (!Number.isInteger(chests) || chests <= 0) return { ok: false, error: 'invalid-quantity' }
+  if (chests > chestsToFill(stores, type)) return { ok: false, error: 'store-full' }
+  const total = chests * MEDICINE_PRICE
+  if (total > player.gold) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    player: { ...player, gold: player.gold - total },
+    stores: { ...stores, medicine: medicineOf(stores) + chests },
+    total,
+  }
+}
+
+/** Chests to fill the store room, or as many as this much gold pays for. */
+export const affordableChests = (gold: number, stores: Stores, type: ShipTypeId): number =>
+  Math.min(chestsToFill(stores, type), Math.floor(gold / MEDICINE_PRICE))
+
+/** What the ship's surgeon makes of a sickness: chests opened, the dead, and days abed. */
+export type Treatment = { treated: number; chestsUsed: number; died: number; days: number }
+
+/**
+ * Up to five sick for every chest aboard are treated: few of them die and
+ * they are up in three days. The untreated die by halves and lie a week.
+ */
+export const treatSick = (sick: number, stores: Stores): Treatment => {
+  const treated = Math.min(sick, medicineOf(stores) * PATIENTS_PER_CHEST)
+  const untreated = sick - treated
+  const died = Math.min(
+    sick,
+    Math.round(treated * DEATH_SHARE_TREATED) + Math.round(untreated * DEATH_SHARE_UNTREATED),
+  )
+  return {
+    treated,
+    chestsUsed: Math.ceil(treated / PATIENTS_PER_CHEST),
+    died,
+    days: untreated > 0 ? SICK_DAYS_UNTREATED : SICK_DAYS_TREATED,
+  }
+}
+
 /** At least this many days of food aboard: what a broke captain is given in port. */
 export const atLeastFood = (
   stores: Stores,
@@ -60,15 +121,24 @@ export const atLeastFood = (
   provisions: Math.max(stores.provisions, storesFor(crew, type, days).provisions),
 })
 
-/** Food beyond a smaller ship's store room is sold back at the price paid. */
+/** Food and medicine beyond a smaller ship's store room are sold back at the price paid. */
 export const fitStores = (
   stores: Stores,
   type: ShipTypeId,
   portId: PortId,
 ): { stores: Stores; refund: number } => {
   const extra = Math.max(0, stores.provisions - rationCapacity(type))
-  const refund = Math.floor((extra / RATIONS_PER_BARREL) * barrelPrice(portId))
-  return { stores: { ...stores, provisions: stores.provisions - extra }, refund }
+  const extraChests = Math.max(0, medicineOf(stores) - medicineCapacity(type))
+  const refund =
+    Math.floor((extra / RATIONS_PER_BARREL) * barrelPrice(portId)) + extraChests * MEDICINE_PRICE
+  return {
+    stores: {
+      ...stores,
+      provisions: stores.provisions - extra,
+      ...(stores.medicine !== undefined && { medicine: stores.medicine - extraChests }),
+    },
+    refund,
+  }
 }
 
 /** Buys barrels of provisions in port, as many as asked if purse and store room allow. */

@@ -5,20 +5,30 @@ import {
   barrelPrice,
   BARREL_PRICE,
   CHEAP_BARREL_PRICE,
+  MEDICINE_PRICE,
+  medicineCapacity,
   RATIONS_PER_BARREL,
+  SICK_DAYS_TREATED,
+  SICK_DAYS_UNTREATED,
   STARTING_FOOD_DAYS,
+  STARTING_MEDICINE,
 } from '../src/data/supplies.ts'
+import { dailyWages, layUp, recoverDay } from '../src/engine/crew.ts'
+import { applySeaEvent } from '../src/engine/events.ts'
 import {
   barrelsToFill,
   buyProvisions,
   eatDay,
   fitStores,
   foodDays,
+  medicineOf,
   mouthsOf,
   rationCapacity,
+  treatSick,
 } from '../src/engine/supplies.ts'
 import { createPlayer } from '../src/engine/trade.ts'
 import {
+  buyMedicineHere,
   buyProvisionsHere,
   createGame,
   fillStoresHere,
@@ -137,5 +147,70 @@ describe('saves from before the store room', () => {
     const loaded = loadGame(storage)
     expect(loaded?.version).toBe(19)
     expect(loaded && foodDays(loaded.stores, loaded.crew)).toBe(STARTING_FOOD_DAYS)
+  })
+})
+
+describe('medicine and the sick', () => {
+  it('treats five sick to a chest: few die and they are up in three days', () => {
+    expect(treatSick(5, { provisions: 0, medicine: 1 })).toEqual({
+      treated: 5,
+      chestsUsed: 1,
+      died: 1,
+      days: SICK_DAYS_TREATED,
+    })
+  })
+
+  it('lets half the untreated die and the rest lie a week', () => {
+    expect(treatSick(6, { provisions: 0 })).toEqual({
+      treated: 0,
+      chestsUsed: 0,
+      died: 3,
+      days: SICK_DAYS_UNTREATED,
+    })
+  })
+
+  it('sets the sick apart from the working sailors, then gets them up', () => {
+    const crew = layUp({ sailors: 10 }, 3, 2)
+    expect(crew).toEqual({ sailors: 7, sick: { count: 3, days: 2 } })
+    expect(mouthsOf(crew)).toBe(10)
+    expect(dailyWages(crew)).toBe(10)
+    expect(recoverDay(crew)).toEqual({ sailors: 7, sick: { count: 3, days: 1 } })
+    expect(recoverDay(recoverDay(crew))).toEqual({ sailors: 10 })
+  })
+
+  it('opens the chests and lays up the sick when the sickness strikes', () => {
+    const event = {
+      kind: 'sickness' as const,
+      sick: 4,
+      ...treatSick(4, { provisions: 0, medicine: 1 }),
+    }
+    const game = createGame(1)
+    const after = applySeaEvent(game, event)
+    expect(after.crew.sailors).toBe(game.crew.sailors - 4)
+    expect(after.crew.sick).toEqual({ count: 4, days: SICK_DAYS_TREATED })
+  })
+
+  it('nurses the sick back to health on reaching port', () => {
+    const start = quiet(createGame(3))
+    const sailing = setCourse(start, toPort('seville'))
+    if (!sailing.ok) throw new Error('no course')
+    let state: GameState = { ...sailing.state, crew: layUp(sailing.state.crew, 2, 30) }
+    for (let day = 0; day < 20 && state.voyage; day++) state = sailDay(state).state
+    expect(state.location).toEqual(toPort('seville'))
+    expect(state.crew.sick).toBeUndefined()
+  })
+
+  it('fills food and medicine with one tap', () => {
+    const game = { ...createGame(1), stores: { provisions: 0 } }
+    const filled = fillStoresHere(game)
+    expect(filled.ok && medicineOf(filled.state.stores)).toBe(medicineCapacity('hoy'))
+    expect(filled.ok && filled.total).toBe(
+      barrelCapacity('hoy') * BARREL_PRICE + medicineCapacity('hoy') * MEDICINE_PRICE,
+    )
+  })
+
+  it('starts a new captain with a chest', () => {
+    expect(medicineOf(createGame(1).stores)).toBe(STARTING_MEDICINE)
+    expect(buyMedicineHere(createGame(1), 1).ok).toBe(true)
   })
 })

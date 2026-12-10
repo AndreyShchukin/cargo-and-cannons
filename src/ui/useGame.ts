@@ -11,7 +11,7 @@ import type {
   WarehouseError,
 } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
-import { foodDays, type StoresError } from '../engine/supplies.ts'
+import { foodDays, medicineOf, type StoresError } from '../engine/supplies.ts'
 import { FOOD_WARNING_DAYS } from '../data/supplies.ts'
 import type { PropertyError } from '../engine/realEstate.ts'
 import {
@@ -67,6 +67,7 @@ import {
   closeEncounter,
   buyShipHere,
   buyCannonsHere,
+  buyMedicineHere,
   buyProvisionsHere,
   fillStoresHere,
   type StoresOutcome,
@@ -311,8 +312,8 @@ const isFoodRunningOut = (before: GameState, after: GameState): boolean =>
 const STORES_ERROR_TEXT = {
   'invalid-quantity': 'Скільки бочок?',
   'store-full': 'Комора повна.',
-  'not-enough-gold': 'Не вистачає грошей на провізію.',
-  'at-sea': 'Провізію купують лише в порту.',
+  'not-enough-gold': 'Не вистачає грошей на припаси.',
+  'at-sea': 'Припаси купують лише в порту.',
 } as const satisfies Record<StoresError | 'at-sea', string>
 
 const desertionNotice = (deserted: number): Notice => ({
@@ -685,15 +686,16 @@ export const useGame = (initial: GameState) => {
       setNotice({ tone: 'error', text: STORES_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state, 'Провізія')
+    setGame(outcome.state, 'Припаси')
     setNotice({
       tone: 'info',
-      text: `Провізія за ${formatDucats(outcome.total)}. Їжі на ${formatDays(foodDays(outcome.state.stores, outcome.state.crew))}.`,
+      text: `Припаси за ${formatDucats(outcome.total)}. Їжі на ${formatDays(foodDays(outcome.state.stores, outcome.state.crew))}, ліків ${formatAmount(medicineOf(outcome.state.stores))} скр.`,
     })
   }
 
   const supplies = {
     buyProvisions: (barrels: number) => applyStores(buyProvisionsHere(game, barrels)),
+    buyMedicine: (chests: number) => applyStores(buyMedicineHere(game, chests)),
     fill: () => applyStores(fillStoresHere(game)),
   }
 

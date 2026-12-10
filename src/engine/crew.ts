@@ -27,8 +27,14 @@ export type Officer = { role: OfficerRole; name: string }
 /** Sailors signed on today in one port, so the tavern's pool runs dry. */
 export type DayHire = { portId: PortId; day: number; sailors: number }
 
+/** Sailors lying sick: they eat and draw wages but do not work the ship. */
+export type SickBay = { count: number; days: number }
+
 export type Crew = {
+  /** Sailors fit to work; the sick are counted apart. */
   sailors: number
+  /** The sick, and the days until they are back on their feet; absent when nobody is ill. */
+  sick?: SickBay
   navigator?: Officer
   merchant?: Officer
   /** Today's hiring, if any. */
@@ -174,7 +180,7 @@ export const dismissOfficer = (player: Player, crew: Crew, role: OfficerRole): C
 
 /** Ducats the whole crew is paid each day. */
 export const dailyWages = (crew: Crew): number =>
-  crew.sailors * SAILOR_WAGE +
+  (crew.sailors + sickCount(crew)) * SAILOR_WAGE +
   OFFICER_ROLES.reduce((sum, role) => sum + (crew[role] ? OFFICERS[role].wage : 0), 0)
 
 export type PayDay = { player: Player; crew: Crew; deserted: number }
@@ -232,4 +238,32 @@ export const rescueBroke = (
   const isHoldEmpty = Object.values(player.cargo).every((lot) => lot.quantity === 0)
   const gold = isHoldEmpty ? Math.max(player.gold, RESCUE_STAKE) : player.gold
   return { player: { ...player, gold }, crew: { ...crew, sailors } }
+}
+
+/** Sailors lying sick right now. */
+export const sickCount = (crew: Crew): number => crew.sick?.count ?? 0
+
+/** Sailors fall ill: they leave the work for so many days (the longer stay wins). */
+export const layUp = (crew: Crew, count: number, days: number): Crew => {
+  if (count <= 0) return crew
+  const sick = crew.sick
+  return {
+    ...crew,
+    sailors: crew.sailors - count,
+    sick: { count: (sick?.count ?? 0) + count, days: Math.max(sick?.days ?? 0, days) },
+  }
+}
+
+/** Everyone sick is back at work. */
+export const recoverAll = (crew: Crew): Crew => {
+  if (!crew.sick) return crew
+  const { sick, ...rest } = crew
+  return { ...rest, sailors: crew.sailors + sick.count }
+}
+
+/** A day passes in the sick bay; on the last one the sick get up. */
+export const recoverDay = (crew: Crew): Crew => {
+  if (!crew.sick) return crew
+  if (crew.sick.days <= 1) return recoverAll(crew)
+  return { ...crew, sick: { ...crew.sick, days: crew.sick.days - 1 } }
 }

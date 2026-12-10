@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { GOODS } from '../../data/goods.ts'
 import type { SeaEvent, SeaEventKind } from '../../engine/events.ts'
-import { formatAmount, formatDucats } from '../format.ts'
+import { formatAmount, formatDays, formatDucats } from '../format.ts'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 
 type SeaEventCardProps = { event: SeaEvent; onClose: () => void }
@@ -75,7 +75,7 @@ const describe = (event: SeaEvent): Description => {
       return {
         title: 'Хвороба',
         story: 'Довгий рейс дається взнаки: частина матросів злягла з гарячкою.',
-        outcome: [`Злягли й більше не працюють: ${formatAmount(event.sick)} матр.`],
+        outcome: sicknessOutcome(event),
       }
     case 'fair-wind':
       return {
@@ -84,6 +84,22 @@ const describe = (event: SeaEvent): Description => {
         outcome: ['Завтра корабель пройде у півтора раза більше'],
       }
   }
+}
+
+/** Who fell ill, what the medicine did, who died and how long the rest lie abed. */
+const sicknessOutcome = (event: Extract<SeaEvent, { kind: 'sickness' }>): string[] => {
+  const died = event.died ?? 0
+  const up = event.sick - died
+  return [
+    `Злягли: ${formatAmount(event.sick)} матр.`,
+    event.chestsUsed
+      ? `Відкрито скринь ліків: ${formatAmount(event.chestsUsed)}, лікують ${formatAmount(event.treated ?? 0)} матр.`
+      : 'Ліків на борту немає',
+    ...(died > 0 ? [`Померли: ${formatAmount(died)} матр.`] : []),
+    ...(up > 0 && event.days
+      ? [`Решта стане до роботи за ${formatDays(event.days)} або одразу в порту`]
+      : []),
+  ]
 }
 
 const INK = '#2f1e0f'

@@ -40,3 +40,24 @@ export const barrelCapacity = (type: ShipTypeId): number =>
 /** Ducats for one barrel in this port. */
 export const barrelPrice = (portId: PortId): number =>
   CHEAP_FOOD_PORTS.includes(portId) ? CHEAP_BARREL_PRICE : BARREL_PRICE
+
+/** Ducats for a chest of medicine (herbs, theriac, a surgeon's tools). */
+export const MEDICINE_PRICE = 25
+
+/** Sick sailors one chest treats. */
+export const PATIENTS_PER_CHEST = 5
+
+/** A new captain sails with this many chests. */
+export const STARTING_MEDICINE = 1
+
+/** Share of the sick who die without medicine, and with it. */
+export const DEATH_SHARE_UNTREATED = 0.5
+export const DEATH_SHARE_TREATED = 0.1
+
+/** Days the sick lie in their hammocks before they can work again, without medicine and with it. */
+export const SICK_DAYS_UNTREATED = 7
+export const SICK_DAYS_TREATED = 3
+
+/** Chests of medicine the store room holds: one for every eight berths, at least two. */
+export const medicineCapacity = (type: ShipTypeId): number =>
+  Math.max(2, Math.ceil(SHIP_TYPES[type].crew.max / 8))
