@@ -11,6 +11,8 @@ import type {
   WarehouseError,
 } from '../engine/production.ts'
 import type { TradeError } from '../engine/trade.ts'
+import type { PropertyError } from '../engine/realEstate.ts'
+import { MANORS, manorYield } from '../data/realEstate.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
 import { levelOf } from '../engine/career.ts'
@@ -30,6 +32,9 @@ import {
   buyGoods,
   buyWorkshopHere,
   buyWarehouseHere,
+  buyHouseHere,
+  buyManorHere,
+  collectRentHere,
   upgradeWorkshopHere,
   dockedPort,
   upgradeWarehouseHere,
@@ -284,6 +289,16 @@ const desertionNotice = (deserted: number): Notice => ({
   text: `Платні немає: ${formatAmount(deserted)} матр. зійшли на берег, а офіцери пішли.`,
 })
 
+const PROPERTY_ERROR_TEXT = {
+  'max-houses': 'Більше домів у цьому місті тобі не продадуть.',
+  'already-owned': 'Ця земля вже твоя.',
+  'not-trusted': 'Влада цієї країни тобі не довіряє й нічого не продасть.',
+  'not-friendly': 'Землю продають лише другові країни: потрібна репутація від +25.',
+  'no-warehouse': 'Спершу купи склад у цьому порту: врожай везуть туди.',
+  'not-enough-gold': 'Не вистачає дукатів.',
+  'at-sea': 'Нерухомість купують лише в порту.',
+} as const satisfies Record<PropertyError | AtSeaError, string>
+
 const UPGRADE_ERROR_TEXT = {
   'wrong-port': 'Ця майстерня в іншому порту.',
   'not-owned': 'Спершу купи майстерню.',
@@ -537,6 +552,33 @@ export const useGame = (initial: GameState) => {
       `Будівельники взялися до роботи: ${WORKSHOPS[workshopId].name.toLowerCase()} буде більшою на день ${done ?? ''}. Тим часом вона працює.`,
       `Майстерня: перебудова`,
     )
+  }
+
+  const buyHouse = () =>
+    applyEstate(
+      buyHouseHere(game),
+      PROPERTY_ERROR_TEXT,
+      'Дім твій. Орендарі платитимуть щодня, гроші чекатимуть тебе в місті.',
+      'Нерухомість: дім',
+    )
+
+  const buyManor = () => {
+    const portId = dockedPort(game)
+    applyEstate(
+      buyManorHere(game),
+      PROPERTY_ERROR_TEXT,
+      portId
+        ? `${MANORS[portId].name} твій. Щодня на склад: ${GOODS[MANORS[portId].good].name.toLowerCase()}, ${formatAmount(manorYield(portId))} од.`
+        : '',
+      'Нерухомість: маєток',
+    )
+  }
+
+  const collectRent = () => {
+    const outcome = collectRentHere(game)
+    if (!outcome.ok) return
+    setGame(outcome.state, 'Оренда: плата')
+    setNotice({ tone: 'profit', text: `Орендна плата: ${formatDucats(outcome.collected)}.` })
   }
 
   const buyWarehouse = () =>
@@ -930,6 +972,9 @@ export const useGame = (initial: GameState) => {
     buyWarehouse,
     upgradeWarehouse,
     upgradeWorkshop,
+    buyHouse,
+    buyManor,
+    collectRent,
     hearRumour: hearRumourAbout,
     boardPassengers,
     takeErrand,

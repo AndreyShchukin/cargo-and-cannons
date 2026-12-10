@@ -37,6 +37,9 @@ type PortScreenProps = {
   onBuyWarehouse: () => void
   onUpgradeWarehouse: () => void
   onUpgradeWorkshop: (workshopId: WorkshopId) => void
+  onBuyHouse: () => void
+  onBuyManor: () => void
+  onCollectRent: () => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
@@ -61,19 +64,19 @@ type View = 'quay' | 'market' | 'bank' | 'workshops' | 'tavern' | 'shipyard'
 const VIEW_TITLES = {
   market: 'Ринок',
   bank: 'Банк',
-  workshops: 'Майстерні та склад',
+  workshops: 'Господарство',
   tavern: 'Таверна',
   shipyard: 'Верф',
 } as const satisfies Record<Exclude<View, 'quay'>, string>
 
-const placesIn = (hasWorkshops: boolean, isBankHere: boolean): Places => ({
+const placesIn = (isBankHere: boolean): Places => ({
   tavern: { label: 'Таверна', isOpen: true },
   market: { label: 'Ринок', isOpen: true },
   bank: isBankHere
     ? { label: 'Банк', isOpen: true }
     : { label: 'Банк', isOpen: false, note: 'тут немає' },
-  // Every port sells a warehouse; only some have workshops besides.
-  workshops: { label: hasWorkshops ? 'Майстерні та склад' : 'Склад', isOpen: true },
+  // Every port sells a warehouse and houses; some have workshops besides.
+  workshops: { label: 'Господарство', isOpen: true },
   shipyard: { label: 'Верф', isOpen: true },
   harbour: { label: 'Вийти в море', isOpen: true },
 })
@@ -99,8 +102,7 @@ export const PortScreen = (props: PortScreenProps) => {
   const { game, portId, notice, onWaitDay, onClose } = props
   const [view, setView] = useState<View>('quay')
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
-  const hasWorkshops = workshopsIn(portId).length > 0
-  const places = placesIn(hasWorkshops, hasBank(portId))
+  const places = placesIn(hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
   const ownsWorkshopHere = workshopsIn(portId).some(({ id }) => ownsWorkshop(game.estate, id))
   // Watching your own workshop, the day runs on in real time as it does at sea.
@@ -152,7 +154,7 @@ export const PortScreen = (props: PortScreenProps) => {
               ← До порту
             </button>
             <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
-              {view === 'workshops' && !hasWorkshops ? 'Склад' : VIEW_TITLES[view]}
+              {VIEW_TITLES[view]}
             </h2>
           </nav>
         )}
