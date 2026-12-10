@@ -171,6 +171,8 @@ export type Quarry = {
   canBeSpotted: boolean
   /** True while the navies hunt her for attacking peaceful ships. */
   isWanted: boolean
+  /** Pirates' chance of spotting her against the usual: a dreaded name keeps them off. */
+  dread?: number
 }
 
 export type PursuitOutcome = {
@@ -202,7 +204,8 @@ const hunterDusk = (ship: NpcShip, quarry: Quarry, rng: Rng): NpcShip => {
     return headFor({ ...ship, chase: { ...ship.chase, days } }, next)
   }
   if (ship.chase || !next || !huntsPlayer(ship, quarry) || miles > PIRATE_SIGHT) return ship
-  if (rng() >= SPOT_CHANCE) return ship
+  const spot = kindOf(ship.id) === 'pirate' ? SPOT_CHANCE * (quarry.dread ?? 1) : SPOT_CHANCE
+  if (rng() >= spot) return ship
   return headFor({ ...ship, chase: { target: 'player', days: 0 } }, next)
 }
 
@@ -227,9 +230,13 @@ export const huntersOf = (fleet: Fleet): NpcId[] =>
   fleet.flatMap((ship) => (isChasingPlayer(ship) ? [ship.id] : []))
 
 /** Chance of getting away: a faster ship and a navigator help. */
-export const fleeChance = (foe: NpcId, ourSpeed: number, crew: Crew): number => {
-  const raw =
-    FLEE_BASE + (ourSpeed - NPCS[foe].speed) * FLEE_PER_MILE + (crew.navigator ? FLEE_NAVIGATOR : 0)
+export const fleeChance = (
+  foe: NpcId,
+  ourSpeed: number,
+  crew: Crew,
+  prowess: Prowess = NO_PROWESS,
+): number => {
+  const raw = FLEE_BASE + (ourSpeed - NPCS[foe].speed) * FLEE_PER_MILE + escapeBonus(crew, prowess)
   return Math.min(FLEE_BOUNDS.max, Math.max(FLEE_BOUNDS.min, raw))
 }
 
@@ -378,13 +385,10 @@ export const escapeChance = (
   runner: number,
   chaser: number,
   isChased: boolean,
-  navigator: boolean,
+  bonus: number,
 ): number => {
   const raw =
-    ESCAPE_BASE +
-    (runner - chaser) * ESCAPE_PER_MILE +
-    (navigator ? FLEE_NAVIGATOR : 0) -
-    (isChased ? ESCAPE_CHASED : 0)
+    ESCAPE_BASE + (runner - chaser) * ESCAPE_PER_MILE + bonus - (isChased ? ESCAPE_CHASED : 0)
   return Math.min(ESCAPE_BOUNDS.max, Math.max(ESCAPE_BOUNDS.min, raw))
 }
 
@@ -400,7 +404,7 @@ const moveShips = (
   ours: Order,
   theirs: Order,
   speeds: { ours: number; theirs: number },
-  navigator: boolean,
+  bonus: number,
   rng: Rng,
 ): Movement => {
   const step = (order: Order): number =>
@@ -416,7 +420,7 @@ const moveShips = (
     const other = runner === 'us' ? theirs : ours
     const helped = other === 'open' || other === 'flee'
     const made =
-      helped || rng() < escapeChance(runs, chases, other === 'close', runner === 'us' && navigator)
+      helped || rng() < escapeChance(runs, chases, other === 'close', runner === 'us' ? bonus : 0)
     return made
       ? { range, escape: { by: runner, made } }
       : { range: other === 'close' ? shifted(range, 1) : range, escape: { by: runner, made } }
@@ -448,6 +452,35 @@ const boardingCarries = (
 const meleeWon = (ours: number, theirs: number, rng: Rng): boolean =>
   ours + theirs > 0 && rng() < ours / (ours + theirs)
 
+/** What the captain's fighting skills add; the plain values change nothing. */
+export type Prowess = {
+  /** Multiplies the damage of our volleys. */
+  gunnery: number
+  /** Multiplies the weight of our boarders. */
+  boarding: number
+  /** Added to our chances of getting away. */
+  escape: number
+  /** Multiplies what one patching round mends. */
+  repair: number
+  /** Patching rounds allowed above the usual. */
+  extraRepairs: number
+  /** Multiplies the gold and goods taken as spoils. */
+  plunder: number
+}
+
+export const NO_PROWESS: Prowess = {
+  gunnery: 1,
+  boarding: 1,
+  escape: 0,
+  repair: 1,
+  extraRepairs: 0,
+  plunder: 1,
+}
+
+/** Patching rounds a captain may order in one battle. */
+export const repairLimit = (prowess: Prowess = NO_PROWESS): number =>
+  REPAIR_LIMIT + prowess.extraRepairs
+
 export type RoundInput = {
   battle: Battle
   ship: OwnedShip
@@ -457,6 +490,7 @@ export type RoundInput = {
   speed: number
   /** When on the roll the guns were fired, 0 (worst) to 1 (best); half-way when not aimed. */
   aim?: number
+  prowess?: Prowess
 }
 
 export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
@@ -467,13 +501,13 @@ export type RoundResult = { battle: Battle; ship: OwnedShip; crew: Crew }
  * maybe it is over.
  */
 export const fightRound = (
-  { battle, ship, crew, order, speed, aim = 0.5 }: RoundInput,
+  { battle, ship, crew, order, speed, aim = 0.5, prowess = NO_PROWESS }: RoundInput,
   rng: Rng,
 ): RoundResult => {
   if (battle.end) return { battle, ship, crew }
   const from = battle.range
   const repairs = battle.repairs ?? 0
-  const canRepair = order !== 'repair' || repairs < REPAIR_LIMIT
+  const canRepair = order !== 'repair' || repairs < repairLimit(prowess)
   const ours: Order = ordersAt(from).includes(order) && canRepair ? order : 'round'
   const theirs =
     battle.intent && ordersAt(from).includes(battle.intent) ? battle.intent : foeOrder(battle, rng)
@@ -483,18 +517,18 @@ export const fightRound = (
     sailors: crew.sailors,
     rigging: battle.rigging,
   }
-  const dealt = volleyOf(us, ours, from, isMove(theirs), aimFactor(aim))
+  const dealt = volleyOf(us, ours, from, isMove(theirs), aimFactor(aim) * prowess.gunnery)
   const taken = volleyOf(battle.enemy, theirs, from, isMove(ours))
   let killed = Math.min(battle.enemy.sailors, dealt.killed)
   let lost = Math.min(crew.sailors, taken.killed)
   const torn = Math.max(0, battle.rigging - taken.rigging)
-  const ourRigging = ours === 'repair' ? Math.min(1, torn + REPAIR_RIGGING) : torn
+  const ourRigging = ours === 'repair' ? Math.min(1, torn + REPAIR_RIGGING * prowess.repair) : torn
   const theirRigging = Math.max(0, battle.enemy.rigging - dealt.rigging)
   const speeds = {
     ours: battleSpeed(speed, ourRigging),
     theirs: battleSpeed(NPCS[battle.foe].speed, theirRigging),
   }
-  const moved = moveShips(from, ours, theirs, speeds, crew.navigator !== undefined, rng)
+  const moved = moveShips(from, ours, theirs, speeds, escapeBonus(crew, prowess), rng)
   let range = moved.range
   const ourMen = crew.sailors - lost
   const theirMen = battle.enemy.sailors - killed
@@ -502,13 +536,13 @@ export const fightRound = (
   let end: BattleEnd | undefined
   if (ours === 'board' && theirs === 'board') {
     // Both crews swarm across at once: hand to hand, the bigger crew is likelier to win.
-    const won = meleeWon(ourMen, theirMen, rng)
+    const won = meleeWon(ourMen * prowess.boarding, theirMen, rng)
     boarding = { by: won ? 'us' : 'them', carried: true, melee: true }
     end = won ? 'captured' : 'beaten'
   } else if (ours === 'board' || theirs === 'board') {
     const by = ours === 'board' ? 'us' : 'them'
     const defence = by === 'us' ? theirs : ours
-    const attackers = by === 'us' ? ourMen : theirMen
+    const attackers = by === 'us' ? ourMen * prowess.boarding : theirMen
     const defenders = by === 'us' ? theirMen : ourMen
     const runnerSpeed = by === 'us' ? speeds.theirs : speeds.ours
     const boarderSpeed = by === 'us' ? speeds.ours : speeds.theirs
@@ -521,7 +555,7 @@ export const fightRound = (
       const carried = boardingCarries(attackers, defenders, defence, rng)
       boarding = { by, carried }
       if (carried) end = by === 'us' ? 'captured' : 'beaten'
-      else if (by === 'us') lost += Math.ceil(attackers * REPELLED_LOSS)
+      else if (by === 'us') lost += Math.ceil(ourMen * REPELLED_LOSS)
       else killed += Math.ceil(attackers * REPELLED_LOSS)
     }
     if (!slipped && defence === 'open') range = 'alongside'
@@ -536,7 +570,7 @@ export const fightRound = (
   const maxHull = SHIP_TYPES[ship.type].hull
   const repaired =
     ours === 'repair' && battered > 1
-      ? Math.min(maxHull - battered, Math.round(maxHull * REPAIR_HULL_SHARE))
+      ? Math.min(maxHull - battered, Math.round(maxHull * REPAIR_HULL_SHARE * prowess.repair))
       : 0
   const hull = battered + repaired
   const sailors = Math.max(0, crew.sailors - lost)
@@ -585,18 +619,18 @@ export type Spoils = {
   prize?: { goodId: GoodId; quantity: number }
 }
 
-export const battleSpoils = (battle: Battle, rng: Rng): Spoils => {
+export const battleSpoils = (battle: Battle, rng: Rng, plunder = 1): Spoils => {
   const { purse } = SHIP_ARMS[battle.foe]
   if (battle.end === 'captured') {
-    const gold = randomInt(rng, purse.min, purse.max)
+    const gold = Math.round(randomInt(rng, purse.min, purse.max) * plunder)
     if (kindOf(battle.foe) !== 'trader') return { gold, cargoTaken: false }
     const goodId = GOOD_IDS[Math.floor(rng() * GOOD_IDS.length)] ?? 'wine'
-    const quantity = randomInt(rng, PRIZE_CARGO.min, PRIZE_CARGO.max)
+    const quantity = Math.round(randomInt(rng, PRIZE_CARGO.min, PRIZE_CARGO.max) * plunder)
     return { gold, cargoTaken: false, prize: { goodId, quantity } }
   }
   if (battle.end === 'sunk')
     return {
-      gold: Math.round(randomInt(rng, purse.min, purse.max) * SUNK_LOOT_SHARE),
+      gold: Math.round(randomInt(rng, purse.min, purse.max) * SUNK_LOOT_SHARE * plunder),
       cargoTaken: false,
     }
   if (battle.end === 'beaten') return { gold: 0, cargoTaken: true }
@@ -623,10 +657,19 @@ export const settleBattle = (player: Player, spoils: Spoils): Player => {
 }
 
 /** The chance of running clear this round if the enemy does not close, as the card shows it. */
-export const escapeOdds = (battle: Battle, speed: number, crew: Crew): number =>
+export const escapeOdds = (
+  battle: Battle,
+  speed: number,
+  crew: Crew,
+  prowess: Prowess = NO_PROWESS,
+): number =>
   escapeChance(
     battleSpeed(speed, battle.rigging),
     battleSpeed(NPCS[battle.foe].speed, battle.enemy.rigging),
     false,
-    crew.navigator !== undefined,
+    escapeBonus(crew, prowess),
   )
+
+/** What a navigator and a slippery captain add to the chance of running clear. */
+const escapeBonus = (crew: Crew, prowess: Prowess): number =>
+  (crew.navigator ? FLEE_NAVIGATOR : 0) + prowess.escape

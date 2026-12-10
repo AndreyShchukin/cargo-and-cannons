@@ -7,6 +7,7 @@ import {
   fleeChance,
   kindOf,
   ordersAt,
+  repairLimit,
   SHOTS,
   tribute,
   type Battle,
@@ -15,7 +16,8 @@ import {
   type RoundReport,
   type Shot,
 } from '../../engine/battle.ts'
-import { RANGES, REPAIR_LIMIT, WANTED_DAYS, type Range } from '../../data/battle.ts'
+import { prowessOf } from '../../engine/career.ts'
+import { RANGES, WANTED_DAYS, type Range } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
@@ -124,7 +126,7 @@ type ChallengeProps = { game: GameState; encounter: Encounter; actions: PirateAc
 const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   const spec = NPCS[encounter.foe]
   const isNavy = spec.kind === 'navy'
-  const chance = fleeChance(encounter.foe, game.shipSpeed, game.crew)
+  const chance = fleeChance(encounter.foe, game.shipSpeed, game.crew, prowessOf(game.career))
   const due = tribute(game.player)
   const crew = 'crew' in spec ? spec.crew : FOE_WORDS[spec.kind].they.toLowerCase()
   return (
@@ -212,7 +214,7 @@ const ORDER_HINT = {
   open: 'на крок далі; корабель у русі не стріляє, але в нього важче влучити',
   board: 'лише борт до борту; вирішує команда, легше, коли ворог біля гармат',
   flee: 'лише здалеку; шанс залежить від швидкості й цілих вітрил',
-  repair: `раунд без стрільби й руху, зате теслі латають корпус і вітрила; ${REPAIR_LIMIT} рази за бій, не борт до борту`,
+  repair: `раунд без стрільби й руху, зате теслі латають корпус і вітрила; лише кілька разів за бій, не борт до борту`,
 } as const satisfies Record<Order, string>
 
 /** What the player did, said to her: «ти б’єш ядрами». */
@@ -256,9 +258,10 @@ const Fight = ({ game, battle, fledFailed, isOurAttack, isPlaying, actions }: Fi
   const words = FOE_WORDS[spec.kind]
   const last = battle.log[battle.log.length - 1]
   const allowed = ordersAt(battle.range)
-  const escape = escapeOdds(battle, game.shipSpeed, game.crew)
+  const prowess = prowessOf(game.career)
+  const escape = escapeOdds(battle, game.shipSpeed, game.crew, prowess)
   const [aiming, setAiming] = useState<Shot | undefined>(undefined)
-  const repairsLeft = REPAIR_LIMIT - (battle.repairs ?? 0)
+  const repairsLeft = repairLimit(prowess) - (battle.repairs ?? 0)
   const fire = (shot: Shot, aim: number) => {
     setAiming(undefined)
     actions.round(shot, aim)
