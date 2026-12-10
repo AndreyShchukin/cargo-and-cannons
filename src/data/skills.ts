@@ -1,4 +1,4 @@
-/** The three ways a captain can grow; the warrior's branch opens later. */
+/** The three ways a captain can grow. */
 export const BRANCH_IDS = ['merchant', 'sailor', 'warrior'] as const
 
 export type BranchId = (typeof BRANCH_IDS)[number]
@@ -6,7 +6,7 @@ export type BranchId = (typeof BRANCH_IDS)[number]
 export const BRANCHES = {
   merchant: { name: 'Купець', isOpen: true },
   sailor: { name: 'Мореплавець', isOpen: true },
-  warrior: { name: 'Воїн', isOpen: false },
+  warrior: { name: 'Воїн', isOpen: true },
 } as const satisfies Record<BranchId, { name: string; isOpen: boolean }>
 
 /** Every skill, in the order each branch opens them. */
@@ -23,6 +23,12 @@ export const SKILL_IDS = [
   'recruiter',
   'sharpLookout',
   'sailMaster',
+  'gunner',
+  'boarder',
+  'slippery',
+  'carpenter',
+  'dreaded',
+  'privateer',
 ] as const
 
 export type SkillId = (typeof SKILL_IDS)[number]
@@ -50,6 +56,20 @@ export const SKILLS = {
   recruiter: { branch: 'sailor', name: 'Вербувальник', effect: 'Матрос коштує 3 дукати замість 5' },
   sharpLookout: { branch: 'sailor', name: 'Пильний марсовий', effect: 'Огляд на половину ширший' },
   sailMaster: { branch: 'sailor', name: 'Майстер вітрил', effect: 'Ще на 5% швидше' },
+  gunner: { branch: 'warrior', name: 'Канонір', effect: 'Залпи б’ють на 15% сильніше' },
+  boarder: { branch: 'warrior', name: 'Абордажник', effect: 'Абордажна команда сильніша на 25%' },
+  slippery: { branch: 'warrior', name: 'Хитрий лис', effect: 'Утекти від ворога легше на 10%' },
+  carpenter: {
+    branch: 'warrior',
+    name: 'Корабельний тесля',
+    effect: 'Латання в бою дає в півтора раза більше, і можна на раз частіше',
+  },
+  dreaded: {
+    branch: 'warrior',
+    name: 'Грізна слава',
+    effect: 'Пірати помічають тебе вдвічі рідше',
+  },
+  privateer: { branch: 'warrior', name: 'Призова команда', effect: 'Здобич з бою більша на 30%' },
 } as const satisfies Record<SkillId, Skill>
 
 /** The highest level a captain reaches. */

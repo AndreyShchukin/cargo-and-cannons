@@ -7,6 +7,7 @@ import {
   SKILLS,
   type SkillId,
 } from '../data/skills.ts'
+import type { Prowess } from './battle.ts'
 
 /** What the captain has learnt: experience gathered and skills chosen, in order. */
 export type Career = { xp: number; skills: readonly SkillId[] }
@@ -72,3 +73,34 @@ export const RECRUITER_PRICE = 3
 
 /** How much wider a sharp lookout sees. */
 export const LOOKOUT_FACTOR = 1.5
+
+/** Volleys hit this much harder with the gunner. */
+export const GUNNER_BONUS = 0.15
+
+/** Boarders count this much more with the boarder. */
+export const BOARDER_BONUS = 0.25
+
+/** Added to every chance of getting away with the slippery captain. */
+export const SLIPPERY_BONUS = 0.1
+
+/** Patching in battle mends this much more with the carpenter, and once more a battle. */
+export const CARPENTER_FACTOR = 1.5
+
+/** Pirates' chance of spotting a dreaded captain, against the usual. */
+export const DREAD_FACTOR = 0.5
+
+/** Plunder grows by this share with the privateer. */
+export const PRIVATEER_BONUS = 0.3
+
+/** What the warrior's skills bring to a fight, for the battle engine. */
+export const prowessOf = (career: Career): Prowess => ({
+  gunnery: 1 + (hasSkill(career, 'gunner') ? GUNNER_BONUS : 0),
+  boarding: 1 + (hasSkill(career, 'boarder') ? BOARDER_BONUS : 0),
+  escape: hasSkill(career, 'slippery') ? SLIPPERY_BONUS : 0,
+  repair: hasSkill(career, 'carpenter') ? CARPENTER_FACTOR : 1,
+  extraRepairs: hasSkill(career, 'carpenter') ? 1 : 0,
+  plunder: 1 + (hasSkill(career, 'privateer') ? PRIVATEER_BONUS : 0),
+})
+
+/** How readily pirates catch sight of the captain, against the usual. */
+export const dreadOf = (career: Career): number => (hasSkill(career, 'dreaded') ? DREAD_FACTOR : 1)

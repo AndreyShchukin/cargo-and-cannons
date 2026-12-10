@@ -7,6 +7,8 @@ import {
   learnSkill,
   MASTER_CRAFT_BONUS,
   profitXp,
+  prowessOf,
+  dreadOf,
   RECRUITER_PRICE,
   speedFactor,
   TRUSTED_LOAN_SHARE,
@@ -991,6 +993,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       next,
       canBeSpotted: sailed.day >= sailed.quietUntil,
       isWanted: isWanted(sailed),
+      dread: dreadOf(state.career),
     }
     return { event, after, pursuit: pursuePlayer(sailed.fleet, quarry, rng) }
   })
@@ -1196,7 +1199,7 @@ export const fleeEncounter = (state: GameState): EncounterOutcome => {
   const { encounter } = state
   if (!encounter) return { ok: false, error: 'no-encounter' }
   if (encounter.battle) return { ok: false, error: 'already-fighting' }
-  const chance = fleeChance(encounter.foe, state.shipSpeed, state.crew)
+  const chance = fleeChance(encounter.foe, state.shipSpeed, state.crew, prowessOf(state.career))
   const [outcome, rngState] = withRng(state.rngState, (rng) =>
     rng() < chance ? undefined : startBattle(encounter.foe, rng),
   )
@@ -1240,6 +1243,7 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
   if (!encounter) return { ok: false, error: 'no-encounter' }
   const { battle } = encounter
   if (!battle || battle.end) return { ok: false, error: 'not-fighting' }
+  const prowess = prowessOf(state.career)
   const [{ result, spoils }, rngState] = withRng(state.rngState, (rng) => {
     const result = fightRound(
       {
@@ -1248,11 +1252,12 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
         crew: state.crew,
         order,
         speed: state.shipSpeed,
+        prowess,
         ...(aim !== undefined && { aim }),
       },
       rng,
     )
-    const won = result.battle.end ? battleSpoils(result.battle, rng) : undefined
+    const won = result.battle.end ? battleSpoils(result.battle, rng, prowess.plunder) : undefined
     // Only what fits in the hold is taken; the card shows what was stowed.
     const prize = won?.prize && { ...won.prize, quantity: prizeStowed(state.player, won) }
     const spoils = won && (prize ? { ...won, prize } : won)
