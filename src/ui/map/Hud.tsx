@@ -1,6 +1,7 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { cargoLoad } from '../../engine/trade.ts'
-import type { GameState } from '../../state/game.ts'
+import { isWanted, type GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../../data/crew.ts'
@@ -8,6 +9,17 @@ import { SHIP_TYPES } from '../../data/ships.ts'
 import { DayClock } from './DayClock.tsx'
 import { freePoints, levelOf } from '../../engine/career.ts'
 import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
+import {
+  AnchorIcon,
+  CannonIcon,
+  CaskIcon,
+  CoinIcon,
+  DividersIcon,
+  HullIcon,
+  PennantIcon,
+  SailorIcon,
+  ScalesIcon,
+} from './HudIcons.tsx'
 
 type HudProps = {
   game: GameState
@@ -33,10 +45,17 @@ export type Clock = {
   setSpeed: (speed: SailSpeed) => void
 }
 
-const ITEM = 'flex items-baseline gap-1.5 whitespace-nowrap'
-const LABEL = 'text-xs uppercase tracking-wide text-stone-500'
+/** How long a tapped figure's note stays under the strip. */
+const NOTE_MS = 3500
 
-/** The strip along the top of the map: the date, the purse, the hold and the port. */
+/** Below this share of her timbers the hull figure turns brick red. */
+const WEAK_HULL = 0.5
+
+/**
+ * The strip along the top of the map: one low row on a wide screen, two on a phone.
+ * The top line is the ship, the day and the port; the bottom line is a row of figures,
+ * each an icon and a number, so that more (provisions, medicine, shot) can join it later.
+ */
 export const Hud = ({
   game,
   portId,
@@ -50,86 +69,225 @@ export const Hud = ({
   clock,
   hour,
 }: HudProps) => {
-  const { player } = game
+  const [note, setNote] = useState<string>()
+  useEffect(() => {
+    if (!note) return
+    const timer = setTimeout(() => setNote(undefined), NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [note])
+  const headerRef = useHudBottom()
+  const showNote = (text: string) => setNote((shown) => (shown === text ? undefined : text))
+
+  const { player, ship } = game
+  const shipType = SHIP_TYPES[ship.type]
+  const hullShare = ship.hull / shipType.hull
+  const load = cargoLoad(player)
+  const holdText = `Трюм: ${formatAmount(load)} з ${formatAmount(player.holdCapacity)}. Натисни, щоб побачити вантаж`
+  const hullText = `Корпус: ${Math.round(hullShare * 100)}%. Лагодять на верфі`
+  const gunsText = `Гармати: ${ship.cannons} з ${shipType.gunPorts} гнізд`
+  const wantedText = `Тебе шукає флот ще ${game.wantedUntil - game.day} дн. за напад на купця. Штраф флоту знімає розшук`
+
   return (
     <header
-      className={`${PARCHMENT_CARD} absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 font-serif`}
+      ref={headerRef}
+      className={`${PARCHMENT_CARD} absolute top-2 right-2 left-2 flex flex-col gap-1 px-2.5 py-1.5 font-serif sm:top-3 sm:right-auto sm:left-3 sm:max-w-[calc(100%-1.5rem)] sm:flex-row sm:items-center sm:gap-3 sm:px-3`}
     >
-      <button
-        type="button"
-        onClick={onToggleCaptain}
-        aria-expanded={isCaptainOpen}
-        className={`${ITEM} max-w-[13rem] items-center font-serif`}
-        title={`Капітан ${game.captain.name}, ${SHIP_TYPES[game.ship.type].name.toLowerCase()} «${game.captain.shipName}». Рівень і навички`}
-      >
-        <span className="truncate text-lg font-semibold text-[#5a3a1c] italic">
-          «{game.captain.shipName}»
-        </span>
-        <span className="rounded border border-amber-900/30 bg-[#efe1bd] px-1 font-sans text-xs font-semibold text-[#5a3a1c] tabular-nums">
-          {levelOf(game.career)}
-          {freePoints(game.career) > 0 ? '+' : ''}
-        </span>
-      </button>
-      <p className={ITEM}>
-        <span className={LABEL}>День</span>
-        <span key={game.day} className="hud-day-turn text-lg font-bold tabular-nums">
-          {game.day}
-        </span>
-        <DayClock hour={hour} />
-        {game.voyage ? (
-          <TimeControls clock={clock} />
-        ) : (
-          <span
-            className="self-center text-xs text-stone-500 italic"
-            title="Час іде лише в плаванні. Поки корабель стоїть, світ чекає на тебе."
-          >
-            час стоїть
+      <div className="flex min-w-0 items-center gap-2 sm:contents">
+        <button
+          type="button"
+          onClick={onToggleCaptain}
+          aria-expanded={isCaptainOpen}
+          className="flex min-w-0 items-center gap-1.5 rounded px-0.5 hover:bg-amber-900/10"
+          title={`Капітан ${game.captain.name}, ${shipType.name.toLowerCase()} «${game.captain.shipName}». Рівень і навички`}
+        >
+          <span className="truncate text-base font-semibold text-[#5a3a1c] italic">
+            «{game.captain.shipName}»
           </span>
-        )}
-      </p>
-      <button
-        type="button"
-        onClick={onToggleLedger}
-        aria-expanded={isLedgerOpen}
-        className={`${ITEM} rounded px-1 hover:bg-amber-900/10`}
-        title="Рахункова книга: звідки прийшли гроші й куди пішли"
-      >
-        <span className={LABEL}>Гаманець</span>
-        <span className="text-lg font-bold text-amber-900 tabular-nums">
-          {formatDucats(player.gold)}
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={onToggleHold}
-        aria-expanded={isHoldOpen}
-        className={`${ITEM} rounded px-1 hover:bg-amber-900/10`}
-      >
-        <span className={LABEL}>Трюм</span>
-        <span className="text-lg font-bold tabular-nums">
-          {formatAmount(cargoLoad(player))}/{formatAmount(player.holdCapacity)}
-        </span>
-      </button>
-      <p className={ITEM} title={crewTitle(game)}>
-        <span className={LABEL}>Команда</span>
-        <span className={`text-lg font-bold tabular-nums ${isShortHanded(game) ? LOSS_TEXT : ''}`}>
-          {game.crew.sailors}
-        </span>
-        {OFFICER_ROLES.map((role) =>
-          game.crew[role] ? (
-            <span key={role} className="text-xs text-stone-600">
-              {OFFICER_MARK[role]}
-            </span>
-          ) : null,
-        )}
-      </p>
-      {portId && (
-        <button type="button" onClick={onOpenPort} className={`${SEAL_BUTTON} px-3! py-1! text-sm`}>
-          ⚓ {PORTS[portId].name}: зайти в порт
+          <span className="rounded border border-amber-900/30 bg-[#efe1bd] px-1 font-sans text-xs font-semibold text-[#5a3a1c] tabular-nums">
+            {levelOf(game.career)}
+            {freePoints(game.career) > 0 ? '+' : ''}
+          </span>
         </button>
+        <Divider />
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span
+            key={game.day}
+            className="hud-day-turn font-sans text-sm font-bold whitespace-nowrap tabular-nums"
+            title={`День ${game.day}`}
+          >
+            <span className="font-serif text-xs font-normal text-stone-500">День</span> {game.day}
+          </span>
+          <DayClock hour={hour} />
+          {game.voyage ? (
+            <TimeControls clock={clock} />
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                showNote('Час іде лише в плаванні. Поки корабель стоїть, світ чекає на тебе.')
+              }
+              className="text-stone-500"
+              title="Час іде лише в плаванні. Поки корабель стоїть, світ чекає на тебе."
+              aria-label="Час стоїть"
+            >
+              <svg
+                viewBox="-10 -10 20 20"
+                className="h-4 w-4"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              >
+                <path d="M-5 -8 H5 M-5 8 H5 M-4 -8 Q-4 -2 0 0 Q4 -2 4 -8 M-4 8 Q-4 2 0 0 Q4 2 4 8" />
+              </svg>
+            </button>
+          )}
+        </div>
+        {portId && (
+          <button
+            type="button"
+            onClick={onOpenPort}
+            title={`Зайти в порт ${PORTS[portId].name}`}
+            className={`${SEAL_BUTTON} ml-auto flex shrink-0 items-center gap-1 px-2! py-0.5! text-sm whitespace-nowrap sm:order-last sm:ml-0`}
+          >
+            <AnchorIcon className="h-3.5 w-3.5" />
+            {PORTS[portId].name}
+          </button>
+        )}
+      </div>
+      <Divider className="hidden sm:block" />
+      <ul className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-3">
+        <Figure
+          icon={<CoinIcon />}
+          title={`Гаманець: ${formatDucats(player.gold)}. Натисни, щоб відкрити рахункову книгу`}
+          onClick={onToggleLedger}
+          isOpen={isLedgerOpen}
+        >
+          <span className="text-amber-900">{formatAmount(player.gold)}</span>
+        </Figure>
+        <Figure icon={<CaskIcon />} title={holdText} onClick={onToggleHold} isOpen={isHoldOpen}>
+          <span className="relative">
+            <span>
+              {formatAmount(load)}
+              <span className="font-normal text-stone-500">
+                /{formatAmount(player.holdCapacity)}
+              </span>
+            </span>
+            <FillBar share={load / Math.max(1, player.holdCapacity)} />
+          </span>
+        </Figure>
+        <Figure icon={<HullIcon />} title={hullText} onClick={() => showNote(hullText)}>
+          <span className={hullShare < WEAK_HULL ? LOSS_TEXT : ''}>
+            {Math.round(hullShare * 100)}%
+          </span>
+        </Figure>
+        <Figure icon={<CannonIcon />} title={gunsText} onClick={() => showNote(gunsText)}>
+          {ship.cannons}
+          <span className="font-normal text-stone-500">/{shipType.gunPorts}</span>
+        </Figure>
+        <Figure
+          icon={<SailorIcon />}
+          title={crewTitle(game)}
+          onClick={() => showNote(crewTitle(game))}
+        >
+          <span className={isShortHanded(game) ? LOSS_TEXT : ''}>{game.crew.sailors}</span>
+          {OFFICER_ROLES.map((role) =>
+            game.crew[role] ? <OfficerMark key={role} role={role} /> : null,
+          )}
+        </Figure>
+        {isWanted(game) && (
+          <Figure icon={<PennantIcon />} title={wantedText} onClick={() => showNote(wantedText)}>
+            <span className={LOSS_TEXT}>{game.wantedUntil - game.day}</span>
+          </Figure>
+        )}
+      </ul>
+      {note && (
+        <p
+          role="status"
+          className="absolute top-full left-0 mt-1 max-w-80 rounded border border-amber-900/30 bg-[#f4e9cc] px-2 py-1 font-sans text-xs text-stone-700 shadow"
+        >
+          {note}
+        </p>
       )}
     </header>
   )
+}
+
+/**
+ * Keeps the CSS variable --hud-bottom at the strip's lower edge, so the cards that open
+ * under it (captain, ledger, hold) sit just below however many rows it wraps to.
+ */
+const useHudBottom = () => {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const header = ref.current
+    if (!header) return
+    const root = document.documentElement
+    const update = () =>
+      root.style.setProperty('--hud-bottom', `${header.getBoundingClientRect().bottom}px`)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(header)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--hud-bottom')
+    }
+  }, [])
+  return ref
+}
+
+const Divider = ({ className = '' }: { className?: string }) => (
+  <span aria-hidden="true" className={`h-5 w-px shrink-0 bg-amber-900/25 ${className}`} />
+)
+
+/** One figure in the strip: an icon, a number, and a note on hover (or on a tap, on a phone). */
+const Figure = ({
+  icon,
+  title,
+  onClick,
+  isOpen,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  onClick: () => void
+  isOpen?: boolean
+  children: ReactNode
+}) => (
+  <li>
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      aria-expanded={isOpen}
+      className={`flex h-7 items-center gap-1 rounded px-1 font-sans text-sm font-bold whitespace-nowrap text-stone-800 tabular-nums hover:bg-amber-900/10 ${isOpen ? 'bg-amber-900/10' : ''}`}
+    >
+      {icon}
+      <span className="flex items-center gap-0.5">{children}</span>
+    </button>
+  </li>
+)
+
+/** A thin line under the hold figure showing how full she is. */
+const FillBar = ({ share }: { share: number }) => (
+  <span className="absolute inset-x-0 -bottom-1 block h-[3px] rounded-full bg-amber-900/15">
+    <span
+      className="block h-full rounded-full bg-[#7a5a32]"
+      style={{ width: `${Math.min(100, Math.round(share * 100))}%` }}
+    />
+  </span>
+)
+
+const OFFICER_ICON = { navigator: DividersIcon, merchant: ScalesIcon } as const satisfies Record<
+  OfficerRole,
+  (props: { className?: string }) => ReactNode
+>
+
+const OfficerMark = ({ role }: { role: OfficerRole }) => {
+  const Mark = OFFICER_ICON[role]
+  return <Mark className="h-3.5 w-3.5 opacity-80" />
 }
 
 const TIME_BUTTON =
@@ -140,7 +298,7 @@ const nextSpeed = (speed: SailSpeed): SailSpeed =>
 
 /** Pause and the speed of days, small enough to sit beside the date on a phone. */
 const TimeControls = ({ clock }: { clock: Clock }) => (
-  <span className="ml-1 flex items-center gap-1 self-center">
+  <span className="flex items-center gap-1">
     <button
       type="button"
       onClick={clock.togglePause}
@@ -162,12 +320,6 @@ const TimeControls = ({ clock }: { clock: Clock }) => (
     </button>
   </span>
 )
-
-/** Short marks for the officers aboard, beside the crew count. */
-const OFFICER_MARK = { navigator: 'штурм.', merchant: 'купець' } as const satisfies Record<
-  OfficerRole,
-  string
->
 
 const isShortHanded = (game: GameState): boolean =>
   game.crew.sailors < SHIP_TYPES[game.ship.type].crew.min

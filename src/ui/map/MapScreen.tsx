@@ -154,17 +154,17 @@ export const MapScreen = ({ game, sea, notice, onEnterPort, onLearnSkill }: MapS
         hour={hour}
       />
       {isCaptainOpen && (
-        <div className="absolute top-20 left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
           <CaptainCard game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
         </div>
       )}
       {isLedgerOpen && (
-        <div className="absolute top-20 left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
           <LedgerCard ledger={game.ledger ?? []} onClose={() => setLedgerOpen(false)} />
         </div>
       )}
       {isHoldOpen && (
-        <div className="absolute top-20 left-3 w-64 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 w-64 max-w-[calc(100%-1.5rem)]">
           <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />
         </div>
       )}
