@@ -112,11 +112,18 @@ import {
   armConvoyHere,
   buyConvoyShipHere,
   hireConvoyCaptainHere,
-  sellConvoyShipHere,
+  settleConvoyShipHere,
+  setConvoyOrderFor,
   setConvoyRouteFor,
   type ConvoyOutcome,
 } from '../state/game.ts'
-import type { ConvoyError, ConvoyRaid, ConvoyRoute } from '../engine/convoys.ts'
+import type {
+  ConvoyError,
+  ConvoyOrder,
+  ConvoyRaid,
+  ConvoyRoute,
+  SoldConvoyShip,
+} from '../engine/convoys.ts'
 import type { BankError } from '../engine/bank.ts'
 import { daysToDue, loanDue } from '../engine/bank.ts'
 import type { Seizure } from '../engine/debt.ts'
@@ -267,6 +274,7 @@ const CONVOY_ERROR_TEXT = {
   'has-captain': 'У корабля вже є капітан.',
   'cargo-aboard': 'Спершу хай капітан продасть вантаж.',
   'no-gun-ports': 'Усі гарматні порти вже зайняті.',
+  'no-captain': 'У корабля немає капітана.',
   'at-sea': 'Це можна лише в порту.',
 } as const satisfies Record<ConvoyError | 'at-sea', string>
 
@@ -843,6 +851,8 @@ export const useGame = (initial: GameState) => {
       townChanges,
       convoyIncome,
       convoyRaids,
+      convoysSold,
+      convoysDismissed,
     } = passDay(game)
     setGame(state, DAY_COSTS, dayParts({ seized, lapsed, convoyIncome }))
     if (seized) {
@@ -865,6 +875,10 @@ export const useGame = (initial: GameState) => {
     }
     if (convoyRaids) {
       setNotice(raidNotice(state, convoyRaids))
+      return
+    }
+    if (convoysSold || convoysDismissed) {
+      setNotice(fleetNotice(game, convoysSold, convoysDismissed))
       return
     }
     if (townChanges) {
@@ -939,8 +953,31 @@ export const useGame = (initial: GameState) => {
       setGame(setConvoyRouteFor(game, id, route))
       setNotice({ tone: 'info', text: 'Наказ відіслано капітанові.' })
     },
-    sell: (id: string) =>
-      applyConvoy(sellConvoyShipHere(game, id), 'Корабель продано верфі.', 'Верф: продаж корабля'),
+    order: (id: string, order: ConvoyOrder) => {
+      setGame(setConvoyOrderFor(game, id, order))
+      const name = game.convoys?.find((each) => each.id === id)?.name ?? 'корабель'
+      setNotice({
+        tone: 'info',
+        text: `Наказ відіслано: «${name}» іде ${portTo(order.port)}. Час іде, лише коли ти в морі.`,
+      })
+    },
+    settle: (id: string, kind: 'sell' | 'dismiss') => {
+      const outcome = settleConvoyShipHere(game, id, kind)
+      if (!outcome.ok) {
+        setNotice({ tone: 'error', text: CONVOY_ERROR_TEXT[outcome.error] })
+        return
+      }
+      const name = game.convoys?.find((each) => each.id === id)?.name ?? 'корабель'
+      const cargo = outcome.cargo > 0 ? ` Вантаж продано за ${formatDucats(outcome.cargo)}.` : ''
+      setGame(outcome.state, kind === 'sell' ? 'Верф: продаж корабля' : 'Конвой: розпуск команди')
+      setNotice({
+        tone: kind === 'sell' ? 'profit' : 'info',
+        text:
+          kind === 'sell'
+            ? `«${name}» продано верфі за ${formatDucats(outcome.ship)}.${cargo}`
+            : `Команду «${name}» розпущено, корабель стоїть у порту.${cargo}`,
+      })
+    },
     arm: (id: string) =>
       applyConvoy(armConvoyHere(game, id, 1), 'Гармату поставлено.', 'Верф: гармата для конвою'),
   }
@@ -1035,8 +1072,12 @@ export const useGame = (initial: GameState) => {
       lapsed,
       convoyIncome,
       convoyRaids,
+      convoysSold,
+      convoysDismissed,
     } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
+    if (convoysSold || convoysDismissed)
+      setNotice(fleetNotice(game, convoysSold, convoysDismissed))
     if (convoyRaids) setNotice(raidNotice(state, convoyRaids))
     if (event) setSeaEvent(event)
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
@@ -1241,6 +1282,25 @@ const describeTownChanges = (changes: readonly TownChange[]): string =>
   changes
     .map(({ portId, to }) => `${PORTS[portId].name} тепер ${TOWN_CLASS_NAMES[to].toLowerCase()}.`)
     .join(' ')
+
+/** «Капітан продав «Чайку» в Генуї за 1 200 дукатів.» for orders carried out today. */
+const fleetNotice = (
+  before: GameState,
+  sold: readonly SoldConvoyShip[] = [],
+  dismissed: readonly string[] = [],
+): Notice => ({
+  tone: sold.length > 0 ? 'profit' : 'info',
+  text: [
+    ...sold.map(
+      ({ name, port, ducats }) =>
+        `Капітан продав «${name}» в порту ${PORTS[port].name} за ${formatDucats(ducats)}.`,
+    ),
+    ...dismissed.map((id) => {
+      const convoy = before.convoys?.find((each) => each.id === id)
+      return `Команду «${convoy?.name ?? 'корабля'}» розпущено, корабель стоїть у порту.`
+    }),
+  ].join(' '),
+})
 
 const RAID_TEXT = {
   escaped: 'утекла',

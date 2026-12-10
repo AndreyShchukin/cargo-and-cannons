@@ -10,8 +10,9 @@ import {
   hireConvoyCaptain,
   idleConvoyIn,
   runConvoys,
-  sellConvoyShip,
+  setConvoyOrder,
   setConvoyRoute,
+  settleConvoyHere,
   type ConvoyRoute,
   type Convoys,
 } from '../src/engine/convoys.ts'
@@ -163,14 +164,111 @@ describe('sailing a route', () => {
     expect(turned[0]?.next).toBe(1)
   })
 
-  it('an emptied ship can be sold back to the yard where she lies', () => {
+  it('a ship can be sold back to the yard where she lies, cargo and all', () => {
     const game = withConvoy()
     const convoy = game.convoys?.[0]
     if (!convoy) throw new Error('no convoy')
-    const sold = sellConvoyShip(game.convoys, game.player, convoy.id, 'gdansk')
+    const loaded = [{ ...convoy, cargo: { grain: { quantity: 20, averageCost: 5 } } }]
+    const sold = settleConvoyHere({ ...game, convoys: loaded }, convoy.id, 'gdansk', 'sell', 5)
     if (!sold.ok) throw new Error(sold.error)
     expect(sold.convoys).toHaveLength(0)
-    expect(sold.player.gold).toBeGreaterThan(game.player.gold)
+    expect(sold.cargo).toBeGreaterThan(0)
+    expect(sold.ship).toBeGreaterThan(0)
+    expect(sold.player.gold).toBe(game.player.gold + sold.cargo + sold.ship)
+    expect(sold.market.gdansk.grain).toBeGreaterThan(game.market.gdansk.grain)
+  })
+
+  it('paying off the crew on the spot leaves the ship idle in port', () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const done = settleConvoyHere(game, convoy.id, 'gdansk', 'dismiss', 5)
+    if (!done.ok) throw new Error(done.error)
+    expect(done.convoys[0]?.captain).toBeUndefined()
+    expect(done.convoys[0]?.sailors).toBe(0)
+    expect(done.convoys[0]?.route).toBeUndefined()
+    expect(idleConvoyIn(done.convoys, 'gdansk')?.id).toBe(convoy.id)
+  })
+
+  it('a ship elsewhere cannot be settled on the spot', () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const done = settleConvoyHere(game, convoy.id, 'amsterdam', 'sell', 5)
+    expect(done.ok).toBe(false)
+  })
+})
+
+describe('orders by letter', () => {
+  const sailUntil = (start: GameState, done: (game: GameState) => boolean): GameState => {
+    let game = start
+    for (let day = 0; day < 80 && !done(game); day++) game = passDay(game).state
+    return game
+  }
+
+  it('a recalled ship sails to the port and waits there', () => {
+    const start = withConvoy()
+    const convoy = start.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const ordered = {
+      ...start,
+      convoys: setConvoyOrder(start.convoys, convoy.id, { kind: 'recall', port: 'amsterdam' }),
+    }
+    expect(ordered.convoys[0]?.route).toBeUndefined()
+    const game = sailUntil(ordered, (g) => g.convoys?.[0]?.order === undefined)
+    const after = game.convoys?.[0]
+    expect(after?.port).toBe('amsterdam')
+    expect(after?.captain).toBeDefined()
+    expect(after?.course).toBeUndefined()
+    // and stays put
+    const later = passDay(passDay(game).state).state.convoys?.[0]
+    expect(later?.port).toBe('amsterdam')
+  })
+
+  it('a captain sent to sell sails there, sells up and the money reaches the player', () => {
+    const start = withConvoy()
+    const convoy = start.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const ordered = {
+      ...start,
+      convoys: setConvoyOrder(start.convoys, convoy.id, { kind: 'sell', port: 'amsterdam' }),
+    }
+    let sold = false
+    let game: GameState = ordered
+    for (let day = 0; day < 80 && !sold; day++) {
+      const passed = passDay(game)
+      if (passed.convoysSold) {
+        expect(passed.convoysSold[0]?.port).toBe('amsterdam')
+        expect(passed.convoysSold[0]?.ducats).toBeGreaterThan(0)
+        sold = true
+      }
+      game = passed.state
+    }
+    expect(sold).toBe(true)
+    expect(game.convoys).toHaveLength(0)
+  })
+
+  it('a captain sent to disband pays off his men in that port', () => {
+    const start = withConvoy()
+    const convoy = start.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const ordered = {
+      ...start,
+      convoys: setConvoyOrder(start.convoys, convoy.id, { kind: 'dismiss', port: 'amsterdam' }),
+    }
+    const game = sailUntil(ordered, (g) => !g.convoys?.[0]?.captain)
+    expect(game.convoys?.[0]?.port).toBe('amsterdam')
+    expect(game.convoys?.[0]?.sailors).toBe(0)
+  })
+
+  it('dropping the route at sea sends her on to port instead of drifting', () => {
+    let game = withConvoy()
+    for (let day = 0; day < 10 && !game.convoys?.[0]?.course; day++) game = passDay(game).state
+    const convoy = game.convoys?.[0]
+    if (!convoy?.course) throw new Error('never left port')
+    const dropped = setConvoyRoute(game.convoys, convoy.id, undefined)
+    expect(dropped[0]?.order?.kind).toBe('recall')
+    expect(dropped[0]?.course).toBeUndefined()
   })
 })
 

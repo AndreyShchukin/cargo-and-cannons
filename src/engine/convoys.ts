@@ -79,6 +79,17 @@ export type ConvoyNote =
   | 'beat-pirates'
   | 'robbed'
   | 'repaired'
+  | 'recalled'
+  | 'dismissed'
+
+/**
+ * A standing order that overrides the route: sail to `port` and there either
+ * wait (recall), pay off the captain and his men (dismiss), or sell the cargo
+ * and the ship to the yard (sell).
+ */
+export type ConvoyOrderKind = 'recall' | 'dismiss' | 'sell'
+
+export type ConvoyOrder = { kind: ConvoyOrderKind; port: PortId }
 
 export type ConvoyLogEntry = {
   day: number
@@ -115,6 +126,8 @@ export type Convoy = {
   /** Days she still lies in port loading and unloading. */
   restDays: number
   route?: ConvoyRoute
+  /** The player's order; while it stands the captain leaves the route alone. */
+  order?: ConvoyOrder
   /** Index of the stop she is bound for, or lying at. */
   next: number
   /** Days in a row her people went unpaid. */
@@ -139,6 +152,7 @@ export type ConvoyError =
   | 'has-captain'
   | 'cargo-aboard'
   | 'no-gun-ports'
+  | 'no-captain'
 
 export const convoysOf = (convoys: Convoys | undefined): Convoys => convoys ?? []
 
@@ -289,12 +303,29 @@ export const setConvoyRoute = (
 ): Convoys =>
   convoysOf(convoys).map((convoy) => {
     if (convoy.id !== id) return convoy
+    // a course laid for the old route is dropped: she sets out afresh from where she is
+    const { route: _dropped, order: _order, course, ...rest } = convoy
     if (!route) {
-      const { route: _dropped, ...rest } = convoy
+      // at sea without orders she would drift for ever: she makes for the port she was bound for
+      const bound = convoy.route?.stops[convoy.next % convoy.route.stops.length]?.port
+      const port = convoy.order?.port ?? bound
+      if (course && port) return { ...rest, next: 0, restDays: 0, order: { kind: 'recall', port } }
       return { ...rest, next: 0 }
     }
     const kept = { ...route, stops: route.stops.slice(0, MAX_ROUTE_STOPS) }
-    return { ...convoy, route: kept, next: startIndex(convoy, kept) }
+    return { ...rest, route: kept, next: startIndex(convoy, kept) }
+  })
+
+/** Sends the captain an order; it replaces his route, and he sets out from where he is. */
+export const setConvoyOrder = (
+  convoys: Convoys | undefined,
+  id: string,
+  order: ConvoyOrder,
+): Convoys =>
+  convoysOf(convoys).map((convoy) => {
+    if (convoy.id !== id || !convoy.captain) return convoy
+    const { route: _route, course: _course, ...rest } = convoy
+    return { ...rest, order, restDays: 0, next: 0 }
   })
 
 /** A route between two ports, buying at the first only; the player fills in the rest. */
@@ -303,27 +334,49 @@ export const simpleRoute = (from: PortId, to: PortId): ConvoyRoute => ({
   sellMargin: DEFAULT_SELL_MARGIN,
 })
 
-export type SellConvoyResult =
-  | { ok: true; convoys: Convoys; player: Player; ducats: number }
+export type SettleConvoyResult =
+  | {
+      ok: true
+      convoys: Convoys
+      player: Player
+      market: MarketState
+      estate: Estate
+      /** Ducats the cargo fetched on the market, after the captain's share. */
+      cargo: number
+      /** Ducats the yard paid for the ship; 0 when only the crew was paid off. */
+      ship: number
+    }
   | { ok: false; error: ConvoyError }
 
-/** Sells an emptied convoy ship to the yard where she lies, at the trade-in price. */
-export const sellConvoyShip = (
-  convoys: Convoys | undefined,
-  player: Player,
+/**
+ * Settles a ship lying in this port at once, the player standing by: her cargo
+ * goes to the market at any price, then the yard buys her at the trade-in price
+ * (sell), or the captain and his men are paid off and go ashore (dismiss).
+ */
+export const settleConvoyHere = (
+  world: { convoys?: Convoys | undefined; player: Player; market: MarketState; estate: Estate },
   id: string,
   portId: PortId,
-): SellConvoyResult => {
-  const convoy = convoysOf(convoys).find((other) => other.id === id)
+  kind: Exclude<ConvoyOrderKind, 'recall'>,
+  day: number,
+): SettleConvoyResult => {
+  const convoys = convoysOf(world.convoys)
+  const convoy = convoys.find((other) => other.id === id)
   if (!convoy || convoy.port !== portId || convoy.course)
     return { ok: false, error: 'no-ship-here' }
-  if (convoyLoad(convoy.cargo) > 0) return { ok: false, error: 'cargo-aboard' }
-  const ducats = tradeInValue(convoy.ship)
+  if (kind === 'dismiss' && !convoy.captain) return { ok: false, error: 'no-captain' }
+  const done = carryOut(convoy, { kind, port: portId }, world, day)
   return {
     ok: true,
-    convoys: convoysOf(convoys).filter((other) => other.id !== id),
-    player: { ...player, gold: player.gold + ducats },
-    ducats,
+    convoys:
+      done.soldFor === undefined
+        ? replace(convoys, done.convoy)
+        : convoys.filter((other) => other.id !== id),
+    player: done.player,
+    market: done.market,
+    estate: done.estate,
+    cargo: done.cargoFor,
+    ship: done.soldFor ?? 0,
   }
 }
 
@@ -371,7 +424,10 @@ type Call = {
   entry: ConvoyLogEntry
 }
 
-type Day = Omit<Call, 'entry'>
+type Day = Omit<Call, 'entry'> & {
+  /** Ducats the yard paid for her today: she is sold and leaves the player's fleet. */
+  soldFor?: number
+}
 
 /** Unloads one good into the warehouse here, as far as it has room; undefined if nothing moved. */
 const unloadAt = (
@@ -436,10 +492,12 @@ const tradeAt = (
   player: Player,
   estate: Estate,
   day: number,
+  /** Sell at this margin instead of the route's; -1 sells everything at any price. */
+  marginOverride?: number,
 ): Call => {
   const portId = stop.port
   const skim = convoy.captain ? CONVOY_CAPTAINS[convoy.captain.skill].skim : 0
-  const margin = convoy.route?.sellMargin ?? DEFAULT_SELL_MARGIN
+  const margin = marginOverride ?? convoy.route?.sellMargin ?? DEFAULT_SELL_MARGIN
   const hold = SHIP_TYPES[convoy.ship.type].hold
   let cargo: ConvoyCargo = { ...convoy.cargo }
   let nextEstate = estate
@@ -569,31 +627,65 @@ export type ConvoysDay = {
   quit: string[]
   /** Pirates who went after a convoy ship today, and how it ended. */
   raids: ConvoyRaid[]
+  /** Ships the captains sold to a yard today on the player's order. */
+  soldShips: SoldConvoyShip[]
+  /** Ships whose captain was paid off today on the player's order. */
+  dismissed: string[]
 }
 
-/** One ship's day under her captain: lie in port, trade, or sail on and arrive. */
-const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day => {
-  const same: Day = { ...world, convoy }
-  const { route } = convoy
-  if (!convoy.captain || !route || route.stops.length < 2) return same
-  if (convoy.restDays > 0) return { ...same, convoy: { ...convoy, restDays: convoy.restDays - 1 } }
-  const stop = route.stops[convoy.next % route.stops.length]
-  if (!stop) return same
-  const call = (docked: Convoy): Day => {
-    const mended = mendInPort(docked, world.player, day)
-    const done = tradeAt(mended.convoy, stop, world.market, mended.player, world.estate, day)
-    const next = (convoy.next + 1) % route.stops.length
-    const { entry, ...rest } = done
+export type SoldConvoyShip = { id: string; name: string; port: PortId; ducats: number }
+
+/** Carries out an order in the port it names: wait, pay off the crew, or sell up. */
+const carryOut = (
+  convoy: Convoy,
+  order: ConvoyOrder,
+  world: Omit<Day, 'convoy'>,
+  day: number,
+): Day & { cargoFor: number } => {
+  const { order: _done, route: _route, ...rest } = convoy
+  const docked: Convoy = { ...rest, restDays: 0, next: 0 }
+  if (order.kind === 'recall') {
+    const entry = { day, port: order.port, sold: [], bought: [], profit: 0 }
+    return { ...world, convoy: withLog(docked, { ...entry, note: 'recalled' }), cargoFor: 0 }
+  }
+  const { market, player, estate } = world
+  const sale = tradeAt(docked, { port: order.port }, market, player, estate, day, -1)
+  const cargoFor = sale.player.gold - world.player.gold
+  if (order.kind === 'dismiss') {
+    const { captain: _gone, ...ashore } = sale.convoy
+    const entry = { ...sale.entry, note: 'dismissed' as const }
     return {
-      ...rest,
-      convoy: withLog({ ...done.convoy, next, restDays: CONVOY_PORT_DAYS }, entry),
+      market: sale.market,
+      player: sale.player,
+      estate: sale.estate,
+      convoy: withLog({ ...ashore, sailors: 0, unpaid: 0 }, entry),
+      cargoFor,
     }
   }
-  if (!convoy.course && convoy.port === stop.port) return call(convoy)
+  const soldFor = tradeInValue(convoy.ship)
+  return {
+    market: sale.market,
+    player: { ...sale.player, gold: sale.player.gold + soldFor },
+    estate: sale.estate,
+    convoy: sale.convoy,
+    soldFor,
+    cargoFor,
+  }
+}
+
+/** Sails her a day toward `port`; on arrival, or if she already lies there, `arrive` takes over. */
+const sailToward = (
+  convoy: Convoy,
+  port: PortId,
+  same: Day,
+  day: number,
+  arrive: (docked: Convoy) => Day,
+): Day => {
+  if (!convoy.course && convoy.port === port) return arrive(convoy)
   const course =
     convoy.course ??
     (() => {
-      const path = findSeaPath(convoy.at, PORT_POSITIONS[stop.port])
+      const path = findSeaPath(convoy.at, PORT_POSITIONS[port])
       return path && startCourse(path)
     })()
   if (!course) {
@@ -608,9 +700,37 @@ const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day
     const { port: _left, ...atSea } = convoy
     return { ...same, convoy: { ...atSea, course: sailed, at } }
   }
-  // arrived: she trades the same day and lies a day to load
   const { course: _done, ...arrived } = convoy
-  return call({ ...arrived, at: PORT_POSITIONS[stop.port], port: stop.port })
+  return arrive({ ...arrived, at: PORT_POSITIONS[port], port })
+}
+
+/** One ship's day under her captain: lie in port, trade, or sail on and arrive. */
+const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day => {
+  const same: Day = { ...world, convoy }
+  const { route, order } = convoy
+  if (!convoy.captain) return same
+  if (order) {
+    return sailToward(convoy, order.port, same, day, (docked) => {
+      const { cargoFor: _cargo, ...done } = carryOut(docked, order, world, day)
+      return done
+    })
+  }
+  if (!route || route.stops.length < 2) return same
+  if (convoy.restDays > 0) return { ...same, convoy: { ...convoy, restDays: convoy.restDays - 1 } }
+  const stop = route.stops[convoy.next % route.stops.length]
+  if (!stop) return same
+  const call = (docked: Convoy): Day => {
+    const mended = mendInPort(docked, world.player, day)
+    const done = tradeAt(mended.convoy, stop, world.market, mended.player, world.estate, day)
+    const next = (convoy.next + 1) % route.stops.length
+    const { entry, ...rest } = done
+    return {
+      ...rest,
+      convoy: withLog({ ...done.convoy, next, restDays: CONVOY_PORT_DAYS }, entry),
+    }
+  }
+  // arrived: she trades the same day and lies a day to load
+  return sailToward(convoy, stop.port, same, day, call)
 }
 
 /**
@@ -665,16 +785,25 @@ export const runConvoys = (
   let world: Omit<Day, 'convoy'> = { market, player, estate }
   const quit: string[] = []
   const raids: ConvoyRaid[] = []
-  const after = convoysOf(convoys).map((convoy, index) => {
+  const soldShips: SoldConvoyShip[] = []
+  const dismissed: string[] = []
+  const after = convoysOf(convoys).flatMap((convoy, index) => {
     const paid = payConvoy(convoy, world.player, day)
     if (convoy.captain && !paid.convoy.captain) quit.push(convoy.id)
-    const { convoy: done, ...rest } = convoyDay(paid.convoy, { ...world, player: paid.player }, day)
+    const result = convoyDay(paid.convoy, { ...world, player: paid.player }, day)
+    const { convoy: done, soldFor, ...rest } = result
     world = rest
+    if (soldFor !== undefined) {
+      const port = done.port ?? 'lisbon'
+      soldShips.push({ id: convoy.id, name: convoy.name, port, ducats: soldFor })
+      return []
+    }
+    if (paid.convoy.captain && !done.captain) dismissed.push(convoy.id)
     const raided = raid(done, fleet, day, index)
     if (raided.raid) raids.push(raided.raid)
-    return raided.convoy
+    return [raided.convoy]
   })
-  return { convoys: after, ...world, quit, raids }
+  return { convoys: after, ...world, quit, raids, soldShips, dismissed }
 }
 
 /** Her fighting weight, the same measure as the navies' and pirates': guns, men and timbers. */
