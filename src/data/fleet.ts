@@ -259,3 +259,29 @@ export const TRADER_REST_DAYS = { min: 1, max: 3 } as const
 
 /** Days a cruiser drifts on her station before choosing the next spot to sail to. */
 export const CRUISER_REST_DAYS = { min: 0, max: 2 } as const
+
+/**
+ * Days before a ship sunk or taken is replaced: a new hull fitted out and a
+ * new crew found. Merchants come back soonest, from their home port; pirates
+ * take longest to find another ship and men willing to sail her.
+ */
+export const REPLACEMENT_DAYS = {
+  trader: { min: 10, max: 20 },
+  pirate: { min: 30, max: 45 },
+  navy: { min: 20, max: 30 },
+} as const satisfies Record<NpcKind, { min: number; max: number }>
+
+/** Share of merchants that set out with an empty hold, looking for a cargo. */
+export const EMPTY_HOLD_CHANCE = 0.15
+
+/** Share of merchants that set out laden to the gunwales. */
+export const FULL_HOLD_CHANCE = 0.25
+
+/** The rest carry somewhere between this share of their hold and a full one. */
+export const PART_LOAD_MIN = 0.2
+
+/** Kinds of goods a merchant carries, at most. */
+export const MAX_CARGO_KINDS = 3
+
+/** From this load up a merchant sits low in the water, and the lookout can tell. */
+export const LADEN_LOAD = 0.7

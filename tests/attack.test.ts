@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WANTED_DAYS } from '../src/data/battle.ts'
 import type { NpcId } from '../src/data/fleet.ts'
+import { GOODS } from '../src/data/goods.ts'
 import { battleSpoils, pursuePlayer, settleBattle, startBattle } from '../src/engine/battle.ts'
 import type { Fleet, NpcShip } from '../src/engine/fleet.ts'
 import { createRng } from '../src/engine/rng.ts'
@@ -89,13 +90,15 @@ describe('attacking another ship', () => {
   it('brings a captured merchant’s goods into the hold, as many as fit', () => {
     const rng = createRng(5)
     const battle = { ...startBattle('anna', rng), end: 'captured' as const }
-    const spoils = battleSpoils(battle, rng)
-    expect(spoils.prize?.quantity).toBeGreaterThan(0)
+    const spoils = battleSpoils(battle, rng, 1, 1)
+    const dearest = [...(spoils.goods ?? [])].sort(
+      (a, b) => GOODS[b.goodId].basePrice - GOODS[a.goodId].basePrice,
+    )[0]
+    if (!dearest) throw new Error('no goods')
     const player = createPlayer()
     const full = { ...player, holdCapacity: 5 }
     const settled = settleBattle(full, spoils)
-    const goodId = spoils.prize?.goodId ?? 'wine'
-    expect(settled.cargo[goodId].quantity).toBe(5)
+    expect(settled.cargo[dearest.goodId].quantity).toBe(5)
     expect(settled.gold).toBe(player.gold + spoils.gold)
   })
 })

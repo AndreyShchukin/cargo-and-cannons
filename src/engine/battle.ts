@@ -3,6 +3,7 @@ import {
   BATTLE_ROUNDS,
   BOARDING_SURPRISE,
   BREAKING_ORDERS,
+  CAPTURE_GOLD_FACTOR,
   CATCH_RANGE,
   CHAIN_HULL_SHARE,
   CHAIN_RIGGING_CAP,
@@ -27,7 +28,8 @@ import {
   PIRATE_BREAK,
   PIRATE_IDS,
   PIRATE_SIGHT,
-  PRIZE_CARGO,
+  PRIZE_MEN_PER_CHEST,
+  PRIZE_RATIONS_PER_MAN,
   RANGE_FACTOR,
   RANGES,
   REPAIR_HULL_SHARE,
@@ -38,6 +40,7 @@ import {
   SHIP_ARMS,
   SLIP_BOARDERS,
   SPOT_CHANCE,
+  SUNK_CARGO_SHARE,
   SUNK_LOOT_SHARE,
   TRIBUTE_CAP,
   TRIBUTE_FLOOR,
@@ -47,15 +50,16 @@ import {
   type PirateId,
   type Range,
 } from '../data/battle.ts'
-import { NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
-import { GOOD_IDS, type GoodId } from '../data/goods.ts'
+import { MAX_CARGO_KINDS, NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
+import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
-import { PRIZE_CHARGES_PER_CANNON } from '../data/supplies.ts'
+import { chargeCapacity, PRIZE_CHARGES_PER_CANNON } from '../data/supplies.ts'
 import type { Crew } from './crew.ts'
-import { giveUpChase, headFor, type Fleet, type NpcShip } from './fleet.ts'
+import { giveUpChase, headFor, isGone, rollLoad, type Fleet, type NpcShip } from './fleet.ts'
 import { randomInt, type Rng } from './rng.ts'
 import type { OwnedShip } from './shipyard.ts'
+import { chargesOf, chestsToFill, rationCapacity, type Stores } from './supplies.ts'
 import { addToLot, freeHoldSpace, removeFromLot, type Cargo, type Player } from './trade.ts'
 import { distanceBetween } from './travel.ts'
 
@@ -195,6 +199,7 @@ const isChasingPlayer = (ship: NpcShip): boolean => ship.chase?.target === 'play
 
 /** Pirates hunt any sail; warships hunt only a captain who has turned on peaceful ships. */
 const huntsPlayer = (ship: NpcShip, quarry: Quarry): boolean => {
+  if (isGone(ship)) return false
   const kind = kindOf(ship.id)
   if (kind === 'pirate') return quarry.canBeSpotted
   return kind === 'navy' && quarry.isWanted
@@ -657,38 +662,143 @@ export const fightRound = (
   }
 }
 
-/** What the end of a battle does to the player's purse and hold. */
+/** A lot of goods taken from a beaten merchant. */
+export type Haul = { goodId: GoodId; quantity: number }
+
+/** What the end of a battle does to the player's purse, hold and store room. */
 export type Spoils = {
   gold: number
   cargoTaken: boolean
-  /** Goods taken from a captured merchant's hold. */
-  prize?: { goodId: GoodId; quantity: number }
+  /** Goods taken from a merchant's hold, or fished out of the water if she sank. */
+  goods?: readonly Haul[]
+  /** Units of her cargo left behind: the player's hold had no room. */
+  leftBehind?: number
+  /** Set when the merchant sailed with nothing in her hold. */
+  emptyHold?: true
+  /** Rations taken from a pirate's or warship's store room. */
+  provisions?: number
+  /** Chests of medicine taken from her surgeon. */
+  medicine?: number
   /** Charges of powder and shot taken from a captured ship's magazine. */
   charges?: number
 }
 
-export const battleSpoils = (battle: Battle, rng: Rng, plunder = 1): Spoils => {
-  const { purse } = SHIP_ARMS[battle.foe]
-  if (battle.end === 'captured') {
-    const gold = Math.round(randomInt(rng, purse.min, purse.max) * plunder)
-    const charges = SHIP_ARMS[battle.foe].cannons * PRIZE_CHARGES_PER_CANNON
-    if (kindOf(battle.foe) !== 'trader') return { gold, cargoTaken: false, charges }
-    const goodId = GOOD_IDS[Math.floor(rng() * GOOD_IDS.length)] ?? 'wine'
-    const quantity = Math.round(randomInt(rng, PRIZE_CARGO.min, PRIZE_CARGO.max) * plunder)
-    return { gold, cargoTaken: false, prize: { goodId, quantity }, charges }
+/** Splits a merchant's cargo into one to three goods, the largest lot first. */
+const merchantCargo = (units: number, rng: Rng): Haul[] => {
+  if (units <= 0) return []
+  const kinds = randomInt(rng, 1, MAX_CARGO_KINDS)
+  const pool = [...GOOD_IDS]
+  const picked = Array.from({ length: kinds }, () => pool.splice(Math.floor(rng() * pool.length), 1)[0])
+    .filter((goodId): goodId is GoodId => goodId !== undefined)
+  const weights = picked.map(() => 0.5 + rng())
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  let left = units
+  return picked
+    .map((goodId, index) => {
+      const quantity =
+        index === picked.length - 1 ? left : Math.round((units * (weights[index] ?? 0)) / total)
+      left -= quantity
+      return { goodId, quantity }
+    })
+    .filter(({ quantity }) => quantity > 0)
+    .sort((a, b) => b.quantity - a.quantity)
+}
+
+/** A captured cruiser's stores: food for her crew, a few chests of medicine, her magazine. */
+const cruiserStores = (foe: NpcId, rng: Rng) => {
+  const { crew, cannons } = SHIP_ARMS[foe]
+  return {
+    provisions: crew * randomInt(rng, PRIZE_RATIONS_PER_MAN.min, PRIZE_RATIONS_PER_MAN.max),
+    medicine: randomInt(rng, 1, Math.max(1, Math.ceil(crew / PRIZE_MEN_PER_CHEST))),
+    charges:
+      cannons * randomInt(rng, PRIZE_CHARGES_PER_CANNON.min, PRIZE_CHARGES_PER_CANNON.max),
   }
-  if (battle.end === 'sunk')
-    return {
-      gold: Math.round(randomInt(rng, purse.min, purse.max) * SUNK_LOOT_SHARE * plunder),
-      cargoTaken: false,
-    }
+}
+
+/**
+ * Everything the beaten ship had, before the player's hold and store room
+ * have their say. Taken whole, she gives up her purse (half again what she
+ * is listed to carry), her cargo or her stores; sunk, only a share of the
+ * gold and a few bales are fished out. A merchant's `load` is how full she
+ * sailed; a save from before it was kept rolls one.
+ */
+export const battleSpoils = (battle: Battle, rng: Rng, plunder = 1, load?: number): Spoils => {
+  const { purse } = SHIP_ARMS[battle.foe]
+  const isTrader = kindOf(battle.foe) === 'trader'
+  const cargoUnits = () =>
+    Math.round(SHIP_TYPES[NPCS[battle.foe].type].hold * (load ?? rollLoad(rng)) * plunder)
+  if (battle.end === 'captured') {
+    const gold = Math.round(randomInt(rng, purse.min, purse.max) * CAPTURE_GOLD_FACTOR * plunder)
+    if (!isTrader) return { gold, cargoTaken: false, ...cruiserStores(battle.foe, rng) }
+    const goods = merchantCargo(cargoUnits(), rng)
+    return goods.length > 0 ? { gold, cargoTaken: false, goods } : { gold, cargoTaken: false, emptyHold: true }
+  }
+  if (battle.end === 'sunk') {
+    const gold = Math.round(randomInt(rng, purse.min, purse.max) * SUNK_LOOT_SHARE * plunder)
+    if (!isTrader) return { gold, cargoTaken: false }
+    const goods = merchantCargo(Math.round(cargoUnits() * SUNK_CARGO_SHARE), rng)
+    return goods.length > 0 ? { gold, cargoTaken: false, goods } : { gold, cargoTaken: false }
+  }
   if (battle.end === 'beaten') return { gold: 0, cargoTaken: true }
   return { gold: 0, cargoTaken: false }
 }
 
-/** How much of a prize the hold has room for. */
-export const prizeStowed = (player: Player, spoils: Spoils): number =>
-  spoils.prize ? Math.min(spoils.prize.quantity, freeHoldSpace(player)) : 0
+/** The goods that fit in the free hold, the dearest first, and how many units are left behind. */
+const stowGoods = (
+  goods: readonly Haul[],
+  room: number,
+): { goods: Haul[]; leftBehind: number } => {
+  let free = Math.max(0, room)
+  const dearestFirst = [...goods].sort(
+    (a, b) => GOODS[b.goodId].basePrice - GOODS[a.goodId].basePrice,
+  )
+  const stowed = dearestFirst
+    .map(({ goodId, quantity }) => {
+      const taken = Math.min(quantity, free)
+      free -= taken
+      return { goodId, quantity: taken }
+    })
+    .filter(({ quantity }) => quantity > 0)
+  const total = goods.reduce((sum, { quantity }) => sum + quantity, 0)
+  const kept = stowed.reduce((sum, { quantity }) => sum + quantity, 0)
+  return { goods: stowed, leftBehind: total - kept }
+}
+
+/**
+ * Only what fits is taken: goods as far as the hold has room, food,
+ * medicine and charges as far as the store room does. The card shows these.
+ */
+export const stowSpoils = (
+  spoils: Spoils,
+  player: Player,
+  stores: Stores,
+  ship: OwnedShip,
+): Spoils => {
+  const { goods: _all, leftBehind: _left, provisions, medicine, charges, ...rest } = spoils
+  const hold = spoils.goods ? stowGoods(spoils.goods, freeHoldSpace(player)) : undefined
+  const room = {
+    provisions: Math.max(0, rationCapacity(ship.type) - stores.provisions),
+    medicine: chestsToFill(stores, ship.type),
+    charges: Math.max(0, chargeCapacity(ship.type) - chargesOf(stores, ship.cannons)),
+  }
+  const fitted = (taken: number | undefined, free: number) =>
+    taken === undefined ? undefined : Math.min(taken, free)
+  const food = fitted(provisions, room.provisions)
+  const chests = fitted(medicine, room.medicine)
+  const shot = fitted(charges, room.charges)
+  return {
+    ...rest,
+    ...(hold && hold.goods.length > 0 && { goods: hold.goods }),
+    ...(hold && hold.leftBehind > 0 && { leftBehind: hold.leftBehind }),
+    ...(food !== undefined && { provisions: food }),
+    ...(chests !== undefined && { medicine: chests }),
+    ...(shot !== undefined && { charges: shot }),
+  }
+}
+
+/** Units of goods the spoils bring into the hold. */
+export const goodsTaken = (spoils: Spoils): number =>
+  (spoils.goods ?? []).reduce((sum, { quantity }) => sum + quantity, 0)
 
 /** The purse and hold after the battle: plunder won, or half the cargo and a third of the gold lost. */
 export const settleBattle = (player: Player, spoils: Spoils): Player => {
@@ -699,10 +809,12 @@ export const settleBattle = (player: Player, spoils: Spoils): Player => {
       cargo: takeCargo(player.cargo, DEFEAT_CARGO_SHARE),
     }
   const won = { ...player, gold: player.gold + spoils.gold }
-  const stowed = prizeStowed(player, spoils)
-  if (!spoils.prize || stowed === 0) return won
-  const { goodId } = spoils.prize
-  return { ...won, cargo: { ...won.cargo, [goodId]: addToLot(won.cargo[goodId], stowed, 0) } }
+  const { goods } = stowGoods(spoils.goods ?? [], freeHoldSpace(player))
+  const cargo = goods.reduce<Cargo>(
+    (hold, { goodId, quantity }) => ({ ...hold, [goodId]: addToLot(hold[goodId], quantity, 0) }),
+    won.cargo,
+  )
+  return { ...won, cargo }
 }
 
 /** The chance of running clear this round if the enemy does not close, as the card shows it. */

@@ -1,6 +1,4 @@
 import {
-  BEATEN_NAVY_REST_DAYS,
-  BEATEN_PIRATE_REST_DAYS,
   LOST_SIGHT,
   NAVY_CATCH_RANGE,
   NAVY_CHASE_DAYS,
@@ -11,7 +9,15 @@ import {
 import { CRUISER_REST_DAYS, NPCS, type NpcId } from '../data/fleet.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
-import { giveUpChase, headFor, npcSpeed, type Fleet, type NpcShip } from './fleet.ts'
+import {
+  giveUpChase,
+  headFor,
+  isGone,
+  npcSpeed,
+  sinkShip,
+  type Fleet,
+  type NpcShip,
+} from './fleet.ts'
 import type { Rng } from './rng.ts'
 import { distanceBetween } from './travel.ts'
 import { fixAlong } from './voyage.ts'
@@ -21,8 +27,9 @@ export type SeaBattle = { winner: NpcId; loser: NpcId; at: GeoPoint }
 
 export type PatrolOutcome = { fleet: Fleet; battles: SeaBattle[] }
 
-/** Out on the sea and fit to fight: not laid up after a beating, only drifting a day or two. */
-const isAbout = (ship: NpcShip): boolean => ship.restDays <= CRUISER_REST_DAYS.max
+/** Out on the sea and fit to fight: not sunk, only drifting a day or two. */
+const isAbout = (ship: NpcShip): boolean =>
+  !isGone(ship) && ship.restDays <= CRUISER_REST_DAYS.max
 
 const isNavy = (ship: NpcShip): boolean => NPCS[ship.id].kind === 'navy'
 const isPirateShip = (ship: NpcShip): boolean => NPCS[ship.id].kind === 'pirate'
@@ -49,15 +56,6 @@ export const pirateWeight = (id: NpcId): number => weightOf(id)
 export const navyOdds = (navy: NpcId, pirate: NpcId): number => {
   const ours = weightOf(navy)
   return ours / (ours + weightOf(pirate))
-}
-
-/** The beaten ship limps back to the heart of her station, out of the fight for a while. */
-const beaten = (ship: NpcShip): NpcShip => {
-  const spec = NPCS[ship.id]
-  const { course: _dropped, chase: _over, ...rest } = ship
-  const at = 'station' in spec ? spec.station.centre : ship.at
-  const restDays = spec.kind === 'navy' ? BEATEN_NAVY_REST_DAYS : BEATEN_PIRATE_REST_DAYS
-  return { ...rest, at, restDays }
 }
 
 /** The winner drops her chase and drifts a day where the fight was. */
@@ -87,7 +85,7 @@ export const patrol = (start: Fleet, rng: Rng): PatrolOutcome => {
   const find = (id: NpcId) => fleet.find((ship) => ship.id === id)
   for (const { id } of start) {
     const navy = find(id)
-    if (!navy || !isNavy(navy) || navy.chase?.target === 'player') continue
+    if (!navy || !isNavy(navy) || isGone(navy) || navy.chase?.target === 'player') continue
     const target = navy.chase?.target
     if (target !== undefined) {
       const pirate = find(target)
@@ -101,7 +99,7 @@ export const patrol = (start: Fleet, rng: Rng): PatrolOutcome => {
         const [winner, loser] = navyWins ? [navy, pirate] : [pirate, navy]
         battles.push({ winner: winner.id, loser: loser.id, at: navy.at })
         replace(victorious(winner))
-        replace(beaten(loser))
+        replace(sinkShip(loser, rng))
         continue
       }
       const days = (navy.chase?.days ?? 0) + 1

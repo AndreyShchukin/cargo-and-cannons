@@ -21,9 +21,6 @@ export const NEWCOMER_QUIET_DAYS = 30
 /** Days the seas stay quiet after any meeting with a pirate. */
 export const QUIET_DAYS = 6
 
-/** Days a pirate keeps away after being sunk or taken: a new crew must be found. */
-export const BEATEN_PIRATE_REST_DAYS = 25
-
 /** What a ship sails with: guns run out and men aboard, and the gold she carries. */
 export type ShipArms = { cannons: number; crew: number; purse: { min: number; max: number } }
 
@@ -72,12 +69,17 @@ export type PirateId = (typeof PIRATE_IDS)[number]
 /** Days the navies hunt a captain who has attacked a merchant or a warship. */
 export const WANTED_DAYS = 30
 
-/** Days a beaten merchant lies in her home port, and a beaten warship off her station. */
-export const BEATEN_TRADER_REST_DAYS = 10
-export const BEATEN_NAVY_REST_DAYS = 15
+/** A captured ship's purse is worth this many times her listed one: the captain's chest, the crew's pay. */
+export const CAPTURE_GOLD_FACTOR = 1.5
 
-/** Goods found in a captured merchant's hold, as many as the player's hold can take. */
-export const PRIZE_CARGO = { min: 10, max: 30 } as const
+/** Rations found in a captured pirate's or warship's store room, for each of her men. */
+export const PRIZE_RATIONS_PER_MAN = { min: 10, max: 25 } as const
+
+/** Her men to each chest of medicine she carries, at most. */
+export const PRIZE_MEN_PER_CHEST = 15
+
+/** Share of a sunk merchant's cargo fished out of the water: a few barrels and bales. */
+export const SUNK_CARGO_SHARE = 0.1
 
 /** Rounds a battle lasts at most, before the other ship gives up and sheers off. */
 export const BATTLE_ROUNDS = { min: 8, max: 11 } as const
@@ -193,8 +195,8 @@ export const TRIBUTE_CAP = 1000
 export const DEFEAT_CARGO_SHARE = 0.5
 export const DEFEAT_GOLD_SHARE = 1 / 3
 
-/** Gold fished from a sunk pirate's wreckage, as a share of her purse. */
-export const SUNK_LOOT_SHARE = 0.25
+/** Gold fished from a sunk ship's wreckage, as a share of her purse. */
+export const SUNK_LOOT_SHARE = 0.35
 
 /** A warship hears of a pirate this many miles off (lookouts, fishermen, signals) and goes after her. */
 export const NAVY_SIGHT = 200

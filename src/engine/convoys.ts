@@ -34,7 +34,7 @@ import {
   type Yard,
 } from './shipyard.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
-import type { Fleet } from './fleet.ts'
+import { isGone, type Fleet } from './fleet.ts'
 import { pirateWeight } from './patrol.ts'
 import { distanceBetween } from './travel.ts'
 import {
@@ -835,6 +835,7 @@ const raid = (
   const pirate = fleet.find(
     (ship) =>
       NPCS[ship.id].kind === 'pirate' &&
+      !isGone(ship) &&
       ship.chase?.target !== 'player' &&
       ship.restDays === 0 &&
       distanceBetween(ship.at, convoy.at) <= RAID_SIGHT,

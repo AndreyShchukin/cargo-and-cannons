@@ -1,7 +1,11 @@
 import {
   CRUISER_REST_DAYS,
+  EMPTY_HOLD_CHANCE,
+  FULL_HOLD_CHANCE,
   NPC_IDS,
   NPCS,
+  PART_LOAD_MIN,
+  REPLACEMENT_DAYS,
   TRADER_REST_DAYS,
   type NpcId,
   type NpcSpec,
@@ -30,6 +34,13 @@ export type NpcShip = {
   restDays: number
   /** Set while she hunts someone: who, and for how many days so far. */
   chase?: Chase
+  /**
+   * Set once she is sunk or taken: she is off the sea until a new ship
+   * replaces her, `restDays` from now.
+   */
+  gone?: true
+  /** A merchant's cargo as a share of her hold, 0 empty to 1 full; set as she leaves port. */
+  load?: number
 }
 
 /** Whom a ship is hunting: the player, or (for a warship) a pirate. */
@@ -69,14 +80,14 @@ const nextLeg = (
   spec: NpcSpec,
   ship: NpcShip,
   rng: Rng,
-): { course: Course; port?: PortId } | undefined => {
+): { course: Course; port?: PortId; load?: number } | undefined => {
   if (spec.kind === 'trader') {
     const port = pick(
       rng,
       PORT_IDS.filter((id) => id !== ship.port),
     )
     const path = findSeaPath(ship.at, PORT_POSITIONS[port])
-    return path && { course: startCourse(path), port }
+    return path && { course: startCourse(path), port, load: rollLoad(rng) }
   }
   const spot = spotOnStation(spec.station, rng)
   const path = spot && findSeaPath(ship.at, spot)
@@ -86,6 +97,45 @@ const nextLeg = (
 const restAfterLeg = (spec: NpcSpec, rng: Rng): number => {
   const days = spec.kind === 'trader' ? TRADER_REST_DAYS : CRUISER_REST_DAYS
   return randomInt(rng, days.min, days.max)
+}
+
+/**
+ * How full a merchant sails: some go out empty to look for a cargo, some
+ * laden to the gunwales, the rest somewhere between.
+ */
+export const rollLoad = (rng: Rng): number => {
+  const roll = rng()
+  if (roll < EMPTY_HOLD_CHANCE) return 0
+  if (roll < EMPTY_HOLD_CHANCE + FULL_HOLD_CHANCE) return 1
+  return Math.round((PART_LOAD_MIN + rng() * (1 - PART_LOAD_MIN)) * 100) / 100
+}
+
+/** True when she is off the sea: sunk or taken, and not yet replaced. */
+export const isGone = (ship: NpcShip): boolean => ship.gone === true
+
+/** True when nobody at sea can see her: in harbour, or sunk and not yet replaced. */
+export const isOutOfSight = (ship: NpcShip): boolean => isGone(ship) || isInPort(ship)
+
+/** The ships out on the sea today, leaving out those sunk and not yet replaced. */
+export const afloat = (fleet: Fleet): Fleet => fleet.filter((ship) => !isGone(ship))
+
+/** She is sunk or taken: off the sea until a new ship of hers is fitted out. */
+export const sinkShip = (ship: NpcShip, rng: Rng): NpcShip => {
+  const { course: _sunk, chase: _over, load: _lost, port: _none, ...rest } = ship
+  const days = REPLACEMENT_DAYS[NPCS[ship.id].kind]
+  return { ...rest, gone: true, restDays: randomInt(rng, days.min, days.max) }
+}
+
+/**
+ * A new ship takes the place of the one lost: a merchant in her home port,
+ * ready to sail, a cruiser somewhere on her station.
+ */
+const replacement = (ship: NpcShip, rng: Rng): NpcShip => {
+  const spec: NpcSpec = NPCS[ship.id]
+  if (spec.kind === 'trader')
+    return { id: ship.id, at: PORT_POSITIONS[spec.homePort], port: spec.homePort, restDays: 0 }
+  const at = spotOnStation(spec.station, rng) ?? spec.station.centre
+  return { id: ship.id, at, restDays: 1 }
 }
 
 /** True while a merchant lies in harbour, out of sight on the map. */
@@ -125,6 +175,7 @@ const isUnderWay = (course: Course | undefined): course is Course =>
  */
 const shipDay = (ship: NpcShip, rng: Rng): NpcShip => {
   const spec: NpcSpec = NPCS[ship.id]
+  if (ship.gone) return ship.restDays > 1 ? { ...ship, restDays: ship.restDays - 1 } : replacement(ship, rng)
   if (ship.chase) {
     if (!isUnderWay(ship.course)) return ship
     const course = sailCourse(ship.course, spec.speed)
