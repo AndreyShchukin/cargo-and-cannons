@@ -68,7 +68,7 @@ const sceneFor = (event: SeaEvent, shipType: ShipTypeId, still: boolean): ReactN
     case 'fair-wind':
       return <FairWindScene shipType={shipType} />
     case 'wreck':
-      return <WreckScene gold={'gold' in event} shipType={shipType} still={still} />
+      return <WreckScene gold={!event.spoils.goods?.length} shipType={shipType} still={still} />
     case 'sickness':
       return (
         <SicknessScene

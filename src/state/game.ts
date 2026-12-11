@@ -195,6 +195,7 @@ import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
 import { patrol, type SeaBattle } from '../engine/patrol.ts'
 import { distanceBetween, travelDays } from '../engine/travel.ts'
 import { applySeaEvent, rollSeaEvent, runAfter, type SeaEvent } from '../engine/events.ts'
+import { afloatWrecks, isPassedBy, maybeSpawnWreck, type Wrecks } from '../engine/wrecks.ts'
 import {
   battleSpoils,
   fightRound,
@@ -207,6 +208,7 @@ import {
   pursuePlayer,
   settleBattle,
   startBattle,
+  type Spoils,
   type BattleEnd,
   type Encounter,
   type Order,
@@ -262,7 +264,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 19
+export const GAME_STATE_VERSION = 20
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -327,6 +329,8 @@ export type GameState = {
   fleet: Fleet
   /** Fights between warships and pirates at the end of the last day. */
   seaBattles: readonly SeaBattle[]
+  /** Wreckage drifting at sea, seen only within the lookout's sight. */
+  wrecks: Wrecks
   rngState: RngState
 }
 
@@ -363,6 +367,8 @@ export type SailDayOutcome = {
   starved?: number
   /** What happened at sea at the end of the day, if anything. */
   event: SeaEvent | undefined
+  /** Wreckage the ship passed through that day, and what of it was taken aboard. */
+  salvaged?: Spoils[]
   /** Set on the day the player's own chase ended without a fight, and why. */
   chaseEnded?: ChaseEnd
   /** Set on the day the bank's men took what it was owed. */
@@ -407,6 +413,8 @@ export type SailOutcome =
       delivered?: ErrandResult[]
       /** Errands given up on the way for being late. */
       lapsed?: ErrandResult[]
+      /** Wreckage taken aboard on the way. */
+      salvaged?: Spoils[]
     }
   | { ok: false; error: SetCourseError }
 
@@ -475,6 +483,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     career: createCareer(),
     bank: createBank(),
     location: { kind: 'port', portId: home },
+    wrecks: [],
     market: createMarket(),
     towns: createTowns(),
     player: createPlayer(),
@@ -1469,7 +1478,61 @@ const followChase = (outcome: SailDayOutcome): SailDayOutcome => {
  * One day passes for the whole world while the ship sails a day's distance
  * along its course; on a chase, the course then turns after the quarry.
  */
-export const sailDay = (state: GameState): SailDayOutcome => followChase(sailDayAlone(state))
+export const sailDay = (state: GameState): SailDayOutcome =>
+  withWrecks(state, followChase(sailDayAlone(state)))
+
+/** The stretch of sea the ship covers today on her course, as `sailDayAlone` sails it. */
+const trackToday = (state: GameState): GeoPoint[] => {
+  const { voyage } = state
+  if (!voyage) return []
+  const course = sailCourse(voyage.course, milesToday(state))
+  return stretchOf(course.path, voyage.course.sailed, course.sailed)
+}
+
+/**
+ * Wreckage at the end of a day: what has sunk is gone, what the ship sailed
+ * through today is taken aboard, and now and then new wreckage turns up in sight.
+ */
+const withWrecks = (before: GameState, outcome: SailDayOutcome): SailDayOutcome => {
+  const { state } = outcome
+  const track = trackToday(before)
+  const afloat = afloatWrecks(state.wrecks ?? [], state.day)
+  const passed = afloat.filter((wreck) => isPassedBy(wreck, track))
+  let { player, stores } = state
+  const salvaged = passed.map((wreck) => {
+    const taken = stowSpoils(wreck.spoils, player, stores, state.ship)
+    ;({ player, stores } = takeSpoils(player, stores, state.ship, taken))
+    return taken
+  })
+  const left = afloat.filter((wreck) => !passed.includes(wreck))
+  const atSea = before.voyage !== undefined && state.location.kind === 'sea'
+  const [wrecks, rngState] = atSea
+    ? withRng(state.rngState, (rng) =>
+        maybeSpawnWreck(left, shipPosition(state), state.day, rng, seaLuckOf(state.career).wreck),
+      )
+    : [left, state.rngState]
+  return {
+    ...outcome,
+    state: { ...state, player, stores, wrecks, rngState },
+    ...(salvaged.length > 0 && { salvaged }),
+  }
+}
+
+/** Spoils already fitted to the hold and store room, put there: ducats in the purse, goods below, stores aboard. */
+const takeSpoils = (
+  player: Player,
+  stores: Stores,
+  ship: OwnedShip,
+  spoils: Spoils,
+): { player: Player; stores: Stores } => ({
+  player: settleBattle(player, spoils),
+  stores: {
+    ...stores,
+    provisions: stores.provisions + (spoils.provisions ?? 0),
+    ...(spoils.medicine && { medicine: medicineOf(stores) + spoils.medicine }),
+    ...(spoils.charges && { charges: chargesOf(stores, ship.cannons) + spoils.charges }),
+  },
+})
 
 export type AttackError = 'unknown-ship' | 'in-harbour' | 'busy' | SetCourseError
 
@@ -1521,9 +1584,11 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   let fares: FarePaid[] | undefined
   let delivered: ErrandResult[] | undefined
   const lapsed: ErrandResult[] = []
+  const salvaged: Spoils[] = []
   for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
     const sailed = sailDay(atSea)
     atSea = sailed.state
+    salvaged.push(...(sailed.salvaged ?? []))
     made = addReports(made, sailed.made)
     seized = sailed.seized ?? seized
     fares = sailed.fares ?? fares
@@ -1541,6 +1606,7 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
     ...(fares && { fares }),
     ...(delivered && { delivered }),
     ...(lapsed.length > 0 && { lapsed }),
+    ...(salvaged.length > 0 && { salvaged }),
   }
 }
 
@@ -1689,13 +1755,11 @@ const concludeRound = (
       fleet: isBeaten ? sendBeatenAway(state.fleet, battle.foe, rng) : state.fleet,
     }
   })
-  const stores: Stores = {
-    ...spent,
-    provisions: spent.provisions + (spoils?.provisions ?? 0),
-    ...(spoils?.medicine && { medicine: medicineOf(spent) + spoils.medicine }),
-    ...(spoils?.charges && { charges: chargesOf(spent, ship.cannons) + spoils.charges }),
-  }
-  const afterSpoils = spoils ? settleBattle(state.player, spoils) : state.player
+  const taken = spoils
+    ? takeSpoils(state.player, spent, ship, spoils)
+    : { player: state.player, stores: spent }
+  const { stores } = taken
+  const afterSpoils = taken.player
   const hunt = isBeaten
     ? huntDone(afterSpoils, state.reputation, battle.foe)
     : { player: afterSpoils, reputation: state.reputation, results: [] }

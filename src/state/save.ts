@@ -31,6 +31,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   17: (old) => ({ ...old, career: { xp: 0, skills: [] } }),
   /** Version 19 gave the ship a store room: a month's food for whoever is aboard. */
   18: (old) => ({ ...old, stores: startingStores(old) }),
+  /** Version 20 put wreckage on the map: none drifting yet. */
+  19: (old) => ({ ...old, wrecks: [] }),
 }
 
 /** Food for the save's own crew and ship, as a new captain gets it. */
