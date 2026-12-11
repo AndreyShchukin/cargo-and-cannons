@@ -43,6 +43,7 @@ import {
   fightRoundHere,
   buyProvisionsHere,
   createGame,
+  GAME_STATE_VERSION,
   fillStoresHere,
   sailDay,
   setCourse,
@@ -157,7 +158,7 @@ describe('saves from before the store room', () => {
     const storage = memoryStorage()
     storage.setItem(SAVE_KEY, JSON.stringify({ ...game, version: 18 }))
     const loaded = loadGame(storage)
-    expect(loaded?.version).toBe(19)
+    expect(loaded?.version).toBe(GAME_STATE_VERSION)
     expect(loaded && foodDays(loaded.stores, loaded.crew)).toBe(STARTING_FOOD_DAYS)
   })
 })

@@ -104,15 +104,8 @@ describe('what events do', () => {
     expect(guided).toBeLessThan(plain * 0.7)
   })
 
-  it('a wreck fills free hold space for nothing, or gives gold', () => {
-    const base = voyager()
-    const found = applySeaEvent(base, { kind: 'wreck', found: { goodId: 'spices', quantity: 8 } })
-    expect(found.player.cargo.spices).toEqual({ quantity: 8, averageCost: 0 })
-    const gold = applySeaEvent(base, { kind: 'wreck', gold: 50 })
-    expect(gold.player.gold).toBe(base.player.gold + 50)
-    const full = voyager({ player: { ...base.player, holdCapacity: 50 } })
-    for (const event of rollMany(full))
-      if (event.kind === 'wreck') expect('gold' in event).toBe(true)
+  it('never rolls a wreck: wreckage lies on the map instead', () => {
+    for (const event of rollMany(voyager())) expect(event.kind).not.toBe('wreck')
   })
 
   it('sickness takes sailors and a fair wind speeds the next day', () => {
@@ -134,7 +127,7 @@ describe('events on a real voyage', () => {
 describe('lucky events', () => {
   it('shows only good luck in passing; storms and sickness still stop the voyage', () => {
     expect(isLuckyEvent({ kind: 'fair-wind' })).toBe(true)
-    expect(isLuckyEvent({ kind: 'wreck', gold: 40 })).toBe(true)
+    expect(isLuckyEvent({ kind: 'wreck', spoils: { gold: 40, cargoTaken: false } })).toBe(true)
     expect(isLuckyEvent({ kind: 'storm', hullLost: 5 })).toBe(false)
     expect(isLuckyEvent({ kind: 'sickness', sick: 2 })).toBe(false)
   })

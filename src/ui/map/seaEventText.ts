@@ -1,4 +1,6 @@
 import { GOODS } from "../../data/goods.ts";
+import { RATIONS_PER_BARREL } from "../../data/supplies.ts";
+import type { Spoils } from "../../engine/battle.ts";
 import type { SeaEvent } from "../../engine/events.ts";
 import { formatAmount, formatDays, formatDucats } from "../format.ts";
 
@@ -28,21 +30,13 @@ export const describeSeaEvent = (event: SeaEvent): Description => {
         ],
       };
     case "wreck":
-      return "gold" in event
-        ? {
-            title: "Уламки",
-            story:
-              "Серед уламків чийогось корабля гойдається скриня. Матроси витягають її на борт.",
-            outcome: [`У скрині ${formatDucats(event.gold)}`],
-          }
-        : {
-            title: "Уламки",
-            story:
-              "На хвилях гойдаються бочки з розбитого корабля. Матроси виловлюють, що можуть.",
-            outcome: [
-              `У трюм: ${GOODS[event.found.goodId].name}, ${formatAmount(event.found.quantity)} од.`,
-            ],
-          };
+      return {
+        title: "Уламки",
+        story: event.spoils.goods?.length
+          ? "Серед уламків гойдаються бочки й тюки. Матроси виловлюють, що можуть."
+          : "Серед уламків чийогось корабля гойдається скриня. Матроси витягають її на борт.",
+        outcome: salvageOutcome(event.spoils),
+      };
     case "sickness":
       return {
         title: "Хвороба",
@@ -58,6 +52,23 @@ export const describeSeaEvent = (event: SeaEvent): Description => {
         outcome: ["Завтра корабель пройде у півтора раза більше"],
       };
   }
+};
+
+/** What the wreckage gave: ducats, goods, stores, and what the hold had no room for. */
+const salvageOutcome = (spoils: Spoils): string[] => {
+  const lines = [
+    ...(spoils.gold > 0 ? [`У скрині ${formatDucats(spoils.gold)}`] : []),
+    ...(spoils.goods ?? []).map(
+      ({ goodId, quantity }) => `У трюм: ${GOODS[goodId].name}, ${formatAmount(quantity)} од.`,
+    ),
+    ...(spoils.provisions
+      ? [`Провізія: ${formatAmount(Math.max(1, Math.floor(spoils.provisions / RATIONS_PER_BARREL)))} боч.`]
+      : []),
+    ...(spoils.medicine ? [`Скрині ліків: ${formatAmount(spoils.medicine)}`] : []),
+    ...(spoils.charges ? [`Заряди: ${formatAmount(spoils.charges)}`] : []),
+    ...(spoils.leftBehind ? [`Не влізло в трюм: ${formatAmount(spoils.leftBehind)} од.`] : []),
+  ];
+  return lines.length > 0 ? lines : ["Нічого, що влізло б на борт"];
 };
 
 /** Who fell ill, what the medicine did, who died and how long the rest lie abed. */

@@ -130,6 +130,7 @@ import type { Seizure } from '../engine/debt.ts'
 import { WARN_DAYS } from '../data/bank.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
 import { battleNews } from './map/fleetView.ts'
+import type { Spoils } from '../engine/battle.ts'
 import { project } from './map/projection.ts'
 import { isInSight, sightRadiusFor } from './map/sight.ts'
 import { addReports, rebuildDoneDay, warehouseCapacityIn } from '../engine/production.ts'
@@ -244,7 +245,11 @@ const dayParts = (day: {
   delivered?: readonly ErrandResult[] | undefined
   lapsed?: readonly ErrandResult[] | undefined
   convoyIncome?: number | undefined
+  salvaged?: readonly Spoils[] | undefined
 }): Part[] => [
+  ...(day.salvaged?.some(({ gold }) => gold > 0)
+    ? [['Уламки', day.salvaged.reduce((sum, { gold }) => sum + gold, 0)] as const]
+    : []),
   ...(day.convoyIncome ? [['Конвої', day.convoyIncome] as const] : []),
   ...(day.fares ? [[FARES, day.fares.reduce((sum, each) => sum + each.paid, 0)] as const] : []),
   ...(day.delivered ? [[REWARDS, sumOf(day.delivered)] as const] : []),
@@ -1073,6 +1078,7 @@ export const useGame = (initial: GameState) => {
       deserted,
       starved,
       event,
+      salvaged,
       chaseEnded,
       seized,
       fares,
@@ -1086,9 +1092,11 @@ export const useGame = (initial: GameState) => {
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
     if (convoyRaids) setNotice(raidNotice(state, convoyRaids))
-    if (event && isLuckyEvent(event))
-      setLuckyEvent((last) => ({ event, seq: (last?.seq ?? 0) + 1 }))
-    else if (event) setSeaEvent(event)
+    const found = salvaged?.[0]
+    if (event && !isLuckyEvent(event)) setSeaEvent(event)
+    const lucky: SeaEvent | undefined = found ? { kind: 'wreck', spoils: found } : event
+    if (lucky && isLuckyEvent(lucky))
+      setLuckyEvent((last) => ({ event: lucky, seq: (last?.seq ?? 0) + 1 }))
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
     const lookout = project(shipPosition(state))
@@ -1106,7 +1114,7 @@ export const useGame = (initial: GameState) => {
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
-    setGame(state, DAY_COSTS, dayParts({ seized, fares, delivered, lapsed, convoyIncome }))
+    setGame(state, DAY_COSTS, dayParts({ seized, fares, delivered, lapsed, convoyIncome, salvaged }))
     if (!arrived) return
     reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
       ...(delivered && { delivered }),
@@ -1177,6 +1185,8 @@ export const useGame = (initial: GameState) => {
     const total = addReports(passage.current.made, outcome.made)
     const days = passage.current.days + outcome.state.day - game.day
     setGame(outcome.state, DAY_COSTS, dayParts(outcome))
+    const found = outcome.salvaged?.[0]
+    if (found) setLuckyEvent((last) => ({ event: { kind: 'wreck', spoils: found }, seq: (last?.seq ?? 0) + 1 }))
     if (outcome.state.encounter) {
       passage.current = { days, made: total }
       return

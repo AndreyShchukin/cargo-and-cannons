@@ -36,6 +36,8 @@ import type { NpcId } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
+import { WreckMarker } from './WreckMarker.tsx'
+import { wreckLabel, type WreckSighting } from './wreckText.ts'
 
 /** Half a fingertip, in screen pixels: a tap this close to a port or ship hits it. */
 const TOUCH_RADIUS = 22
@@ -77,6 +79,11 @@ type SeaMapProps = {
   onPickNpc?: (id: NpcId) => void
   /** Where warships and pirates fought at the end of the day, in sight of the player. */
   battles?: readonly MapPoint[]
+  /** Wreckage in sight. */
+  wrecks?: readonly WreckSighting[]
+  renderWreckTooltip?: (id: string) => ReactNode
+  /** Clicking wreckage: sail to it. */
+  onPickWreck?: (id: string) => void
   /** Hidden under the port: every animation on the map holds still. */
   isStill?: boolean
 }
@@ -105,11 +112,18 @@ export const SeaMap = ({
   renderNpcTooltip,
   onPickNpc,
   battles = [],
+  wrecks = [],
+  renderWreckTooltip,
+  onPickWreck,
   isStill = false,
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
   const shownNpc = hoveredPortId ? undefined : npcs.find(({ id }) => id === shownNpcId)
+  /** The wreckage under the pointer, or focused. */
+  const [shownWreckId, setShownWreckId] = useState<string | undefined>(undefined)
+  const shownWreck =
+    hoveredPortId || shownNpc ? undefined : wrecks.find(({ id }) => id === shownWreckId)
   const svgRef = useRef<SVGSVGElement>(null)
   const { view, isZoomed, zoomIn, zoomOut, reset, handlers, unitsPerPixel } = useMapView(
     svgRef,
@@ -119,6 +133,7 @@ export const SeaMap = ({
   const hitRadius = Math.max(MIN_HIT_UNITS, TOUCH_RADIUS * unitsPerPixel)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
   const npcTooltipAt = shownNpc && screenFraction(view, shownNpc.at)
+  const wreckTooltipAt = shownWreck && screenFraction(view, shownWreck.at)
   const sightX = Math.round(ship.at.x / SIGHT_STEP) * SIGHT_STEP
   const sightY = Math.round(ship.at.y / SIGHT_STEP) * SIGHT_STEP
   const sight = useMemo(() => ({ x: sightX, y: sightY }), [sightX, sightY])
@@ -136,6 +151,7 @@ export const SeaMap = ({
   const clickOnMap = (event: MouseEvent<SVGSVGElement>) => {
     const box = svgRef.current?.getBoundingClientRect()
     if (shownNpcId) setShownNpcId(undefined)
+    if (shownWreckId) setShownWreckId(undefined)
     // On a touch screen a tapped port keeps its note open; the next tap elsewhere only closes it.
     if (hoveredPortId && !pointer.current) {
       onHoverPort?.(undefined)
@@ -194,6 +210,27 @@ export const SeaMap = ({
           {convoys.map((convoy) => (
             <ConvoyShipMarker key={convoy.id} {...convoy} />
           ))}
+          {wrecks.map(({ id, size, at }) => (
+            <WreckMarker
+              key={id}
+              size={size}
+              label={wreckLabel(size)}
+              at={at}
+              hitRadius={hitRadius}
+              onHover={(isOver) =>
+                setShownWreckId((shown) => (isOver ? id : shown === id ? undefined : shown))
+              }
+              onSelect={(byTouch) => {
+                // On a touch screen the first tap shows what the wreck may hold; the next one sails.
+                if (byTouch && shownWreckId !== id) {
+                  setShownWreckId(id)
+                  return
+                }
+                setShownWreckId(undefined)
+                onPickWreck?.(id)
+              }}
+            />
+          ))}
           {/* other ships under the ports, so a tap near a port always reaches the port */}
           {npcs.map(({ id, kind, type, at, heading }) => (
             <NpcShipMarker
@@ -243,6 +280,11 @@ export const SeaMap = ({
       {hoveredPortId && tooltipAt && renderTooltip && (
         <MapTooltip key={hoveredPortId} at={tooltipAt} pointer={pointer}>
           {renderTooltip(hoveredPortId)}
+        </MapTooltip>
+      )}
+      {shownWreck && wreckTooltipAt && renderWreckTooltip && (
+        <MapTooltip key={shownWreck.id} at={wreckTooltipAt} pointer={pointer}>
+          {renderWreckTooltip(shownWreck.id)}
         </MapTooltip>
       )}
       {shownNpc && npcTooltipAt && renderNpcTooltip && (

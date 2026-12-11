@@ -75,7 +75,7 @@ describe('createGame', () => {
 
 describe('buyGoods and sellGoods', () => {
   it('trade in the current port', () => {
-    const game = sailed(createGame(2), 'gdansk')
+    const game = sailed(createGame(3), 'gdansk')
     const expected = quoteBuy(game.market, 'gdansk', 'grain', 10)
     const bought = expectOk(buyGoods(game, 'grain', 10))
     expect(bought.total).toBe(expected)
@@ -248,7 +248,7 @@ describe('fog of the map', () => {
   })
 
   it('lifts along the way the ship sailed', () => {
-    const there = sailed(createGame(2), 'gdansk')
+    const there = sailed(createGame(3), 'gdansk')
     expect(isExplored(there.explored, PORT_POSITIONS.gdansk)).toBe(true)
     expect(isExplored(there.explored, { lat: 50.5, lon: 0.5 })).toBe(true) // the Channel
     expect(isExplored(there.explored, PORT_POSITIONS.genoa)).toBe(false)

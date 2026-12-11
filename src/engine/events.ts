@@ -14,26 +14,23 @@ import {
   STORM_HULL_DAMAGE,
   STORM_RUN,
   STORMY_LATITUDE,
-  WRECK_CHANCE,
-  WRECK_GOLD,
-  WRECK_GOLD_CHANCE,
-  WRECK_GOODS,
 } from '../data/events.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
+import type { Spoils } from './battle.ts'
 import { layUp, type Crew } from './crew.ts'
 import { randomInt, type Rng } from './rng.ts'
 import type { OwnedShip } from './shipyard.ts'
-import { addToLot, freeHoldSpace, removeFromLot, type Player } from './trade.ts'
+import { removeFromLot, type Player } from './trade.ts'
 
 export type GoodsLot = { goodId: GoodId; quantity: number }
 
 /** Something that happened at sea, with what it did to the ship. */
 export type SeaEvent =
   | { kind: 'storm'; hullLost: number; washedOverboard?: GoodsLot; sailorsLost?: number }
-  | { kind: 'wreck'; found: GoodsLot }
-  | { kind: 'wreck'; gold: number }
+  /** Wreckage the ship sailed through and took aboard: what fitted in her hold and store room. */
+  | { kind: 'wreck'; spoils: Spoils }
   | {
       kind: 'sickness'
       /** Sailors taken ill. */
@@ -97,15 +94,6 @@ const storm = (voyager: Voyager, rng: Rng): SeaEvent => {
   return { kind: 'storm', hullLost, washedOverboard: { goodId, quantity }, ...lostHands }
 }
 
-const wreck = (voyager: Voyager, rng: Rng): SeaEvent => {
-  const space = freeHoldSpace(voyager.player)
-  const goodId = pick(rng, GOOD_IDS)
-  if (space <= 0 || !goodId || rng() < WRECK_GOLD_CHANCE)
-    return { kind: 'wreck', gold: randomInt(rng, WRECK_GOLD.min, WRECK_GOLD.max) }
-  const quantity = Math.min(space, randomInt(rng, WRECK_GOODS.min, WRECK_GOODS.max))
-  return { kind: 'wreck', found: { goodId, quantity } }
-}
-
 const sickness = (voyager: Voyager, rng: Rng): SeaEvent | undefined => {
   const { sailors } = voyager.crew
   if (sailors === 0) return undefined
@@ -125,7 +113,6 @@ export const rollSeaEvent = (
 ): SeaEvent | undefined => {
   const chances: [number, () => SeaEvent | undefined][] = [
     [stormChance(voyager.at), () => storm(voyager, rng)],
-    [WRECK_CHANCE * luck.wreck, () => wreck(voyager, rng)],
     [sicknessChance(voyager.daysAtSea), () => sickness(voyager, rng)],
     [FAIR_WIND_CHANCE * luck.fairWind, () => ({ kind: 'fair-wind' })],
   ]
@@ -162,13 +149,9 @@ export const applySeaEvent = (voyager: Aftermath, event: SeaEvent): Aftermath =>
         crew: thinned,
       }
     }
-    case 'wreck': {
-      if ('gold' in event)
-        return { player: { ...player, gold: player.gold + event.gold }, ship, crew }
-      const { goodId, quantity } = event.found
-      const lot = addToLot(player.cargo[goodId], quantity, 0)
-      return { player: { ...player, cargo: { ...player.cargo, [goodId]: lot } }, ship, crew }
-    }
+    case 'wreck':
+      // Wreckage lies on the map and is taken aboard as the ship passes, not rolled for here.
+      return voyager
     case 'sickness': {
       const died = event.died ?? event.sick
       const thinned = { ...crew, sailors: Math.max(0, crew.sailors - died) }

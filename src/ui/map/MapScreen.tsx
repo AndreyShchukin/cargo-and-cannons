@@ -15,6 +15,10 @@ import {
 import type { Notice, useGame } from '../useGame.ts'
 import { dockedShip, pointAlong, remainingPath, voyagePath } from './voyagePath.ts'
 import { SeaMap } from './SeaMap.tsx'
+import { WreckTooltip } from './WreckMarker.tsx'
+import { afloatWrecks, isPassedBy } from '../../engine/wrecks.ts'
+import { stretchOf } from '../../engine/voyage.ts'
+import type { GeoPoint } from '../../data/map.ts'
 import { VoyagePanel } from './VoyagePanel.tsx'
 import { HoldCard } from './HoldCard.tsx'
 import { SkillTreeDialog } from './SkillTreeDialog.tsx'
@@ -100,9 +104,12 @@ export const MapScreen = ({
 
   let ship: Ship
   let path: MapPoint[] | undefined
+  /** The sea the ship has crossed since dawn: wreckage on it is already aboard. */
+  let trackSoFar: GeoPoint[] = []
   if (voyage && drawnCourse) {
     const { course } = voyage
     const sailed = course.sailed + sea.dayFraction * milesToday(game)
+    trackSoFar = stretchOf(course.path, course.sailed, Math.min(sailed, course.path.distance))
     const progress = Math.min(1, sailed / course.path.distance)
     ship = pointAlong(drawnCourse, progress)
     path = remainingPath(drawnCourse, progress)
@@ -117,6 +124,9 @@ export const MapScreen = ({
   const hour = hourOf(sea.dayFraction)
   const sightRadius = sightRadiusFor(game.career)
   const npcs = sightedShips(game.fleet, ship.at, sea.dayFraction, sightRadius)
+  const wrecks = afloatWrecks(game.wrecks, game.day).filter(
+    (wreck) => isInSight(project(wreck.at), ship.at, sightRadius) && !isPassedBy(wreck, trackSoFar),
+  )
 
   /** Under way, where the player sees the ship now: a new course or the anchor starts there. */
   const midDay: MidDay | undefined = voyage
@@ -167,6 +177,15 @@ export const MapScreen = ({
         battles={game.seaBattles
           .map(({ at }) => project(at))
           .filter((at) => isInSight(at, ship.at, sightRadius))}
+        wrecks={wrecks.map(({ id, size, at }) => ({ id, size, at: project(at) }))}
+        onPickWreck={(id) => {
+          const wreck = wrecks.find((one) => one.id === id)
+          if (wreck) choose({ kind: 'sea', at: wreck.at })
+        }}
+        renderWreckTooltip={(id) => {
+          const wreck = wrecks.find((one) => one.id === id)
+          return wreck && <WreckTooltip wreck={wreck} day={game.day} />
+        }}
         renderNpcTooltip={(id) => {
           const npc = game.fleet.find((ship) => ship.id === id)
           return npc && <NpcTooltip ship={npc} />

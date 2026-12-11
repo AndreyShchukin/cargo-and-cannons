@@ -24,17 +24,6 @@ export const STORM_CREW_LOSS = { min: 1, max: 3 } as const
 export const STORM_RUN = 0.5
 export const FAIR_WIND_RUN = 1.5
 
-export const WRECK_CHANCE = 0.02
-
-/** Units of one good found floating, at least and at most. */
-export const WRECK_GOODS = { min: 5, max: 20 } as const
-
-/** Ducats found in a sea chest, when the barrels cannot be taken aboard or there are none. */
-export const WRECK_GOLD = { min: 20, max: 80 } as const
-
-/** Chance the find is a sea chest of gold rather than barrels of goods. */
-export const WRECK_GOLD_CHANCE = 0.3
-
 export const FAIR_WIND_CHANCE = 0.05
 
 /** Sickness starts after this many days at sea, then grows by a step each day up to a cap. */
