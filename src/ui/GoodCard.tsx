@@ -4,6 +4,13 @@ import { buyCost, sellRevenue } from '../engine/market.ts'
 import { maxBuyable, maxSellable, quoteBuy, quoteSell } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
 import { termsIn, type GameState } from '../state/game.ts'
+import {
+  maxBuyableToDepot,
+  PORTERAGE_SHARE,
+  quoteBuyToDepot,
+  quoteSellFromDepot,
+} from '../engine/depot.ts'
+import { warehouseCapacityIn, warehouseIn } from '../engine/production.ts'
 import { formatAmount, formatPercent, formatPrice } from './format.ts'
 import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
 import { BUY_BUTTON, GAIN_TEXT, INK_INPUT, LOSS_TEXT, SELL_BUTTON } from './theme.ts'
@@ -12,9 +19,13 @@ type GoodCardProps = {
   game: GameState
   portId: PortId
   goodId: GoodId
+  /** Where bought goods go and sold ones come from: the ship's hold or the warehouse here. */
+  via: TradeVia
   onBuy: (goodId: GoodId, quantity: number) => void
   onSell: (goodId: GoodId, quantity: number) => void
 }
+
+export type TradeVia = 'hold' | 'store'
 
 const parseQuantity = (text: string): number => {
   const value = Number(text)
@@ -64,19 +75,34 @@ const STEP_BUTTON =
   'h-8 w-8 shrink-0 rounded border border-amber-900/40 bg-[#efe1bd] text-lg leading-none text-stone-800 hover:bg-[#f7ecd0] disabled:opacity-40'
 
 /** One good on the market, as a merchant's card: picture, prices, stock, hold and the deal. */
-export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps) => {
+export const GoodCard = ({ game, portId, goodId, via, onBuy, onSell }: GoodCardProps) => {
   const [quantityText, setQuantityText] = useState('10')
   const { market, player } = game
   const stock = market[portId][goodId]
-  const lot = player.cargo[goodId]
+  const warehouse = warehouseIn(game.estate, portId)
+  const isStore = via === 'store' && warehouse !== undefined
+  const lot = isStore ? warehouse[goodId] : player.cargo[goodId]
   const good = GOODS[goodId]
 
   const terms = termsIn(game, portId)
   const unitBuyPrice = buyCost(goodId, stock, 1) * (1 - terms.buyDiscount)
   const unitSellPrice = sellRevenue(goodId, stock, 1) * (1 - terms.spread)
   const quantity = parseQuantity(quantityText)
-  const buyLimit = maxBuyable(market, player, portId, goodId, terms)
-  const sellLimit = maxSellable(player, goodId)
+  const buyLimit = isStore
+    ? maxBuyableToDepot({
+        market,
+        player,
+        warehouse,
+        capacity: warehouseCapacityIn(game.estate, portId),
+        portId,
+        goodId,
+        terms,
+      })
+    : maxBuyable(market, player, portId, goodId, terms)
+  const sellLimit = isStore ? lot.quantity : maxSellable(player, goodId)
+  const buyQuote = isStore ? quoteBuyToDepot : quoteBuy
+  const sellQuote = isStore ? quoteSellFromDepot : quoteSell
+  const place = isStore ? 'на складі' : 'у трюмі'
   const canBuy = quantity > 0 && quantity <= buyLimit
   const canSell = quantity > 0 && quantity <= sellLimit
   const margin = lot.quantity > 0 ? unitSellPrice / lot.averageCost - 1 : undefined
@@ -109,11 +135,11 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
 
       <p className="flex min-h-5 flex-wrap items-center gap-x-2 text-xs text-stone-600">
         {margin === undefined ? (
-          <span className="text-stone-400 italic">У трюмі немає</span>
+          <span className="text-stone-400 italic">{isStore ? 'На складі немає' : 'У трюмі немає'}</span>
         ) : (
           <>
             <span className="flex items-center gap-1 font-semibold text-stone-800">
-              <Barrel /> {formatAmount(lot.quantity)} у трюмі
+              {isStore ? <StoreIcon /> : <Barrel />} {formatAmount(lot.quantity)} {place}
             </span>
             <span>
               по {formatPrice(lot.averageCost)},{' '}
@@ -168,16 +194,16 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
           type="button"
           onClick={() => onBuy(goodId, quantity)}
           disabled={!canBuy}
-          aria-label={`Купити ${quantity} од.`}
-          title="Купити"
+          aria-label={`Купити ${quantity} од. ${isStore ? 'на склад' : 'в трюм'}`}
+          title={isStore ? `Купити на склад (носіям ${Math.round(PORTERAGE_SHARE * 100)}%)` : 'Купити'}
           className={`py-1.5! ${BUY_BUTTON}`}
         >
           <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
-            <HoldArrow direction="in" />
+            <HoldArrow direction="in" isStore={isStore} />
             {canBuy && (
               <span className="inline-flex items-center gap-1 text-sm opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
-                {formatPrice(quoteBuy(market, portId, goodId, quantity, terms))}
+                {formatPrice(buyQuote(market, portId, goodId, quantity, terms))}
               </span>
             )}
           </span>
@@ -186,16 +212,16 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
           type="button"
           onClick={() => onSell(goodId, quantity)}
           disabled={!canSell}
-          aria-label={`Продати ${quantity} од.`}
-          title="Продати"
+          aria-label={`Продати ${quantity} од. ${isStore ? 'зі складу' : 'з трюму'}`}
+          title={isStore ? `Продати зі складу (носіям ${Math.round(PORTERAGE_SHARE * 100)}%)` : 'Продати'}
           className={`py-1.5! ${SELL_BUTTON}`}
         >
           <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
-            <HoldArrow direction="out" />
+            <HoldArrow direction="out" isStore={isStore} />
             {canSell && (
               <span className="inline-flex items-center gap-1 text-sm opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
-                {formatPrice(quoteSell(market, portId, goodId, quantity, terms))}
+                {formatPrice(sellQuote(market, portId, goodId, quantity, terms))}
               </span>
             )}
           </span>
@@ -205,8 +231,11 @@ export const GoodCard = ({ game, portId, goodId, onBuy, onSell }: GoodCardProps)
   )
 }
 
-/** A crate with an arrow going in (buying into the hold) or coming out (selling from it). */
-const HoldArrow = ({ direction }: { direction: 'in' | 'out' }) => (
+/**
+ * A crate (the hold) or a gabled store with an arrow going in (buying into it)
+ * or coming out (selling from it).
+ */
+const HoldArrow = ({ direction, isStore }: { direction: 'in' | 'out'; isStore: boolean }) => (
   <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
     <g
       fill="none"
@@ -215,13 +244,28 @@ const HoldArrow = ({ direction }: { direction: 'in' | 'out' }) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M4 12 V20 H20 V12" />
-      <path d="M4 12 H9 M15 12 H20" />
+      {isStore ? (
+        <path d="M4 13 V21 H20 V13 M3 14 L7 10 M21 14 L17 10" />
+      ) : (
+        <>
+          <path d="M4 12 V20 H20 V12" />
+          <path d="M4 12 H9 M15 12 H20" />
+        </>
+      )}
       {direction === 'in' ? (
         <path d="M12 2 V15 M8 11 L12 15 L16 11" />
       ) : (
         <path d="M12 16 V3 M8 7 L12 3 L16 7" />
       )}
     </g>
+  </svg>
+)
+
+/** A small gabled store house, for goods kept in the warehouse ashore. */
+export const StoreIcon = ({ className = 'h-4 w-4' }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" className={`${className} shrink-0`} aria-hidden="true">
+    <path d="M3 11 L12 4 L21 11 V20 H3 Z" fill="#c9a46a" stroke="#5b3a1a" strokeWidth="1.5" />
+    <path d="M9 20 V14 H15 V20" fill="#7a4a22" stroke="#5b3a1a" strokeWidth="1.5" />
+    <path d="M9 14 L15 20 M15 14 L9 20" stroke="#e8d3a8" strokeWidth="1" />
   </svg>
 )

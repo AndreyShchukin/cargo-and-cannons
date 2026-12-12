@@ -180,7 +180,10 @@ import {
   type EstateResult,
   type ProductionReport,
   type StorageError,
+  warehouseCapacityIn,
+  warehouseIn,
 } from '../engine/production.ts'
+import { buyToDepot, sellFromDepot, type DepotError } from '../engine/depot.ts'
 import {
   buy,
   createPlayer,
@@ -542,6 +545,52 @@ export const buyGoods = trade(buy)
 
 /** Sell in the port the player is in now. */
 export const sellGoods = trade(sell)
+
+export type DepotOutcome =
+  | { ok: true; state: GameState; total: number; fee: number; profit: number }
+  | { ok: false; error: DepotError | AtSeaError }
+
+const depotTrade =
+  (execute: typeof buyToDepot) =>
+  (state: GameState, goodId: GoodId, quantity: number): DepotOutcome => {
+    const portId = dockedPort(state)
+    if (!portId) return { ok: false, error: 'at-sea' }
+    const warehouse = warehouseIn(state.estate, portId)
+    if (!warehouse) return { ok: false, error: 'no-warehouse' }
+    const { market, player, estate } = state
+    const result = execute({
+      market,
+      player,
+      warehouse,
+      capacity: warehouseCapacityIn(estate, portId),
+      portId,
+      goodId,
+      quantity,
+      terms: termsIn(state, portId),
+    })
+    if (!result.ok) return result
+    const career =
+      execute === sellFromDepot ? gainXp(state.career, profitXp(result.profit)) : state.career
+    return {
+      ok: true,
+      state: {
+        ...state,
+        market: result.market,
+        player: result.player,
+        estate: { ...estate, warehouses: { ...estate.warehouses, [portId]: result.warehouse } },
+        career,
+      },
+      total: result.total,
+      fee: result.fee,
+      profit: result.profit,
+    }
+  }
+
+/** Buy in this port and have the porters carry it straight into the player's warehouse. */
+export const buyGoodsToStore = depotTrade(buyToDepot)
+
+/** Sell from the player's warehouse in this port without loading it aboard. */
+export const sellGoodsFromStore = depotTrade(sellFromDepot)
 
 const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattle[] } => {
   const outcome = patrol(fleet, rng)

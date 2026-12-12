@@ -1,3 +1,4 @@
+import type { DepotError } from '../engine/depot.ts'
 import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
 import { music } from '../audio/music.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -41,6 +42,9 @@ import type { PortId } from '../data/ports.ts'
 import {
   type AtSeaError,
   buyGoods,
+  buyGoodsToStore,
+  sellGoodsFromStore,
+  type DepotOutcome,
   buyWorkshopHere,
   buyWarehouseHere,
   hireStewardHere,
@@ -422,6 +426,16 @@ const STORAGE_ERROR_TEXT = {
   'at-sea': 'Склад доступний лише в порту.',
 } as const satisfies Record<StorageError | AtSeaError, string>
 
+const DEPOT_ERROR_TEXT = {
+  'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
+  'not-enough-gold': 'Не вистачає грошей (разом із платою носіям).',
+  'not-enough-stock': 'У порту немає стільки товару.',
+  'no-warehouse': 'У цьому порту в тебе немає складу.',
+  'not-enough-warehouse-space': 'На складі немає стільки місця.',
+  'not-enough-stored': 'На складі немає стільки товару.',
+  'at-sea': 'Торгувати можна лише в порту.',
+} as const satisfies Record<DepotError | AtSeaError, string>
+
 /** «Винокурня зробила 10 од. бренді», or undefined when nothing was made. */
 export const describeProduction = (made: ProductionReport): string | undefined => {
   const parts = WORKSHOP_IDS.flatMap((workshopId) => {
@@ -590,6 +604,41 @@ export const useGame = (initial: GameState) => {
       sellGoods(game, goodId, quantity),
       ({ total, profit }) => sellNotice(goodId, quantity, total, profit),
       `Продаж: ${GOODS[goodId].name.toLowerCase()}`,
+    )
+
+  const applyDepot = (
+    outcome: DepotOutcome,
+    describe: (o: { total: number; fee: number; profit: number }) => Notice,
+    label: string,
+  ) => {
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: DEPOT_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state, label)
+    setNotice(describe(outcome))
+  }
+
+  const buyToStore = (goodId: GoodId, quantity: number) =>
+    applyDepot(
+      buyGoodsToStore(game, goodId, quantity),
+      ({ total, fee }) => ({
+        tone: 'info',
+        text: `На склад: ${GOODS[goodId].name}, ${formatAmount(quantity)} од. за ${formatDucats(total)} (носіям ${formatDucats(fee)}).`,
+      }),
+      `Купівля на склад: ${GOODS[goodId].name.toLowerCase()}`,
+    )
+
+  const sellFromStore = (goodId: GoodId, quantity: number) =>
+    applyDepot(
+      sellGoodsFromStore(game, goodId, quantity),
+      ({ total, fee, profit }) => ({
+        tone: profit >= 0 ? 'profit' : 'loss',
+        text: `Продано зі складу: ${GOODS[goodId].name}, ${formatAmount(quantity)} од. за ${formatDucats(total)} (носіям ${formatDucats(fee)}). ${
+          profit >= 0 ? 'Прибуток' : 'Збиток'
+        }: ${formatSignedDucats(Math.round(profit))}.`,
+      }),
+      `Продаж зі складу: ${GOODS[goodId].name.toLowerCase()}`,
     )
 
   const applyEstate = <E extends string>(
@@ -1253,6 +1302,8 @@ export const useGame = (initial: GameState) => {
     notice,
     buy,
     sell,
+    buyToStore,
+    sellFromStore,
     buyWorkshop,
     buyWarehouse,
     upgradeWarehouse,
