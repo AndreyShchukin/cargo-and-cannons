@@ -6,8 +6,14 @@ import { PORTS, type PortId } from '../data/ports.ts'
 import type { ShipTypeId } from '../data/ships.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
-import { ownsWorkshop } from '../engine/production.ts'
-import { cargoLoad } from '../engine/trade.ts'
+import {
+  freeWarehouseSpace,
+  ownsWorkshop,
+  warehouseCapacityIn,
+  warehouseIn,
+} from '../engine/production.ts'
+import { PORTERAGE_SHARE } from '../engine/depot.ts'
+import { cargoLoad, freeHoldSpace } from '../engine/trade.ts'
 import { standingWith } from '../engine/reputation.ts'
 import { StandingBadge } from './StandingBadge.tsx'
 import type { GameState } from '../state/game.ts'
@@ -16,7 +22,7 @@ import { Barrel, Coin } from './GoodIcon.tsx'
 import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
 import { PortScene, type PlaceId, type Places } from './PortScene.tsx'
 import { PortVignette } from './PortVignette.tsx'
-import { GoodCard } from './GoodCard.tsx'
+import { GoodCard, StoreIcon, type TradeVia } from './GoodCard.tsx'
 import { TownNeeds } from './TownNeeds.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
@@ -38,6 +44,8 @@ type PortScreenProps = {
   notice: Notice | undefined
   onBuy: (goodId: GoodId, quantity: number) => void
   onSell: (goodId: GoodId, quantity: number) => void
+  onBuyToStore: (goodId: GoodId, quantity: number) => void
+  onSellFromStore: (goodId: GoodId, quantity: number) => void
   onBuyWorkshop: (workshopId: WorkshopId) => void
   onBuyWarehouse: () => void
   onUpgradeWarehouse: () => void
@@ -369,24 +377,91 @@ const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => 
   )
 }
 
-const Market = ({ game, portId, onBuy, onSell }: PortScreenProps) => (
-  <>
-    <TownNeeds game={game} portId={portId} />
-    <div className="grid grid-cols-1 gap-3 font-sans sm:grid-cols-2 lg:grid-cols-4">
-      {GOOD_IDS.map((goodId) => (
-        <GoodCard
-          key={goodId}
-          game={game}
-          portId={portId}
-          goodId={goodId}
-          onBuy={onBuy}
-          onSell={onSell}
-        />
+const VIA_TAB =
+  'flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-3 text-sm sm:flex-none'
+
+/** Hold or warehouse: where the market's goods go. Shown only where the player keeps a warehouse. */
+const ViaSwitch = ({
+  via,
+  onChange,
+  holdLeft,
+  storeLeft,
+}: {
+  via: TradeVia
+  onChange: (via: TradeVia) => void
+  holdLeft: number
+  storeLeft: number
+}) => (
+  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans">
+    <div
+      role="radiogroup"
+      aria-label="Куди везти товар"
+      className="flex w-full overflow-hidden rounded border border-amber-900/40 bg-[#f4e9cc] sm:w-auto"
+    >
+      {(
+        [
+          ['hold', 'У трюм', <Barrel key="i" className="h-4 w-4" />, holdLeft],
+          ['store', 'На склад', <StoreIcon key="i" />, storeLeft],
+        ] as const
+      ).map(([id, label, icon, left]) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={via === id}
+          onClick={() => onChange(id)}
+          className={`${VIA_TAB} ${
+            via === id
+              ? 'bg-[#5b3a1a] font-semibold text-amber-50'
+              : 'text-stone-700 hover:bg-amber-900/10'
+          }`}
+        >
+          {icon}
+          {label}
+          <span className="text-xs tabular-nums opacity-75">{formatAmount(left)}</span>
+        </button>
       ))}
     </div>
-    <p className="font-sans text-xs text-stone-500">
-      Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди на кнопці. Стрілка показує,
-      наскільки тут продаж вигідніший чи гірший за твою закупівлю.
-    </p>
-  </>
+    {via === 'store' && (
+      <p className="text-xs text-stone-600">
+        Носії несуть товар між ринком і складом за {Math.round(PORTERAGE_SHARE * 100)}% від угоди.
+      </p>
+    )}
+  </div>
 )
+
+const Market = ({ game, portId, onBuy, onSell, onBuyToStore, onSellFromStore }: PortScreenProps) => {
+  const [chosenVia, setVia] = useState<TradeVia>('hold')
+  const warehouse = warehouseIn(game.estate, portId)
+  const via = warehouse ? chosenVia : 'hold'
+  return (
+    <>
+      <TownNeeds game={game} portId={portId} />
+      {warehouse && (
+        <ViaSwitch
+          via={via}
+          onChange={setVia}
+          holdLeft={freeHoldSpace(game.player)}
+          storeLeft={freeWarehouseSpace(warehouse, warehouseCapacityIn(game.estate, portId))}
+        />
+      )}
+      <div className="grid grid-cols-1 gap-3 font-sans sm:grid-cols-2 lg:grid-cols-4">
+        {GOOD_IDS.map((goodId) => (
+          <GoodCard
+            key={goodId}
+            game={game}
+            portId={portId}
+            goodId={goodId}
+            via={via}
+            onBuy={via === 'store' ? onBuyToStore : onBuy}
+            onSell={via === 'store' ? onSellFromStore : onSell}
+          />
+        ))}
+      </div>
+      <p className="font-sans text-xs text-stone-500">
+        Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди на кнопці. Стрілка показує,
+        наскільки тут продаж вигідніший чи гірший за твою закупівлю.
+      </p>
+    </>
+  )
+}
