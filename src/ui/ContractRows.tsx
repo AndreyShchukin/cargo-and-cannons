@@ -70,6 +70,10 @@ const errandTask = (errand: Errand): string => {
     }
     case 'cargo':
       return `${GOODS[errand.goodId].name}, ${errand.quantity} од., застава ${formatAmount(errand.value)}`
+    case 'contract':
+      return errand.voyaged
+        ? `Привезти ${errand.quantity} од. однією партією`
+        : `Привезти ${errand.quantity} од. однією партією з рейсу`
     case 'supply':
       return errand.voyaged
         ? `Привезти ${errand.quantity} од.`
