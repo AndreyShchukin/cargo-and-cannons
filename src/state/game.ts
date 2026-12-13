@@ -190,6 +190,7 @@ import {
   sell,
   type Player,
   type TradeError,
+  fairTerms,
   type TradeTerms,
 } from '../engine/trade.ts'
 import type { WorkshopId } from '../data/workshops.ts'
@@ -829,10 +830,10 @@ export const termsIn = (state: GameState, portId: PortId): TradeTerms => {
   const friend = isFriendly(state.reputation, PORT_STATE[portId]) ? FRIEND_DISCOUNT : 0
   const haggle = hasSkill(state.career, 'haggler') ? HAGGLER_DISCOUNT : 0
   const deal = hasSkill(state.career, 'dealer') ? DEALER_SPREAD_CUT : 0
-  return {
+  return fairTerms({
     buyDiscount: terms.buyDiscount + friend + haggle,
     spread: Math.max(0, terms.spread - deal),
-  }
+  })
 }
 
 /** Ports a market-wise captain hears prices from on arrival: the nearest ones. */
