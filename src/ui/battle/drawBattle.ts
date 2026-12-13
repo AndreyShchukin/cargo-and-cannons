@@ -1,12 +1,15 @@
-import { BROADSIDE_ARC } from '../../data/liveBattle.ts'
+import { BROADSIDE_ARC, RANGE_SPREAD, type ShotKind } from '../../data/liveBattle.ts'
 import {
   BROADSIDES,
+  aimOf,
   beamOf,
   gunsOn,
   inArc,
   reachOf,
   reloadTime,
+  spreadOf,
   turnBetween,
+  type Ball,
   type LiveBattle,
   type Vessel,
 } from '../../engine/liveBattle.ts'
@@ -20,6 +23,13 @@ const SEA = '#7f948b'
 const SEA_DEEP = '#5f736d'
 const FOAM = 'rgba(246, 239, 220, 0.22)'
 const DEG = Math.PI / 180
+
+/** Our gunnery is inked in gilt, the foe's in brick, so it is plain at a glance whose shot is whose. */
+const GILT = '232, 196, 110'
+const PALE = '246, 236, 210'
+const BRICK = '138, 58, 30'
+const IRON = '#1d1a17'
+const CANVAS = '#efe6d4'
 
 /** The camera this frame: our bow up, the foe in view, eased towards so it never jumps. */
 export const followCamera = (
@@ -89,14 +99,23 @@ export const drawBattle = (
   drawWake(ctx, battle.us)
   drawArcs(ctx, battle.them, battle.us, false, reachOf(battle.theirShot))
   drawArcs(ctx, battle.us, battle.them, true, reachOf(battle.shot))
+  const px = 1 / camera.scale
+  const guides = battle.end
+    ? []
+    : [
+        ...aimGuides(battle.them, battle.us, battle.theirShot, false),
+        ...aimGuides(battle.us, battle.them, battle.shot, true),
+      ]
+  for (const guide of guides) drawAimFan(ctx, guide, px)
   const sinking = battle.end === 'sunk'
   if (sinking) drawSinking(ctx, battle.them, fade)
   ctx.globalAlpha = sinking ? fade : 1
-  drawShip(ctx, battle.them, looks.theirs, battle.wind, sinking ? 0.7 + 0.3 * fade : 1)
+  drawShip(ctx, battle.them, looks.theirs, battle.wind, battle.time, sinking ? 0.7 + 0.3 * fade : 1)
   ctx.globalAlpha = 1
-  drawShip(ctx, battle.us, looks.ours, battle.wind)
+  drawShip(ctx, battle.us, looks.ours, battle.wind, battle.time)
   if (battle.grapple) drawGrapnels(ctx, battle)
-  drawBalls(ctx, battle)
+  for (const guide of guides) drawAimLine(ctx, guide, px)
+  drawBalls(ctx, battle, px)
   drawFlashes(ctx, battle)
   ctx.restore()
 
@@ -238,6 +257,111 @@ const drawArcs = (
   }
 }
 
+type AimGuide = {
+  /** The middle of the side the guns fire from. */
+  ox: number
+  oy: number
+  angle: number
+  lead?: { x: number; y: number } | undefined
+  reach: number
+  spread: number
+  ink: string
+  /** The target sits in the arc: the whole fan shows, not just the line. */
+  aimed: boolean
+}
+
+/**
+ * Where each loaded broadside would send its shot if it went off now. Ours in
+ * gilt for every loaded side; the foe's in brick only when we sit in her arc,
+ * as a warning of where her next broadside will land.
+ */
+const aimGuides = (
+  ship: Vessel,
+  target: Vessel,
+  shot: ShotKind,
+  isOurs: boolean,
+): AimGuide[] => {
+  const reach = reachOf(shot)
+  const spread = spreadOf(shot) * DEG
+  return BROADSIDES.flatMap((side) => {
+    if (gunsOn(ship.cannons, side) === 0 || ship.reload[side] > 0) return []
+    const aimed = inArc(ship, side, target, reach)
+    if (!isOurs && !aimed) return []
+    const { angle, lead } = aimOf(ship, side, target, shot)
+    const beam = beamOf(ship, side)
+    return [
+      {
+        ox: ship.x + Math.cos(beam) * ship.beam * 0.5,
+        oy: ship.y + Math.sin(beam) * ship.beam * 0.5,
+        angle,
+        lead,
+        reach,
+        spread,
+        ink: isOurs ? (aimed ? GILT : PALE) : BRICK,
+        aimed,
+      },
+    ]
+  })
+}
+
+/** Under the ships: a fan as wide as the balls stray, and the band where they fall short or long. */
+const drawAimFan = (ctx: CanvasRenderingContext2D, guide: AimGuide, px: number): void => {
+  if (!guide.aimed) return
+  const { ox, oy, angle, spread, reach, ink } = guide
+  const near = reach * (1 - RANGE_SPREAD)
+  const far = reach * (1 + RANGE_SPREAD)
+  ctx.beginPath()
+  ctx.moveTo(ox, oy)
+  ctx.arc(ox, oy, far, angle - spread, angle + spread)
+  ctx.closePath()
+  ctx.fillStyle = `rgba(${ink}, 0.12)`
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(ox, oy, far, angle - spread, angle + spread)
+  ctx.arc(ox, oy, near, angle + spread, angle - spread, true)
+  ctx.closePath()
+  ctx.fillStyle = `rgba(${ink}, 0.28)`
+  ctx.fill()
+  ctx.strokeStyle = `rgba(${ink}, 0.6)`
+  ctx.lineWidth = px
+  ctx.stroke()
+}
+
+/** Over the ships: the line the guns are trained on and, aimed, a ring where the gunners lead the target. */
+const drawAimLine = (ctx: CanvasRenderingContext2D, guide: AimGuide, px: number): void => {
+  const { ox, oy, angle, reach, ink, aimed, lead } = guide
+  ctx.setLineDash([6 * px, 5 * px])
+  ctx.beginPath()
+  ctx.moveTo(ox, oy)
+  ctx.lineTo(ox + Math.cos(angle) * reach, oy + Math.sin(angle) * reach)
+  ctx.strokeStyle = `rgba(${ink}, ${aimed ? 0.9 : 0.5})`
+  ctx.lineWidth = (aimed ? 1.8 : 1.2) * px
+  ctx.stroke()
+  ctx.setLineDash([])
+  if (lead) drawTargetRing(ctx, lead.x, lead.y, ink, px)
+}
+
+/** A ring with ticks, like a sighting mark on a chart. */
+const drawTargetRing = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  ink: string,
+  px: number,
+): void => {
+  const r = 9 * px
+  ctx.strokeStyle = `rgba(${ink}, 0.95)`
+  ctx.lineWidth = 1.8 * px
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2
+    ctx.moveTo(x + Math.cos(a) * r * 0.45, y + Math.sin(a) * r * 0.45)
+    ctx.lineTo(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r * 1.5)
+  }
+  ctx.stroke()
+}
+
 /** The hull outline, bow to the east, centred on her middle. */
 const hullPath = (ctx: CanvasRenderingContext2D, length: number, beam: number): void => {
   const l = length / 2
@@ -258,6 +382,7 @@ const drawShip = (
   ship: Vessel,
   look: ShipLook,
   wind: number,
+  time: number,
   scale = 1,
 ): void => {
   const { length, beam } = ship
@@ -324,11 +449,14 @@ const drawShip = (
     ctx.quadraticCurveTo(-1.5, 0, 0, -span / 2)
     ctx.closePath()
     ctx.fillStyle = look.sail
+    const sailAlpha = ctx.globalAlpha
     ctx.globalAlpha *= 0.45 + 0.55 * ship.rigging
     ctx.fill()
     ctx.strokeStyle = 'rgba(50, 32, 16, 0.7)'
     ctx.lineWidth = 1
     ctx.stroke()
+    ctx.globalAlpha = sailAlpha
+    drawTears(ctx, ship, mast.x, span, bellied, windHere - trim, time)
     // The yard the sail hangs from.
     ctx.beginPath()
     ctx.moveTo(-0.5, -span / 2 - 1.5)
@@ -369,6 +497,69 @@ const drawShip = (
     }
   }
   ctx.restore()
+}
+
+/**
+ * Chain shot leaves its mark on the canvas: holes the sea shows through, and
+ * once the rigging is badly torn, loose strips streaming and flapping downwind.
+ * Drawn in the sail's own frame, the yard along y.
+ */
+const drawTears = (
+  ctx: CanvasRenderingContext2D,
+  ship: Vessel,
+  seed: number,
+  span: number,
+  bellied: number,
+  windAcross: number,
+  time: number,
+): void => {
+  const torn = 1 - ship.rigging
+  if (torn < 0.05) return
+  const holes = Math.min(4, Math.ceil(torn * 6))
+  for (let i = 0; i < holes; i++) {
+    const h = Math.sin((i + 1) * 47.3 + seed * 13.1 + ship.maxHull) * 9137.1
+    const j = h - Math.floor(h)
+    const y = (j - 0.5) * span * 0.7
+    const x = bellied * (0.4 + 0.5 * (1 - Math.abs(y) / (span / 2)))
+    const r = 1.2 + j * 1.6 + torn * 1.5
+    ctx.beginPath()
+    for (let k = 0; k < 7; k++) {
+      // A ragged edge: the radius jumps from point to point.
+      const a = (k / 7) * Math.PI * 2
+      const rr = r * (0.6 + 0.4 * Math.abs(Math.sin(k * 2.3 + i)))
+      const px = x + Math.cos(a) * rr * 0.7
+      const py = y + Math.sin(a) * rr
+      if (k === 0) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    }
+    ctx.closePath()
+    ctx.fillStyle = SEA
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(50, 32, 16, 0.75)'
+    ctx.lineWidth = 0.7
+    ctx.stroke()
+  }
+  if (torn < 0.3) return
+  // Loose strips fly from the leeches and snap in the wind.
+  const strips = torn > 0.6 ? 2 : 1
+  for (let i = 0; i < strips; i++) {
+    const end = i === 0 ? 1 : -1
+    const y0 = (end * span) / 2 - end * 1.5
+    const len = 6 + torn * 10
+    const dx = Math.cos(windAcross)
+    const dy = Math.sin(windAcross)
+    ctx.beginPath()
+    ctx.moveTo(0, y0)
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 6
+      const wave = Math.sin(time * 14 + k * 1.3 + seed + i * 2) * 1.6 * t
+      ctx.lineTo(dx * len * t - dy * wave, y0 + dy * len * t + dx * wave)
+    }
+    ctx.strokeStyle = CANVAS
+    ctx.lineWidth = 1.6
+    ctx.lineCap = 'round'
+    ctx.stroke()
+  }
 }
 
 /** Grapnel lines between the hulls and the smoke of muskets while the crews fight it out. */
@@ -424,13 +615,133 @@ const drawSinking = (ctx: CanvasRenderingContext2D, ship: Vessel, fade: number):
   }
 }
 
-const drawBalls = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void => {
-  ctx.fillStyle = '#1d1a17'
-  ctx.beginPath()
+/**
+ * The shot in flight, each kind as it looks: a round ball, two half-balls on
+ * a chain spinning end over end, a spray of grape spreading as it flies. A
+ * streak behind shows where it comes from and a faint dotted course, with a
+ * tick where it will drop, shows where it goes; gilt for ours, brick for theirs.
+ */
+const drawBalls = (ctx: CanvasRenderingContext2D, battle: LiveBattle, px: number): void => {
   for (const ball of battle.balls) {
     if (ball.wait > 0) continue
-    ctx.moveTo(ball.x + 2, ball.y)
-    ctx.arc(ball.x, ball.y, 2, 0, Math.PI * 2)
+    const speed = Math.hypot(ball.vx, ball.vy) || 1
+    const ux = ball.vx / speed
+    const uy = ball.vy / speed
+    const ink = ball.by === 'us' ? GILT : BRICK
+    const flown = Math.max(0, ball.range - ball.left)
+
+    // Where she will drop.
+    const lx = ball.x + ux * ball.left
+    const ly = ball.y + uy * ball.left
+    ctx.setLineDash([1.5 * px, 4 * px])
+    ctx.strokeStyle = `rgba(${ink}, 0.45)`
+    ctx.lineWidth = px
+    ctx.beginPath()
+    ctx.moveTo(ball.x, ball.y)
+    ctx.lineTo(lx, ly)
+    ctx.stroke()
+    ctx.setLineDash([])
+    const tick = 3 * px
+    ctx.beginPath()
+    ctx.moveTo(lx - tick, ly - tick)
+    ctx.lineTo(lx + tick, ly + tick)
+    ctx.moveTo(lx - tick, ly + tick)
+    ctx.lineTo(lx + tick, ly - tick)
+    ctx.strokeStyle = `rgba(${ink}, 0.7)`
+    ctx.lineWidth = 1.2 * px
+    ctx.stroke()
+
+    // The streak behind.
+    const tail = Math.min(flown, 28)
+    if (tail > 1) {
+      const tx = ball.x - ux * tail
+      const ty = ball.y - uy * tail
+      const streak = ctx.createLinearGradient(tx, ty, ball.x, ball.y)
+      streak.addColorStop(0, `rgba(${ink}, 0)`)
+      streak.addColorStop(1, `rgba(${ink}, 0.85)`)
+      ctx.strokeStyle = streak
+      ctx.lineWidth = ball.shot === 'chain' ? 3.2 * px : 2.4 * px
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(tx, ty)
+      ctx.lineTo(ball.x, ball.y)
+      ctx.stroke()
+    }
+
+    if (ball.shot === 'chain') drawChainShot(ctx, ball, flown, ink)
+    else if (ball.shot === 'grape') drawGrapeShot(ctx, ball, flown)
+    else drawRoundShot(ctx, ball.x, ball.y)
+  }
+}
+
+const drawRoundShot = (ctx: CanvasRenderingContext2D, x: number, y: number): void => {
+  ctx.fillStyle = IRON
+  ctx.beginPath()
+  ctx.arc(x, y, 2.2, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = 'rgba(246, 236, 210, 0.55)'
+  ctx.beginPath()
+  ctx.arc(x - 0.7, y - 0.7, 0.6, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+/** Chain shot: two half-balls joined by a short chain, whirling end over end as it flies. */
+const drawChainShot = (
+  ctx: CanvasRenderingContext2D,
+  ball: Ball,
+  flown: number,
+  ink: string,
+): void => {
+  const half = 4.6
+  const turn = flown * 0.11 + ball.range
+  const cx = Math.cos(turn)
+  const cy = Math.sin(turn)
+  // The blur of the whirl.
+  ctx.strokeStyle = `rgba(${ink}, 0.3)`
+  ctx.lineWidth = 1.2
+  ctx.beginPath()
+  ctx.arc(ball.x, ball.y, half, 0, Math.PI * 2)
+  ctx.stroke()
+  // The chain, sagging a little between its two ends.
+  const ax = ball.x - cx * half
+  const ay = ball.y - cy * half
+  const bx = ball.x + cx * half
+  const by = ball.y + cy * half
+  ctx.strokeStyle = '#3a342d'
+  ctx.lineWidth = 0.9
+  ctx.setLineDash([1.1, 0.7])
+  ctx.beginPath()
+  ctx.moveTo(ax, ay)
+  ctx.quadraticCurveTo(ball.x - cy * 1.6, ball.y + cx * 1.6, bx, by)
+  ctx.stroke()
+  ctx.setLineDash([])
+  // Two half-balls, flat faces turned to each other.
+  ctx.fillStyle = IRON
+  for (const [x, y, facing] of [
+    [ax, ay, turn + Math.PI],
+    [bx, by, turn],
+  ] as const) {
+    ctx.beginPath()
+    ctx.arc(x, y, 1.9, facing - Math.PI / 2, facing + Math.PI / 2)
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+
+/** Grape: a handful of small balls that spread wider the further they fly. */
+const drawGrapeShot = (ctx: CanvasRenderingContext2D, ball: Ball, flown: number): void => {
+  const open = 1.2 + (flown / Math.max(1, ball.range)) * 4
+  ctx.fillStyle = IRON
+  ctx.beginPath()
+  for (let i = 0; i < 6; i++) {
+    const h = Math.sin(i * 12.9898 + ball.range * 78.233) * 43758.5453
+    const j = h - Math.floor(h)
+    const a = i * 1.047 + j * 0.8
+    const r = open * (0.4 + 0.6 * j)
+    const x = ball.x + Math.cos(a) * r
+    const y = ball.y + Math.sin(a) * r
+    ctx.moveTo(x + 0.9, y)
+    ctx.arc(x, y, 0.9, 0, Math.PI * 2)
   }
   ctx.fill()
 }
@@ -466,24 +777,119 @@ const drawFlashes = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void =>
       ctx.beginPath()
       ctx.arc(flash.x, flash.y, 2 + t * 9, 0, Math.PI * 2)
       ctx.stroke()
-    } else {
-      const t = Math.min(1, age / 0.7)
-      if (t >= 1) continue
-      ctx.fillStyle = `rgba(214, 140, 60, ${0.9 * (1 - t)})`
-      ctx.beginPath()
-      ctx.arc(flash.x, flash.y, 3 + t * 6, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = `rgba(60, 38, 18, ${1 - t})`
-      ctx.lineWidth = 1.2
-      ctx.beginPath()
-      for (let i = 0; i < 5; i++) {
-        const a = i * 1.26 + flash.born * 7
-        ctx.moveTo(flash.x + Math.cos(a) * 3, flash.y + Math.sin(a) * 3)
-        ctx.lineTo(flash.x + Math.cos(a) * (5 + t * 12), flash.y + Math.sin(a) * (5 + t * 12))
-      }
-      ctx.stroke()
-    }
+    } else if (flash.shot === 'chain') drawCanvasTorn(ctx, flash, age, battle.wind)
+    else if (flash.shot === 'grape') drawGrapeSpray(ctx, flash, age)
+    else drawSplinters(ctx, flash, age)
   }
+}
+
+/** A round ball smashing into the hull: a flash and splinters flying. */
+const drawSplinters = (
+  ctx: CanvasRenderingContext2D,
+  flash: { x: number; y: number; born: number },
+  age: number,
+): void => {
+  const t = Math.min(1, age / 0.7)
+  if (t >= 1) return
+  ctx.fillStyle = `rgba(214, 140, 60, ${0.9 * (1 - t)})`
+  ctx.beginPath()
+  ctx.arc(flash.x, flash.y, 3 + t * 6, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = `rgba(60, 38, 18, ${1 - t})`
+  ctx.lineWidth = 1.2
+  ctx.beginPath()
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.26 + flash.born * 7
+    ctx.moveTo(flash.x + Math.cos(a) * 3, flash.y + Math.sin(a) * 3)
+    ctx.lineTo(flash.x + Math.cos(a) * (5 + t * 12), flash.y + Math.sin(a) * (5 + t * 12))
+  }
+  ctx.stroke()
+}
+
+/**
+ * Chain shot tearing through the rigging: scraps of canvas whirl away and
+ * drift downwind, fluttering as they go, and cut ropes whip back and fade.
+ */
+const drawCanvasTorn = (
+  ctx: CanvasRenderingContext2D,
+  flash: { x: number; y: number; born: number },
+  age: number,
+  wind: number,
+): void => {
+  const t = Math.min(1, age / 1.4)
+  if (t >= 1) return
+  const drift = age * 14
+  const wx = Math.cos(wind) * drift
+  const wy = Math.sin(wind) * drift
+  for (let i = 0; i < 7; i++) {
+    const h = Math.sin(i * 31.7 + flash.born * 11.3) * 9137.1
+    const j = h - Math.floor(h)
+    const a = i * 0.9 + j * 1.4 + flash.born
+    const out = (6 + j * 10) * Math.sqrt(t)
+    const x = flash.x + Math.cos(a) * out + wx
+    const y = flash.y + Math.sin(a) * out + wy
+    const size = 2.2 + j * 2
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(a + age * (4 + j * 6))
+    // Fluttering: the scrap turns edge-on and back.
+    ctx.scale(1, Math.max(0.15, Math.abs(Math.cos(age * (9 + j * 5) + i))))
+    ctx.globalAlpha = 1 - t
+    ctx.fillStyle = CANVAS
+    ctx.strokeStyle = 'rgba(50, 32, 16, 0.6)'
+    ctx.lineWidth = 0.5
+    ctx.beginPath()
+    ctx.moveTo(-size, -size * 0.6)
+    ctx.lineTo(size * 0.8, -size * 0.8)
+    ctx.lineTo(size, size * 0.5)
+    ctx.lineTo(-size * 0.6, size * 0.7)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+  // Cut lines whipping back.
+  const r = Math.min(1, age / 0.8)
+  if (r < 1) {
+    ctx.strokeStyle = `rgba(40, 26, 12, ${0.9 * (1 - r)})`
+    ctx.lineWidth = 0.8
+    ctx.beginPath()
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.1 + flash.born * 5
+      const len = 5 + r * 9
+      ctx.moveTo(flash.x, flash.y)
+      ctx.quadraticCurveTo(
+        flash.x + Math.cos(a + 0.8) * len * 0.6,
+        flash.y + Math.sin(a + 0.8) * len * 0.6,
+        flash.x + Math.cos(a) * len,
+        flash.y + Math.sin(a) * len,
+      )
+    }
+    ctx.stroke()
+  }
+}
+
+/** Grape sweeping the deck: a spray of pellets and a puff of dust off the planking. */
+const drawGrapeSpray = (
+  ctx: CanvasRenderingContext2D,
+  flash: { x: number; y: number; born: number },
+  age: number,
+): void => {
+  const t = Math.min(1, age / 0.5)
+  if (t >= 1) return
+  ctx.fillStyle = `rgba(232, 226, 210, ${0.6 * (1 - t)})`
+  ctx.beginPath()
+  ctx.arc(flash.x, flash.y, 2 + t * 5, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = `rgba(250, 240, 214, ${1 - t})`
+  ctx.lineWidth = 0.8
+  ctx.beginPath()
+  for (let i = 0; i < 8; i++) {
+    const a = i * 0.785 + flash.born * 9
+    ctx.moveTo(flash.x + Math.cos(a) * (2 + t * 4), flash.y + Math.sin(a) * (2 + t * 4))
+    ctx.lineTo(flash.x + Math.cos(a) * (4 + t * 9), flash.y + Math.sin(a) * (4 + t * 9))
+  }
+  ctx.stroke()
 }
 
 /** When the foe is off the screen, a mark at the edge shows where she lies. */
