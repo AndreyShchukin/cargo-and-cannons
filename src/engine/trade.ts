@@ -21,6 +21,32 @@ export type TradeTerms = {
 
 export const STANDARD_TERMS: TradeTerms = { buyDiscount: 0, spread: TRADE_SPREAD }
 
+/**
+ * However many bonuses stack up (merchant, friendship, skills), buying a lot and
+ * selling it straight back in the same port loses at least this share.
+ */
+export const MIN_ROUND_TRIP_LOSS = 0.01
+
+/**
+ * Bonuses that would let a player buy and sell back at a profit are scaled down
+ * together, so each still beats the standard terms but the round trip always
+ * loses at least MIN_ROUND_TRIP_LOSS. Sale prices never exceed purchase prices
+ * at the same stock, so this holds for any lot size.
+ */
+export const fairTerms = (terms: TradeTerms): TradeTerms => {
+  const keep = 1 - MIN_ROUND_TRIP_LOSS
+  const sellFactor = 1 - terms.spread
+  const buyFactor = 1 - terms.buyDiscount
+  if (sellFactor <= keep * buyFactor) return terms
+  // Share t of every bonus such that (1 - s(t)) = keep × (1 - d(t)), from the standard terms.
+  const spreadCut = TRADE_SPREAD - terms.spread
+  const share = (keep - (1 - TRADE_SPREAD)) / (spreadCut + keep * terms.buyDiscount)
+  return {
+    buyDiscount: terms.buyDiscount * share,
+    spread: TRADE_SPREAD - spreadCut * share,
+  }
+}
+
 export type CargoLot = {
   quantity: number
   /** Weighted average price paid per unit; 0 when the lot is empty. */
