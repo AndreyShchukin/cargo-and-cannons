@@ -100,6 +100,8 @@ export type Ball = {
   vy: number
   /** Yards left to fly before she drops into the sea. */
   left: number
+  /** Yards she had to fly when she left the muzzle, for the scene to tell how far she has come. */
+  range: number
   /** Seconds before she leaves the muzzle: the guns of one side go off in a ripple. */
   wait: number
   by: 'us' | 'them'
@@ -108,8 +110,14 @@ export type Ball = {
   damage: number
 }
 
-/** Something for the scene to draw for a moment: gun smoke, a splash, a hit. */
-export type Flash = { kind: 'smoke' | 'splash' | 'hit'; x: number; y: number; born: number }
+/** Something for the scene to draw for a moment: gun smoke, a splash, a hit (with the shot that struck). */
+export type Flash = {
+  kind: 'smoke' | 'splash' | 'hit'
+  x: number
+  y: number
+  born: number
+  shot?: ShotKind
+}
 
 export type LiveBattle = {
   foe: NpcId
@@ -541,6 +549,33 @@ const melee = (battle: LiveBattle, by: 'us' | 'them', surprised: boolean, rng: R
   }
 }
 
+/** Degrees either side of the aim each ball of this kind of shot may stray. */
+export const spreadOf = (shot: ShotKind): number => (shot === 'grape' ? GRAPE_SPREAD : BALL_SPREAD)
+
+export type Aim = {
+  /** The way the guns are trained, radians. */
+  angle: number
+  /** Where the gunners lead the target to, when she lies in the arc. */
+  lead?: { x: number; y: number }
+}
+
+/**
+ * Where a broadside would be trained if it went off now: square off the side,
+ * or on the target if she lies in the arc, led by her speed over the ball's flight.
+ */
+export const aimOf = (ship: Vessel, side: Broadside, target: Vessel, shot: ShotKind): Aim => {
+  const beam = beamOf(ship, side)
+  if (!inArc(ship, side, target, reachOf(shot))) return { angle: beam }
+  const flight = distance(ship, target) / BALL_SPEED
+  const lead = {
+    x: target.x + Math.cos(target.heading) * target.speed * flight,
+    y: target.y + Math.sin(target.heading) * target.speed * flight,
+  }
+  const angle =
+    beam + clamp(turnBetween(beam, bearingTo(ship, lead)), -BROADSIDE_ARC * DEG, BROADSIDE_ARC * DEG)
+  return { angle, lead }
+}
+
 /** A broadside goes off: balls laid along the side, trained on the target if she lies in the arc. */
 const broadside = (
   ship: Vessel,
@@ -554,18 +589,8 @@ const broadside = (
 ): Ball[] => {
   const beam = beamOf(ship, side)
   const range = reachOf(shot)
-  const spread = shot === 'grape' ? GRAPE_SPREAD : BALL_SPREAD
-  let aim = beam
-  if (inArc(ship, side, target, range)) {
-    // The gunners lead a moving target by her speed over the ball's flight.
-    const flight = distance(ship, target) / BALL_SPEED
-    const ahead = {
-      x: target.x + Math.cos(target.heading) * target.speed * flight,
-      y: target.y + Math.sin(target.heading) * target.speed * flight,
-    }
-    const lead = bearingTo(ship, ahead)
-    aim = beam + clamp(turnBetween(beam, lead), -BROADSIDE_ARC * DEG, BROADSIDE_ARC * DEG)
-  }
+  const spread = spreadOf(shot)
+  const aim = aimOf(ship, side, target, shot).angle
   return Array.from({ length: guns }, (_, i) => {
     const along = guns > 1 ? (i / (guns - 1) - 0.5) * ship.length * 0.7 : 0
     const angle = aim + (rng() * 2 - 1) * spread * DEG
@@ -576,6 +601,7 @@ const broadside = (
       vx: Math.cos(angle) * BALL_SPEED + Math.cos(ship.heading) * ship.speed,
       vy: Math.sin(angle) * BALL_SPEED + Math.sin(ship.heading) * ship.speed,
       left: reach,
+      range: reach,
       wait: i * RIPPLE_SECONDS,
       by,
       shot,
@@ -741,7 +767,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     const left = ball.left - Math.hypot(ball.vx, ball.vy) * dt
     const target = ball.by === 'us' ? them : us
     if (strikes(target, x, y)) {
-      flashes.push({ kind: 'hit', x, y, born: time })
+      flashes.push({ kind: 'hit', x, y, born: time, shot: ball.shot })
       if (ball.by === 'us') {
         const hit = wound(them, ball, owed.them, 0)
         them = hit.ship
