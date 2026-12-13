@@ -31,7 +31,12 @@ import type { FarePaid, PassageError } from '../engine/passengers.ts'
 import { levelOf } from '../engine/career.ts'
 import { record } from '../engine/ledger.ts'
 import type { SkillId } from '../data/skills.ts'
-import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
+import {
+  CONTRACT_MIN_HOLD,
+  type Errand,
+  type ErrandError,
+  type ErrandResult,
+} from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import type { CrewError } from '../engine/crew.ts'
 import { isLuckyEvent, type SeaEvent } from '../engine/events.ts'
@@ -188,6 +193,7 @@ const ERRAND_ERROR_TEXT = {
   'not-enough-hold-space': 'У трюмі не вистачає місця для казенного вантажу.',
   'not-enough-goods': 'У трюмі немає стільки товару.',
   'needs-voyage': 'Товар треба привезти: спершу вийди в море і повернись.',
+  'hold-too-small': `Великий підряд дають лише кораблям із трюмом від ${CONTRACT_MIN_HOLD}.`,
   'at-sea': 'Доручення дають лише в порту.',
 } as const satisfies Record<ErrandError | AtSeaError, string>
 
@@ -200,6 +206,8 @@ export const errandName = (errand: Errand): string => {
       return `казенний вантаж ${portTo(errand.to)}`
     case 'supply':
       return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
+    case 'contract':
+      return `великий підряд: ${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
     case 'hunt':
       return `пірат ${NPCS[errand.target].name.replace(/^[^«]*/, '')}`
   }
