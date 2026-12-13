@@ -216,12 +216,12 @@ export const MapScreen = ({
         <SkillTreeDialog game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
       )}
       {isLedgerOpen && (
-        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-80 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-80">
           <LedgerCard ledger={game.ledger ?? []} onClose={() => setLedgerOpen(false)} />
         </div>
       )}
       {holdingsTab && (
-        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-96 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
           <HoldingsCard
             game={game}
             tab={holdingsTab}
@@ -233,17 +233,17 @@ export const MapScreen = ({
         </div>
       )}
       {isConvoysOpen && (
-        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-96 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
           <ConvoysCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
         </div>
       )}
       {isErrandsOpen && (
-        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 z-10 w-96 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
           <ErrandsCard game={game} onClose={() => setErrandsOpen(false)} />
         </div>
       )}
       {isHoldOpen && (
-        <div className="absolute top-[calc(var(--hud-bottom,4.5rem)+0.5rem)] left-3 w-64 max-w-[calc(100%-1.5rem)]">
+        <div className="absolute top-[calc(var(--hud-left-bottom,4.5rem)+0.5rem)] left-2 z-10 w-64 max-w-[calc(100%-1rem)] sm:left-3">
           <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />
         </div>
       )}
