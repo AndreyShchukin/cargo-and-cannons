@@ -1205,3 +1205,97 @@
     opacity: 0.6;
   }
 }
+
+/* The merchant's cabin of the start screen (src/ui/CabinScene.tsx). Only the chart and the
+   log themselves take a touch or a click; the box around each lets it through. */
+.cabin-obj {
+  position: absolute;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  pointer-events: none;
+}
+.cabin-obj:focus-visible {
+  outline: none;
+}
+.cabin-lift {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  transform-origin: 50% 50%;
+  transition:
+    filter 0.3s ease,
+    transform 0.3s ease;
+}
+.cabin-book {
+  transform: perspective(1100px) rotateX(40deg) rotateZ(-7deg);
+}
+.cabin-chart {
+  transform: perspective(1100px) rotateX(48deg) rotateZ(6deg);
+}
+.cabin-tag {
+  transform: translateX(-50%);
+  opacity: 0.8;
+  pointer-events: auto;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+.cabin-obj:focus-visible .cabin-book,
+.cabin-obj.is-hovered .cabin-book {
+  transform: perspective(1100px) rotateX(40deg) rotateZ(-7deg) translateZ(18px);
+}
+.cabin-obj:focus-visible .cabin-chart,
+.cabin-obj.is-hovered .cabin-chart {
+  transform: perspective(1100px) rotateX(48deg) rotateZ(6deg) translateZ(18px);
+}
+.cabin-obj:focus-visible .cabin-lift,
+.cabin-obj.is-hovered .cabin-lift {
+  filter: drop-shadow(0 0 5px #ffe2a3) drop-shadow(0 0 20px rgb(255 196 96 / 0.8)) brightness(1.1);
+}
+.cabin-obj:focus-visible .cabin-tag,
+.cabin-obj.is-hovered .cabin-tag {
+  opacity: 1;
+  transform: translate(-50%, -8px);
+}
+@keyframes cabin-flicker {
+  0%,
+  100% {
+    opacity: 0.8;
+  }
+  45% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.88;
+  }
+}
+.cabin-flame {
+  animation: cabin-flicker 2.2s ease-in-out infinite;
+}
+@keyframes cabin-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+.cabin-ship {
+  animation: cabin-bob 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cabin-flame,
+  .cabin-ship {
+    animation: none;
+  }
+  .cabin-lift,
+  .cabin-tag {
+    transition: none;
+  }
+}
