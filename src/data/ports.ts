@@ -42,7 +42,14 @@ export const PORTS = {
     produces: ['cloth'],
     consumes: ['wine', 'sugar', 'furs'],
   },
-  genoa: { id: 'genoa', name: 'Генуя', produces: ['cloth', 'wine'], consumes: ['wood', 'fish'] },
+  // The 1590s famines brought Baltic grain to Italy by the shipload, and
+  // Genoese houses in Alexandria shipped pepper home past Venice.
+  genoa: {
+    id: 'genoa',
+    name: 'Генуя',
+    produces: ['cloth', 'wine'],
+    consumes: ['wood', 'grain', 'spices'],
+  },
   gdansk: {
     id: 'gdansk',
     name: 'Гданськ',
@@ -53,8 +60,10 @@ export const PORTS = {
   alexandria: {
     id: 'alexandria',
     name: 'Александрія',
-    produces: ['spices'],
-    consumes: ['wood', 'cloth'],
+    // Red Sea pepper and the sugar cane of the Nile delta; no timber, and the
+    // pashas' households wore Muscovy sable brought round through Istanbul.
+    produces: ['spices', 'sugar'],
+    consumes: ['wood', 'cloth', 'furs'],
   },
   // Herring and Leiden cloth; the Baltic grain and Biscay salt come in.
   amsterdam: {
