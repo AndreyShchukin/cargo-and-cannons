@@ -1,5 +1,12 @@
 import { GOODS, type GoodId } from '../data/goods.ts'
-import { PORT_IDS, PORTS, TARGET_STOCK_FACTOR, goodRole, type PortId } from '../data/ports.ts'
+import {
+  PORT_IDS,
+  PORTS,
+  TARGET_STOCK_FACTOR,
+  goodRole,
+  marketDepth,
+  type PortId,
+} from '../data/ports.ts'
 import type { MarketState } from './market.ts'
 import { createRng } from './rng.ts'
 
@@ -54,7 +61,7 @@ export const townSize = (towns: Towns | undefined, portId: PortId): number =>
  */
 export const townTarget = (portId: PortId, goodId: GoodId, size = START_TOWN_SIZE): number => {
   const role = goodRole(portId, goodId)
-  const base = GOODS[goodId].referenceStock * TARGET_STOCK_FACTOR[role]
+  const base = GOODS[goodId].referenceStock * TARGET_STOCK_FACTOR[role] * marketDepth(portId)
   if (role === 'produces') return Math.round(base * size)
   if (role === 'consumes') return Math.round(base / size)
   return Math.round(base)

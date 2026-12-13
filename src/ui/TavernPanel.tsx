@@ -135,8 +135,15 @@ const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
       {isFresh && sighting ? (
         <Tips
           about={about}
-          toThere={tradeTips(game.market[portId], sighting.stocks)}
-          fromThere={tradeTips(sighting.stocks, game.market[portId], 2)}
+          toThere={tradeTips(
+            { portId, stocks: game.market[portId] },
+            { portId: about, stocks: sighting.stocks },
+          )}
+          fromThere={tradeTips(
+            { portId: about, stocks: sighting.stocks },
+            { portId, stocks: game.market[portId] },
+            2,
+          )}
         />
       ) : (
         <button

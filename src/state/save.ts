@@ -1,3 +1,4 @@
+import { PORT_IDS, marketDepth, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
 import { rationCapacity, type Stores } from '../engine/supplies.ts'
@@ -33,7 +34,43 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   18: (old) => ({ ...old, stores: startingStores(old) }),
   /** Version 20 put wreckage on the map: none drifting yet. */
   19: (old) => ({ ...old, wrecks: [] }),
+  /** Version 21 deepened the great markets: their stocks grow to match, so prices stay put. */
+  20: (old) => withDeeperMarkets(old),
 }
+
+/** A port's stocks scaled by `times` its market depth, leaving anything odd alone. */
+const scaleStocks = (port: string, stocks: unknown, times: (depth: number) => number): Table => {
+  const factor = times(isPortId(port) ? marketDepth(port) : 1)
+  return Object.fromEntries(
+    Object.entries(tableOf(stocks)).map(([good, stock]) => [
+      good,
+      typeof stock === 'number' ? stock * factor : stock,
+    ]),
+  )
+}
+
+const deepen = (port: string, stocks: unknown): Table => scaleStocks(port, stocks, (d) => d)
+const shallow = (port: string, stocks: unknown): Table => scaleStocks(port, stocks, (d) => 1 / d)
+
+/** Every stock in a big market, today's and remembered, times that market's depth. */
+const withDeeperMarkets = (old: Table): Table => {
+  const market = tableOf(old.market)
+  const seen = tableOf(old.seenMarkets)
+  return {
+    ...old,
+    market: Object.fromEntries(
+      Object.entries(market).map(([port, stocks]) => [port, deepen(port, stocks)]),
+    ),
+    seenMarkets: Object.fromEntries(
+      Object.entries(seen).map(([port, sighting]) => [
+        port,
+        { ...tableOf(sighting), stocks: deepen(port, tableOf(sighting).stocks) },
+      ]),
+    ),
+  }
+}
+
+const isPortId = (value: string): value is PortId => (PORT_IDS as readonly string[]).includes(value)
 
 /** Food for the save's own crew and ship, as a new captain gets it. */
 const startingStores = (old: Table): Stores => {
@@ -64,7 +101,10 @@ const fillEach = (fresh: Table, old: unknown): Table => {
 
 const withNewPortsAndGoods = (old: Table): Table => {
   const fresh = createGame(1) as unknown as Table
-  const freshMarket = tableOf(fresh.market)
+  // Markets as version 15 had them: the deepening for version 21 comes later.
+  const freshMarket = Object.fromEntries(
+    Object.entries(tableOf(fresh.market)).map(([port, stocks]) => [port, shallow(port, stocks)]),
+  )
   const freshCargo = tableOf(tableOf(fresh.player).cargo)
   const player = tableOf(old.player)
   const estate = tableOf(old.estate)
