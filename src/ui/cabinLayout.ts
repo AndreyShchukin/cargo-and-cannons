@@ -65,3 +65,9 @@ export const positionOf = (
   fit: CabinFit,
   thing: keyof (typeof POSITIONS)['landscape'],
 ): CSSProperties => POSITIONS[fit.layout][thing] ?? {}
+
+/** Where the flame burns on the stage: the candle's light and the shadows it throws start here. */
+export const CANDLE_FLAME: Record<CabinLayout, { x: number; y: number }> = {
+  landscape: { x: 262, y: 480 },
+  portrait: { x: 96, y: 800 },
+}

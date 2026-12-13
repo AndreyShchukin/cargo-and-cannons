@@ -131,7 +131,14 @@ const SternWindow = ({ id }: { id: string }) => (
 const Lantern = () => (
   <>
     <path d="M1150 52V138" stroke="#1a0f07" strokeWidth="3" />
-    <circle className="cabin-flame" cx="1150" cy="200" r="96" fill="#ffcf7a" opacity=".22" />
+    <defs>
+      <radialGradient id="lanternGlow">
+        <stop offset="0" stopColor="#ffd88a" stopOpacity=".42" />
+        <stop offset=".35" stopColor="#f0a850" stopOpacity=".16" />
+        <stop offset="1" stopColor="#d98a3a" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+    <circle className="cabin-glow" cx="1150" cy="195" r="210" fill="url(#lanternGlow)" />
     <circle cx="1150" cy="132" r="6" fill="none" stroke="#3a2a1c" strokeWidth="3" />
     <path d="M1124 152h52l-9-14h-34z" fill="#3a2a1c" />
     <rect className="cabin-flame" x="1124" y="152" width="52" height="78" rx="4" fill="#ffd27a" />
@@ -501,4 +508,99 @@ export const DucatCoin = () => (
     <circle cx="9" cy="9" r="8" fill="#d9a441" stroke="#7a5a32" strokeWidth="1.5" />
     <circle cx="9" cy="9" r="4.5" fill="none" stroke="#7a5a32" strokeWidth="1" />
   </svg>
+)
+
+/* ------------------------------------------------------------- the candle */
+
+/** A tallow candle in a brass dish, wax run down its side, the flame alive in the draught. */
+export const Candle = ({ flame }: { flame: { x: number; y: number } }) => (
+  <svg
+    width="90"
+    height="150"
+    viewBox="0 0 90 150"
+    aria-hidden="true"
+    className="pointer-events-none absolute overflow-visible"
+    style={{ left: flame.x - 45, top: flame.y - 30 }}
+  >
+    <defs>
+      <linearGradient id="candleWax" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stopColor="#c9b48a" />
+        <stop offset=".35" stopColor="#f4e6c4" />
+        <stop offset=".7" stopColor="#e6d3a8" />
+        <stop offset="1" stopColor="#a8916a" />
+      </linearGradient>
+      <radialGradient id="candleFlame" cx=".5" cy=".7" r=".6">
+        <stop offset="0" stopColor="#fffbe8" />
+        <stop offset=".35" stopColor="#ffe08a" />
+        <stop offset=".75" stopColor="#ff9a2e" />
+        <stop offset="1" stopColor="#d2541a" stopOpacity=".8" />
+      </radialGradient>
+      <radialGradient id="candleHalo">
+        <stop offset="0" stopColor="#ffd98a" stopOpacity=".55" />
+        <stop offset=".4" stopColor="#ffb85a" stopOpacity=".18" />
+        <stop offset="1" stopColor="#ff9a3a" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+    {/* its own shadow, thrown down and away across the desk */}
+    <ellipse
+      className="cabin-candle-shadow"
+      cx="70"
+      cy="140"
+      rx="34"
+      ry="6"
+      fill="#000"
+      opacity=".45"
+    />
+    {/* the brass dish */}
+    <ellipse cx="45" cy="138" rx="30" ry="8" fill="#7a5a32" />
+    <ellipse cx="45" cy="135" rx="30" ry="8" fill="#b7791f" stroke="#7a5a32" strokeWidth="1.5" />
+    <ellipse cx="45" cy="134" rx="20" ry="5" fill="#8a5a2e" opacity=".6" />
+    <path d="M73 133 q14 -2 12 -12 q-2 -7 -9 -4" fill="none" stroke="#b7791f" strokeWidth="3.5" />
+    {/* the wax, burnt low and uneven, with runs down the side */}
+    <path
+      d="M33 132 V56 q0 -4 4 -5 q4 3 8 1 q4 -3 8 0 q3 1 4 4 V132 Z"
+      fill="url(#candleWax)"
+      stroke="#8a7350"
+      strokeWidth="1"
+    />
+    <path
+      d="M36 52 q-3 10 -2 18 q1 5 3 0 q1 -6 1 -14 Z M52 54 q3 12 2 26 q-1 6 -3 1 q-1 -12 -1 -24 Z M41 52 q-1 6 0 9 q1 3 2 0 v-8 Z"
+      fill="#fbf1d6"
+      stroke="#b8a37a"
+      strokeWidth=".8"
+    />
+    <path d="M31 131 q-4 -2 -2 -5 q3 -2 6 1 Z M57 131 q5 0 5 -3 q-2 -3 -6 0 Z" fill="#efe0b8" />
+    <ellipse cx="45" cy="53" rx="11" ry="3" fill="#fff6dc" opacity=".8" />
+    {/* the wick and the flame */}
+    <path d="M45 53 q-1 -5 1 -9" stroke="#1c140c" strokeWidth="1.6" fill="none" />
+    <circle className="cabin-candle-halo" cx="45" cy="30" r="44" fill="url(#candleHalo)" />
+    <g className="cabin-candle-flame">
+      <path
+        d="M45 4 C50 16 56 26 55 36 C54 44 50 48 45 48 C40 48 36 44 35 36 C34 26 40 16 45 4 Z"
+        fill="url(#candleFlame)"
+      />
+      <path
+        d="M45 26 C47 32 49 37 48 41 C47 44 46 45 45 45 C44 45 43 44 42 41 C41 37 43 32 45 26 Z"
+        fill="#9fc3ff"
+        opacity=".45"
+      />
+    </g>
+  </svg>
+)
+
+/** The warm pool the candle lights on the desk, breathing with the flame. */
+export const CandleLight = ({ flame }: { flame: { x: number; y: number } }) => (
+  <div
+    aria-hidden="true"
+    className="cabin-candle-light pointer-events-none absolute rounded-full"
+    style={{
+      left: flame.x - 420,
+      top: flame.y - 420,
+      width: 840,
+      height: 840,
+      background:
+        'radial-gradient(circle, rgb(255 200 110 / 0.34) 0%, rgb(255 170 80 / 0.14) 30%, rgb(255 150 60 / 0) 62%)',
+      mixBlendMode: 'screen',
+    }}
+  />
 )

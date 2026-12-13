@@ -9,6 +9,8 @@ import { START_PORTS, STARTING_PORT, type GameSetup, type GameState } from '../s
 import { formatDucats } from './format.ts'
 import {
   CabinStage,
+  Candle,
+  CandleLight,
   Coins,
   Dividers,
   DucatCoin,
@@ -16,7 +18,7 @@ import {
   NamePlank,
   SeaChart,
 } from './CabinScene.tsx'
-import { positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
+import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { placeName } from './useGame.ts'
@@ -52,6 +54,8 @@ export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) =>
         <>
           <CabinStage fit={fit}>
             <NamePlank style={positionOf(fit, 'plank')} />
+            <Candle flame={CANDLE_FLAME[fit.layout]} />
+            <CandleLight flame={CANDLE_FLAME[fit.layout]} />
           </CabinStage>
           <div className="absolute inset-0 flex overflow-y-auto bg-black/45 p-3 select-text sm:p-6">
             <div className="m-auto w-full max-w-2xl">
@@ -96,6 +100,9 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
         style={{ ...positionOf(fit, 'chart'), width: 540, height: 320 }}
         {...hoverHandlers('chart')}
       >
+        <span className="cabin-silhouette" aria-hidden="true">
+          <span className="cabin-silhouette-shape cabin-chart rounded-[3px]" />
+        </span>
         <span className="cabin-lift cabin-chart block rounded-[3px] border border-[#8a5a2e] bg-[#f1e4c3] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
           <SeaChart />
         </span>
@@ -110,13 +117,18 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
           style={{ ...positionOf(fit, 'book'), width: 420, height: 280 }}
           {...hoverHandlers('ledger')}
         >
+          <span className="cabin-silhouette" aria-hidden="true">
+            <span className="cabin-silhouette-shape cabin-book rounded-md" />
+          </span>
           <ShipsLog saved={saved} />
           <ObjectTag zoom={tagZoom} left="50%" title="Продовжити" note="Рахункова книга" />
         </button>
       )}
+      <Candle flame={CANDLE_FLAME[fit.layout]} />
       <Dividers style={positionOf(fit, 'dividers')} />
       <Coins style={positionOf(fit, 'coins')} />
       <Coins style={positionOf(fit, 'coins2')} few />
+      <CandleLight flame={CANDLE_FLAME[fit.layout]} />
       <p
         className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
         style={{ zoom: tagZoom }}
