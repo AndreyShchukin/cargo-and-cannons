@@ -1,6 +1,6 @@
 /* Headless balance bot: plays the real engine (src/state/game.ts) with simple policies. */
 import { GOOD_IDS, type GoodId } from '../src/data/goods.ts'
-import { PORT_IDS, targetStock, type PortId } from '../src/data/ports.ts'
+import { PORT_IDS, marketDepth, targetStock, type PortId } from '../src/data/ports.ts'
 import { SHIP_TYPES, SHIPYARD_TYPES, CANNON_PRICE, type ShipTypeId } from '../src/data/ships.ts'
 import { WORKSHOPS, WAREHOUSE_CAPACITY, type WorkshopId } from '../src/data/workshops.ts'
 import { OFFICERS } from '../src/data/crew.ts'
@@ -151,8 +151,8 @@ const planFor = (
     for (const g of GOOD_IDS) {
       const k = bought[g] ?? 0
       if (from[g] - k - 1 < 1) continue
-      const cost = unitPrice(g, from[g] - k - 1) * (1 - terms.buyDiscount)
-      const gain = unitPrice(g, to[g] + k + 1) * (1 - terms.spread) - cost
+      const cost = unitPrice(g, from[g] - k - 1, marketDepth(here)) * (1 - terms.buyDiscount)
+      const gain = unitPrice(g, to[g] + k + 1, marketDepth(dest)) * (1 - terms.spread) - cost
       if (gain > bestGain) {
         bestGain = gain
         best = g

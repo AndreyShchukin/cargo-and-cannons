@@ -120,6 +120,25 @@ export const PORTS = {
   },
 } as const satisfies Record<PortId, Port>
 
+/**
+ * The great entrepôts keep this many times the usual stocks: a big lot moves
+ * their prices only half as far, so a carrack can unload there whole.
+ */
+export const BIG_MARKET_DEPTH = 2
+
+export const BIG_MARKETS: readonly PortId[] = [
+  'lisbon',
+  'seville',
+  'venice',
+  'genoa',
+  'istanbul',
+  'alexandria',
+]
+
+/** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
+export const marketDepth = (portId: PortId): number =>
+  BIG_MARKETS.includes(portId) ? BIG_MARKET_DEPTH : 1
+
 /** Target stock as a multiple of the good's reference stock, by role. */
 export const TARGET_STOCK_FACTOR = {
   produces: 3,
@@ -136,7 +155,11 @@ export const goodRole = (portId: PortId, goodId: GoodId): GoodRole => {
 
 /** Stock the port's market drifts back to each day. */
 export const targetStock = (portId: PortId, goodId: GoodId): number =>
-  Math.round(GOODS[goodId].referenceStock * TARGET_STOCK_FACTOR[goodRole(portId, goodId)])
+  Math.round(
+    GOODS[goodId].referenceStock *
+      TARGET_STOCK_FACTOR[goodRole(portId, goodId)] *
+      marketDepth(portId),
+  )
 
 /** «Моряки з Генуї»: each port's name after «з», for the tavern. */
 export const PORT_FROM = {

@@ -19,53 +19,53 @@ const { basePrice: wineBase, referenceStock: wineRef } = GOODS.wine
 
 describe('unitPrice', () => {
   it('equals the base price at the reference stock', () => {
-    expect(unitPrice('wine', wineRef)).toBeCloseTo(wineBase)
+    expect(unitPrice('wine', wineRef, 1)).toBeCloseTo(wineBase)
   })
 
   it('rises as stock falls and falls as stock rises', () => {
-    expect(unitPrice('wine', wineRef / 2)).toBeGreaterThan(wineBase)
-    expect(unitPrice('wine', wineRef * 2)).toBeLessThan(wineBase)
+    expect(unitPrice('wine', wineRef / 2, 1)).toBeGreaterThan(wineBase)
+    expect(unitPrice('wine', wineRef * 2, 1)).toBeLessThan(wineBase)
   })
 
   it('follows P = P_base × (S_ref / S) ^ k inside the clamp', () => {
-    expect(unitPrice('wine', wineRef / 2)).toBeCloseTo(wineBase * 2 ** 0.65)
+    expect(unitPrice('wine', wineRef / 2, 1)).toBeCloseTo(wineBase * 2 ** 0.65)
   })
 
   it('is clamped to 0.3–3 × base', () => {
-    expect(unitPrice('wine', 1)).toBeCloseTo(wineBase * MAX_PRICE_FACTOR)
-    expect(unitPrice('wine', 0)).toBeCloseTo(wineBase * MAX_PRICE_FACTOR)
-    expect(unitPrice('wine', -5)).toBeCloseTo(wineBase * MAX_PRICE_FACTOR)
-    expect(unitPrice('wine', wineRef * 1000)).toBeCloseTo(wineBase * MIN_PRICE_FACTOR)
+    expect(unitPrice('wine', 1, 1)).toBeCloseTo(wineBase * MAX_PRICE_FACTOR)
+    expect(unitPrice('wine', 0, 1)).toBeCloseTo(wineBase * MAX_PRICE_FACTOR)
+    expect(unitPrice('wine', -5, 1)).toBeCloseTo(wineBase * MAX_PRICE_FACTOR)
+    expect(unitPrice('wine', wineRef * 1000, 1)).toBeCloseTo(wineBase * MIN_PRICE_FACTOR)
   })
 
   it('makes goods cheap at producers and dear at consumers', () => {
     const market = createMarket()
-    expect(unitPrice('wine', market.lisbon.wine)).toBeLessThan(wineBase)
-    expect(unitPrice('wine', market.antwerp.wine)).toBeGreaterThan(wineBase)
+    expect(unitPrice('wine', market.lisbon.wine, 1)).toBeLessThan(wineBase)
+    expect(unitPrice('wine', market.antwerp.wine, 1)).toBeGreaterThan(wineBase)
   })
 })
 
 describe('buyCost and sellRevenue', () => {
   it('costs more per unit for bigger lots', () => {
-    const small = buyCost('wine', wineRef, 10) / 10
-    const big = buyCost('wine', wineRef, 100) / 100
+    const small = buyCost('wine', wineRef, 10, 1) / 10
+    const big = buyCost('wine', wineRef, 100, 1) / 100
     expect(big).toBeGreaterThan(small)
   })
 
   it('pays less per unit for bigger lots', () => {
-    const small = sellRevenue('wine', wineRef, 10) / 10
-    const big = sellRevenue('wine', wineRef, 100) / 100
+    const small = sellRevenue('wine', wineRef, 10, 1) / 10
+    const big = sellRevenue('wine', wineRef, 100, 1) / 100
     expect(big).toBeLessThan(small)
   })
 
   it('returns zero for an empty lot', () => {
-    expect(buyCost('wine', wineRef, 0)).toBe(0)
-    expect(sellRevenue('wine', wineRef, 0)).toBe(0)
+    expect(buyCost('wine', wineRef, 0, 1)).toBe(0)
+    expect(sellRevenue('wine', wineRef, 0, 1)).toBe(0)
   })
 
   it('never lets a buy-then-sell round trip make money', () => {
-    const cost = buyCost('wine', wineRef, 30)
-    const revenue = sellRevenue('wine', wineRef - 30, 30)
+    const cost = buyCost('wine', wineRef, 30, 1)
+    const revenue = sellRevenue('wine', wineRef - 30, 30, 1)
     expect(revenue).toBeLessThanOrEqual(cost)
   })
 })

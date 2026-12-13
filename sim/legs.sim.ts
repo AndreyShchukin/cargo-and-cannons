@@ -1,7 +1,7 @@
 import { it } from 'vitest'
 import { buyCost, sellRevenue, createMarket } from '../src/engine/market.ts'
 import { GOOD_IDS } from '../src/data/goods.ts'
-import { PORT_IDS } from '../src/data/ports.ts'
+import { PORT_IDS, marketDepth } from '../src/data/ports.ts'
 import { daysBetween } from './bot.ts'
 it('legs', () => {
   const m = createMarket()
@@ -14,7 +14,7 @@ it('legs', () => {
         if (a === b) continue
         let best = { g: '', p: -1e9 }
         for (const g of GOOD_IDS) {
-          const p = sellRevenue(g, m[b][g], q) * 0.95 - buyCost(g, m[a][g], q)
+          const p = sellRevenue(g, m[b][g], q, marketDepth(b)) * 0.95 - buyCost(g, m[a][g], q, marketDepth(a))
           if (p > best.p) best = { g, p }
         }
         if (best.p > 0)

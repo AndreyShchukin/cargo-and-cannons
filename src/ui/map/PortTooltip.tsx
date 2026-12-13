@@ -3,7 +3,7 @@ import { GOOD_IDS, GOODS, type GoodId } from '../../data/goods.ts'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { PORT_STATE, STATES } from '../../data/states.ts'
 import { workshopsIn } from '../../data/workshops.ts'
-import { buyCost, sellRevenue, type PortStocks } from '../../engine/market.ts'
+import { buyCost, marketDepth, sellRevenue, type PortStocks } from '../../engine/market.ts'
 import {
   dailyOutput,
   daysOfInputLeft,
@@ -78,9 +78,10 @@ const knownPrices = (game: GameState, portId: PortId, isHere: boolean): Prices |
   if (!stocks) return undefined
   const daysAgo = isHere || !sighting ? 0 : game.day - sighting.day
   const terms = termsIn(game, portId)
+  const depth = marketDepth(portId)
   return {
-    buy: (goodId) => buyCost(goodId, stocks[goodId], 1) * (1 - terms.buyDiscount),
-    sell: (goodId) => sellRevenue(goodId, stocks[goodId], 1) * (1 - terms.spread),
+    buy: (goodId) => buyCost(goodId, stocks[goodId], 1, depth) * (1 - terms.buyDiscount),
+    sell: (goodId) => sellRevenue(goodId, stocks[goodId], 1, depth) * (1 - terms.spread),
     note: isHere
       ? 'Ціни сьогоднішні'
       : `Ціни з останнього візиту: ${daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`}`,
