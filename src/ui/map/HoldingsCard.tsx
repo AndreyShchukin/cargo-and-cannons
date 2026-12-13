@@ -64,7 +64,7 @@ export const HoldingsCard = ({
   onClose,
 }: HoldingsCardProps) => (
   <div
-    className={`${PARCHMENT_CARD} flex max-h-[calc(100dvh-var(--hud-bottom,4.5rem)-1.5rem)] flex-col gap-2 px-4 py-3 font-serif`}
+    className={`${PARCHMENT_CARD} flex max-h-[calc(100dvh-var(--hud-right-bottom,4.5rem)-1.5rem)] flex-col gap-2 px-4 py-3 font-serif`}
   >
     <div className="flex items-baseline justify-between gap-3">
       <h3 className="font-semibold text-stone-900">Володіння</h3>
