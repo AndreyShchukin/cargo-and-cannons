@@ -28,4 +28,11 @@ describe('data', () => {
     expect(targetStock('lisbon', 'wine')).toBeGreaterThan(targetStock('antwerp', 'wine'))
     expect(targetStock('gdansk', 'wood')).toBeGreaterThan(targetStock('alexandria', 'wood'))
   })
+
+  it('gives the far Mediterranean ports trade of their own', () => {
+    expect(goodRole('genoa', 'grain')).toBe('consumes')
+    expect(goodRole('genoa', 'spices')).toBe('consumes')
+    expect(goodRole('alexandria', 'sugar')).toBe('produces')
+    expect(goodRole('alexandria', 'furs')).toBe('consumes')
+  })
 })
