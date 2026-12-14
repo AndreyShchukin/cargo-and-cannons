@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { PortId } from '../data/ports.ts'
-import { SCENE_HEIGHT, SCENE_SPOTS, SCENE_WIDTH, type SceneSpot } from './portSceneSpots.ts'
+import { QuayPeople } from './QuayPeople.tsx'
+import { SCENE_HEIGHT, SCENE_SPOTS, SCENE_WIDTH, shipOf, type SceneSpot } from './portSceneSpots.ts'
 
 /** The places a captain can walk to from the quay. */
 export type PlaceId = 'tavern' | 'market' | 'bank' | 'workshops' | 'shipyard' | 'harbour'
@@ -119,6 +120,15 @@ export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
           <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: art }} />
         ) : (
           <div className="absolute inset-0 animate-pulse bg-[#e3d4ae]" />
+        )}
+        {art && <QuayPeople portId={portId} />}
+        {art && (
+          <svg
+            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            dangerouslySetInnerHTML={{ __html: shipOf(art) }}
+          />
         )}
         {SPOT_ORDER.map((place) => (
           <Spot

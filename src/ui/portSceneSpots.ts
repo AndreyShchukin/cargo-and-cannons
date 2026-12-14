@@ -132,3 +132,22 @@ export const SCENE_SPOTS = {
     harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
   },
 } as const satisfies Record<PortId, Record<PlaceId, SceneSpot>>
+
+const SHIP_GROUP = '<g class="pa-b pa-b-harbour">'
+
+/**
+ * The player's ship cut out of the picture, to be laid again over the people on the quay: it lies
+ * in the water nearer to the viewer, so its masts and rigging pass in front of the walkers.
+ */
+export const shipOf = (art: string): string => {
+  const start = art.indexOf(SHIP_GROUP)
+  if (start < 0) return ''
+  let depth = 0
+  for (const tag of art.slice(start).matchAll(/<g\b|<\/g>/g)) {
+    depth += tag[0] === '</g>' ? -1 : 1
+    if (depth === 0) {
+      return art.slice(start, start + (tag.index ?? 0) + tag[0].length).replace(/ id="[^"]*"/g, '')
+    }
+  }
+  return ''
+}
