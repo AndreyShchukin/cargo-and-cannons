@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STARTING_GOLD, STARTING_HOLD_CAPACITY } from '../src/data/player.ts'
-import { buyCost, createMarket, marketDepth, sellRevenue, setStock } from '../src/engine/market.ts'
+import { buyCost, createMarket, pricingAt, sellRevenue, setStock } from '../src/engine/market.ts'
 import {
   TRADE_SPREAD,
   buy,
@@ -39,13 +39,13 @@ describe('quotes', () => {
   it('rounds the buy cost up to whole ducats', () => {
     const quote = quoteBuy(market, 'lisbon', 'wine', 7)
     expect(quote).toBe(
-      Math.ceil(buyCost('wine', market.lisbon.wine, 7, marketDepth('lisbon'))),
+      Math.ceil(buyCost('wine', market.lisbon.wine, 7, pricingAt('lisbon', 'wine'))),
     )
     expect(Number.isInteger(quote)).toBe(true)
   })
 
   it('takes the spread off the sell revenue and rounds down', () => {
-    const raw = sellRevenue('wine', market.gdansk.wine, 7, marketDepth('gdansk'))
+    const raw = sellRevenue('wine', market.gdansk.wine, 7, pricingAt('gdansk', 'wine'))
     expect(quoteSell(market, 'gdansk', 'wine', 7)).toBe(Math.floor(raw * (1 - TRADE_SPREAD)))
   })
 

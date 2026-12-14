@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { GOODS, type GoodId } from '../data/goods.ts'
-import { buyCost, marketDepth, sellRevenue } from '../engine/market.ts'
+import { buyCost, pricingAt, sellRevenue } from '../engine/market.ts'
 import { maxBuyable, maxSellable, quoteBuy, quoteSell } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
 import { termsIn, type GameState } from '../state/game.ts'
@@ -85,9 +85,9 @@ export const GoodCard = ({ game, portId, goodId, via, onBuy, onSell }: GoodCardP
   const good = GOODS[goodId]
 
   const terms = termsIn(game, portId)
-  const depth = marketDepth(portId)
-  const unitBuyPrice = buyCost(goodId, stock, 1, depth) * (1 - terms.buyDiscount)
-  const unitSellPrice = sellRevenue(goodId, stock, 1, depth) * (1 - terms.spread)
+  const pricing = pricingAt(portId, goodId)
+  const unitBuyPrice = buyCost(goodId, stock, 1, pricing) * (1 - terms.buyDiscount)
+  const unitSellPrice = sellRevenue(goodId, stock, 1, pricing) * (1 - terms.spread)
   const quantity = parseQuantity(quantityText)
   const buyLimit = isStore
     ? maxBuyableToDepot({

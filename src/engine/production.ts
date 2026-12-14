@@ -13,7 +13,7 @@ import {
   type Workshop,
   type WorkshopId,
 } from '../data/workshops.ts'
-import { buyCost, marketDepth, sellRevenue, type PortStocks } from './market.ts'
+import { buyCost, pricingAt, sellRevenue, type PortStocks } from './market.ts'
 import type { Holdings } from './realEstate.ts'
 import type { Stewards } from './stewards.ts'
 import {
@@ -400,15 +400,14 @@ export const addReports = (a: ProductionReport, b: ProductionReport): Production
  */
 export const fullDayMargin = (workshop: Workshop, stocks: PortStocks): number => {
   const input = workshop.outputPerDay * workshop.inputPerOutput
-  const depth = marketDepth(workshop.portId)
   const revenue = sellRevenue(
     workshop.output,
     stocks[workshop.output],
     workshop.outputPerDay,
-    depth,
+    pricingAt(workshop.portId, workshop.output),
   )
   return (
-    revenue * (1 - TRADE_SPREAD) - buyCost(workshop.input, stocks[workshop.input], input, depth)
+    revenue * (1 - TRADE_SPREAD) - buyCost(workshop.input, stocks[workshop.input], input, pricingAt(workshop.portId, workshop.input))
   )
 }
 

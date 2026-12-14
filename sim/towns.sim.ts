@@ -1,5 +1,5 @@
 import { test } from 'vitest'
-import { PORT_IDS, PORTS, marketDepth, type PortId } from '../src/data/ports.ts'
+import { PORT_IDS, PORTS, pricingAt, type PortId } from '../src/data/ports.ts'
 import type { GoodId } from '../src/data/goods.ts'
 import { advanceMarketDay, createMarket, setStock, unitPrice } from '../src/engine/market.ts'
 import { advanceTowns, marketTarget, townSize, type Towns } from '../src/engine/towns.ts'
@@ -59,8 +59,8 @@ test('towns over time', () => {
     for (const days of [90, 180, 365]) {
       const r = run(days, deliveries)
       const s = townSize(r.towns, 'venice')
-      const grainPrice = unitPrice('grain', r.market.venice.grain, marketDepth('venice'))
-      const saltPrice = unitPrice('salt', r.market.venice.salt, marketDepth('venice'))
+      const grainPrice = unitPrice('grain', r.market.venice.grain, pricingAt('venice', 'grain'))
+      const saltPrice = unitPrice('salt', r.market.venice.salt, pricingAt('venice', 'salt'))
       console.log(
         `${name} ${days}d size=${s.toFixed(2)} grain=${grainPrice.toFixed(1)} salt=${saltPrice.toFixed(1)}`,
       )

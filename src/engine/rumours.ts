@@ -1,7 +1,7 @@
 import type { GoodId } from '../data/goods.ts'
 import { GOOD_IDS } from '../data/goods.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
-import { buyCost, marketDepth, sellRevenue, type PortStocks } from './market.ts'
+import { buyCost, pricingAt, sellRevenue, type PortStocks } from './market.ts'
 import { createRng } from './rng.ts'
 import { TRADE_SPREAD } from './trade.ts'
 
@@ -39,9 +39,9 @@ export const tradeTips = (
   limit = 3,
 ): TradeTip[] =>
   GOOD_IDS.map((goodId) => {
-    const buyAt = buyCost(goodId, from.stocks[goodId], 1, marketDepth(from.portId))
+    const buyAt = buyCost(goodId, from.stocks[goodId], 1, pricingAt(from.portId, goodId))
     const sellAt =
-      sellRevenue(goodId, to.stocks[goodId], 1, marketDepth(to.portId)) * (1 - TRADE_SPREAD)
+      sellRevenue(goodId, to.stocks[goodId], 1, pricingAt(to.portId, goodId)) * (1 - TRADE_SPREAD)
     return { goodId, buyAt, sellAt, margin: sellAt / buyAt - 1 }
   })
     .filter((tip) => tip.margin > 0)

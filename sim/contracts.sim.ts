@@ -1,7 +1,7 @@
 import { it } from 'vitest'
 import { daysBetween } from './bot.ts'
 import { GOODS } from '../src/data/goods.ts'
-import { BIG_MARKETS, PORT_IDS, marketDepth } from '../src/data/ports.ts'
+import { BIG_MARKETS, PORT_IDS, pricingAt } from '../src/data/ports.ts'
 import { DAILY_UPKEEP_SHARE, SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
 import { SAILOR_WAGE } from '../src/data/crew.ts'
 import { contractIn } from '../src/engine/errands.ts'
@@ -28,7 +28,7 @@ it('great contracts per ship', () => {
         let best = { per: -1e9, src: '' }
         for (const src of PORT_IDS) {
           if (src === dest || market[src][c.goodId] < c.quantity) continue
-          const cost = buyCost(c.goodId, market[src][c.goodId], c.quantity, marketDepth(src))
+          const cost = buyCost(c.goodId, market[src][c.goodId], c.quantity, pricingAt(src, c.goodId))
           const days = daysBetween(src, dest, speed)
           if (c.dueDay - week * 7 < days * 2) continue
           const per = (c.reward - cost - daily * days * 2) / (days * 2)

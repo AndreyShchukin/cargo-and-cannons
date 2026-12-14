@@ -1,5 +1,5 @@
 import { GOOD_IDS, GOODS, type GoodId } from './goods.ts'
-import type { RegionId } from './regions.ts'
+import { farPrice, farStock, regionHops, type RegionId } from './regions.ts'
 
 export const PORT_IDS = [
   'lisbon',
@@ -175,13 +175,28 @@ export const goodRole = (portId: PortId, goodId: GoodId): GoodRole => {
   return 'neutral'
 }
 
+/** Hops from the good's home region to the port's (0 = at home). */
+export const hopsFromHome = (portId: PortId, goodId: GoodId): number =>
+  regionHops(GOODS[goodId].home, PORTS[portId].region)
+
+/** How a port prices one good: its market depth and the markup for a good far from home. */
+export type Pricing = { depth: number; markup: number }
+
+export const pricingAt = (portId: PortId, goodId: GoodId): Pricing => ({
+  depth: marketDepth(portId),
+  markup: farPrice(hopsFromHome(portId, goodId)),
+})
+
+/**
+ * The port's usual stock of a good, before its role: market depth, and less
+ * of a good the further it is from home.
+ */
+export const usualStock = (portId: PortId, goodId: GoodId): number =>
+  GOODS[goodId].referenceStock * marketDepth(portId) * farStock(hopsFromHome(portId, goodId))
+
 /** Stock the port's market drifts back to each day. */
 export const targetStock = (portId: PortId, goodId: GoodId): number =>
-  Math.round(
-    GOODS[goodId].referenceStock *
-      TARGET_STOCK_FACTOR[goodRole(portId, goodId)] *
-      marketDepth(portId),
-  )
+  Math.round(usualStock(portId, goodId) * TARGET_STOCK_FACTOR[goodRole(portId, goodId)])
 
 /**
  * Goods the port's market deals in: those its region trades, and any it makes

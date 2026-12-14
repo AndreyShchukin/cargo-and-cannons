@@ -1,5 +1,5 @@
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
-import { buyCost, marketDepth, sellRevenue } from '../../engine/market.ts'
+import { buyCost, pricingAt, sellRevenue } from '../../engine/market.ts'
 import { isShortHanded } from '../../engine/crew.ts'
 import { foodDays } from '../../engine/supplies.ts'
 import type { PortId } from '../../data/ports.ts'
@@ -132,9 +132,9 @@ const SightingTable = ({ game, portId, sighting }: SightingTableProps) => {
         <tbody>
           {GOOD_IDS.map((goodId) => {
             const stock = sighting.stocks[goodId]
-            const depth = marketDepth(portId)
+            const pricing = pricingAt(portId, goodId)
             const sellPrice =
-              sellRevenue(goodId, stock, 1, depth) * (1 - termsIn(game, portId).spread)
+              sellRevenue(goodId, stock, 1, pricing) * (1 - termsIn(game, portId).spread)
             const lot = game.player.cargo[goodId]
             const sellTone =
               lot.quantity === 0 ? '' : sellPrice >= lot.averageCost ? GAIN_TEXT : LOSS_TEXT
@@ -143,7 +143,7 @@ const SightingTable = ({ game, portId, sighting }: SightingTableProps) => {
                 <td className="py-1 text-stone-900">{GOODS[goodId].name}</td>
                 <td className="px-2 text-right tabular-nums">
                   {formatPrice(
-                    buyCost(goodId, stock, 1, depth) * (1 - termsIn(game, portId).buyDiscount),
+                    buyCost(goodId, stock, 1, pricing) * (1 - termsIn(game, portId).buyDiscount),
                   )}
                 </td>
                 <td className={`pl-2 text-right tabular-nums ${sellTone}`}>

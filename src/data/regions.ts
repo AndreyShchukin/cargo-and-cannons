@@ -15,3 +15,28 @@ export const REGIONS = {
   indian: { id: 'indian', name: 'Індійський океан' },
   farEast: { id: 'farEast', name: 'Далекий Схід' },
 } as const satisfies Record<RegionId, Region>
+
+/**
+ * Sea passages between regions: 0 at home, 1 to a neighbour (Europe and the
+ * Atlantic islands, the Atlantic and the Indies round the Cape), and so on.
+ */
+const HOPS: Record<RegionId, Record<RegionId, number>> = {
+  europe: { europe: 0, atlantic: 1, newWorld: 2, indian: 2, farEast: 3 },
+  atlantic: { europe: 1, atlantic: 0, newWorld: 1, indian: 1, farEast: 2 },
+  newWorld: { europe: 2, atlantic: 1, newWorld: 0, indian: 2, farEast: 2 },
+  indian: { europe: 2, atlantic: 1, newWorld: 2, indian: 0, farEast: 1 },
+  farEast: { europe: 3, atlantic: 2, newWorld: 2, indian: 1, farEast: 0 },
+}
+
+export const regionHops = (from: RegionId, to: RegionId): number => HOPS[from][to]
+
+/**
+ * How far a good is from its home region, in hops (index): further away the
+ * market keeps less of it and pays more. A producer at home and a buyer three
+ * hops away differ about 8 times in price; within one region, about 3 times.
+ */
+export const FAR_STOCK = [1, 0.8, 0.65, 0.5] as const
+export const FAR_PRICE = [1, 1.25, 1.5, 1.75] as const
+
+export const farStock = (hops: number): number => FAR_STOCK[Math.min(hops, FAR_STOCK.length - 1)] ?? 1
+export const farPrice = (hops: number): number => FAR_PRICE[Math.min(hops, FAR_PRICE.length - 1)] ?? 1
