@@ -469,13 +469,17 @@ export const STATES = {
       outline(
         POLAND_SOUTH,
         [
-          // the Crimean Khan's steppe, the Caucasus and Mesopotamia
+          // the Crimean Khan's steppe, the South Caucasus and Mesopotamia
           [47.5, 38.0],
           [46.5, 40.0],
           [44.5, 39.5],
           [43.0, 41.5],
-          [41.5, 42.7],
-          [39.5, 44.3],
+          // Georgia, Shirvan and Tabriz, taken from Persia in 1590 and held until 1603
+          [42.6, 44.5],
+          [42.0, 48.2],
+          [39.0, 49.0],
+          [38.6, 47.5],
+          [37.8, 46.0],
           [37.0, 44.8],
           [35.0, 45.8],
           [33.0, 46.2],

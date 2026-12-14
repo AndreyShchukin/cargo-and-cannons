@@ -39,6 +39,13 @@ const outerRings = features.flatMap(({ geometry }) =>
     : geometry.coordinates.flatMap((polygon) => polygon.slice(0, 1)),
 )
 
+/** Inland seas cut out of the land, the Caspian above all: inked, but kept out of the sailing waters. */
+const innerRings = features.flatMap(({ geometry }) =>
+  geometry.type === 'Polygon'
+    ? geometry.coordinates.slice(1)
+    : geometry.coordinates.flatMap((polygon) => polygon.slice(1)),
+)
+
 type Edge = {
   inside: (p: [number, number]) => boolean
   cut: (a: [number, number], b: [number, number]) => [number, number]
@@ -152,7 +159,7 @@ const cells = new Map<string, string[]>()
 const keyOf = (a: MapPoint, b: MapPoint): string =>
   `${Math.floor((a.x + b.x) / 2 / CELL)}-${Math.floor((a.y + b.y) / 2 / CELL)}`
 
-for (const ring of outerRings) {
+for (const ring of [...outerRings, ...innerRings]) {
   const points = simplified(ring, WORLD_TOLERANCE)
   if (points.length < 3 || area(points) < MIN_AREA) continue
   const closed = [...points, points[0]!]

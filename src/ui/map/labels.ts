@@ -305,6 +305,8 @@ const PEOPLE_LABELS: readonly MapLabel[] = [
   nature('people', 'luba', at(-7.5, 25.5), ['луба'], 7),
   nature('people', 'malagasy', at(-19.5, 46.6), ['мальгаші'], 6.5),
   nature('people', 'bedouin', at(23, 46), ['бедуїни'], 7),
+  nature('people', 'circassians', at(44.7, 41.2), ['черкеси'], 7),
+  nature('people', 'kumyks', at(43.7, 46.4), ['кумики'], 7),
   nature('people', 'oirats', at(46.5, 85), ['ойрати'], 7),
   nature('people', 'evenks', at(61, 106), ['евенки'], 8),
   nature('people', 'yakuts', at(63, 126), ['якути'], 8),
