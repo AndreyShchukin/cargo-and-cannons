@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
-import { freePoints, hasSkill, type Career } from '../../engine/career.ts'
+import { freePoints, type Career } from '../../engine/career.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount } from '../format.ts'
 import { BranchCrest, CaptainPortrait, LevelSeal } from './CaptainArt.tsx'
@@ -486,13 +486,6 @@ const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
       <p className={`m-0 ${isDesk ? 'text-base leading-[22px]' : 'text-sm leading-[19px]'} text-stone-800`}>
         {effect}
       </p>
-      {isDesk && (
-        <p className="m-0 text-[13px] leading-[18px] text-stone-600 italic">
-          {requires.length === 0
-            ? 'Перша навичка гілки, нічого не потребує.'
-            : `Потрібно: ${requires.map((id: SkillId) => SKILLS[id].name + (hasSkill(career, id) ? ' ✓' : '')).join(', ')}`}
-        </p>
-      )}
       {state !== 'learnt' && (
         <button
           type="button"
