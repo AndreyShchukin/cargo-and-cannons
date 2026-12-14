@@ -3,7 +3,7 @@ import { STARTING_GOLD, STARTING_HOLD_CAPACITY } from '../data/player.ts'
 import type { PortId } from '../data/ports.ts'
 import type { Errand } from './errands.ts'
 import type { Passage } from './passengers.ts'
-import { buyCost, marketDepth, sellRevenue, setStock, type MarketState } from './market.ts'
+import { buyCost, pricingAt, sellRevenue, setStock, type MarketState } from './market.ts'
 
 /**
  * Share a port keeps when it buys from the player: it pays this much less than
@@ -155,7 +155,7 @@ export const quoteBuy = (
   quantity: number,
   terms: TradeTerms = STANDARD_TERMS,
 ): number => Math.ceil(
-    buyCost(goodId, market[portId][goodId], quantity, marketDepth(portId)) *
+    buyCost(goodId, market[portId][goodId], quantity, pricingAt(portId, goodId)) *
       (1 - terms.buyDiscount),
   )
 
@@ -167,7 +167,7 @@ export const quoteSell = (
   quantity: number,
   terms: TradeTerms = STANDARD_TERMS,
 ): number => Math.floor(
-    sellRevenue(goodId, market[portId][goodId], quantity, marketDepth(portId)) *
+    sellRevenue(goodId, market[portId][goodId], quantity, pricingAt(portId, goodId)) *
       (1 - terms.spread),
   )
 

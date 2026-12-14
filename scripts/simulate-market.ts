@@ -7,7 +7,8 @@ import { PORT_IDS, PORTS } from '../src/data/ports.ts'
 import {
   advanceMarketDay,
   createMarket,
-  marketDepth,
+  PLAIN_PRICING,
+  pricingAt,
   sellRevenue,
   setStock,
   unitPrice,
@@ -21,7 +22,7 @@ const market = createMarket()
 console.log('Стартові ціни\n')
 console.log(pad('', 12) + GOOD_IDS.map((id) => pad(GOODS[id].name, 8)).join(''))
 for (const portId of PORT_IDS) {
-  const row = GOOD_IDS.map((id) => pad(unitPrice(id, market[portId][id], marketDepth(portId)).toFixed(1), 8))
+  const row = GOOD_IDS.map((id) => pad(unitPrice(id, market[portId][id], pricingAt(portId, id)).toFixed(1), 8))
   console.log(pad(PORTS[portId].name, 12) + row.join(''))
 }
 
@@ -32,8 +33,8 @@ const routes = GOOD_IDS.flatMap((goodId) =>
       goodId,
       from,
       to,
-      margin: unitPrice(goodId, market[to][goodId], marketDepth(to)) -
-        unitPrice(goodId, market[from][goodId], marketDepth(from)),
+      margin: unitPrice(goodId, market[to][goodId], pricingAt(to, goodId)) -
+        unitPrice(goodId, market[from][goodId], pricingAt(from, goodId)),
     })),
   ),
 )
@@ -46,13 +47,13 @@ for (const { goodId, from, to, margin } of routes) {
 
 const lot = 50
 const stock = market.antwerp.wine
-console.log(`\nПродаж ${lot} вина в Антверпені: ${sellRevenue('wine', stock, lot, 1).toFixed(0)} монет`)
+console.log(`\nПродаж ${lot} вина в Антверпені: ${sellRevenue('wine', stock, lot, PLAIN_PRICING).toFixed(0)} монет`)
 console.log(`Відновлення ціни вина в Антверпені після продажу (seed ${seed})\n`)
 const rng = createRng(seed)
 let state = setStock(market, 'antwerp', 'wine', stock + lot)
 for (let day = 0; day <= 20; day++) {
   if (day % 4 === 0) {
-    const price = unitPrice('wine', state.antwerp.wine, 1)
+    const price = unitPrice('wine', state.antwerp.wine, PLAIN_PRICING)
     console.log(`день ${pad(String(day), 2)}: запас ${pad(state.antwerp.wine.toFixed(0), 4)}, ціна ${price.toFixed(1)}`)
   }
   state = advanceMarketDay(state, rng)

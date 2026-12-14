@@ -34,6 +34,11 @@ export type Good = {
    * takes it if it makes or needs it, or if a captain brings it in.
    */
   markets: readonly RegionId[]
+  /**
+   * Where the good comes from. Markets further from home keep less of it and
+   * pay more (see `FAR_STOCK`, `FAR_PRICE`). Every good so far is European.
+   */
+  home: RegionId
 }
 
 /** The goods every European and Mediterranean market has dealt in from the start. */
@@ -47,6 +52,7 @@ export const GOODS = {
     basePrice: 10,
     referenceStock: 600,
     markets: EUROPE,
+    home: 'europe',
   },
   wood: {
     id: 'wood',
@@ -55,6 +61,7 @@ export const GOODS = {
     basePrice: 14,
     referenceStock: 540,
     markets: EUROPE,
+    home: 'europe',
   },
   wine: {
     id: 'wine',
@@ -63,6 +70,7 @@ export const GOODS = {
     basePrice: 24,
     referenceStock: 420,
     markets: EUROPE,
+    home: 'europe',
   },
   cloth: {
     id: 'cloth',
@@ -71,6 +79,7 @@ export const GOODS = {
     basePrice: 32,
     referenceStock: 360,
     markets: EUROPE,
+    home: 'europe',
   },
   sugar: {
     id: 'sugar',
@@ -79,6 +88,7 @@ export const GOODS = {
     basePrice: 28,
     referenceStock: 360,
     markets: EUROPE,
+    home: 'europe',
   },
   spices: {
     id: 'spices',
@@ -87,6 +97,7 @@ export const GOODS = {
     basePrice: 60,
     referenceStock: 240,
     markets: EUROPE,
+    home: 'europe',
   },
   salt: {
     id: 'salt',
@@ -95,6 +106,7 @@ export const GOODS = {
     basePrice: 8,
     referenceStock: 700,
     markets: EUROPE,
+    home: 'europe',
   },
   fish: {
     id: 'fish',
@@ -103,6 +115,7 @@ export const GOODS = {
     basePrice: 16,
     referenceStock: 540,
     markets: EUROPE,
+    home: 'europe',
   },
   furs: {
     id: 'furs',
@@ -111,6 +124,7 @@ export const GOODS = {
     basePrice: 70,
     referenceStock: 200,
     markets: EUROPE,
+    home: 'europe',
   },
   brandy: {
     id: 'brandy',
@@ -119,6 +133,7 @@ export const GOODS = {
     basePrice: 45,
     referenceStock: 240,
     markets: EUROPE,
+    home: 'europe',
   },
   rum: {
     id: 'rum',
@@ -127,5 +142,6 @@ export const GOODS = {
     basePrice: 50,
     referenceStock: 240,
     markets: EUROPE,
+    home: 'europe',
   },
 } as const satisfies Record<GoodId, Good>

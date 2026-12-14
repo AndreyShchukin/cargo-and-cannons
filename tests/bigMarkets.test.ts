@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BIG_MARKET_DEPTH, marketDepth, targetStock } from '../src/data/ports.ts'
+import { BIG_MARKET_DEPTH, marketDepth, pricingAt, targetStock } from '../src/data/ports.ts'
 import { createMarket, sellRevenue, unitPrice } from '../src/engine/market.ts'
 import { createGame } from '../src/state/game.ts'
 import { loadGame, SAVE_KEY } from '../src/state/save.ts'
@@ -11,16 +11,16 @@ describe('big markets', () => {
     const market = createMarket()
     // Both buy spices in: Lisbon keeps twice Marseille's stock at the same price.
     expect(targetStock('lisbon', 'spices')).toBe(targetStock('marseille', 'spices') * BIG_MARKET_DEPTH)
-    expect(unitPrice('spices', market.lisbon.spices, marketDepth('lisbon'))).toBeCloseTo(
-      unitPrice('spices', market.marseille.spices, marketDepth('marseille')),
+    expect(unitPrice('spices', market.lisbon.spices, pricingAt('lisbon', 'spices'))).toBeCloseTo(
+      unitPrice('spices', market.marseille.spices, pricingAt('marseille', 'spices')),
     )
   })
 
   it('pay more for a big lot than a small market does', () => {
     const market = createMarket()
     const lot = 300
-    const big = sellRevenue('spices', market.lisbon.spices, lot, marketDepth('lisbon'))
-    const small = sellRevenue('spices', market.marseille.spices, lot, marketDepth('marseille'))
+    const big = sellRevenue('spices', market.lisbon.spices, lot, pricingAt('lisbon', 'spices'))
+    const small = sellRevenue('spices', market.marseille.spices, lot, pricingAt('marseille', 'spices'))
     expect(big).toBeGreaterThan(small * 1.15)
   })
 

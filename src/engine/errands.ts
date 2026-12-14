@@ -4,7 +4,7 @@ import {
   BIG_MARKETS,
   PORT_IDS,
   PORTS,
-  marketDepth,
+  pricingAt,
   targetStock,
   type PortId,
 } from '../data/ports.ts'
@@ -203,7 +203,7 @@ export const errandIn = (
 
 /** The town's usual price for one unit of the good, after the spread. */
 const restingPrice = (portId: PortId, goodId: GoodId): number =>
-  unitPrice(goodId, targetStock(portId, goodId), marketDepth(portId)) * (1 - TRADE_SPREAD)
+  unitPrice(goodId, targetStock(portId, goodId), pricingAt(portId, goodId)) * (1 - TRADE_SPREAD)
 
 /**
  * Sea miles to the nearest port whose market usually holds the whole lot, so
