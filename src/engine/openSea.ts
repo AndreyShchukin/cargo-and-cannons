@@ -1,7 +1,7 @@
 import { OPEN_OCEAN_MILES } from '../data/events.ts'
 import type { GeoPoint } from '../data/map.ts'
 import type { SeaPath } from './navigation.ts'
-import { cellAt, seaGrid, type SeaGrid } from './seaGrid.ts'
+import { cellAt, isOnGrid, seaGrid, worldSeaGrid, type SeaGrid } from './seaGrid.ts'
 import { fixAlong } from './voyage.ts'
 
 /** Nautical miles in one degree of latitude. */
@@ -51,19 +51,24 @@ const measureMilesToLand = (grid: SeaGrid): Float32Array => {
   return miles
 }
 
-let cached: { grid: SeaGrid; miles: Float32Array } | undefined
+const fields = new WeakMap<SeaGrid, Float32Array>()
 
-const milesField = (): { grid: SeaGrid; miles: Float32Array } => {
-  const grid = seaGrid()
-  if (cached?.grid !== grid) cached = { grid, miles: measureMilesToLand(grid) }
-  return cached
+const milesField = (grid: SeaGrid): Float32Array => {
+  const known = fields.get(grid)
+  if (known) return known
+  const measured = measureMilesToLand(grid)
+  fields.set(grid, measured)
+  return measured
 }
 
-/** Miles from a point at sea to the nearest land; 0 on land or off the sea grid. */
+/**
+ * Miles from a point at sea to the nearest land; 0 on land or off the map.
+ * Europe's fine grid answers there, the coarse world grid everywhere else.
+ */
 export const milesToLand = (point: GeoPoint): number => {
-  const { grid, miles } = milesField()
+  const grid = isOnGrid(seaGrid(), point) ? seaGrid() : worldSeaGrid()
   const cell = cellAt(grid, point)
-  return cell === undefined ? 0 : (miles[cell] ?? 0)
+  return cell === undefined ? 0 : (milesField(grid)[cell] ?? 0)
 }
 
 /** Out of sight of any coast, where only ocean-going ships are at home. */

@@ -20,6 +20,13 @@ describe('the open ocean', () => {
     expect(isOpenOcean({ lat: 40, lon: 12 })).toBe(false)
   })
 
+  it('spreads across every ocean of the world, never into the Caribbean islands', () => {
+    expect(isOpenOcean({ lat: 20, lon: -40 })).toBe(true)
+    expect(isOpenOcean({ lat: -25, lon: 85 })).toBe(true)
+    expect(isOpenOcean({ lat: 10, lon: -140 })).toBe(true)
+    expect(isOpenOcean({ lat: 22.5, lon: -80 })).toBe(false)
+  })
+
   it('is crossed by no passage between the European ports, so their trade stays as it was', () => {
     for (const from of PORT_IDS) {
       for (const to of PORT_IDS) {

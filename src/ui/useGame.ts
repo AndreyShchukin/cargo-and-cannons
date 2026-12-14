@@ -1,5 +1,4 @@
 import { isOpenOcean } from '../engine/openSea.ts'
-import { isBeyondSailingWaters } from '../engine/seaGrid.ts'
 import type { DepotError } from '../engine/depot.ts'
 import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
 import { music } from '../audio/music.ts'
@@ -517,10 +516,6 @@ export const COASTAL_TOP_SPEED = 4
 /** Speeds the player may pick: the ocean one only far out at sea. */
 export const speedsFor = (isOpenOcean: boolean): readonly SailSpeed[] =>
   isOpenOcean ? SAIL_SPEEDS : SAIL_SPEEDS.filter((speed) => speed !== OCEAN_SPEED)
-
-/** A click on the world map past the waters ships sail for now. */
-export const FAR_WATERS_TEXT =
-  'Сюди кораблі ще не ходять: поки що плавають лише Європою та Середземним морем.'
 
 const COURSE_ERROR_TEXT = {
   'already-there': 'Корабель уже тут.',
@@ -1242,12 +1237,7 @@ export const useGame = (initial: GameState) => {
     const departure = { at: shipPosition(game), milesToday: dayFraction * milesToday(game) }
     const outcome = setCourse(game, destination, midDay ?? departure)
     if (!outcome.ok) {
-      const isFar =
-        outcome.error === 'no-sea-path' &&
-        destination.kind === 'sea' &&
-        isBeyondSailingWaters(destination.at)
-      const text = isFar ? FAR_WATERS_TEXT : COURSE_ERROR_TEXT[outcome.error]
-      setNotice({ tone: 'error', text })
+      setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
       return
     }
     if (game.location.kind === 'port') passage.current = NO_PASSAGE

@@ -59,3 +59,40 @@ export const SEA_CHANNELS: Record<string, readonly GeoPoint[]> = {
     { lat: 45.45, lon: 36.6 },
   ],
 }
+
+/**
+ * Straits beyond Europe that the coarse world grid would close, kept open
+ * for the voyages and ports of the wider world.
+ */
+export const WORLD_CHANNELS: Record<string, readonly GeoPoint[]> = {
+  babElMandeb: [
+    { lat: 13.2, lon: 42.9 },
+    { lat: 12.6, lon: 43.35 },
+    { lat: 12.2, lon: 43.9 },
+  ],
+  hormuz: [
+    { lat: 25.6, lon: 55.6 },
+    { lat: 26.4, lon: 56.3 },
+    { lat: 26.5, lon: 56.7 },
+    { lat: 25.9, lon: 57.3 },
+  ],
+  malacca: [
+    { lat: 5.5, lon: 98.5 },
+    { lat: 3.5, lon: 100.4 },
+    { lat: 2.2, lon: 101.8 },
+    { lat: 1.4, lon: 103.3 },
+    { lat: 1.2, lon: 104.0 },
+    { lat: 1.5, lon: 104.6 },
+  ],
+  sunda: [
+    { lat: -6.4, lon: 105.2 },
+    { lat: -5.95, lon: 105.75 },
+    { lat: -5.6, lon: 106.2 },
+  ],
+  whiteSea: [
+    { lat: 67.6, lon: 41.5 },
+    { lat: 66.6, lon: 40.6 },
+    { lat: 65.8, lon: 39.6 },
+    { lat: 64.7, lon: 40.4 },
+  ],
+}

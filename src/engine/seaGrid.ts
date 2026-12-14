@@ -1,5 +1,6 @@
 import type { GeoPoint } from '../data/map.ts'
 import { SEA_GRID } from '../data/seaGrid.ts'
+import { WORLD_SEA_GRID } from '../data/worldSeaGrid.ts'
 
 /** Open water on a regular lat/lon grid; cell = row * cols + col, row 0 in the south. */
 export type SeaGrid = {
@@ -68,8 +69,16 @@ const measureCoastDistance = (water: Uint8Array, cols: number, rows: number): Ui
   return distance
 }
 
-const decodeGrid = (): SeaGrid => {
-  const { west, south, cellDegrees, cols, rows, runs } = SEA_GRID
+type EncodedGrid = {
+  west: number
+  south: number
+  cellDegrees: number
+  cols: number
+  rows: number
+  runs: string
+}
+
+const decodeGrid = ({ west, south, cellDegrees, cols, rows, runs }: EncodedGrid): SeaGrid => {
   const water = decodeRuns(runs, cols * rows)
   return {
     west,
@@ -83,12 +92,23 @@ const decodeGrid = (): SeaGrid => {
 }
 
 let cached: SeaGrid | undefined
+let cachedWorld: SeaGrid | undefined
 
-/** The sea of the game map, decoded once on first use. */
+/** The waters of Europe and the Mediterranean in fine cells, decoded once on first use. */
 export const seaGrid = (): SeaGrid => {
-  cached ??= decodeGrid()
+  cached ??= decodeGrid(SEA_GRID)
   return cached
 }
+
+/** Every ocean in coarse cells, for voyages beyond Europe; decoded once on first use. */
+export const worldSeaGrid = (): SeaGrid => {
+  cachedWorld ??= decodeGrid(WORLD_SEA_GRID)
+  return cachedWorld
+}
+
+/** Whether a point lies on the fine grid of Europe's waters. */
+export const isOnGrid = (grid: SeaGrid, point: GeoPoint): boolean =>
+  cellAt(grid, point) !== undefined
 
 export const neighbourCells = (grid: SeaGrid, cell: number): number[] =>
   neighbours8(grid.cols, grid.rows, cell)
@@ -112,14 +132,6 @@ export const cellCentre = (grid: SeaGrid, cell: number): GeoPoint => {
 
 export const isWaterCell = (grid: SeaGrid, cell: number | undefined): boolean =>
   cell !== undefined && grid.water[cell] === 1
-
-/**
- * Whether a point lies beyond the waters ships sail for now: the world map
- * shows every ocean, but the sea grid covers only Europe and the
- * Mediterranean until the far ports are added.
- */
-export const isBeyondSailingWaters = (point: GeoPoint, grid: SeaGrid = seaGrid()): boolean =>
-  cellAt(grid, point) === undefined
 
 export const isAtSea = (grid: SeaGrid, point: GeoPoint): boolean =>
   isWaterCell(grid, cellAt(grid, point))

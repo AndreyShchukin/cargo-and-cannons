@@ -3,7 +3,7 @@ import { PORT_POSITIONS, type GeoPoint } from '../src/data/map.ts'
 import { STARTING_SHIP_SPEED } from '../src/data/player.ts'
 import { PORT_IDS } from '../src/data/ports.ts'
 import { findSeaPath, type SeaPath } from '../src/engine/navigation.ts'
-import { isAtSea, nearestWaterCell, seaGrid } from '../src/engine/seaGrid.ts'
+import { cellAt, isAtSea, nearestWaterCell, seaGrid, worldSeaGrid } from '../src/engine/seaGrid.ts'
 import { travelDays } from '../src/engine/travel.ts'
 import { project, type MapPoint } from '../src/ui/map/projection.ts'
 import { inCarvedChannel, isOnLand, samples } from './coast.ts'
@@ -112,5 +112,51 @@ describe('the wider map', () => {
   it('sails up the Norwegian coast past the old edge of the map', () => {
     const path = findSeaPath(PORT_POSITIONS.antwerp, { lat: 64.0, lon: 6.0 })
     expect(path).toBeDefined()
+  })
+})
+
+describe('the oceans of the world', () => {
+  const world = worldSeaGrid()
+  const at = (lat: number, lon: number): GeoPoint => ({ lat, lon })
+
+  /** Every turn of a voyage off Europe's fine grid lies on the world's open water. */
+  const staysAtSea = (path: SeaPath) =>
+    path.points
+      .slice(1, -1)
+      .filter((p) => cellAt(seaGrid(), p) === undefined)
+      .every((p) => isAtSea(world, p))
+
+  it.each([
+    ['round the Cape to Goa', PORT_POSITIONS.lisbon, at(15.5, 73.8)],
+    ['through Bab-el-Mandeb to Mocha', PORT_POSITIONS.lisbon, at(13.32, 43.25)],
+    ['through Hormuz into the Gulf', PORT_POSITIONS.lisbon, at(29.5, 48.6)],
+    ['through the Sunda Strait or Malacca to Macau', PORT_POSITIONS.venice, at(22.2, 113.55)],
+    ['across the Atlantic to Havana', PORT_POSITIONS.seville, at(23.13, -82.36)],
+    ['round the North Cape to Arkhangelsk', PORT_POSITIONS.gdansk, at(64.55, 40.55)],
+  ])('sails %s', (_, from, to) => {
+    const path = pathBetween(from, to)
+    expect(path.points[0]).toEqual(from)
+    expect(path.points.at(-1)).toEqual(to)
+    expect(staysAtSea(path)).toBe(true)
+  })
+
+  it('keeps the strait of Malacca open', () => {
+    const path = pathBetween(at(5.5, 97), at(1.25, 104.2))
+    expect(path.distance).toBeLessThan(800)
+  })
+
+  it('sails out of Europe on its fine grid', () => {
+    const path = pathBetween(PORT_POSITIONS.genoa, at(15.5, 73.8))
+    expect(crossesMeridian(path, -5.6, 35.7, 36.2)).toBe(true)
+  })
+
+  it('leaves voyages within Europe as they were', () => {
+    expect(findSeaPath(PORT_POSITIONS.lisbon, PORT_POSITIONS.gdansk)).toEqual(
+      findSeaPath(PORT_POSITIONS.lisbon, PORT_POSITIONS.gdansk, seaGrid()),
+    )
+  })
+
+  it('does not sail into the Caspian, which no sea reaches', () => {
+    expect(findSeaPath(PORT_POSITIONS.lisbon, at(42, 51))).toBeUndefined()
   })
 })
