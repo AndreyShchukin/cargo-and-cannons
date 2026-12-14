@@ -6,6 +6,9 @@ import { fixAlong } from '../../engine/voyage.ts'
 import type { SeaBattle } from '../../engine/patrol.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
 import { isInSight } from './sight.ts'
+import { formatDays } from '../format.ts'
+import type { GameState } from '../../state/game.ts'
+import type { LastSeen } from './LastSeenMark.tsx'
 
 /** Another ship as the player sees her on the map this frame. */
 export type NpcSighting = {
@@ -86,3 +89,26 @@ export const convoySightings = (
       here.x === behind.x && here.y === behind.y ? RESTING_HEADING : mapHeading(behind, here)
     return [{ id: convoy.id, name: convoy.name, type: convoy.ship.type, at: here, heading }]
   })
+
+/** «сьогодні», «вчора», «5 днів тому». */
+export const daysAgoText = (days: number): string =>
+  days <= 0 ? 'сьогодні' : days === 1 ? 'вчора' : `${formatDays(days)} тому`
+
+/** «Морський вовк» out of «шебека «Морський вовк»». */
+const shipName = (id: NpcId): string => NPCS[id].name.replace(/^[^«]*/, '') || NPCS[id].name
+
+/**
+ * Hunted pirates out of sight, marked where they were last seen. One in
+ * sight now is drawn as herself, so she gets no mark.
+ */
+export const lastSeenMarks = (
+  game: Pick<GameState, 'sightings' | 'day'>,
+  inSight: readonly { id: string }[],
+): LastSeen[] =>
+  Object.entries(game.sightings ?? {}).flatMap(([id, seen]) =>
+    !seen || !isNpcId(id) || inSight.some((ship) => ship.id === id)
+      ? []
+      : [{ id, at: project(seen.at), name: shipName(id), when: daysAgoText(game.day - seen.day) }],
+  )
+
+const isNpcId = (id: string): id is NpcId => id in NPCS

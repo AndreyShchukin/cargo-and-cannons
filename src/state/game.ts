@@ -34,6 +34,7 @@ import {
   gainXp,
   HAGGLER_DISCOUNT,
   hasSkill,
+  LOOKOUT_FACTOR,
   learnSkill,
   MASTER_CRAFT_BONUS,
   profitXp,
@@ -225,6 +226,7 @@ import {
   CATCH_RANGE,
   NEWCOMER_QUIET_DAYS,
   PIRATE_IDS,
+  type PirateId,
   QUIET_DAYS,
   WANTED_DAYS,
 } from '../data/battle.ts'
@@ -338,8 +340,15 @@ export type GameState = {
   seaBattles: readonly SeaBattle[]
   /** Wreckage drifting at sea, seen only within the lookout's sight. */
   wrecks: Wrecks
+  /** Where each pirate the player hunts was last seen: by the lookout, or in the magistrate's report. */
+  sightings?: Sightings
   rngState: RngState
 }
+
+/** A pirate seen at sea: where, and on which day. */
+export type Sighting = { at: GeoPoint; day: number }
+
+export type Sightings = Partial<Record<PirateId, Sighting>>
 
 export type MarketSighting = { day: number; stocks: PortStocks }
 
@@ -659,7 +668,7 @@ export const passDay = (state: GameState): DayOutcome => {
     shipSpeed: skilledSpeed(state.career, crew, ship.type),
   })
   return {
-    state: settled.state,
+    state: noteSightings(settled.state),
     made,
     ...(rebuilt.finished.length > 0 && { rebuilt: rebuilt.finished }),
     ...(managed.quit.length > 0 && { stewardsQuit: managed.quit }),
@@ -953,7 +962,55 @@ export const takeErrandHere = (state: GameState, id: string): ErrandOutcome => {
   const contract = contractHere(state, portId)
   const offer = contract?.id === id ? contract : errandHere(state, portId)
   const result = takeErrand(state.player, offer, id, hostile)
-  return result.ok ? { ok: true, state: { ...state, player: result.player } } : result
+  if (!result.ok) return result
+  const taken = { ...state, player: result.player }
+  return { ok: true, state: offer?.kind === 'hunt' ? reportPirate(taken, offer.target) : taken }
+}
+
+/** Pirates the player has been asked to hunt. */
+const huntedPirates = (state: GameState): PirateId[] => [
+  ...new Set(
+    (state.player.errands ?? []).flatMap((errand) => (errand.kind === 'hunt' ? [errand.target] : [])),
+  ),
+]
+
+/** How far the lookout sees, in miles: a sharp lookout half as far again. */
+const lookoutMiles = (career: Career): number =>
+  hasSkill(career, 'sharpLookout') ? SIGHT_RANGE * LOOKOUT_FACTOR : SIGHT_RANGE
+
+/** The magistrate tells where the pirate was last reported, the day the hunt is taken. */
+const reportPirate = (state: GameState, id: PirateId): GameState => {
+  const pirate = state.fleet.find((ship) => ship.id === id)
+  if (!pirate || isGone(pirate)) return state
+  return { ...state, sightings: { ...state.sightings, [id]: { at: pirate.at, day: state.day } } }
+}
+
+/**
+ * The lookout's log for the hunted pirates: one in sight now is marked where
+ * she is today, the others keep their last sighting. Pirates no longer hunted,
+ * or sunk, are struck off.
+ */
+export const noteSightings = (state: GameState): GameState => {
+  const lookout = shipPosition(state)
+  const reach = lookoutMiles(state.career)
+  const next: Sightings = {}
+  for (const id of huntedPirates(state)) {
+    const pirate = state.fleet.find((ship) => ship.id === id)
+    if (!pirate || isGone(pirate)) continue
+    const seen = !isInPort(pirate) && distanceBetween(pirate.at, lookout) <= reach
+    const last = seen ? { at: pirate.at, day: state.day } : state.sightings?.[id]
+    if (last) next[id] = last
+  }
+  const before = state.sightings ?? {}
+  const same =
+    Object.keys(next).length === Object.keys(before).length &&
+    Object.entries(next).every(([id, seen]) => before[id as PirateId] === seen)
+  if (same) return state
+  if (Object.keys(next).length === 0) {
+    const { sightings: _none, ...rest } = state
+    return rest
+  }
+  return { ...state, sightings: next }
 }
 
 /** Hands this town the goods its magistrate asked for. */
@@ -1585,8 +1642,10 @@ export const closeOnQuarry = (state: GameState, dayFraction: number): GameState 
  * One day passes for the whole world while the ship sails a day's distance
  * along its course; on a chase, the course then turns after the quarry.
  */
-export const sailDay = (state: GameState): SailDayOutcome =>
-  withWrecks(state, followChase(sailDayAlone(state)))
+export const sailDay = (state: GameState): SailDayOutcome => {
+  const outcome = withWrecks(state, followChase(sailDayAlone(state)))
+  return { ...outcome, state: noteSightings(outcome.state) }
+}
 
 /** The stretch of sea the ship covers today on her course, as `sailDayAlone` sails it. */
 const trackToday = (state: GameState): GeoPoint[] => {

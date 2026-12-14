@@ -37,6 +37,7 @@ import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
 import { WreckMarker } from './WreckMarker.tsx'
+import { LastSeenMark, type LastSeen } from './LastSeenMark.tsx'
 import { wreckLabel, type WreckSighting } from './wreckText.ts'
 
 /** Half a fingertip, in screen pixels: a tap this close to a port or ship hits it. */
@@ -84,6 +85,10 @@ type SeaMapProps = {
   renderWreckTooltip?: (id: string) => ReactNode
   /** Clicking wreckage: sail to it. */
   onPickWreck?: (id: string) => void
+  /** Hunted pirates out of sight, where they were last seen. */
+  lastSeen?: readonly LastSeen[]
+  /** Clicking a last-seen mark: sail there. */
+  onPickLastSeen?: (id: string) => void
   /** Hidden under the port: every animation on the map holds still. */
   isStill?: boolean
 }
@@ -115,6 +120,8 @@ export const SeaMap = ({
   wrecks = [],
   renderWreckTooltip,
   onPickWreck,
+  lastSeen = [],
+  onPickLastSeen,
   isStill = false,
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
@@ -207,6 +214,15 @@ export const SeaMap = ({
             />
           )}
           {mark && <DestinationMark at={mark} />}
+          {lastSeen.map((seen) => (
+            <LastSeenMark
+              key={seen.id}
+              {...seen}
+              unitsPerPixel={unitsPerPixel}
+              hitRadius={hitRadius}
+              onSelect={() => onPickLastSeen?.(seen.id)}
+            />
+          ))}
           {convoys.map((convoy) => (
             <ConvoyShipMarker key={convoy.id} {...convoy} />
           ))}

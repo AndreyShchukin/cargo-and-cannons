@@ -13,10 +13,13 @@ import {
   closeOnQuarry,
   createGame as newGame,
   errandHere,
+  noteSightings,
   passDay,
+  takeErrandHere,
   type GameState,
 } from '../src/state/game.ts'
 import { errandReport } from '../src/ui/errandReport.ts'
+import { lastSeenMarks } from '../src/ui/map/fleetView.ts'
 import { GLIDE_MS, glidingAt, nextGlides } from '../src/ui/map/useGlide.ts'
 
 const createGame = (seed: number): GameState => ({
@@ -183,5 +186,70 @@ describe('pirate hunts', () => {
     const player = { ...createGame(2).player, errands: [hunt] }
     expect(voidHunts(player, () => false)).toBe(player)
     expect(voidHunts(player, () => true).errands).toEqual([])
+  })
+})
+
+describe('where a hunted pirate was last seen', () => {
+  const hunt: Hunt = {
+    kind: 'hunt',
+    id: 'lisbon-1',
+    from: 'lisbon',
+    target: 'sale-rover',
+    reward: 1500,
+    dueDay: 40,
+  }
+  const hunting = (ship: NpcShip): GameState => {
+    const game = withOnly(ship)
+    return { ...game, player: { ...game.player, errands: [hunt] } }
+  }
+
+  it('gets the magistrate’s report when the hunt is taken', () => {
+    const game = createGame(2)
+    const offer = PORT_IDS.flatMap((port) =>
+      Array.from({ length: 40 }, (_, day) => ({
+        port,
+        day,
+        errand: errandHere({ ...game, day }, port),
+      })),
+    ).find(({ errand }) => errand?.kind === 'hunt')
+    if (!offer?.errand || offer.errand.kind !== 'hunt') throw new Error('no hunt offered')
+    const inPort: GameState = {
+      ...game,
+      day: offer.day,
+      location: { kind: 'port', portId: offer.port },
+    }
+    const taken = takeErrandHere(inPort, offer.errand.id)
+    if (!taken.ok) throw new Error(taken.error)
+    const { target } = offer.errand
+    const pirate = game.fleet.find(({ id }) => id === target)
+    expect(taken.state.sightings?.[target]).toEqual({ at: pirate?.at, day: offer.day })
+  })
+
+  it('marks her where the lookout sees her, and keeps that mark once she is out of sight', () => {
+    const near = sailingPirate(30)
+    const seen = noteSightings(hunting(near))
+    expect(seen.sightings?.['sale-rover']).toEqual({ at: near.at, day: seen.day })
+    const { course: _none, ...still } = near
+    const far = { ...still, at: { lat: 30, lon: -20 } }
+    const later = noteSightings({
+      ...seen,
+      day: seen.day + 3,
+      fleet: [far, ...seen.fleet.slice(1)],
+    })
+    expect(later.sightings?.['sale-rover']).toEqual({ at: near.at, day: seen.day })
+  })
+
+  it('forgets her once the hunt is over', () => {
+    const seen = noteSightings(hunting(sailingPirate(30)))
+    const done = noteSightings({ ...seen, player: { ...seen.player, errands: [] } })
+    expect(done.sightings).toBeUndefined()
+  })
+
+  it('shows a mark only while she is out of sight', () => {
+    const game = { day: 5, sightings: { 'sale-rover': { at: OFFSHORE, day: 2 } } }
+    expect(lastSeenMarks(game, [])).toEqual([
+      expect.objectContaining({ id: 'sale-rover', name: '«Морський вовк»', when: '3 дні тому' }),
+    ])
+    expect(lastSeenMarks(game, [{ id: 'sale-rover' }])).toEqual([])
   })
 })

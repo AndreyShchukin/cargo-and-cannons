@@ -32,7 +32,7 @@ import { workshopPorts } from './workshopPorts.ts'
 import { townClassesOf } from '../../engine/towns.ts'
 import { Hud } from './Hud.tsx'
 import { hourOf } from '../dayTime.ts'
-import { npcLabel, sightedShips } from './fleetView.ts'
+import { lastSeenMarks, npcLabel, sightedShips } from './fleetView.ts'
 import { useGlide } from './useGlide.ts'
 import { isInSight, sightRadiusFor } from './sight.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
@@ -125,6 +125,7 @@ export const MapScreen = ({
   const hour = hourOf(sea.dayFraction)
   const sightRadius = sightRadiusFor(game.career)
   const npcs = useGlide(sightedShips(game.fleet, ship.at, sea.dayFraction, sightRadius))
+  const lastSeen = lastSeenMarks(game, npcs)
   const wrecks = afloatWrecks(game.wrecks, game.day).filter(
     (wreck) => isInSight(project(wreck.at), ship.at, sightRadius) && !isPassedBy(wreck, trackSoFar),
   )
@@ -180,6 +181,11 @@ export const MapScreen = ({
           .map(({ at }) => project(at))
           .filter((at) => isInSight(at, ship.at, sightRadius))}
         wrecks={wrecks.map(({ id, size, at }) => ({ id, size, at: project(at) }))}
+        lastSeen={lastSeen}
+        onPickLastSeen={(id) => {
+          const seen = lastSeen.find((one) => one.id === id)
+          if (seen) choose({ kind: 'sea', at: unproject(seen.at) })
+        }}
         onPickWreck={(id) => {
           const wreck = wrecks.find((one) => one.id === id)
           if (wreck) choose({ kind: 'sea', at: wreck.at })
