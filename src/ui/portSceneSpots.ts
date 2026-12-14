@@ -43,6 +43,33 @@ export const SCENE_SPOTS = {
     shipyard: { x: 864, y: 174, w: 248, h: 296 },
     harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
   },
+  /** Drawn on Madeira's quay: the town in front is the same, the island behind is Terceira. */
+  angra: {
+    tavern: { x: 57.7, y: 182, w: 108.2, h: 218 },
+    market: { x: 238.1, y: 208, w: 207.5, h: 192 },
+    bank: { x: 445.6, y: 166, w: 124, h: 234 },
+    workshops: { x: 569.6, y: 208, w: 142.1, h: 192 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Madeira's quay, under the dry hills of Santiago. */
+  ribeiraGrande: {
+    tavern: { x: 57.7, y: 182, w: 108.2, h: 218 },
+    market: { x: 238.1, y: 208, w: 207.5, h: 192 },
+    bank: { x: 445.6, y: 166, w: 124, h: 234 },
+    workshops: { x: 569.6, y: 208, w: 142.1, h: 192 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Lisbon's quay, below the castle of São Jorge da Mina. */
+  elmina: {
+    tavern: { x: 57.3, y: 168, w: 107.7, h: 232 },
+    market: { x: 239, y: 180, w: 208.6, h: 220 },
+    bank: { x: 447.7, y: 144, w: 125.6, h: 256 },
+    workshops: { x: 573.3, y: 186, w: 141.3, h: 214 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
   genoa: {
     tavern: { x: 58, y: 106, w: 106.5, h: 294 },
     market: { x: 234.8, y: 170, w: 208.6, h: 230 },
