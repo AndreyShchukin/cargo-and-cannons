@@ -561,13 +561,13 @@ export const useGame = (initial: GameState) => {
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const level = levelOf(game.career)
   const lastLevel = useRef(level)
+  /** Levels gained and not yet celebrated; the new-level card shows while this is above 0. */
+  const [levelsGained, setLevelsGained] = useState(0)
   useEffect(() => {
     if (level <= lastLevel.current) return
+    const gained = level - lastLevel.current
     lastLevel.current = level
-    setNotice({
-      tone: 'info',
-      text: `Новий рівень капітана: ${level}. Натисни на назву корабля вгорі й обери навичку.`,
-    })
+    setLevelsGained((waiting) => waiting + gained)
   }, [level])
   const [speed, setSpeed] = useState<SailSpeed>(1)
   /** A game loaded mid-voyage waits paused, so the player can look around before the days run. */
@@ -1189,7 +1189,8 @@ export const useGame = (initial: GameState) => {
       !seaEvent &&
       !isHeld &&
       !game.encounter &&
-      errandReports.length === 0,
+      errandReports.length === 0 &&
+      levelsGained === 0,
     MS_PER_DAY / speed,
     sailOneDay,
     NO_RESET,
@@ -1335,6 +1336,8 @@ export const useGame = (initial: GameState) => {
     learnSkill,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
+    levelsGained,
+    dismissLevelUp: () => setLevelsGained(0),
     sea: {
       dayFraction,
       speed,

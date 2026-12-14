@@ -1,173 +1,336 @@
-import { useEffect, useState } from 'react'
-import {
-  BRANCH_IDS,
-  BRANCHES,
-  MAX_LEVEL,
-  SKILL_IDS,
-  SKILLS,
-  type BranchId,
-  type SkillId,
-} from '../../data/skills.ts'
-import {
-  freePoints,
-  hasSkill,
-  isOpenToLearn,
-  levelOf,
-  xpForLevel,
-  type Career,
-} from '../../engine/career.ts'
+import { useEffect, useState, type ReactNode } from 'react'
+import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
+import { SHIP_TYPES } from '../../data/ships.ts'
+import { freePoints, hasSkill, type Career } from '../../engine/career.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount } from '../format.ts'
-import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
-import { SkillIcon } from './SkillIcons.tsx'
+import { BranchCrest, CaptainPortrait, LevelSeal } from './CaptainArt.tsx'
+import { SkillMedal } from './SkillMedal.tsx'
+import {
+  BRANCH_SKILLS,
+  SKILL_STAGE,
+  branchEdges,
+  edgeLookOf,
+  edgePath,
+  firstOfInterest,
+  freePointsText,
+  learntIn,
+  levelProgressOf,
+  openSkills,
+  skillStateOf,
+  treeSize,
+  useSkillFit,
+  type EdgeLook,
+  type LevelProgress,
+  type SkillLayout,
+  type SkillState,
+  type TreeGeometry,
+} from './skillTree.ts'
 
 type SkillTreeDialogProps = {
   game: GameState
   onLearn: (skill: SkillId) => void
   onClose: () => void
+  /** The skill to show first; by default the first one open to learn. */
+  initialSkill?: SkillId | undefined
 }
 
-/** Rows in every branch's tree, from the first skill down to the crowning one. */
-const ROWS = 6
+const GEOMETRY: Record<SkillLayout, TreeGeometry> = {
+  desk: { column: 94, row: 95, medal: 50, nameSize: 12, nameLine: 14 },
+  tall: { column: 116, row: 68, medal: 40, nameSize: 12, nameLine: 12 },
+  wide: { column: 150, row: 56, medal: 36, nameSize: 12, nameLine: 13 },
+}
 
-const BRANCH_SKILLS = Object.fromEntries(
-  BRANCH_IDS.map((branch) => [
-    branch,
-    SKILL_IDS.filter((skill) => SKILLS[skill].branch === branch),
-  ]),
-) as Record<BranchId, SkillId[]>
-
-type SkillState = 'learnt' | 'open' | 'locked'
-
-const stateOf = (career: Career, skill: SkillId): SkillState =>
-  hasSkill(career, skill) ? 'learnt' : isOpenToLearn(career, skill) ? 'open' : 'locked'
+const SANS = 'font-sans'
+const CAPTION = `${SANS} text-[10.4px] tracking-[0.1em] text-stone-600`
 
 /**
- * The captain's level and his three skill trees, in a window over the map.
- * Hovering a skill (or tapping it, on a phone) shows what it does; a chosen
- * skill that is open to learn offers its button in that note.
+ * The captain's ledger of skills, over the map. On a computer the ledger
+ * (portrait, level, the chosen skill) stands beside all three trees; on a
+ * phone one tree shows at a time under tabs, its note below or beside it.
+ * The window is drawn at a fixed size and scaled to fit the screen.
  */
-export const SkillTreeDialog = ({ game, onLearn, onClose }: SkillTreeDialogProps) => {
-  const { career, captain } = game
-  const [hovered, setHovered] = useState<SkillId>()
-  const [chosen, setChosen] = useState<SkillId>()
-  const [branchShown, setBranchShown] = useState<BranchId>('merchant')
+export const SkillTreeDialog = ({ game, onLearn, onClose, initialSkill }: SkillTreeDialogProps) => {
+  const { career } = game
+  const fit = useSkillFit()
+  const [chosen, setChosen] = useState<SkillId>(
+    () => initialSkill ?? openSkills(career)[0] ?? firstOfInterest(career, 'merchant'),
+  )
+  const [branchShown, setBranchShown] = useState<BranchId>(SKILLS[chosen].branch)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const level = levelOf(career)
-  const points = freePoints(career)
-  const isMax = level >= MAX_LEVEL
-  const from = xpForLevel(level)
-  const to = xpForLevel(level + 1)
-  const share = isMax ? 1 : (career.xp - from) / (to - from)
-  const shown = hovered ?? chosen
+  const stage = SKILL_STAGE[fit.layout]
+  const showBranch = (branch: BranchId) => {
+    setBranchShown(branch)
+    setChosen(firstOfInterest(career, branch))
+  }
+  const parts: LedgerParts = {
+    game,
+    progress: levelProgressOf(career),
+    points: freePoints(career),
+    chosen,
+    onChoose: setChosen,
+    onLearn: () => onLearn(chosen),
+    branchShown,
+    onShowBranch: showBranch,
+  }
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-2"
+      className="skill-window fixed inset-0 z-30 flex items-center justify-center bg-[#1f130a]/70"
       onClick={onClose}
       role="presentation"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Навички капітана"
-        onClick={(event) => {
-          event.stopPropagation()
-          setChosen(undefined)
-        }}
-        className={`${PARCHMENT_CARD} flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-y-auto px-4 py-3 font-serif`}
-      >
-        <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-lg font-semibold text-stone-900">
-              Капітан {captain.name}
-            </h3>
-            <div className="mt-1 flex flex-col gap-1 font-sans text-sm">
-              <p className="flex justify-between gap-3 tabular-nums">
-                <span className="font-semibold text-stone-900">
-                  Рівень {level} з {MAX_LEVEL}
-                </span>
-                <span className="text-stone-500">
-                  {isMax ? 'найвищий' : `${formatAmount(career.xp)} / ${formatAmount(to)}`}
-                </span>
-              </p>
-              <div className="h-2 overflow-hidden rounded-full border border-amber-900/30 bg-[#efe1bd]">
-                <div
-                  className="h-full bg-[#8a5a2b]"
-                  style={{ width: `${Math.round(share * 100)}%` }}
-                />
-              </div>
-              <p className="text-xs text-stone-500">
-                {points > 0
-                  ? `Вільних очок: ${points}. Обери підсвічену навичку.`
-                  : 'Досвід дають прибуток від торгівлі, доручення, пасажири й виграні бої.'}
-              </p>
-            </div>
-          </div>
+      <div style={{ width: stage.width * fit.scale, height: stage.height * fit.scale }}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Навички капітана"
+          onClick={(event) => event.stopPropagation()}
+          className="skill-sheet relative box-border origin-top-left overflow-hidden rounded-md border-4 border-double border-[#7b3306]/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-[0_10px_15px_-3px_rgba(0,0,0,0.4)]"
+          style={{ width: stage.width, height: stage.height, transform: `scale(${fit.scale})` }}
+        >
+          {fit.layout === 'desk' && <DeskLedger {...parts} />}
+          {fit.layout === 'tall' && <TallLedger {...parts} />}
+          {fit.layout === 'wide' && <WideLedger {...parts} />}
           <button
             type="button"
             onClick={onClose}
-            className="-mt-1 text-2xl leading-none text-stone-500 hover:text-stone-900"
             aria-label="Закрити"
+            className="absolute top-1 right-1 flex h-11 w-11 items-center justify-center text-3xl leading-none text-stone-500 hover:text-stone-900"
           >
             ×
           </button>
-        </header>
+        </div>
+      </div>
+    </div>
+  )
+}
 
-        <nav className="flex gap-1 sm:hidden" aria-label="Гілки">
-          {BRANCH_IDS.map((branch) => (
-            <button
-              key={branch}
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                setBranchShown(branch)
-                setChosen(undefined)
-              }}
-              aria-pressed={branchShown === branch}
-              className={`flex-1 rounded border px-2 py-1.5 text-sm whitespace-nowrap ${
-                branchShown === branch
-                  ? 'border-amber-950 bg-[#5a3a1c] text-amber-50'
-                  : 'border-amber-900/40 bg-[#efe1bd] text-stone-800'
-              }`}
-            >
-              {BRANCHES[branch].name}
-              <span className="ml-1 font-sans text-xs opacity-70">
-                {learntIn(career, branch)}/10
-              </span>
-            </button>
-          ))}
-        </nav>
+type LedgerParts = {
+  game: GameState
+  progress: LevelProgress
+  points: number
+  chosen: SkillId
+  onChoose: (skill: SkillId) => void
+  onLearn: () => void
+  branchShown: BranchId
+  onShowBranch: (branch: BranchId) => void
+}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {BRANCH_IDS.map((branch) => (
-            <section
-              key={branch}
-              className={`flex-col gap-1 ${branch === branchShown ? 'flex' : 'hidden'} sm:flex`}
-            >
-              <h4 className="hidden text-center text-sm tracking-wide text-stone-600 uppercase sm:block">
-                {BRANCHES[branch].name}{' '}
-                <span className="font-sans text-xs normal-case">{learntIn(career, branch)}/10</span>
-              </h4>
-              <BranchTree
-                branch={branch}
-                career={career}
-                points={points}
-                shown={shown}
-                chosen={chosen}
-                onHover={setHovered}
-                onChoose={setChosen}
-                onLearn={(skill) => {
-                  onLearn(skill)
-                  setChosen(undefined)
-                }}
-              />
-            </section>
+const shipLine = (game: GameState) => `«${game.captain.shipName}» · ${SHIP_TYPES[game.ship.type].name}`
+
+const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: LedgerParts) => (
+  <div className="flex h-full gap-[22px] px-[22px] py-[18px]">
+    <aside className="flex w-[290px] shrink-0 flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        <span className={CAPTION}>РАХУНКОВА КНИГА · АРКУШ ВМІНЬ</span>
+        <h1 className="m-0 text-2xl leading-[30px] font-bold text-[#5a3a1c]">Навички капітана</h1>
+      </div>
+      <div className="flex items-center gap-3.5">
+        <CaptainPortrait width={84} />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[13px] leading-4 text-stone-600 italic">Капітан</span>
+          <span className="text-[22px] leading-[26px] font-bold break-words text-stone-900">
+            {game.captain.name}
+          </span>
+          <span className="text-sm leading-[18px] text-[#5a3a1c] italic">{shipLine(game)}</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <LevelSeal level={progress.level} size={72} />
+        <div className="flex flex-1 flex-col gap-[5px]">
+          <span className="text-lg leading-[22px] font-semibold text-stone-900">
+            Рівень {progress.level} з {MAX_LEVEL}
+          </span>
+          <XpBar share={progress.share} height={12} />
+          <span className={`${SANS} text-xs leading-4 text-stone-600 tabular-nums`}>
+            {progress.isTop
+              ? `${formatAmount(progress.xp)} досвіду · найвищий рівень`
+              : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)} досвіду · ще ${formatAmount(progress.missing)} до ${progress.level + 1} рівня`}
+          </span>
+        </div>
+      </div>
+      <PointsPlaque points={points} progress={progress} size="large" />
+      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-md border border-[#7b3306]/40 bg-[#fbf5e4]/75 p-3.5">
+        <SkillNote career={game.career} skill={chosen} layout="desk" onLearn={onLearn} />
+      </div>
+      <div className="flex flex-col gap-[3px] text-[13px] leading-[17px] text-stone-700">
+        <span className={CAPTION}>ДОСВІД ДАЮТЬ</span>
+        <span>Торгівля — 1 за кожні {DUCATS_PER_XP} дукатів прибутку</span>
+        <span>Доручення магістрату й пасажири</span>
+        <span>Виграний бій — {BATTLE_XP}</span>
+      </div>
+    </aside>
+    <main className="grid min-w-0 flex-1 grid-cols-3 gap-3">
+      {BRANCH_IDS.map((branch) => (
+        <section
+          key={branch}
+          className="flex flex-col items-center gap-2 rounded-md border border-[#7b3306]/25 bg-[#efe1bd]/55 py-2.5"
+        >
+          <BranchHeading branch={branch} career={game.career} />
+          <BranchTree
+            branch={branch}
+            career={game.career}
+            geometry={GEOMETRY.desk}
+            chosen={chosen}
+            onChoose={onChoose}
+          />
+        </section>
+      ))}
+    </main>
+  </div>
+)
+
+const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchShown, onShowBranch }: LedgerParts) => (
+  <div className="flex h-full flex-col gap-2 p-3">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2.5 pr-9">
+        <CaptainPortrait width={52} isPlain />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-lg leading-[22px] font-bold text-stone-900">{game.captain.name}</span>
+          <span className="truncate text-[13px] leading-[17px] text-[#5a3a1c] italic">{shipLine(game)}</span>
+        </div>
+        <LevelSeal level={progress.level} size={52} />
+      </div>
+      <XpBar share={progress.share} height={10} />
+      <div className={`${SANS} flex justify-between text-xs leading-4 text-stone-600 tabular-nums`}>
+        <span>
+          Рівень {progress.level} з {MAX_LEVEL}
+        </span>
+        <span>
+          {progress.isTop
+            ? `${formatAmount(progress.xp)} · найвищий`
+            : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)}`}
+        </span>
+      </div>
+      <PointsPlaque points={points} progress={progress} size="small" />
+    </div>
+    <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} />
+    <div className="mx-auto">
+      <BranchTree
+        branch={branchShown}
+        career={game.career}
+        geometry={GEOMETRY.tall}
+        chosen={chosen}
+        onChoose={onChoose}
+      />
+    </div>
+    <NoteCard>
+      <SkillNote career={game.career} skill={chosen} layout="tall" onLearn={onLearn} />
+    </NoteCard>
+  </div>
+)
+
+const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchShown, onShowBranch }: LedgerParts) => (
+  <div className="flex h-full gap-4 p-2.5">
+    <div className="flex w-[330px] shrink-0 flex-col gap-1.5">
+      <div className="flex items-center gap-2.5">
+        <LevelSeal level={progress.level} size={44} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-base leading-5 font-bold text-stone-900">{game.captain.name}</span>
+          <span className={`${SANS} truncate text-xs leading-4 text-stone-600 tabular-nums`}>
+            Рівень {progress.level} з {MAX_LEVEL} ·{' '}
+            {progress.isTop
+              ? 'найвищий'
+              : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)}`}
+          </span>
+        </div>
+      </div>
+      <XpBar share={progress.share} height={8} />
+      <PointsPlaque points={points} progress={progress} size="small" />
+      <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} />
+      <NoteCard>
+        <SkillNote career={game.career} skill={chosen} layout="wide" onLearn={onLearn} />
+      </NoteCard>
+    </div>
+    <div className="flex min-w-0 flex-1 items-center justify-center pt-1">
+      <BranchTree
+        branch={branchShown}
+        career={game.career}
+        geometry={GEOMETRY.wide}
+        chosen={chosen}
+        onChoose={onChoose}
+      />
+    </div>
+  </div>
+)
+
+const NoteCard = ({ children }: { children: ReactNode }) => (
+  <div className="mt-auto flex flex-col gap-1.5 rounded-md border border-[#7b3306]/40 bg-[#fbf5e4] p-3 shadow-[0_-4px_10px_rgba(90,58,28,0.12)]">
+    {children}
+  </div>
+)
+
+/** Progress towards the next level: a brass bar with a light running over it. */
+const XpBar = ({ share, height }: { share: number; height: number }) => (
+  <div
+    className="relative overflow-hidden rounded-full border border-[#7b3306]/40 bg-[#efe1bd]"
+    style={{ height }}
+  >
+    <div
+      className="relative h-full overflow-hidden bg-gradient-to-b from-[#a8763d] to-[#7a5a32]"
+      style={{ width: `${Math.round(share * 100)}%` }}
+    >
+      <span className="skill-xp-sheen absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-[#fff0c8]/0 via-[#fff0c8]/55 to-[#fff0c8]/0" />
+    </div>
+  </div>
+)
+
+const PointsPlaque = ({
+  points,
+  progress,
+  size,
+}: {
+  points: number
+  progress: LevelProgress
+  size: 'large' | 'small'
+}) => {
+  const box = size === 'large' ? 'gap-2.5 px-3.5 py-[9px]' : 'gap-2 px-3 py-1.5'
+  if (points > 0)
+    return (
+      <div
+        className={`flex items-center rounded border border-[#2a170a] bg-[#5a3a1c] text-[#fef3c6] shadow-[0_1px_3px_rgba(0,0,0,0.25)] ${box}`}
+      >
+        <span className="skill-star text-xl leading-5 text-[#f2c45a]">★</span>
+        <span className={`${size === 'large' ? 'text-base' : 'text-[15px]'} leading-5 font-semibold`}>
+          {freePointsText(points)}
+        </span>
+      </div>
+    )
+  return (
+    <div className={`flex items-center rounded border border-[#7b3306]/50 bg-[#efe1bd] text-stone-700 ${box}`}>
+      <span className="text-xl leading-5 text-[#a8987a]">☆</span>
+      <span className={`${size === 'large' ? 'text-[15px]' : 'text-sm'} leading-5`}>
+        {size === 'large' && !progress.isTop
+          ? `Вільних очок немає. Нове дасть ${progress.level + 1} рівень.`
+          : 'Вільних очок немає'}
+      </span>
+    </div>
+  )
+}
+
+const BranchHeading = ({ branch, career }: { branch: BranchId; career: Career }) => {
+  const count = learntIn(career, branch)
+  return (
+    <div className="flex h-[50px] items-center gap-2.5">
+      <BranchCrest branch={branch} size={40} />
+      <div className="flex flex-col gap-1">
+        <span className="text-lg leading-[22px] font-semibold text-stone-900">
+          {BRANCHES[branch].name}{' '}
+          <span className={`${SANS} text-xs font-normal text-stone-600 tabular-nums`}>{count}/10</span>
+        </span>
+        <div className="flex gap-1" aria-hidden="true">
+          {BRANCH_SKILLS[branch].map((skill, index) => (
+            <span
+              key={skill}
+              className="h-[7px] w-[7px] rotate-45 border border-[#7a5a32]"
+              style={{ background: index < count ? '#d9a441' : '#fbf5e4' }}
+            />
           ))}
         </div>
       </div>
@@ -175,182 +338,171 @@ export const SkillTreeDialog = ({ game, onLearn, onClose }: SkillTreeDialogProps
   )
 }
 
-const learntIn = (career: Career, branch: BranchId): number =>
-  BRANCH_SKILLS[branch].filter((skill) => hasSkill(career, skill)).length
+const BranchTabs = ({
+  career,
+  shown,
+  onShow,
+}: {
+  career: Career
+  shown: BranchId
+  onShow: (branch: BranchId) => void
+}) => (
+  <nav aria-label="Гілки" className="grid grid-cols-3 gap-1.5">
+    {BRANCH_IDS.map((branch) => {
+      const isShown = branch === shown
+      return (
+        <button
+          key={branch}
+          type="button"
+          onClick={() => onShow(branch)}
+          aria-pressed={isShown}
+          className={`flex min-h-11 items-baseline justify-center gap-0.5 rounded border px-0.5 pt-3.5 text-[12.5px] leading-4 font-semibold tracking-[-0.01em] whitespace-nowrap ${
+            isShown
+              ? 'border-[#2a170a] bg-[#5a3a1c] text-[#fef3c6]'
+              : 'border-[#7b3306]/50 bg-[#efe1bd] text-stone-800'
+          }`}
+        >
+          {BRANCHES[branch].name}
+          <span className={`${SANS} text-[10.5px] font-normal opacity-80 tabular-nums`}>
+            {learntIn(career, branch)}/10
+          </span>
+        </button>
+      )
+    })}
+  </nav>
+)
 
-/** Where a tree's node sits, as a share of the tree's width and height. */
-const spot = (skill: SkillId) => ({
-  x: (SKILLS[skill].place.column + 0.5) / 3,
-  y: (SKILLS[skill].place.row + 0.5) / ROWS,
-})
+const EDGE_LOOK: Record<EdgeLook, { stroke: string; width: number; dash?: string; opacity: number; className?: string }> = {
+  walked: { stroke: '#b7791f', width: 3, opacity: 1, className: 'skill-edge-walked' },
+  next: { stroke: '#c2841f', width: 2.5, dash: '7 6', opacity: 1, className: 'skill-edge-next' },
+  faint: { stroke: '#8a5a2e', width: 1.6, dash: '2 5', opacity: 0.5 },
+}
 
 type BranchTreeProps = {
   branch: BranchId
   career: Career
-  points: number
-  shown: SkillId | undefined
-  chosen: SkillId | undefined
-  onHover: (skill: SkillId | undefined) => void
-  onChoose: (skill: SkillId | undefined) => void
-  onLearn: (skill: SkillId) => void
+  geometry: TreeGeometry
+  chosen: SkillId
+  onChoose: (skill: SkillId) => void
 }
 
-const BranchTree = ({
-  branch,
-  career,
-  points,
-  shown,
-  chosen,
-  onHover,
-  onChoose,
-  onLearn,
-}: BranchTreeProps) => {
-  const skills = BRANCH_SKILLS[branch]
-  const note = shown && SKILLS[shown].branch === branch ? shown : undefined
+/** One branch: medals in their rows, joined by lines that turn gold as the captain learns. */
+const BranchTree = ({ branch, career, geometry, chosen, onChoose }: BranchTreeProps) => {
+  const { width, height } = treeSize(geometry)
   return (
-    <div className="relative mx-auto aspect-[3/5] w-full max-w-72">
+    <div className="relative" style={{ width, height }}>
       <svg
-        viewBox="0 0 300 500"
-        preserveAspectRatio="none"
-        className="absolute inset-0 h-full w-full"
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
         aria-hidden="true"
+        className="absolute inset-0"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       >
-        {skills.flatMap((skill) =>
-          SKILLS[skill].requires.map((needed: SkillId) => {
-            const a = spot(needed)
-            const b = spot(skill)
-            const isWalked = hasSkill(career, skill)
-            return (
-              <line
-                key={`${needed}-${skill}`}
-                x1={a.x * 300}
-                y1={a.y * 500}
-                x2={b.x * 300}
-                y2={b.y * 500}
-                stroke={isWalked ? '#5a3a1c' : '#8a5a2b'}
-                strokeOpacity={isWalked ? 0.9 : 0.35}
-                strokeWidth={isWalked ? 3 : 2}
-                strokeDasharray={isWalked ? undefined : '6 5'}
-                vectorEffect="non-scaling-stroke"
-              />
-            )
-          }),
-        )}
+        {branchEdges(branch).map(([from, to]) => {
+          const look = EDGE_LOOK[edgeLookOf(career, from, to)]
+          return (
+            <path
+              key={`${from}-${to}`}
+              d={edgePath(from, to, geometry)}
+              className={look.className}
+              stroke={look.stroke}
+              strokeWidth={look.width}
+              strokeDasharray={look.dash}
+              strokeOpacity={look.opacity}
+            />
+          )
+        })}
       </svg>
-      {skills.map((skill) => (
-        <SkillNode
-          key={skill}
-          skill={skill}
-          state={stateOf(career, skill)}
-          canLearn={points > 0 && isOpenToLearn(career, skill)}
-          isChosen={chosen === skill}
-          onHover={onHover}
-          onChoose={() => onChoose(chosen === skill ? undefined : skill)}
-        />
-      ))}
-      {note && (
-        <SkillNote
-          skill={note}
-          state={stateOf(career, note)}
-          points={points}
-          canLearn={points > 0 && isOpenToLearn(career, note)}
-          onLearn={() => onLearn(note)}
-        />
-      )}
+      {BRANCH_SKILLS[branch].map((skill) => {
+        const { column, row } = SKILLS[skill].place
+        return (
+          <div
+            key={skill}
+            className="absolute"
+            style={{ left: column * geometry.column, top: row * geometry.row, width: geometry.column }}
+          >
+            <div className="flex justify-center">
+              <SkillMedal
+                skill={skill}
+                state={skillStateOf(career, skill)}
+                size={geometry.medal}
+                isSelected={skill === chosen}
+                name={{ width: geometry.column, size: geometry.nameSize, line: geometry.nameLine }}
+                onPick={() => onChoose(skill)}
+              />
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
 
-const NODE_LOOK: Record<SkillState, string> = {
-  learnt: 'border-amber-950 bg-[#5a3a1c] text-[#efe1bd] shadow',
-  open: 'border-amber-900/60 bg-[#fbf5e4] text-[#5a3a1c]',
-  locked: 'border-amber-900/25 bg-[#efe1bd]/60 text-[#5a3a1c]/45',
+const STATUS: Record<SkillState, { text: string; colour: string }> = {
+  learnt: { text: '✓ Вивчено', colour: '#4f6b2a' },
+  open: { text: 'Можна вивчити', colour: '#5a3a1c' },
+  ready: { text: 'Відкрито · бракує очок', colour: '#57534e' },
+  locked: { text: 'Закрито', colour: '#8a3a1e' },
 }
 
-type SkillNodeProps = {
-  skill: SkillId
-  state: SkillState
-  canLearn: boolean
-  isChosen: boolean
-  onHover: (skill: SkillId | undefined) => void
-  onChoose: () => void
-}
-
-const SkillNode = ({ skill, state, canLearn, isChosen, onHover, onChoose }: SkillNodeProps) => {
-  const { x, y } = spot(skill)
-  return (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation()
-        onChoose()
-      }}
-      onPointerEnter={(event) => event.pointerType === 'mouse' && onHover(skill)}
-      onPointerLeave={(event) => event.pointerType === 'mouse' && onHover(undefined)}
-      onFocus={() => onHover(skill)}
-      onBlur={() => onHover(undefined)}
-      aria-label={`${SKILLS[skill].name}: ${SKILLS[skill].effect}`}
-      aria-pressed={isChosen}
-      style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-      className={`absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 transition-transform hover:scale-105 active:scale-95 ${NODE_LOOK[state]} ${
-        canLearn ? 'ring-2 ring-[#b7791f] ring-offset-1 ring-offset-[#f4e9cc]' : ''
-      } ${isChosen ? 'scale-110' : ''}`}
-    >
-      <SkillIcon skill={skill} className="h-7 w-7" />
-    </button>
-  )
-}
-
-const STATE_LINE: Record<SkillState, string> = {
-  learnt: 'Вивчено',
-  open: 'Можна вивчити',
-  locked: 'Спершу вивчи попередню',
+const BRANCH_CAPTION: Record<BranchId, string> = {
+  merchant: 'КУПЕЦЬ',
+  sailor: 'МОРЕПЛАВЕЦЬ',
+  warrior: 'ВОЇН',
 }
 
 type SkillNoteProps = {
+  career: Career
   skill: SkillId
-  state: SkillState
-  points: number
-  canLearn: boolean
+  layout: SkillLayout
   onLearn: () => void
 }
 
-/** What a skill does, beside its node: below it in the upper rows, above it lower down. */
-const SkillNote = ({ skill, state, points, canLearn, onLearn }: SkillNoteProps) => {
-  const { name, effect, place, requires } = SKILLS[skill]
-  const { y } = spot(skill)
-  const isBelow = place.row < ROWS / 2
-  const side =
-    place.column === 0 ? 'left-0' : place.column === 2 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+/** The chosen skill: what it does, what it needs, and the button to learn it. */
+const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
+  const { name, effect, requires, branch } = SKILLS[skill]
+  const state = skillStateOf(career, skill)
+  const isDesk = layout === 'desk'
+  const needed = requires.map((id: SkillId) => SKILLS[id].name)
   const status =
-    state === 'locked' && requires.length > 1
-      ? 'Потрібні обидві попередні навички'
-      : state === 'open' && points === 0
-        ? 'Можна вивчити, коли буде вільне очко'
-        : STATE_LINE[state]
+    state === 'locked' && !isDesk ? `Закрито · спершу ${needed.join(' і ')}` : STATUS[state].text
   return (
-    <div
-      role="tooltip"
-      onClick={(event) => event.stopPropagation()}
-      style={
-        isBelow
-          ? { top: `calc(${y * 100}% + 1.9rem)` }
-          : { bottom: `calc(${(1 - y) * 100}% + 1.9rem)` }
-      }
-      className={`absolute z-10 w-56 max-w-full rounded border border-amber-900/40 bg-[#fbf5e4] px-3 py-2 font-sans shadow-lg ${side}`}
-    >
-      <p className="font-serif text-base font-semibold text-stone-900">{name}</p>
-      <p className="text-sm text-stone-700">{effect}</p>
-      <p className="mt-1 text-xs text-stone-500">{status}</p>
-      {canLearn && (
+    <>
+      <div className="flex items-center gap-3">
+        <SkillMedal skill={skill} state={state} size={isDesk ? 64 : layout === 'tall' ? 52 : 40} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {isDesk && <span className={CAPTION}>{BRANCH_CAPTION[branch]}</span>}
+          <span className={`${isDesk ? 'text-lg leading-[22px]' : 'text-[17px] leading-[21px]'} font-bold text-stone-900`}>
+            {name}
+          </span>
+          <span className={`${SANS} text-xs leading-4 font-semibold`} style={{ color: STATUS[state].colour }}>
+            {status}
+          </span>
+        </div>
+      </div>
+      <p className={`m-0 ${isDesk ? 'text-base leading-[22px]' : 'text-sm leading-[19px]'} text-stone-800`}>
+        {effect}
+      </p>
+      {isDesk && (
+        <p className="m-0 text-[13px] leading-[18px] text-stone-600 italic">
+          {requires.length === 0
+            ? 'Перша навичка гілки, нічого не потребує.'
+            : `Потрібно: ${requires.map((id: SkillId) => SKILLS[id].name + (hasSkill(career, id) ? ' ✓' : '')).join(', ')}`}
+        </p>
+      )}
+      {state !== 'learnt' && (
         <button
           type="button"
           onClick={onLearn}
-          className={`${SEAL_BUTTON} mt-2 w-full py-1.5! text-sm whitespace-nowrap`}
+          disabled={state !== 'open'}
+          className={`${isDesk ? 'mt-auto' : ''} min-h-11 rounded border border-[#2a170a] bg-[#5a3a1c] px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[#fef3c6] shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[background-color,transform] hover:enabled:bg-[#6e4823] active:enabled:scale-[0.97] disabled:cursor-default disabled:opacity-40`}
         >
-          Вивчити
+          {state === 'open' || isDesk ? 'Вивчити · 1 очко' : 'Поки недоступно'}
         </button>
       )}
-    </div>
+    </>
   )
 }

@@ -3,11 +3,14 @@ import { music } from '../audio/music.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
 import { browserStorage, loadGame } from '../state/save.ts'
 import { ErrandReportCard } from './ErrandReportCard.tsx'
+import { LevelUpDialog } from './map/LevelUpDialog.tsx'
+import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
 import { StartScreen } from './StartScreen.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PortScreen } from './PortScreen.tsx'
 import { randomSeed, useGame } from './useGame.ts'
+import type { SkillId } from '../data/skills.ts'
 
 /** The quill and arrow pointers, handed to the stylesheet so cards and dialogs share them. */
 const CURSORS = {
@@ -67,7 +70,11 @@ const GameView = ({ initial }: { initial: GameState }) => {
     convoy,
     errandReport,
     dismissErrandReport,
+    levelsGained,
+    dismissLevelUp,
   } = useGame(initial)
+  /** The skill window opened from the new-level card, on the skill tapped there if any. */
+  const [skillsFromLevelUp, setSkillsFromLevelUp] = useState<{ skill: SkillId | undefined }>()
   const portId = dockedPort(game)
   useEffect(() => music.setMood(portId ? 'port' : 'sea'), [portId])
 
@@ -122,6 +129,25 @@ const GameView = ({ initial }: { initial: GameState }) => {
       )}
       {errandReport && !sea.event && !game.encounter && (
         <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
+      )}
+      {levelsGained > 0 && !errandReport && !sea.event && !game.encounter && (
+        <LevelUpDialog
+          game={game}
+          levelsGained={levelsGained}
+          onOpenSkills={(skill) => {
+            dismissLevelUp()
+            setSkillsFromLevelUp({ skill })
+          }}
+          onClose={dismissLevelUp}
+        />
+      )}
+      {skillsFromLevelUp && (
+        <SkillTreeDialog
+          game={game}
+          initialSkill={skillsFromLevelUp.skill}
+          onLearn={learnSkill}
+          onClose={() => setSkillsFromLevelUp(undefined)}
+        />
       )}
     </main>
   )
