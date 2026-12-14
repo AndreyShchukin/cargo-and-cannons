@@ -2,13 +2,9 @@ import type { PortId } from '../data/ports.ts'
 
 /**
  * Ports still waiting for their own painted harbour and tavern borrow a
- * look-alike's pictures: the Atlantic islands take Madeira's, Elmina takes
- * Lisbon's, Arkhangelsk takes Bergen's. Each gets its own art later.
+ * look-alike's pictures: Arkhangelsk, shut by the plague, takes Bergen's.
  */
 const STAND_INS = {
-  angra: 'madeira',
-  ribeiraGrande: 'madeira',
-  elmina: 'lisbon',
   arkhangelsk: 'bergen',
 } as const satisfies Partial<Record<PortId, PortId>>
 
