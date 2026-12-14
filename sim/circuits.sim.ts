@@ -1,11 +1,11 @@
 import { it } from 'vitest'
-import { PORT_IDS, type PortId } from '../src/data/ports.ts'
+import { OPEN_PORT_IDS, type PortId } from '../src/data/ports.ts'
 import { SHIP_TYPE_IDS, type ShipTypeId } from '../src/data/ships.ts'
 import { storeDaysOf } from '../src/data/supplies.ts'
 import { allLegs, balanceVerdict, bestCircuits, runningCost } from './circuits.ts'
 
 const SHIPS = (process.env.SHIPS?.split(',') ?? SHIP_TYPE_IDS) as readonly ShipTypeId[]
-const PORTS = (process.env.PORTS?.split(',') ?? PORT_IDS) as readonly PortId[]
+const PORTS = (process.env.PORTS?.split(',') ?? OPEN_PORT_IDS) as readonly PortId[]
 const MAX_LEGS = Number(process.env.LEGS ?? 4)
 const STORE_DAYS = process.env.STORE_DAYS ? Number(process.env.STORE_DAYS) : undefined
 

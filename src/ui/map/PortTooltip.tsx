@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { GOOD_IDS, GOODS, type GoodId } from '../../data/goods.ts'
-import { PORTS, type PortId } from '../../data/ports.ts'
+import { PORTS, isPortOpen, type PortId } from '../../data/ports.ts'
 import { PORT_STATE, STATES } from '../../data/states.ts'
 import { workshopsIn } from '../../data/workshops.ts'
 import { buyCost, pricingAt, sellRevenue, type PortStocks } from '../../engine/market.ts'
@@ -12,6 +12,7 @@ import {
   warehouseIn,
 } from '../../engine/production.ts'
 import { dockedPort, planVoyage, termsIn, toPort, type GameState } from '../../state/game.ts'
+import { PLAGUE_TEXT } from '../useGame.ts'
 import { formatAmount, formatDays, formatPrice, formatSignedDucats } from '../format.ts'
 import { Coin, GoodIcon } from '../GoodIcon.tsx'
 import { GAIN_TEXT, LOSS_TEXT } from '../theme.ts'
@@ -27,6 +28,7 @@ type PortTooltipProps = { game: GameState; portId: PortId }
 /** A port's card while the pointer is over it: a small chart note in ink on parchment. */
 export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
   const port = PORTS[portId]
+  if (!isPortOpen(portId)) return <ClosedPortTooltip name={port.name} />
   const stateId = PORT_STATE[portId]
   const isHere = dockedPort(game) === portId
   const prices = knownPrices(game, portId, isHere)
@@ -68,6 +70,16 @@ export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
     </div>
   )
 }
+
+/** A port under the plague: its name and the warning, nothing to trade. */
+const ClosedPortTooltip = ({ name }: { name: string }) => (
+  <div className="rounded-md bg-[#f4e9cc] p-1 font-serif text-stone-800 shadow-xl shadow-black/40 ring-1 ring-amber-950/60">
+    <div className="rounded-sm border border-amber-900/50 px-3 pt-2 pb-2.5">
+      <p className="text-lg leading-tight font-bold text-stone-900">{name}</p>
+      <p className={`mt-1 max-w-56 text-sm ${LOSS_TEXT}`}>{PLAGUE_TEXT}</p>
+    </div>
+  </div>
+)
 
 type Prices = { buy: (goodId: GoodId) => number; sell: (goodId: GoodId) => number; note: string }
 

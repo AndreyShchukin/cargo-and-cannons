@@ -1,7 +1,7 @@
 import type { GeoPoint } from '../../data/map.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
-import { CAPITALS, STATE_IDS, STATES, type Capital, type StateId } from '../../data/states.ts'
+import { CAPITALS, MAPPED_STATE_IDS, STATES, type Capital, type StateId } from '../../data/states.ts'
 import { CARTOUCHE, COMPASSES, SCALE_BAR } from './decor.ts'
 import { project, type MapPoint } from './projection.ts'
 
@@ -257,7 +257,6 @@ const region = (
 
 /** The great states named from far out, set large; small ones would be unreadable there. */
 export const WORLD_STATE_LABELS: readonly MapLabel[] = [
-  region('world-muscovy', at(58.5, 48), ['МОСКОВІЯ'], 35),
   region('world-ottoman', at(38.4, 35.5), ['ОСМАНСЬКА', 'ІМПЕРІЯ'], 23),
   region('world-persia', at(32.2, 55), ['ПЕРСІЯ'], 27),
   region('world-mughal', at(25.8, 77.2), ['ВЕЛИКІ', 'МОГОЛИ'], 24),
@@ -399,7 +398,7 @@ export const WORLD_LABELS: readonly MapLabel[] = [
 export const allLabels = (): MapLabel[] => [
   ...PORT_IDS.map(portLabel),
   ...INLAND_CAPITALS.flatMap((capital) => capitalLabel(capital) ?? []),
-  ...STATE_IDS.map((stateId) => stateMark(stateId).label).filter((label) => label.lines.length > 0),
+  ...MAPPED_STATE_IDS.map((stateId) => stateMark(stateId).label).filter((label) => label.lines.length > 0),
   ...NATURE_LABELS,
   ...REGION_LABELS,
   ...PEOPLE_LABELS,
@@ -479,7 +478,7 @@ const decorBoxes = (): Box[] => [
 export const labelBoxes = (): Box[] => [
   ...decorBoxes(),
   ...allLabels().map(labelBox),
-  ...STATE_IDS.map((stateId) => {
+  ...MAPPED_STATE_IDS.map((stateId) => {
     const { arms, armsSize } = stateMark(stateId)
     return markBox(`arms-${stateId}`, arms, armsSize / 2)
   }),

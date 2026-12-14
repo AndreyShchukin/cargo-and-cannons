@@ -1,5 +1,5 @@
 import { PORT_POSITIONS } from '../data/map.ts'
-import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORT_IDS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { findSeaPath } from './navigation.ts'
@@ -77,7 +77,7 @@ const HOY_SPEED = SHIP_TYPES.hoy.speed
  */
 export const passengersIn = (portId: PortId, day: number): Passage[] => {
   const random = createRng(day * 6151 + PORT_IDS.indexOf(portId) * 92_821 + 17)
-  const others = PORT_IDS.filter((each) => each !== portId)
+  const others = OPEN_PORT_IDS.filter((each) => each !== portId)
     .map((each) => ({ each, key: random() }))
     .sort((a, b) => a.key - b.key)
     .slice(0, PASSENGER_OFFERS)

@@ -90,7 +90,7 @@ import {
 } from '../engine/passengers.ts'
 import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import type { GoodId } from '../data/goods.ts'
-import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORT_IDS, PORTS, isPortOpen, type PortId } from '../data/ports.ts'
 import { cleanName, DEFAULT_CAPTAIN, type Captain } from '../data/captain.ts'
 import { hasBank } from '../data/bank.ts'
 import {
@@ -367,7 +367,12 @@ export type VoyagePlan = { destination: Location; path: SeaPath; days: number }
  */
 export type MidDay = { at: GeoPoint; milesToday: number }
 
-export type SetCourseError = 'already-there' | 'no-sea-path' | 'short-handed' | 'drifting'
+export type SetCourseError =
+  | 'already-there'
+  | 'no-sea-path'
+  | 'short-handed'
+  | 'drifting'
+  | 'port-closed'
 
 export type SetCourseOutcome = { ok: true; state: GameState } | { ok: false; error: SetCourseError }
 
@@ -476,8 +481,8 @@ export type DayOutcome = {
 export type GameSetup = { captainName?: string; shipName?: string; startPort?: PortId }
 
 /** Ports a new game can start in: every European one; the far ports are reached by sea. */
-export const START_PORTS: readonly PortId[] = PORT_IDS.filter(
-  (portId) => PORTS[portId].region === 'europe' && portId !== 'arkhangelsk',
+export const START_PORTS: readonly PortId[] = OPEN_PORT_IDS.filter(
+  (portId) => PORTS[portId].region === 'europe',
 )
 
 const captainFrom = (setup: GameSetup): Captain => ({
@@ -1217,7 +1222,7 @@ const atMidDay = (state: GameState, midDay: MidDay | undefined): GameState => {
 /** The port nearest by sea to a point, with the way there. */
 const nearestPort = (from: GeoPoint): { portId: PortId; path: SeaPath } | undefined => {
   let best: { portId: PortId; path: SeaPath } | undefined
-  for (const portId of PORT_IDS) {
+  for (const portId of OPEN_PORT_IDS) {
     if (distanceBetween(from, PORT_POSITIONS[portId]) >= (best?.path.distance ?? Infinity)) continue
     const path = findSeaPath(from, PORT_POSITIONS[portId])
     if (path && path.distance < (best?.path.distance ?? Infinity)) best = { portId, path }
@@ -1275,6 +1280,8 @@ export const setCourse = (
   const here = atMidDay(state, midDay)
   if (isShortHanded(here.crew, here.ship.type)) return shortHandedCourse(here, midDay)
   if (isSamePlace(here.location, destination)) return { ok: false, error: 'already-there' }
+  if (destination.kind === 'port' && !isPortOpen(destination.portId))
+    return { ok: false, error: 'port-closed' }
   const plan = planVoyage(here, destination)
   if (!plan) return { ok: false, error: 'no-sea-path' }
   const portId = dockedPort(here)

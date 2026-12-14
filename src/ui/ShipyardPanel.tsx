@@ -3,7 +3,7 @@ import { convoysOf } from '../engine/convoys.ts'
 import { HarbourFleet, type ConvoyActions } from './ConvoyPanel.tsx'
 import { upkeepFactorOf } from '../engine/career.ts'
 import { OFFICER_ROLES, OFFICERS } from '../data/crew.ts'
-import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import {
   CANNON_BUYBACK_SHARE,
   CANNON_PRICE,
@@ -518,7 +518,7 @@ const OtherYards = ({ portId }: { portId: PortId }) => (
   <div className="text-xs text-stone-500">
     <p className="mb-1">Інші верфі будують свої кораблі:</p>
     <ul className="flex flex-col gap-0.5">
-      {PORT_IDS.filter((id) => id !== portId).map((id) => (
+      {OPEN_PORT_IDS.filter((id) => id !== portId && SHIPYARD_TYPES[id].length > 0).map((id) => (
         <li key={id}>
           <span className="font-semibold text-stone-700">{PORTS[id].name}:</span>{' '}
           {SHIPYARD_TYPES[id].map((type) => SHIP_TYPES[type].name.toLowerCase()).join(', ')}

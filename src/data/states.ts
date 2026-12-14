@@ -716,6 +716,18 @@ export const STATES = {
   ...WORLD_STATES,
 } as const satisfies Record<StateId, HistoricState>
 
+/**
+ * States the map leaves out (the owner's choice): their lands show as no
+ * one's, without a tint, arms or name. The game still knows them, so a port
+ * there has an owner for the rules.
+ */
+export const UNMAPPED_STATES: readonly StateId[] = ['muscovy']
+
+/** The states the map draws, in STATE_IDS order. */
+export const MAPPED_STATE_IDS: readonly StateId[] = STATE_IDS.filter(
+  (stateId) => !UNMAPPED_STATES.includes(stateId),
+)
+
 /** Seats of government around 1600 that fall inside the map. */
 export const CAPITALS: readonly Capital[] = [
   { name: 'Мадрид', position: at(40.42, -3.7), stateId: 'spain' },

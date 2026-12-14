@@ -2,7 +2,7 @@ import { GOOD_IDS, GOODS } from '../../data/goods.ts'
 import { buyCost, pricingAt, sellRevenue } from '../../engine/market.ts'
 import { isShortHanded } from '../../engine/crew.ts'
 import { foodDays } from '../../engine/supplies.ts'
-import type { PortId } from '../../data/ports.ts'
+import { isPortOpen, type PortId } from '../../data/ports.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import {
   dockedPort,
@@ -13,7 +13,7 @@ import {
   type VoyagePlan,
 } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
-import { placeName } from '../useGame.ts'
+import { PLAGUE_TEXT, placeName } from '../useGame.ts'
 import { openOceanMiles } from '../../engine/openSea.ts'
 import { COASTAL_SHIP_OCEAN_STORMS } from '../../data/events.ts'
 import { GAIN_TEXT, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
@@ -36,6 +36,14 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
     )
   }
   const isHere = target.kind === 'port' && dockedPort(game) === target.portId
+  if (target.kind === 'port' && !isPortOpen(target.portId)) {
+    return (
+      <div className="flex flex-col gap-3">
+        <h2 className="font-serif text-xl font-bold text-stone-900">{placeName(target)}</h2>
+        <p className={LOSS_TEXT}>{PLAGUE_TEXT}</p>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-serif text-xl font-bold text-stone-900">

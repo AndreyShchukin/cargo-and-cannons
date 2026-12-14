@@ -193,8 +193,6 @@ export const BIG_MARKETS: readonly PortId[] = [
   'genoa',
   'istanbul',
   'alexandria',
-  // The summer fair at Arkhangelsk drew whole Dutch and English fleets for Muscovy's furs.
-  'arkhangelsk',
 ]
 
 /** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
@@ -248,6 +246,17 @@ export const tradedGoods = (portId: PortId): GoodId[] =>
       goodRole(portId, goodId) !== 'neutral' ||
       GOODS[goodId].markets.some((region) => region === PORTS[portId].region),
   )
+
+/** Why a port lets no ship in. */
+export type PortClosure = 'plague'
+
+/** Ports shut to every ship, for good: Arkhangelsk lies under the plague. */
+export const CLOSED_PORTS: Partial<Record<PortId, PortClosure>> = { arkhangelsk: 'plague' }
+
+export const isPortOpen = (portId: PortId): boolean => CLOSED_PORTS[portId] === undefined
+
+/** Ports a ship may put into. */
+export const OPEN_PORT_IDS: readonly PortId[] = PORT_IDS.filter(isPortOpen)
 
 /** «Моряки з Генуї»: each port's name after «з», for the tavern. */
 export const PORT_FROM = {

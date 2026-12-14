@@ -2,6 +2,7 @@ import { PIRATE_IDS, type PirateId } from '../data/battle.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import {
   BIG_MARKETS,
+  OPEN_PORT_IDS,
   PORT_IDS,
   PORTS,
   pricingAt,
@@ -180,7 +181,7 @@ export const errandIn = (
     return { kind: 'supply', id, from: portId, goodId, quantity, reward, dueDay: day + SUPPLY_DAYS }
   }
   const to = pick(
-    PORT_IDS.filter((each) => each !== portId),
+    OPEN_PORT_IDS.filter((each) => each !== portId),
     random,
   )
   const miles = to && seaMiles(portId, to)
@@ -214,7 +215,7 @@ const restingPrice = (portId: PortId, goodId: GoodId): number =>
  * it can be bought there in one go; none if no such port can reach this one.
  */
 const nearestSource = (portId: PortId, goodId: GoodId, quantity: number): number | undefined => {
-  const miles = PORT_IDS.filter(
+  const miles = OPEN_PORT_IDS.filter(
     (each) => each !== portId && targetStock(each, goodId) >= quantity,
   )
     .map((each) => seaMiles(each, portId))
