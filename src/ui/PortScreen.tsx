@@ -28,7 +28,8 @@ import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import { MS_PER_DAY, type Notice } from './useGame.ts'
 import { useSeaClock } from './useSeaClock.ts'
-import { TavernPanel } from './TavernPanel.tsx'
+import { TavernPanel, TavernStats } from './TavernPanel.tsx'
+import { cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { QuayStores, type SuppliesActions } from './SuppliesPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
@@ -118,6 +119,19 @@ const NOTICE_STYLE = {
 export const PortScreen = (props: PortScreenProps) => {
   const { game, portId, notice, onWaitDay, onClose } = props
   const [view, setView] = useState<View>('quay')
+  // Inside the tavern: the corner of the hall the player stands at, if any.
+  const [corner, setCorner] = useState<CornerId | undefined>(undefined)
+  const goTo = (next: View) => {
+    setCorner(undefined)
+    setView(next)
+  }
+  const isAtCorner = view === 'tavern' && corner !== undefined
+  // Each place opens at its top, not where the last one was scrolled to.
+  const ledger = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ledger.current?.scrollTo({ top: 0 })
+  }, [view, corner])
+  const back = () => (isAtCorner ? setCorner(undefined) : goTo('quay'))
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
   const places = placesIn(hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
@@ -133,18 +147,19 @@ export const PortScreen = (props: PortScreenProps) => {
 
   const pick = (place: PlaceId) => {
     if (place === 'harbour') onClose()
-    else setView(place)
+    else goTo(place)
   }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || isWaiting) return
       if (view === 'quay') onClose()
+      else if (view === 'tavern' && corner) setCorner(undefined)
       else setView('quay')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, view, isWaiting])
+  }, [onClose, view, corner, isWaiting])
 
   return (
     <div
@@ -162,20 +177,28 @@ export const PortScreen = (props: PortScreenProps) => {
         {isWaiting && <DayPassing />}
         <PortHeader game={game} portId={portId} hasVignette={view !== 'quay'} onClose={onClose} />
         {view !== 'quay' && (
-          <nav className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5">
+          <nav className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5 short:py-1!">
             <button
               type="button"
-              onClick={() => setView('quay')}
+              onClick={back}
               className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
             >
-              ← До порту
+              {isAtCorner ? '← До зали' : '← До порту'}
             </button>
             <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
-              {VIEW_TITLES[view]}
+              {view === 'tavern'
+                ? corner
+                  ? cornerLabels(portId)[corner]
+                  : TAVERN_LOOKS[portId].name
+                : VIEW_TITLES[view]}
             </h2>
+            {view === 'tavern' && <TavernStats game={game} />}
           </nav>
         )}
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
+        <div
+          ref={ledger}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!"
+        >
           <p
             role="status"
             className={`rounded border px-3 py-2 font-sans empty:hidden ${notice ? NOTICE_STYLE[notice.tone] : 'border-transparent'}`}
@@ -203,11 +226,11 @@ export const PortScreen = (props: PortScreenProps) => {
               }
             />
           )}
-          {view === 'tavern' && <TavernPanel {...props} />}
+          {view === 'tavern' && <TavernPanel {...props} corner={corner} onCorner={setCorner} />}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
           {view === 'bank' && hasBank(portId) && <BankPanel {...props} portId={portId} />}
         </div>
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3">
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5!">
           <button
             type="button"
             onClick={waitDay}
@@ -274,7 +297,11 @@ const DayPassing = () => (
   </div>
 )
 
-type QuayProps = { portId: PortId; places: Places; onPick: (place: PlaceId) => void }
+type QuayProps = {
+  portId: PortId
+  places: Places
+  onPick: (place: PlaceId) => void
+}
 
 /** The harbour scene; on narrow screens the same places also come as a plain list below it. */
 const Quay = ({ portId, places, onPick }: QuayProps) => (
@@ -330,19 +357,23 @@ const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => 
   const stateId = PORT_STATE[portId]
   return (
     <header className="relative shrink-0 overflow-hidden border-b border-amber-900/40">
-      {hasVignette && <PortVignette portId={portId} />}
+      {hasVignette && (
+        <div className="short:hidden">
+          <PortVignette portId={portId} />
+        </div>
+      )}
       <div
-        className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-10 pl-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''}`}
+        className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-10 pl-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''} short:py-1.5! short:pr-12!`}
       >
         <svg
           viewBox="-14 -14 28 28"
-          className="h-11 w-11 shrink-0 drop-shadow sm:h-14 sm:w-14"
+          className="h-11 w-11 shrink-0 drop-shadow sm:h-14 sm:w-14 short:h-9! short:w-9!"
           aria-hidden="true"
         >
           <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
         </svg>
         <div className="mr-auto rounded bg-[#f4e9cc]/80 px-2 py-0.5 sm:bg-transparent sm:p-0">
-          <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl">
+          <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl short:text-2xl!">
             {PORTS[portId].name}
           </h1>
           <p className="flex items-center gap-2 text-sm text-stone-600 italic">
@@ -431,7 +462,14 @@ const ViaSwitch = ({
   </div>
 )
 
-const Market = ({ game, portId, onBuy, onSell, onBuyToStore, onSellFromStore }: PortScreenProps) => {
+const Market = ({
+  game,
+  portId,
+  onBuy,
+  onSell,
+  onBuyToStore,
+  onSellFromStore,
+}: PortScreenProps) => {
   const [chosenVia, setVia] = useState<TradeVia>('hold')
   const warehouse = warehouseIn(game.estate, portId)
   const via = warehouse ? chosenVia : 'hold'

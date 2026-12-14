@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { QuayPeople } from './QuayPeople.tsx'
+import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
 import { SCENE_HEIGHT, SCENE_SPOTS, SCENE_WIDTH, shipOf, type SceneSpot } from './portSceneSpots.ts'
 
 /** The places a captain can walk to from the quay. */
@@ -41,12 +42,6 @@ const SPOT_ORDER = [
   'harbour',
 ] as const satisfies readonly PlaceId[]
 
-/** Below this scale the ribbons are too small to read; phones in portrait use the list instead. */
-const MIN_RIBBON_SCALE = 0.5
-/** Ribbons are enlarged on small scenes so their text stays at least this share of full size. */
-const RIBBON_FLOOR = 0.8
-const RIBBON_MAX_ZOOM = 1.35
-
 const sceneLoaders = import.meta.glob<string>('./portScenes/*.svg', {
   query: '?raw',
   import: 'default',
@@ -72,28 +67,12 @@ const usePortArt = (portId: PortId): string | undefined => {
   return loadedScenes.get(portId) ?? (fetched?.portId === portId ? fetched.svg : undefined)
 }
 
-/** How far the fixed-size stage is shrunk or grown to fill the width it is given. */
-const useStageScale = () => {
-  const frame = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
-  useEffect(() => {
-    const element = frame.current
-    if (!element) return
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setScale(entry.contentRect.width / SCENE_WIDTH)
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-  return { frame, scale }
-}
-
 /** The harbour as one painted view: the player chooses where to go by clicking a building. */
 export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
   const art = usePortArt(portId)
-  const { frame, scale } = useStageScale()
+  const { frame, scale } = useStageScale(SCENE_WIDTH)
   const hasRibbons = scale >= MIN_RIBBON_SCALE
-  const ribbonZoom = Math.min(RIBBON_MAX_ZOOM, Math.max(1, RIBBON_FLOOR / scale))
+  const ribbonZoom = ribbonZoomFor(scale)
   const shut = SPOT_ORDER.filter((place) => !places[place].isOpen).map(
     (place) => `port-shut-${ART_NAME[place]}`,
   )
@@ -190,7 +169,7 @@ type RibbonProps = {
 const FOLD = 'block h-[34px] w-[14px] mt-[6px]'
 
 /** A parchment banner with the place's name, its ends folded back like a cartouche. */
-const Ribbon = ({ label, note, style }: RibbonProps) => (
+export const Ribbon = ({ label, note, style }: RibbonProps) => (
   <span
     className="port-tag pointer-events-none absolute flex items-stretch whitespace-nowrap"
     style={style}
