@@ -7,6 +7,7 @@ const KIND_STYLE = {
   state: { fill: MAP_INK.brown, halo: MAP_INK.paper, haloWidth: 2.5 },
   sea: { fill: '#3e5d66', halo: MAP_INK.sea, haloWidth: 2.5 },
   mountain: { fill: '#6b4524', halo: MAP_INK.paper, haloWidth: 2.2 },
+  people: { fill: '#6b4524', halo: MAP_INK.paper, haloWidth: 2 },
 } as const satisfies Record<LabelKind, { fill: string; halo: string; haloWidth: number }>
 
 /** `clickable` lets the text receive the pointer, as a port's name does. */
