@@ -1,0 +1,136 @@
+import type { PortId } from '../data/ports.ts'
+
+/** The tavern pictures are drawn on this stage, in pixels (the same size as the port scenes). */
+export const TAVERN_WIDTH = 1112
+export const TAVERN_HEIGHT = 552
+
+/** The corners of the tavern hall a captain can walk up to. */
+export type CornerId = 'tables' | 'board' | 'bar' | 'hire'
+
+/** Where a corner can be clicked, in stage pixels; `tagX` puts its ribbon as a share of the box width. */
+export type CornerSpot = {
+  x: number
+  y: number
+  w: number
+  h: number
+  tagX: number
+}
+
+/**
+ * Taken from the tavern boards in Claude Design (canvas page "Таверна"): every hall is laid out
+ * alike, so one set of spots serves all ports. Later corners lie over earlier ones.
+ */
+export const CORNER_SPOTS = {
+  tables: { x: 0, y: 250, w: 480, h: 302, tagX: 0.5 },
+  board: { x: 276, y: 36, w: 210, h: 250, tagX: 0.5 },
+  bar: { x: 500, y: 0, w: 452, h: 300, tagX: 0.5 },
+  hire: { x: 730, y: 236, w: 382, h: 316, tagX: 0.66 },
+} as const satisfies Record<CornerId, CornerSpot>
+
+export const CORNER_IDS = ['tables', 'bar', 'board', 'hire'] as const satisfies readonly CornerId[]
+
+export type TavernLook = {
+  /** The house's own name, shown as the tavern's title. */
+  name: string
+  /** What the counter is called: a bar in Christian ports, a coffee hearth in Ottoman ones. */
+  bar: string
+  /** What the player stands foreign sailors, in the instrumental case ("вином"). */
+  treat: string
+  /** What the hall smells of, for the line under the picture. */
+  smell: string
+}
+
+export const TAVERN_LOOKS = {
+  lisbon: {
+    name: 'Таверна «Три каравели»',
+    bar: 'Шинквас',
+    treat: 'вином',
+    smell: 'вином, часником і рибою',
+  },
+  seville: {
+    name: 'Таверна «Під Хіральдою»',
+    bar: 'Шинквас',
+    treat: 'вином',
+    smell: 'вином, часником і рибою',
+  },
+  madeira: {
+    name: 'Таверна «Цукрова бочка»',
+    bar: 'Шинквас',
+    treat: 'вином',
+    smell: 'вином, часником і рибою',
+  },
+  genoa: {
+    name: 'Остерія «Ліхтар»',
+    bar: 'Шинквас',
+    treat: 'вином',
+    smell: 'вином, оливковою олією й морем',
+  },
+  venice: {
+    name: 'Остерія «Золотий лев»',
+    bar: 'Шинквас',
+    treat: 'вином',
+    smell: 'вином, оливковою олією й морем',
+  },
+  marseille: {
+    name: 'Таверна «Синє вітрило»',
+    bar: 'Шинквас',
+    treat: 'вином',
+    smell: 'вином, оливковою олією й морем',
+  },
+  london: {
+    name: 'Корчма «Пелікан»',
+    bar: 'Шинквас',
+    treat: 'пивом',
+    smell: 'елем, димом і смолою',
+  },
+  antwerp: {
+    name: 'Таверна «Під шпилем»',
+    bar: 'Шинквас',
+    treat: 'пивом',
+    smell: 'пивом, тютюном і воском',
+  },
+  amsterdam: {
+    name: 'Таверна «Оселедець»',
+    bar: 'Шинквас',
+    treat: 'пивом',
+    smell: 'пивом, тютюном і воском',
+  },
+  lubeck: {
+    name: 'Пивниця «Ганзейський ког»',
+    bar: 'Шинквас',
+    treat: 'пивом',
+    smell: 'пивом, смолою й копченим',
+  },
+  gdansk: {
+    name: 'Пивниця «Під журавлем»',
+    bar: 'Шинквас',
+    treat: 'пивом',
+    smell: 'пивом, смолою й копченим',
+  },
+  bergen: {
+    name: 'Корчма «Тріска»',
+    bar: 'Шинквас',
+    treat: 'пивом',
+    smell: 'пивом, тріскою й дьогтем',
+  },
+  istanbul: {
+    name: 'Кав’ярня біля Галати',
+    bar: 'Кавовий очаг',
+    treat: 'кавою',
+    smell: 'кавою, кардамоном і димом',
+  },
+  alexandria: {
+    name: 'Кав’ярня на Фаросі',
+    bar: 'Кавовий очаг',
+    treat: 'кавою',
+    smell: 'кавою, кардамоном і димом',
+  },
+} as const satisfies Record<PortId, TavernLook>
+
+/** What each corner of the hall is called; only the counter changes from port to port. */
+export const cornerLabels = (portId: PortId): Record<CornerId, string> => ({
+  tables: 'Столи моряків',
+  board: 'Доручення',
+  bar: TAVERN_LOOKS[portId].bar,
+  hire: 'Наймання',
+})

@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* A phone held sideways: so little height that the port's frame has to be squeezed. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px));
+
 /* Map ambience: slow, quiet motion so the sea feels alive. */
 @keyframes map-wave {
   0%,
@@ -1651,5 +1654,303 @@
 
   .quay-walker {
     transform: translateX(var(--walk-from)) scale(var(--walk-scale), var(--walk-scale));
+  }
+}
+
+/* Tavern halls (Claude Design boards "Таверна"): painted pictures in src/ui/tavernScenes. */
+.tavern-stage .tv-z {
+  transition: filter 0.3s ease;
+}
+
+.tavern-stage:has(.tavern-spot:is(:hover, :focus-visible)) .tv-z {
+  filter: brightness(0.7) saturate(0.85);
+}
+
+.tavern-stage:has(.tavern-spot-tables:is(:hover, :focus-visible)) .tv-z-tables,
+.tavern-stage:has(.tavern-spot-board:is(:hover, :focus-visible)) .tv-z-board,
+.tavern-stage:has(.tavern-spot-bar:is(:hover, :focus-visible)) .tv-z-bar,
+.tavern-stage:has(.tavern-spot-hire:is(:hover, :focus-visible)) .tv-z-hire {
+  filter: brightness(1.18) drop-shadow(0 0 6px rgb(255 214 140 / 0.9));
+}
+
+.tavern-spot:is(:hover, :focus-visible) .port-tag {
+  transform: translate(-50%, -4px) scale(var(--tag-zoom, 1));
+  filter: brightness(1.06);
+}
+
+/* The sitters' small movements; each figure brings its own origin, length and delay. */
+.tavern-stage
+  :is(
+    .tv-sway,
+    .tv-nod,
+    .tv-laugh,
+    .tv-drink,
+    .tv-deal,
+    .tv-write,
+    .tv-wipe,
+    .tv-breathe,
+    .tv-swing,
+    .tv-flutter
+  ) {
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.tavern-stage .tv-sway {
+  animation-name: tv-sway;
+}
+.tavern-stage .tv-nod {
+  animation-name: tv-nod;
+}
+.tavern-stage .tv-laugh {
+  animation-name: tv-laugh;
+}
+.tavern-stage .tv-drink {
+  animation-name: tv-drink;
+}
+.tavern-stage .tv-deal {
+  animation-name: tv-deal;
+}
+.tavern-stage .tv-write {
+  animation-name: tv-write;
+}
+.tavern-stage .tv-wipe {
+  animation-name: tv-wipe;
+}
+.tavern-stage .tv-breathe {
+  animation-name: tv-breathe;
+}
+.tavern-stage :is(.tv-swing, .tv-flutter) {
+  animation-name: tv-swing;
+}
+.tavern-stage .tv-roll {
+  animation: tv-roll 3.6s ease-in-out infinite;
+}
+.tavern-stage .tv-slap {
+  animation: tv-slap 4.2s ease-in-out infinite;
+}
+.tavern-stage .tv-slide {
+  animation: tv-slide 5s ease-in-out infinite;
+}
+.tavern-stage .tv-steam {
+  animation: tv-steam 3s ease-out infinite;
+}
+.tavern-stage .tv-puff {
+  animation: tv-puff 4.5s ease-out infinite;
+}
+.tavern-stage .tv-flick {
+  animation: tv-flick 2.6s ease-in-out infinite;
+}
+.tavern-stage .tv-fire {
+  animation: tv-flick 1.6s ease-in-out infinite;
+}
+
+@keyframes tv-sway {
+  0%,
+  100% {
+    transform: rotate(-0.7deg);
+  }
+  50% {
+    transform: rotate(0.7deg);
+  }
+}
+
+@keyframes tv-nod {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(4deg);
+  }
+  62% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes tv-laugh {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0);
+  }
+  63% {
+    transform: rotate(-9deg) translateY(-2px);
+  }
+  70% {
+    transform: rotate(-2deg);
+  }
+  77% {
+    transform: rotate(-9deg) translateY(-2px);
+  }
+  86% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes tv-drink {
+  0%,
+  52%,
+  100% {
+    transform: rotate(0);
+  }
+  66%,
+  80% {
+    transform: rotate(72deg);
+  }
+}
+
+@keyframes tv-deal {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  75% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes tv-write {
+  0%,
+  100% {
+    transform: rotate(-5deg) translateX(-2px);
+  }
+  50% {
+    transform: rotate(5deg) translateX(2px);
+  }
+}
+
+@keyframes tv-wipe {
+  0%,
+  100% {
+    transform: translateX(-16px);
+  }
+  50% {
+    transform: translateX(16px);
+  }
+}
+
+@keyframes tv-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.014);
+  }
+}
+
+@keyframes tv-swing {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+
+@keyframes tv-roll {
+  0%,
+  68%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  75% {
+    transform: translateY(-16px) rotate(170deg);
+  }
+  83% {
+    transform: translateY(0) rotate(310deg);
+  }
+  89% {
+    transform: translateY(-4px) rotate(350deg);
+  }
+  94% {
+    transform: translateY(0) rotate(360deg);
+  }
+}
+
+@keyframes tv-slap {
+  0%,
+  55% {
+    transform: translate(-26px, -22px) rotate(-25deg);
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+  75%,
+  96% {
+    transform: translate(0, 0) rotate(0);
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes tv-slide {
+  0%,
+  40% {
+    transform: translateX(-26px);
+  }
+  60%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes tv-steam {
+  0% {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+}
+
+@keyframes tv-puff {
+  0% {
+    transform: translate(0, 4px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(8px, -22px);
+    opacity: 0;
+  }
+}
+
+@keyframes tv-flick {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  40% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 0.78;
+  }
+  75% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tavern-stage [class*='tv-'] {
+    animation: none !important;
+  }
+
+  .tavern-stage .tv-z {
+    transition: none;
   }
 }

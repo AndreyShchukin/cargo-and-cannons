@@ -1,7 +1,7 @@
 import { TavernConvoyCaptain, type ConvoyActions } from './ConvoyPanel.tsx'
 import { SHORTAGE_NAMES, shortagesNow } from '../engine/towns.ts'
-import type { ReactNode } from 'react'
-import { OFFICERS, type OfficerRole } from '../data/crew.ts'
+import { useState, type ReactNode } from 'react'
+import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import { GOODS } from '../data/goods.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
@@ -26,6 +26,8 @@ import { formatAmount, formatDays, formatPercent, formatPrice } from './format.t
 import { Coin, GoodIcon } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { TavernSteward, type StewardActions } from './StewardSection.tsx'
+import { TavernScene } from './TavernScene.tsx'
+import { CORNER_IDS, cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
 /** What the player can do about the crew in a tavern. */
@@ -39,6 +41,9 @@ export type CrewActions = {
 type TavernPanelProps = {
   game: GameState
   portId: PortId
+  /** The corner of the hall the player stands at; left out while looking over the whole hall. */
+  corner: CornerId | undefined
+  onCorner: (corner: CornerId) => void
   onHearRumour: (about: PortId) => void
   onBoardPassengers: (id: string) => void
   onTakeErrand: (id: string) => void
@@ -48,29 +53,148 @@ type TavernPanelProps = {
   convoyActions: ConvoyActions
 }
 
-/** Foreign sailors at their tables: buy them a round and hear what goods cost back home. */
-export const TavernPanel = ({
-  game,
-  portId,
-  onHearRumour,
-  onBoardPassengers,
-  onTakeErrand,
-  onSupplyErrand,
-  crewActions,
-  stewardActions,
-  convoyActions,
-}: TavernPanelProps) => (
-  <section className="flex flex-col gap-3 font-sans">
-    <p className="font-serif text-stone-700 italic">
-      У задимленій залі гамір, пахне вином і смолою. Тут наймають матросів, а за столами сидять
-      моряки з інших портів: пригости їх, і вони розкажуть, почому там товари.
+/** The tavern: first the painted hall, then the corner the player walks up to. */
+export const TavernPanel = (props: TavernPanelProps) => {
+  const { game, portId, corner } = props
+  if (!corner) return <Hall game={game} portId={portId} onPick={props.onCorner} />
+  return (
+    <section className="flex flex-col gap-3 font-sans">
+      {corner === 'tables' && (
+        <SailorsCard game={game} portId={portId} actions={props.crewActions} />
+      )}
+      {corner === 'bar' && <Bar game={game} portId={portId} onHear={props.onHearRumour} />}
+      {corner === 'board' && (
+        <>
+          <MagistrateCard
+            game={game}
+            portId={portId}
+            onTake={props.onTakeErrand}
+            onSupply={props.onSupplyErrand}
+          />
+          <PassengersCard game={game} portId={portId} onBoard={props.onBoardPassengers} />
+        </>
+      )}
+      {corner === 'hire' && (
+        <>
+          <OfficerCard game={game} portId={portId} onHire={props.crewActions.hireOfficer} />
+          <TavernConvoyCaptain game={game} portId={portId} onHire={props.convoyActions.hire} />
+          <TavernSteward game={game} portId={portId} onHire={props.stewardActions.hire} />
+          <p className="text-xs text-stone-500">
+            Усіх найнятих видно у верхньому меню: натисни на фігурку матроса.
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** Crew, officers and errands at a glance, for the tavern's title bar. */
+export const TavernStats = ({ game }: { game: GameState }) => {
+  const { crew, ship } = game
+  const officers = OFFICER_ROLES.filter((role) => crew[role]).map((role) => OFFICERS[role].title)
+  return (
+    <p className="ml-auto hidden shrink-0 items-center gap-4 font-sans text-sm whitespace-nowrap text-stone-600 tabular-nums md:flex">
+      <span>
+        Команда{' '}
+        <b className="text-stone-900">
+          {crew.sailors} / {SHIP_TYPES[ship.type].crew.max}
+        </b>
+      </span>
+      <span>
+        Офіцери <b className="text-stone-900">{officers.length ? officers.join(', ') : 'немає'}</b>
+      </span>
+      <span>
+        Доручення{' '}
+        <b className="text-stone-900">
+          {(game.player.errands ?? []).length} / {MAX_ERRANDS}
+        </b>
+      </span>
     </p>
+  )
+}
+
+const hintFor = (corner: CornerId, portId: PortId, sailorPrice: number): string => {
+  const look = TAVERN_LOOKS[portId]
+  switch (corner) {
+    case 'tables':
+      return `Моряки п’ють і грають. Хто без корабля, піде до тебе в команду: ${sailorPrice} дукатів за матроса.`
+    case 'board':
+      return 'Посланець магістрату приносить доручення: що привезти, куди й за яку плату. Тут же шукають корабель пасажири.'
+    case 'bar':
+      return `Біля ${look.bar === 'Шинквас' ? 'шинквасу' : 'очагу'} говорять, де чого бракує. Пригости моряків з інших портів ${look.treat}, і вони розкажуть ціни.`
+    case 'hire':
+      return 'Штурмани, купці, управителі й капітани для конвою шукають роботу.'
+  }
+}
+
+type HallProps = {
+  game: GameState
+  portId: PortId
+  onPick: (corner: CornerId) => void
+}
+
+/** The painted hall; on narrow screens the same corners also come as a plain list below it. */
+const Hall = ({ game, portId, onPick }: HallProps) => {
+  const [pointed, setPointed] = useState<CornerId | undefined>(undefined)
+  const labels = cornerLabels(portId)
+  const sailorPrice = sailorPriceFor(game)
+  return (
+    <section className="flex flex-col gap-2">
+      {/* On a phone held sideways the whole hall stays in view, with its corners listed beside it. */}
+      <div className="flex flex-col gap-2 short:flex-row short:items-start">
+        <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner short:mx-0 short:max-w-[calc((100dvh-13rem)*2)]">
+          <TavernScene portId={portId} labels={labels} onPick={onPick} onPoint={setPointed} />
+        </div>
+        <CornerList labels={labels} onPick={onPick} />
+      </div>
+      <div className="hidden items-baseline justify-between gap-4 sm:flex short:hidden!">
+        <p className="min-h-5 text-sm text-stone-700 italic">
+          {pointed
+            ? hintFor(pointed, portId, sailorPrice)
+            : 'Обери, куди підійти: клацни на місце в залі.'}
+        </p>
+        <p className="shrink-0 font-sans text-xs whitespace-nowrap text-stone-500">
+          Матрос — {sailorPrice} дукатів · пригостити моряків — {RUMOUR_PRICE} дукатів
+        </p>
+      </div>
+      <p className="rounded border border-amber-900/25 bg-[#e8d9b4] px-3 py-2 text-[15px] leading-snug text-stone-700 italic">
+        У задимленій залі гамір, пахне {TAVERN_LOOKS[portId].smell}. За столами моряки з інших
+        портів, біля дошки чекає посланець магістрату.
+      </p>
+    </section>
+  )
+}
+
+type CornerListProps = { labels: Record<CornerId, string>; onPick: (corner: CornerId) => void }
+
+/** The corners as plain buttons, for screens where the picture is too small to read its ribbons. */
+const CornerList = ({ labels, onPick }: CornerListProps) => (
+  <ul className="flex min-w-0 flex-1 flex-col gap-1.5 font-sans sm:hidden short:flex! short:gap-1">
+    {CORNER_IDS.map((corner) => (
+      <li key={corner}>
+        <button
+          type="button"
+          onClick={() => onPick(corner)}
+          className="flex min-h-12 short:min-h-8 short:py-0.5 short:text-sm w-full items-center gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98]"
+        >
+          <span className="truncate font-semibold text-stone-900">{labels[corner]}</span>
+          <span className="ml-auto shrink-0 text-xs text-stone-500 italic">›</span>
+        </button>
+      </li>
+    ))}
+  </ul>
+)
+
+type BarProps = {
+  game: GameState
+  portId: PortId
+  onHear: (about: PortId) => void
+}
+
+/** Talk at the counter, and foreign sailors to treat for their home prices. */
+const Bar = ({ game, portId, onHear }: BarProps) => (
+  <>
     <TownGossip game={game} />
-    <CrewCard game={game} portId={portId} actions={crewActions} />
-    <TavernConvoyCaptain game={game} portId={portId} onHire={convoyActions.hire} />
-    <TavernSteward game={game} portId={portId} onHire={stewardActions.hire} />
-    <MagistrateCard game={game} portId={portId} onTake={onTakeErrand} onSupply={onSupplyErrand} />
-    <PassengersCard game={game} portId={portId} onBoard={onBoardPassengers} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {sailorsIn(portId, game.day).map((about) => (
         <SailorTable
@@ -78,24 +202,29 @@ export const TavernPanel = ({
           game={game}
           portId={portId}
           about={about}
-          onHear={() => onHearRumour(about)}
+          onHear={() => onHear(about)}
         />
       ))}
     </div>
     <p className="text-xs text-stone-500">
-      Щодня за столами інші моряки. Почуті ціни записуються і показуються на мапі, як після власного
+      Щодня тут інші моряки. Почуті ціни записуються і показуються на мапі, як після власного
       візиту.
     </p>
-  </section>
+  </>
 )
 
 /** Free talk at the bar: where a shortage is on, so goods fetch a high price there. */
 const TownGossip = ({ game }: { game: GameState }) => {
   const now = shortagesNow(game.towns, game.day)
-  if (now.length === 0) return null
+  if (now.length === 0)
+    return (
+      <p className="font-serif text-stone-600 italic">
+        Сьогодні ніхто не чув, щоб у якомусь місті чогось бракувало.
+      </p>
+    )
   return (
     <div className="rounded border border-amber-900/30 bg-[#efe1bd]/60 px-3 py-2 text-sm text-stone-700">
-      <p className="font-serif italic">Біля шинквасу говорять:</p>
+      <p className="font-serif italic">Говорять, що:</p>
       <ul className="mt-0.5 list-disc pl-5">
         {now.map(({ portId, shortage }) => (
           <li key={portId}>
@@ -218,16 +347,19 @@ const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf
 
 const SMALL_BUTTON = `inline-flex h-9 min-w-9 items-center justify-center gap-1 whitespace-nowrap ${INK_BUTTON}`
 
-type CrewCardProps = { game: GameState; portId: PortId; actions: CrewActions }
+type SailorsCardProps = {
+  game: GameState
+  portId: PortId
+  actions: CrewActions
+}
 
-/** Hands aboard and in the tavern, the officers, and the daily wages. */
-const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
+/** Hands aboard and those at the tables willing to sign on, and the daily wages. */
+const SailorsCard = ({ game, portId, actions }: SailorsCardProps) => {
   const { crew, ship, player, day } = game
   const { min, max } = SHIP_TYPES[ship.type].crew
   const left = sailorsLeft(crew, portId, day)
   const hirable = maxHirable(player, crew, ship.type, portId, day)
   const isShort = crew.sailors < min
-  const candidate = officerInTavern(portId, day)
   return (
     <article className={CARD}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -281,15 +413,29 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
           : `Мінімум для корабля ${min}. `}
         Охочих у таверні сьогодні: {left}.
       </p>
-      <ul className="flex flex-col gap-2 empty:hidden">
-        {candidate && !crew[candidate.role] && (
+    </article>
+  )
+}
+
+type OfficerCardProps = { game: GameState; portId: PortId; onHire: () => void }
+
+/** The navigator or merchant looking for a ship in this tavern today. */
+const OfficerCard = ({ game, portId, onHire }: OfficerCardProps) => {
+  const { crew, player, day } = game
+  const candidate = officerInTavern(portId, day)
+  const isWanted = candidate && !crew[candidate.role]
+  return (
+    <article className={CARD}>
+      <h3 className="font-serif text-lg font-semibold text-stone-900">Офіцери</h3>
+      {isWanted ? (
+        <ul className="flex flex-col gap-2">
           <OfficerRow
             officer={candidate}
             isCandidate
             action={
               <button
                 type="button"
-                onClick={actions.hireOfficer}
+                onClick={onHire}
                 disabled={player.gold < officerAdvance(candidate.role)}
                 className={SMALL_BUTTON}
               >
@@ -301,21 +447,21 @@ const CrewCard = ({ game, portId, actions }: CrewCardProps) => {
               </button>
             }
           />
-        )}
-      </ul>
-      {(!candidate || crew[candidate.role]) && (
+        </ul>
+      ) : (
         <p className="text-xs text-stone-500 italic">
           Штурманів і купців, що шукають корабель, сьогодні тут немає. Завтра можуть з’явитися.
         </p>
       )}
-      <p className="text-xs text-stone-500">
-        Усіх найнятих видно у верхньому меню: натисни на фігурку матроса.
-      </p>
     </article>
   )
 }
 
-type OfficerRowProps = { officer: Officer; isCandidate?: boolean; action: ReactNode }
+type OfficerRowProps = {
+  officer: Officer
+  isCandidate?: boolean
+  action: ReactNode
+}
 
 const OfficerRow = ({ officer, isCandidate = false, action }: OfficerRowProps) => {
   const spec = OFFICERS[officer.role]
@@ -356,7 +502,11 @@ const OfficerIcon = ({ role }: { role: OfficerRole }) => (
   </svg>
 )
 
-type PassengersCardProps = { game: GameState; portId: PortId; onBoard: (id: string) => void }
+type PassengersCardProps = {
+  game: GameState
+  portId: PortId
+  onBoard: (id: string) => void
+}
 
 /** Travellers who want a passage from here, and those already aboard. */
 const PassengersCard = ({ game, portId, onBoard }: PassengersCardProps) => {
