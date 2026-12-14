@@ -61,6 +61,11 @@ const PORT_LABEL_SIDE = {
   ribeiraGrande: 'right',
   elmina: 'right',
   arkhangelsk: 'right',
+  havana: 'right',
+  veracruz: 'right',
+  cartagena: 'right',
+  salvador: 'right',
+  recife: 'left',
 } as const satisfies Record<PortId, 'left' | 'right'>
 
 /** Which side a port's name sits on, for the ship in harbour to turn its stern that way. */
@@ -282,7 +287,7 @@ const REGION_LABELS: readonly MapLabel[] = [
   region('peru', at(-12.5, -74), ['ПЕРУ'], 8.5),
   region('chile', at(-30, -70.6), ['ЧИЛІ'], 6),
   region('plata', at(-31, -59.8), ['ЛА-ПЛАТА'], 6),
-  region('brazil', at(-13.3, -40.2), ['БРАЗИЛІЯ'], 6),
+  region('brazil', at(-10.4, -43.6), ['БРАЗИЛІЯ'], 6),
   region('philippines', at(16.6, 121.4), ['ФІЛІППІНИ'], 6),
   region('mozambique', at(-15.3, 38.7), ['МОЗАМБІК'], 6),
   region('angola', at(-9.6, 13.7), ['АНГОЛА'], 6),

@@ -35,6 +35,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   21: (old) => withNewPortsAndGoods(old, { deepened: true }),
   /** Version 23 put Atlantic merchants, English privateers and a Portuguese squadron to sea. */
   22: (old) => withNewShips(old),
+  /** Version 24 opened the New World (Havana, Veracruz, Cartagena, Salvador, Recife) and its four goods. */
+  23: (old) => withNewPortsAndGoods(old, { deepened: true }),
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */

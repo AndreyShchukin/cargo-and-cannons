@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   BANKS,
-  BILL_OF_EXCHANGE_FEE,
   DEPOSIT_RATE_PER_YEAR,
   GRACE_DAYS,
   LOAN_DAYS,
@@ -11,7 +10,7 @@ import {
   type BankPortId,
 } from '../data/bank.ts'
 import { PORTS } from '../data/ports.ts'
-import { daysToDue, drawable, loanDue, withdrawalFee } from '../engine/bank.ts'
+import { daysToDue, drawable, loanDue, withdrawalFee, withdrawalRate } from '../engine/bank.ts'
 import { loanLimitOf, type GameState } from '../state/game.ts'
 import { formatDays, formatDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
@@ -98,7 +97,7 @@ const DepositCard = ({ game, portId, actions }: CardProps & { portId: BankPortId
       {bank.depositPort && bank.depositPort !== portId && onDeposit > 0 && (
         <p className="text-xs text-stone-600">
           Вклад покладено в {PORTS[bank.depositPort].name}. Зняти тут можна векселем, збір{' '}
-          {formatPercent(BILL_OF_EXCHANGE_FEE)}
+          {formatPercent(withdrawalRate(bank, portId))}
           {fee > 0 && amount > 0 ? ` (${formatDucats(fee)})` : ''}.
         </p>
       )}

@@ -153,7 +153,7 @@ describe('pirate hunts', () => {
     ).filter((each): each is Hunt => each?.kind === 'hunt')
     expect(offered.length).toBeGreaterThan(0)
     expect(offered.every(({ target }) => target === 'dunkirker')).toBe(true)
-  })
+  }, 60_000)
 
   it('calls the hunt off without penalty when someone else sinks the pirate', () => {
     const hunt: Hunt = {

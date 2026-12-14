@@ -1,3 +1,5 @@
+import { LICENCE_PRICE } from '../data/licences.ts'
+import type { LicenceError } from '../engine/licences.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import type { DepotError } from '../engine/depot.ts'
 import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
@@ -49,6 +51,7 @@ import {
   type AtSeaError,
   buyGoods,
   buyGoodsToStore,
+  buyLicenceHere,
   sellGoodsFromStore,
   type DepotOutcome,
   buyWorkshopHere,
@@ -157,6 +160,12 @@ import {
 } from './format.ts'
 
 export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string }
+
+const LICENCE_ERROR_TEXT: Record<LicenceError | AtSeaError, string> = {
+  'not-colony': 'Ліцензію видають лише в іспанських колоніях.',
+  'not-enough-gold': `Ліцензія коштує ${LICENCE_PRICE} дукатів, а в гаманці менше.`,
+  'at-sea': 'Ліцензію купують у порту.',
+}
 
 const TRADE_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',
@@ -767,6 +776,19 @@ export const useGame = (initial: GameState) => {
     )
   }
 
+  const buyLicence = () => {
+    const outcome = buyLicenceHere(game)
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: LICENCE_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state, 'Ліцензія: купівля')
+    setNotice({
+      tone: 'info',
+      text: `Ліцензія губернатора за ${formatDucats(LICENCE_PRICE)}: торгуєш в іспанських колоніях до дня ${outcome.state.licenceUntil}.`,
+    })
+  }
+
   const collectRent = () => {
     const outcome = collectRentHere(game)
     if (!outcome.ok) return
@@ -1360,6 +1382,7 @@ export const useGame = (initial: GameState) => {
     buyHouse,
     buyManor,
     collectRent,
+    buyLicence,
     hearRumour: hearRumourAbout,
     boardPassengers,
     takeErrand,
