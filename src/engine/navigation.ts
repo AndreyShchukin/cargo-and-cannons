@@ -230,6 +230,62 @@ const WORLD_GREED = 1.3
 /** World cells are coarse: a point snaps to open water no further than this many of them. */
 const WORLD_SNAP = 3
 
+/**
+ * A port on Europe's fine grid may sit far up a strait the world grid is too
+ * coarse to show (Istanbul behind the Dardanelles): it joins the world's
+ * water this many cells away, and the fine grid sails the stretch between.
+ */
+const EUROPE_SNAP = 16
+
+/** Which body of water each cell belongs to: cells with the same label connect by sea. */
+const basins = new WeakMap<SeaGrid, Int32Array>()
+
+const basinsOf = (grid: SeaGrid): Int32Array => {
+  const known = basins.get(grid)
+  if (known) return known
+  const label = new Int32Array(grid.water.length).fill(-1)
+  let next = 0
+  for (let first = 0; first < label.length; first++) {
+    if (!grid.water[first] || label[first] !== -1) continue
+    label[first] = next
+    const queue = [first]
+    while (queue.length > 0) {
+      const cell = queue.pop() ?? first
+      for (const near of neighbourCells(grid, cell)) {
+        if (!grid.water[near] || label[near] !== -1) continue
+        label[near] = next
+        queue.push(near)
+      }
+    }
+    next++
+  }
+  basins.set(grid, label)
+  return label
+}
+
+/** World cells to start and end a voyage at, in one body of water. */
+const worldEnds = (
+  europe: SeaGrid,
+  world: SeaGrid,
+  from: GeoPoint,
+  to: GeoPoint,
+): { start: number; goal: number } | undefined => {
+  const basin = basinsOf(world)
+  const sameBasinAs = (cell: number | undefined) => (other: number) =>
+    cell !== undefined && basin[other] === basin[cell]
+  let start = nearestWaterCell(world, from, WORLD_SNAP)
+  let goal = nearestWaterCell(world, to, WORLD_SNAP)
+  if (start !== undefined && goal !== undefined && basin[start] === basin[goal]) return { start, goal }
+  const isFineHarbour = (point: GeoPoint) => nearestWaterCell(europe, point) !== undefined
+  if (goal !== undefined && isFineHarbour(from))
+    start = nearestWaterCell(world, from, EUROPE_SNAP, sameBasinAs(goal))
+  else if (start !== undefined && isFineHarbour(to))
+    goal = nearestWaterCell(world, to, EUROPE_SNAP, sameBasinAs(start))
+  return start === undefined || goal === undefined || basin[start] !== basin[goal]
+    ? undefined
+    : { start, goal }
+}
+
 /** A world cell hands over to Europe's fine grid only this many degrees inside its edge. */
 const HANDOVER_MARGIN = 1
 
@@ -264,9 +320,9 @@ const searchWorldPath = (from: GeoPoint, to: GeoPoint): SeaPath | undefined => {
     if (european) return european
   }
   const world = worldSeaGrid()
-  const start = nearestWaterCell(world, from, WORLD_SNAP)
-  const goal = nearestWaterCell(world, to, WORLD_SNAP)
-  if (start === undefined || goal === undefined) return undefined
+  const ends = worldEnds(europe, world, from, to)
+  if (!ends) return undefined
+  const { start, goal } = ends
   const cells = searchCells(world, start, goal, WORLD_GREED)
   if (!cells) return undefined
 

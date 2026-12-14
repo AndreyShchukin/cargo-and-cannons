@@ -24,6 +24,10 @@ export const HOUSE_PRICES = {
   lubeck: 1500,
   bergen: 1000,
   istanbul: 1600,
+  angra: 1000,
+  ribeiraGrande: 800,
+  elmina: 600,
+  arkhangelsk: 1000,
 } as const satisfies Record<PortId, number>
 
 /** Days of rent that pay a house back. */
@@ -56,6 +60,10 @@ export const MANORS = {
   lubeck: { name: 'Солеварня', good: 'salt' },
   bergen: { name: 'Рибальська артіль', good: 'fish' },
   istanbul: { name: 'Мисливські угіддя', good: 'furs' },
+  angra: { name: 'Хутір', good: 'grain' },
+  ribeiraGrande: { name: 'Солеварня', good: 'salt' },
+  elmina: { name: 'Факторія', good: 'ivory' },
+  arkhangelsk: { name: 'Мисливська артіль', good: 'furs' },
 } as const satisfies Record<PortId, Manor>
 
 export const MANOR_PRICE = 8000

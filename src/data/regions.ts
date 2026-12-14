@@ -32,11 +32,13 @@ export const regionHops = (from: RegionId, to: RegionId): number => HOPS[from][t
 
 /**
  * How far a good is from its home region, in hops (index): further away the
- * market keeps less of it and pays more. A producer at home and a buyer three
- * hops away differ about 8 times in price; within one region, about 3 times.
+ * market keeps less of it and pays more. A producer at home and a buyer one
+ * hop away differ about 6 times in price, three hops away about 12 times;
+ * within one region, about 3 times. Tuned with sim/circuits.sim.ts so a round
+ * trip to the Atlantic pays within ±20% a day of the best European one.
  */
-export const FAR_STOCK = [1, 0.8, 0.65, 0.5] as const
-export const FAR_PRICE = [1, 1.25, 1.5, 1.75] as const
+export const FAR_STOCK = [1, 0.7, 0.55, 0.45] as const
+export const FAR_PRICE = [1, 1.5, 1.9, 2.3] as const
 
 export const farStock = (hops: number): number => FAR_STOCK[Math.min(hops, FAR_STOCK.length - 1)] ?? 1
 export const farPrice = (hops: number): number => FAR_PRICE[Math.min(hops, FAR_PRICE.length - 1)] ?? 1

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { GOOD_IDS } from '../src/data/goods.ts'
+import { GOOD_IDS, GOODS } from '../src/data/goods.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
-import { PORT_IDS, tradedGoods } from '../src/data/ports.ts'
+import { PORT_IDS, PORTS, tradedGoods } from '../src/data/ports.ts'
 import { SHIP_TYPE_IDS, SHIP_TYPES } from '../src/data/ships.ts'
 import { sicknessChance, stormChance } from '../src/engine/events.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
@@ -28,8 +28,12 @@ describe('the open ocean', () => {
   })
 
   it('is crossed by no passage between the European ports, so their trade stays as it was', () => {
-    for (const from of PORT_IDS) {
-      for (const to of PORT_IDS) {
+    // Arkhangelsk's way round the North Cape is open ocean, as it was for the Muscovy Company.
+    const european = PORT_IDS.filter(
+      (portId) => PORTS[portId].region === 'europe' && portId !== 'arkhangelsk',
+    )
+    for (const from of european) {
+      for (const to of european) {
         if (from >= to) continue
         const path = findSeaPath(PORT_POSITIONS[from], PORT_POSITIONS[to])
         expect(path, `${from} → ${to}`).toBeDefined()
@@ -69,6 +73,14 @@ describe('scurvy on long passages', () => {
 
 describe('the goods each market deals in', () => {
   it('are all the old goods in every European port', () => {
-    for (const portId of PORT_IDS) expect(tradedGoods(portId)).toEqual([...GOOD_IDS])
+    const european = GOOD_IDS.filter((goodId) => GOODS[goodId].home === 'europe')
+    for (const portId of PORT_IDS.filter((port) => PORTS[port].region === 'europe'))
+      expect(tradedGoods(portId)).toEqual(expect.arrayContaining(european))
+  })
+
+  it('show far goods only where they are made or wanted', () => {
+    expect(tradedGoods('lisbon')).toContain('ivory')
+    expect(tradedGoods('genoa')).not.toContain('ivory')
+    expect(tradedGoods('elmina')).toEqual(['cloth', 'brandy', 'ivory'])
   })
 })

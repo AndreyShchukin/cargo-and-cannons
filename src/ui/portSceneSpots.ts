@@ -1,4 +1,4 @@
-import type { PortId } from '../data/ports.ts'
+import type { PaintedPortId } from './sceneStandIns.ts'
 import type { PlaceId } from './PortScene.tsx'
 
 /** The scene pictures are drawn on this stage, in pixels. */
@@ -131,7 +131,7 @@ export const SCENE_SPOTS = {
     shipyard: { x: 864, y: 174, w: 248, h: 296 },
     harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
   },
-} as const satisfies Record<PortId, Record<PlaceId, SceneSpot>>
+} as const satisfies Record<PaintedPortId, Record<PlaceId, SceneSpot>>
 
 const SHIP_GROUP = '<g class="pa-b pa-b-harbour">'
 

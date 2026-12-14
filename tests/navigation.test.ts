@@ -41,9 +41,13 @@ describe('sea grid', () => {
     expect(isAtSea(grid, { lat: 55, lon: 17 })).toBe(true) // Baltic
   })
 
-  it('finds open water next to every port', () => {
+  it('finds open water next to every port, on the fine grid or the world one', () => {
     for (const portId of PORT_IDS) {
-      expect(nearestWaterCell(seaGrid(), PORT_POSITIONS[portId])).toBeDefined()
+      // Ports past Europe's fine grid (or, like Arkhangelsk, on water it leaves out) use the world's.
+      const position = PORT_POSITIONS[portId]
+      expect(
+        nearestWaterCell(seaGrid(), position) ?? nearestWaterCell(worldSeaGrid(), position, 3),
+      ).toBeDefined()
     }
   })
 })

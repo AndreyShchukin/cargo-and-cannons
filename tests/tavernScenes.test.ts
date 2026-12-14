@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PORTS, type PortId } from '../src/data/ports.ts'
+import { artPortOf } from '../src/ui/sceneStandIns.ts'
 import {
   CORNER_IDS,
   CORNER_SPOTS,
@@ -15,7 +16,7 @@ const ART = import.meta.glob<string>('../src/ui/tavernScenes/*.svg', {
   import: 'default',
   eager: true,
 })
-const artOf = (portId: PortId) => ART[`../src/ui/tavernScenes/${portId}.svg`] ?? ''
+const artOf = (portId: PortId) => ART[`../src/ui/tavernScenes/${artPortOf(portId)}.svg`] ?? ''
 
 describe('tavern halls', () => {
   it.each(PORT_IDS)('%s has a hall with every corner drawn and nothing that runs', (portId) => {

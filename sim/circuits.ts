@@ -7,8 +7,8 @@
  * The owner's rule: in every region the best circuit pays within ±20% a day of
  * the best European one for the same ship, and no region pays much more.
  */
-import { GOOD_IDS, type GoodId } from '../src/data/goods.ts'
-import { PORTS, PORT_IDS, pricingAt, targetStock, type PortId } from '../src/data/ports.ts'
+import type { GoodId } from '../src/data/goods.ts'
+import { PORTS, PORT_IDS, pricingAt, targetStock, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { SAILOR_WAGE } from '../src/data/crew.ts'
 import { DAILY_UPKEEP_SHARE, FULL_REPAIR_SHARE, SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
 import {
@@ -70,7 +70,7 @@ export const bestCargo = (
     let best: GoodId | undefined
     let bestGain = 0
     let bestCost = 0
-    for (const goodId of GOOD_IDS) {
+    for (const goodId of tradedGoods(from)) {
       const k = bought[goodId] ?? 0
       const stock = targetStock(from, goodId) - k - LOT
       if (stock < 1) continue
@@ -132,12 +132,17 @@ export const regionKey = (ports: readonly PortId[]): string =>
 
 /**
  * Best circuit of 2 to `maxLegs` ports for each region key (the set of regions
- * it calls at), out of the given legs. A leg longer than the stores is skipped.
+ * it calls at, or any other `keysOf`), out of the given legs. A leg longer than
+ * the stores is skipped.
  */
 export const bestCircuits = (
   legs: readonly Leg[],
   dailyCost: number,
-  { maxLegs = 4, storeDays = STORE_DAYS_FOR_FULL_CREW } = {},
+  {
+    maxLegs = 4,
+    storeDays = STORE_DAYS_FOR_FULL_CREW,
+    keysOf = (ports: readonly PortId[]): readonly string[] => [regionKey(ports)],
+  } = {},
 ): Map<string, Circuit> => {
   const from = new Map<PortId, Leg[]>()
   for (const leg of legs) if (leg.days <= storeDays) from.set(leg.from, [...(from.get(leg.from) ?? []), leg])
@@ -150,8 +155,8 @@ export const bestCircuits = (
       const days = route.reduce((sum, leg) => sum + leg.days, 0)
       const net = route.reduce((sum, leg) => sum + leg.profit - leg.risk, 0) - dailyCost * days
       const ports = route.map((leg) => leg.from)
-      const key = regionKey(ports)
-      if ((best.get(key)?.perDay ?? -Infinity) < net / days) best.set(key, { ports, days, perDay: net / days })
+      for (const key of keysOf(ports))
+        if ((best.get(key)?.perDay ?? -Infinity) < net / days) best.set(key, { ports, days, perDay: net / days })
       return
     }
     if (route.length === maxLegs) return

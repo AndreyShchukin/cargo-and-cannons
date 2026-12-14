@@ -1,5 +1,5 @@
 import { LAND_PATH } from '../src/data/coastline.ts'
-import { SEA_CHANNELS } from '../src/data/seaChannels.ts'
+import { SEA_CHANNELS, WORLD_CHANNELS } from '../src/data/seaChannels.ts'
 import { project, type MapPoint } from '../src/ui/map/projection.ts'
 
 const coastRings: MapPoint[][] = LAND_PATH.split('Z')
@@ -43,6 +43,6 @@ export const samples = (path: readonly MapPoint[]): MapPoint[] =>
 const CHANNEL_RADIUS = 3
 
 export const inCarvedChannel = (p: MapPoint): boolean =>
-  Object.values(SEA_CHANNELS).some((line) =>
+  [...Object.values(SEA_CHANNELS), ...Object.values(WORLD_CHANNELS)].some((line) =>
     samples(line.map(project)).some((c) => Math.hypot(p.x - c.x, p.y - c.y) < CHANNEL_RADIUS),
   )

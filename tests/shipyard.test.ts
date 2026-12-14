@@ -47,7 +47,8 @@ describe('the yards', () => {
   it('stock only their own country’s ships and restock in time', () => {
     const rng = createRng(4)
     let yards = createYards(1, rng)
-    for (const portId of PORT_IDS) {
+    // Ribeira Grande and Elmina only mend ships: they build none to sell.
+    for (const portId of PORT_IDS.filter((port) => SHIPYARD_TYPES[port].length > 0)) {
       const yard = yards[portId]
       expect(yard.stock.length).toBeGreaterThan(0)
       for (const type of yard.stock) expect(SHIPYARD_TYPES[portId]).toContain(type)

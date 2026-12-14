@@ -3,9 +3,9 @@ import { GOOD_IDS, GOODS } from '../src/data/goods.ts'
 import { PORT_IDS, PORTS, goodRole, targetStock } from '../src/data/ports.ts'
 
 describe('data', () => {
-  it('has 14 ports, 9 raw goods and 2 crafted goods', () => {
-    expect(PORT_IDS).toHaveLength(14)
-    expect(GOOD_IDS.filter((id) => GOODS[id].kind === 'raw')).toHaveLength(9)
+  it('has 18 ports, 10 raw goods and 2 crafted goods', () => {
+    expect(PORT_IDS).toHaveLength(18)
+    expect(GOOD_IDS.filter((id) => GOODS[id].kind === 'raw')).toHaveLength(10)
     expect(GOOD_IDS.filter((id) => GOODS[id].kind === 'crafted')).toHaveLength(2)
   })
 

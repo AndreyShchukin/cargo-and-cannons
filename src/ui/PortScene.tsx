@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { QuayPeople } from './QuayPeople.tsx'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
+import { artPortOf } from './sceneStandIns.ts'
 import { SCENE_HEIGHT, SCENE_SPOTS, SCENE_WIDTH, shipOf, type SceneSpot } from './portSceneSpots.ts'
 
 /** The places a captain can walk to from the quay. */
@@ -53,7 +54,7 @@ const usePortArt = (portId: PortId): string | undefined => {
   const [fetched, setFetched] = useState<{ portId: PortId; svg: string } | undefined>(undefined)
   useEffect(() => {
     if (loadedScenes.has(portId)) return
-    const load = sceneLoaders[`./portScenes/${portId}.svg`]
+    const load = sceneLoaders[`./portScenes/${artPortOf(portId)}.svg`]
     if (!load) return
     let isLive = true
     void load().then((svg) => {
@@ -113,7 +114,7 @@ export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
           <Spot
             key={place}
             place={place}
-            spot={SCENE_SPOTS[portId][place]}
+            spot={SCENE_SPOTS[artPortOf(portId)][place]}
             info={places[place]}
             ribbonZoom={hasRibbons ? ribbonZoom : undefined}
             onPick={onPick}

@@ -16,6 +16,10 @@ export const PORT_IDS = [
   'lubeck',
   'bergen',
   'istanbul',
+  'angra',
+  'ribeiraGrande',
+  'elmina',
+  'arkhangelsk',
 ] as const
 
 export type PortId = (typeof PORT_IDS)[number]
@@ -38,7 +42,7 @@ export const PORTS = {
     name: 'Лісабон',
     region: 'europe',
     produces: ['wine'],
-    consumes: ['spices', 'sugar', 'fish'],
+    consumes: ['spices', 'sugar', 'fish', 'ivory'],
   },
   antwerp: {
     id: 'antwerp',
@@ -140,6 +144,40 @@ export const PORTS = {
     produces: ['furs'],
     consumes: ['grain', 'wood', 'sugar'],
   },
+  // Terceira in the Azores: where the treasure fleets and the India carracks
+  // took on water and bread on the way home.
+  angra: {
+    id: 'angra',
+    name: 'Ангра',
+    region: 'atlantic',
+    produces: ['grain'],
+    consumes: ['wine', 'cloth'],
+  },
+  // Santiago in the Cape Verde islands: salt pans, water and meat before the equator.
+  ribeiraGrande: {
+    id: 'ribeiraGrande',
+    name: 'Рібейра-Гранде',
+    region: 'atlantic',
+    produces: ['salt'],
+    consumes: ['wine', 'grain', 'cloth'],
+  },
+  // São Jorge da Mina on the Gold Coast: tusks traded for cloth and spirits.
+  elmina: {
+    id: 'elmina',
+    name: 'Ельміна',
+    region: 'atlantic',
+    produces: ['ivory'],
+    consumes: ['cloth', 'brandy'],
+  },
+  // Muscovy's one sea gate since 1584, on the White Sea: sable and timber
+  // for English and Dutch cloth, wine and salt. Its goods are European ones.
+  arkhangelsk: {
+    id: 'arkhangelsk',
+    name: 'Архангельськ',
+    region: 'europe',
+    produces: ['furs', 'wood'],
+    consumes: ['cloth', 'wine', 'salt'],
+  },
 } as const satisfies Record<PortId, Port>
 
 /**
@@ -155,6 +193,8 @@ export const BIG_MARKETS: readonly PortId[] = [
   'genoa',
   'istanbul',
   'alexandria',
+  // The summer fair at Arkhangelsk drew whole Dutch and English fleets for Muscovy's furs.
+  'arkhangelsk',
 ]
 
 /** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
@@ -225,6 +265,10 @@ export const PORT_FROM = {
   lubeck: 'з Любека',
   bergen: 'з Бергена',
   istanbul: 'зі Стамбула',
+  angra: 'з Ангри',
+  ribeiraGrande: 'з Рібейра-Гранде',
+  elmina: 'з Ельміни',
+  arkhangelsk: 'з Архангельська',
 } as const satisfies Record<PortId, string>
 
 /** «до Генуї»: where travellers are bound. */

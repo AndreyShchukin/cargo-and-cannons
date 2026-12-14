@@ -139,11 +139,13 @@ export const isAtSea = (grid: SeaGrid, point: GeoPoint): boolean =>
 /**
  * The nearest open-water cell to a point, searching outwards ring by ring
  * up to `maxSteps` cells. Ports and clicks near the shore snap to it.
+ * `accept` can rule cells out, such as water cut off from the voyage's goal.
  */
 export const nearestWaterCell = (
   grid: SeaGrid,
   point: GeoPoint,
   maxSteps = 6,
+  accept: (cell: number) => boolean = () => true,
 ): number | undefined => {
   const col = Math.floor((point.lon - grid.west) / grid.cellDegrees)
   const row = Math.floor((point.lat - grid.south) / grid.cellDegrees)
@@ -157,7 +159,7 @@ export const nearestWaterCell = (
         const r = row + dr
         if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows) continue
         const cell = r * grid.cols + c
-        if (!grid.water[cell]) continue
+        if (!grid.water[cell] || !accept(cell)) continue
         const centre = cellCentre(grid, cell)
         const d = Math.hypot(centre.lat - point.lat, centre.lon - point.lon)
         if (d < bestDistance) {

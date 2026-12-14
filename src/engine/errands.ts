@@ -170,7 +170,11 @@ export const errandIn = (
     return { kind: 'hunt', id, from: portId, target, reward, dueDay: day + HUNT_DAYS }
   }
   if (roll < 1 / 2) {
-    const goodId = pick(PORTS[portId].consumes, random) ?? 'grain'
+    // Only goods some port keeps a whole lot of: a lot of ivory cannot be had anywhere yet.
+  const wanted = PORTS[portId].consumes.filter(
+    (good) => nearestSource(portId, good, CONTRACT_UNITS.min) !== undefined,
+  )
+  const goodId = pick(wanted, random) ?? 'grain'
     const quantity = between(10, 25, random)
     const reward = Math.round(quantity * GOODS[goodId].basePrice * SUPPLY_MARKUP * bonus)
     return { kind: 'supply', id, from: portId, goodId, quantity, reward, dueDay: day + SUPPLY_DAYS }
@@ -230,7 +234,11 @@ export const contractIn = (
   if (!BIG_MARKETS.includes(portId)) return undefined
   const week = Math.floor(day / CONTRACT_WEEK)
   const random = createRng(week * 7919 + PORT_IDS.indexOf(portId) * 104_729 + 11)
-  const goodId = pick(PORTS[portId].consumes, random)
+  // Only goods some port keeps a whole lot of: no port has a lot of ivory to spare.
+  const wanted = PORTS[portId].consumes.filter(
+    (good) => nearestSource(portId, good, CONTRACT_UNITS.min) !== undefined,
+  )
+  const goodId = pick(wanted, random)
   if (!goodId) return undefined
   const value = CONTRACT_VALUE.min + random() * (CONTRACT_VALUE.max - CONTRACT_VALUE.min)
   const { min, max, step } = CONTRACT_UNITS

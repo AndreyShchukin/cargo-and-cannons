@@ -42,6 +42,10 @@ export const SAILOR_POOL = {
   lubeck: 25,
   bergen: 15,
   istanbul: 30,
+  angra: 15,
+  ribeiraGrande: 10,
+  elmina: 8,
+  arkhangelsk: 15,
 } as const satisfies Record<PortId, number>
 
 export const OFFICER_ROLES = ['navigator', 'merchant'] as const
@@ -96,4 +100,8 @@ export const OFFICER_NAMES = {
   lubeck: ['Клаус Вестфаль', 'Генріх Брокес', 'Ганс Кастроп', 'Бертольд Кербер'],
   bergen: ['Ейрік Ганссен', 'Олав Педерсен', 'Кнуд Гансен', 'Торстейн Ларсен'],
   istanbul: ['Мурат Реїс', 'Хасан Челебі', 'Пірі Мехмед', 'Сінан Ага'],
+  angra: ['Гаспар Фруктуозу', 'Мануел Корте-Реал', 'Антау Мартінш', 'Бернарду Тавареш'],
+  ribeiraGrande: ['Андре Алваріш', 'Жуан Барруш', 'Дієгу Афонсу', 'Педру Кардозу'],
+  elmina: ['Жорже Мелу', 'Фернан Кабрал', 'Луїш Соареш', 'Сімау Роша'],
+  arkhangelsk: ['Федір Баженін', 'Семен Дежньов', 'Григорій Окулов', 'Тимофій Попов'],
 } as const satisfies Record<PortId, readonly string[]>

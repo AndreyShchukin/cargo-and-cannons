@@ -312,7 +312,16 @@ describe('workshops in the game', () => {
 
   it('moves goods only where the player has a warehouse', () => {
     const owner = distilleryOwner()
-    const inLisbon = sailed(owner, 'lisbon')
+    // Signed on and victualled afresh: hands or food lost on the way to Gdansk must not
+    // leave her drifting into another port.
+    const sailors = SHIP_TYPES[owner.ship.type].crew.max
+    const manned = {
+      ...owner,
+      crew: { ...owner.crew, sailors },
+      stores: { ...owner.stores, provisions: sailors * 60 },
+    }
+    const inLisbon = sailed(manned, 'lisbon')
+    expect(inLisbon.location).toEqual(toPort('lisbon'))
     expect(storeGoodsHere(inLisbon, 'grain', 1)).toEqual({ ok: false, error: 'no-warehouse' })
   })
 

@@ -36,6 +36,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   19: (old) => ({ ...old, wrecks: [] }),
   /** Version 21 deepened the great markets: their stocks grow to match, so prices stay put. */
   20: (old) => withDeeperMarkets(old),
+  /** Version 22 opened the Atlantic (Angra, Ribeira Grande, Elmina) and Arkhangelsk, and brought ivory. */
+  21: (old) => withNewPortsAndGoods(old, { deepened: true }),
 }
 
 /** A port's stocks scaled by `times` its market depth, leaving anything odd alone. */
@@ -99,11 +101,17 @@ const fillEach = (fresh: Table, old: unknown): Table => {
   return Object.fromEntries([...keys].map((key) => [key, fillIn(tableOf(fresh[key]), before[key])]))
 }
 
-const withNewPortsAndGoods = (old: Table): Table => {
+/**
+ * New ports and goods filled in from a fresh world, everything old kept. Before
+ * version 21 the great markets were shallow, so fresh stocks are made so too.
+ */
+const withNewPortsAndGoods = (old: Table, { deepened = false } = {}): Table => {
   const fresh = createGame(1) as unknown as Table
-  // Markets as version 15 had them: the deepening for version 21 comes later.
   const freshMarket = Object.fromEntries(
-    Object.entries(tableOf(fresh.market)).map(([port, stocks]) => [port, shallow(port, stocks)]),
+    Object.entries(tableOf(fresh.market)).map(([port, stocks]) => [
+      port,
+      deepened ? tableOf(stocks) : shallow(port, stocks),
+    ]),
   )
   const freshCargo = tableOf(tableOf(fresh.player).cargo)
   const player = tableOf(old.player)
@@ -114,6 +122,7 @@ const withNewPortsAndGoods = (old: Table): Table => {
     ...old,
     market: fillEach(freshMarket, old.market),
     yards: fillIn(tableOf(fresh.yards), old.yards),
+    ...(old.towns === undefined ? {} : { towns: fillIn(tableOf(fresh.towns), old.towns) }),
     player: { ...player, cargo: fillIn(freshCargo, player.cargo) },
     estate: {
       ...estate,

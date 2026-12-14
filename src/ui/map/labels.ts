@@ -57,6 +57,10 @@ const PORT_LABEL_SIDE = {
   lubeck: 'right',
   bergen: 'right',
   istanbul: 'right',
+  angra: 'right',
+  ribeiraGrande: 'right',
+  elmina: 'right',
+  arkhangelsk: 'right',
 } as const satisfies Record<PortId, 'left' | 'right'>
 
 /** Which side a port's name sits on, for the ship in harbour to turn its stern that way. */

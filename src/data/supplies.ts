@@ -12,14 +12,21 @@ export const RATIONS_PER_BARREL = 10
 /** Ducats for a barrel of provisions in most ports. */
 export const BARREL_PRICE = 3
 
-/** Ports of grain and fish, where provisions come cheaper. */
-export const CHEAP_FOOD_PORTS: readonly PortId[] = ['gdansk', 'bergen', 'lubeck']
+/** Ports of grain and fish, where provisions come cheaper; the Azores baked bread for the fleets. */
+export const CHEAP_FOOD_PORTS: readonly PortId[] = ['gdansk', 'bergen', 'lubeck', 'angra']
 
 /** Ducats for a barrel in those ports. */
 export const CHEAP_BARREL_PRICE = 2
 
-/** The store room holds this many days of food for the ship's largest crew. */
+/** "Top up" buys this many days of food for the ship's largest crew. */
 export const STORE_DAYS_FOR_FULL_CREW = 40
+
+/** An ocean-going ship's store room holds this many days, for the long passages; a coastal one only the usual. */
+export const OCEAN_STORE_DAYS = 120
+
+/** Days of food for her largest crew that the ship's store room holds. */
+export const storeDaysOf = (type: ShipTypeId): number =>
+  SHIP_TYPES[type].oceanGoing ? OCEAN_STORE_DAYS : STORE_DAYS_FOR_FULL_CREW
 
 /** A new captain, and a save from before the stores, sails with this many days of food. */
 export const STARTING_FOOD_DAYS = 30
@@ -35,6 +42,10 @@ export const HUNGER_LOSS_SHARE = 0.1
 
 /** Barrels of provisions the ship's store room holds. */
 export const barrelCapacity = (type: ShipTypeId): number =>
+  (SHIP_TYPES[type].crew.max * storeDaysOf(type)) / RATIONS_PER_BARREL
+
+/** Barrels "top up" fills to: the usual days of food, however big the store room. */
+export const usualBarrels = (type: ShipTypeId): number =>
   (SHIP_TYPES[type].crew.max * STORE_DAYS_FOR_FULL_CREW) / RATIONS_PER_BARREL
 
 /** Ducats for one barrel in this port. */

@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { Ribbon } from './PortScene.tsx'
+import { artPortOf } from './sceneStandIns.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
 import { CORNER_SPOTS, TAVERN_HEIGHT, TAVERN_WIDTH, type CornerId } from './tavernLooks.ts'
 
@@ -18,7 +19,7 @@ const useTavernArt = (portId: PortId): string | undefined => {
   const [fetched, setFetched] = useState<{ portId: PortId; svg: string } | undefined>(undefined)
   useEffect(() => {
     if (loadedHalls.has(portId)) return
-    const load = hallLoaders[`./tavernScenes/${portId}.svg`]
+    const load = hallLoaders[`./tavernScenes/${artPortOf(portId)}.svg`]
     if (!load) return
     let isLive = true
     void load().then((svg) => {

@@ -90,7 +90,7 @@ import {
 } from '../engine/passengers.ts'
 import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import type { GoodId } from '../data/goods.ts'
-import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import { cleanName, DEFAULT_CAPTAIN, type Captain } from '../data/captain.ts'
 import { hasBank } from '../data/bank.ts'
 import {
@@ -245,7 +245,7 @@ import {
   affordableBarrels,
   atLeastFood,
   affordableChests,
-  barrelsToFill,
+  barrelsToTopUp,
   buyCharges,
   buyMedicine,
   buyProvisions,
@@ -273,7 +273,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 21
+export const GAME_STATE_VERSION = 22
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -475,8 +475,10 @@ export type DayOutcome = {
 /** What the player chooses before the first voyage; anything left out takes the default. */
 export type GameSetup = { captainName?: string; shipName?: string; startPort?: PortId }
 
-/** Ports a new game can start in: every port on the map. */
-export const START_PORTS: readonly PortId[] = PORT_IDS
+/** Ports a new game can start in: every European one; the far ports are reached by sea. */
+export const START_PORTS: readonly PortId[] = PORT_IDS.filter(
+  (portId) => PORTS[portId].region === 'europe' && portId !== 'arkhangelsk',
+)
 
 const captainFrom = (setup: GameSetup): Captain => ({
   name: cleanName(setup.captainName ?? '') || DEFAULT_CAPTAIN.name,
@@ -1510,7 +1512,7 @@ export const fillCost = (order: FillOrder, portId: PortId): number =>
 export const isStoreFull = (state: GameState): boolean => {
   const { stores, ship } = state
   return (
-    barrelsToFill(stores, ship.type) === 0 &&
+    barrelsToTopUp(stores, ship.type) === 0 &&
     chestsToFill(stores, ship.type) === 0 &&
     chargesToFill(stores, ship.type, ship.cannons) === 0
   )
