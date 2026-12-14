@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { OFFICER_ROLES, type OfficerRole } from '../../data/crew.ts'
 import type { GameState } from '../../state/game.ts'
-import { SAIL_SPEEDS, type SailSpeed } from '../useGame.ts'
+import { OCEAN_SPEED, type SailSpeed } from '../useGame.ts'
 import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { DayClock } from './DayClock.tsx'
 import {
@@ -68,6 +68,8 @@ export type Clock = {
   isPaused: boolean
   togglePause: () => void
   speed: SailSpeed
+  /** Speeds open here: ×8 only on the open ocean. */
+  speeds: readonly SailSpeed[]
   setSpeed: (speed: SailSpeed) => void
 }
 
@@ -442,8 +444,15 @@ const HourglassIcon = () => (
 const TIME_BUTTON =
   'flex h-8 min-w-8 items-center justify-center rounded border border-amber-900/40 px-1.5 text-sm leading-none text-stone-800 hover:bg-amber-900/10'
 
-const nextSpeed = (speed: SailSpeed): SailSpeed =>
-  SAIL_SPEEDS[(SAIL_SPEEDS.indexOf(speed) + 1) % SAIL_SPEEDS.length] ?? 1
+const nextSpeed = (speed: SailSpeed, speeds: readonly SailSpeed[]): SailSpeed =>
+  speeds[(speeds.indexOf(speed) + 1) % speeds.length] ?? 1
+
+const speedNote = (speeds: readonly SailSpeed[]): string => {
+  const list = speeds.map((speed) => `×${speed}`).join(', ')
+  return speeds.includes(OCEAN_SPEED)
+    ? `Натисни, щоб змінити: ${list}. ×${OCEAN_SPEED} лише у відкритому океані.`
+    : `Натисни, щоб змінити: ${list}. У відкритому океані буде ще ×${OCEAN_SPEED}.`
+}
 
 /** Pause and the speed of days, small enough to sit beside the date on a phone. */
 const TimeControls = ({ clock, hintFor }: { clock: Clock; hintFor: HintFor }) => (
@@ -459,11 +468,11 @@ const TimeControls = ({ clock, hintFor }: { clock: Clock; hintFor: HintFor }) =>
     </button>
     <button
       type="button"
-      onClick={() => clock.setSpeed(nextSpeed(clock.speed))}
+      onClick={() => clock.setSpeed(nextSpeed(clock.speed, clock.speeds))}
       {...hintFor({
         title: `Швидкість часу ×${clock.speed}`,
         rows: [],
-        note: `Натисни, щоб змінити: ${SAIL_SPEEDS.map((speed) => `×${speed}`).join(', ')}`,
+        note: speedNote(clock.speeds),
       })}
       className={`${TIME_BUTTON} font-sans tabular-nums`}
     >

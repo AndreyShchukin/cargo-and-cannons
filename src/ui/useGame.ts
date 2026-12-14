@@ -1,3 +1,4 @@
+import { isOpenOcean } from '../engine/openSea.ts'
 import { isBeyondSailingWaters } from '../engine/seaGrid.ts'
 import type { DepotError } from '../engine/depot.ts'
 import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
@@ -506,8 +507,16 @@ const CHASE_END_TEXT = {
   gone: 'Здобичі більше немає: її пустили на дно інші. Погоню скінчено.',
 } as const satisfies Record<ChaseEnd, string>
 
-export const SAIL_SPEEDS = [1, 2, 4] as const
+export const SAIL_SPEEDS = [1, 2, 4, 8] as const
 export type SailSpeed = (typeof SAIL_SPEEDS)[number]
+
+/** The fastest speed, kept for the open ocean: near any coast the days run at most this fast. */
+export const OCEAN_SPEED = 8
+export const COASTAL_TOP_SPEED = 4
+
+/** Speeds the player may pick: the ocean one only far out at sea. */
+export const speedsFor = (isOpenOcean: boolean): readonly SailSpeed[] =>
+  isOpenOcean ? SAIL_SPEEDS : SAIL_SPEEDS.filter((speed) => speed !== OCEAN_SPEED)
 
 /** A click on the world map past the waters ships sail for now. */
 export const FAR_WATERS_TEXT =
@@ -1189,6 +1198,9 @@ export const useGame = (initial: GameState) => {
 
   /** Time passes only under way: in port and at anchor the world waits for the player. */
   const isUnderWay = game.voyage !== undefined
+  const isFarOut = game.location.kind === 'sea' && isOpenOcean(game.location.at)
+  /** Back near a coast the ocean speed drops to the coastal top, and returns once out again. */
+  const pace: SailSpeed = speed === OCEAN_SPEED && !isFarOut ? COASTAL_TOP_SPEED : speed
   const dayFraction = useSeaClock(
     isUnderWay &&
       !isPaused &&
@@ -1198,7 +1210,7 @@ export const useGame = (initial: GameState) => {
       !game.encounter &&
       errandReports.length === 0 &&
       levelsGained === 0,
-    MS_PER_DAY / speed,
+    MS_PER_DAY / pace,
     sailOneDay,
     NO_RESET,
     arrivalFraction(game),
@@ -1373,7 +1385,8 @@ export const useGame = (initial: GameState) => {
     dismissLevelUp: () => setLevelsGained(0),
     sea: {
       dayFraction,
-      speed,
+      speed: pace,
+      speeds: speedsFor(isFarOut),
       setSpeed,
       isPaused,
       togglePause: () => setPaused((paused) => !paused),

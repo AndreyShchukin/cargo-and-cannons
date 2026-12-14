@@ -15,6 +15,8 @@ import {
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
 import { FAR_WATERS_TEXT, placeName } from '../useGame.ts'
 import { isBeyondSailingWaters } from '../../engine/seaGrid.ts'
+import { openOceanMiles } from '../../engine/openSea.ts'
+import { COASTAL_SHIP_OCEAN_STORMS } from '../../data/events.ts'
 import { GAIN_TEXT, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 
 type VoyagePanelProps = {
@@ -48,6 +50,7 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
             {formatDays(plan.days)} у морі, {formatAmount(plan.path.distance)} миль
           </p>
           <FoodWarning game={game} days={plan.days} />
+          <OceanWarning game={game} plan={plan} />
           <button type="button" onClick={() => onSail(target)} className={SEAL_BUTTON}>
             Відплисти
           </button>
@@ -75,6 +78,20 @@ const FoodWarning = ({ game, days }: { game: GameState; days: number }) => {
     <p className={`text-sm ${LOSS_TEXT}`}>
       Провізії лише на {formatDays(food)}. Поповни комору на пристані, інакше в морі матроси почнуть
       гинути від голоду.
+    </p>
+  )
+}
+
+/** A coastal ship bound across the open ocean: say how much rougher it will be. */
+const OceanWarning = ({ game, plan }: { game: GameState; plan: VoyagePlan }) => {
+  const ship = SHIP_TYPES[game.ship.type]
+  if (ship.oceanGoing) return null
+  const miles = openOceanMiles(plan.path)
+  if (miles === 0) return null
+  return (
+    <p className={`text-sm ${LOSS_TEXT}`}>
+      {ship.name} — прибережне судно: {formatAmount(miles)} миль шляху відкритим океаном, а шторми
+      там для неї у {String(COASTAL_SHIP_OCEAN_STORMS).replace('.', ',')} раза частіші.
     </p>
   )
 }

@@ -38,6 +38,11 @@ export type ShipType = {
   crew: { min: number; max: number }
   /** Ducats for the bare ship, without cannons. */
   price: number
+  /**
+   * Built for the open ocean. A coastal ship may cross it too, but storms
+   * out there fall on her far more often.
+   */
+  oceanGoing: boolean
 }
 
 /**
@@ -58,6 +63,7 @@ export const SHIP_TYPES = {
     gunPorts: 2,
     crew: { min: 6, max: 12 },
     price: 2500,
+    oceanGoing: false,
   },
   caravel: {
     id: 'caravel',
@@ -70,6 +76,7 @@ export const SHIP_TYPES = {
     gunPorts: 6,
     crew: { min: 12, max: 25 },
     price: 4200,
+    oceanGoing: true,
   },
   flyboat: {
     id: 'flyboat',
@@ -82,6 +89,7 @@ export const SHIP_TYPES = {
     gunPorts: 4,
     crew: { min: 8, max: 16 },
     price: 5500,
+    oceanGoing: false,
   },
   pinnace: {
     id: 'pinnace',
@@ -94,6 +102,7 @@ export const SHIP_TYPES = {
     gunPorts: 12,
     crew: { min: 25, max: 50 },
     price: 7200,
+    oceanGoing: true,
   },
   fluyt: {
     id: 'fluyt',
@@ -106,6 +115,7 @@ export const SHIP_TYPES = {
     gunPorts: 6,
     crew: { min: 12, max: 25 },
     price: 10000,
+    oceanGoing: true,
   },
   xebec: {
     id: 'xebec',
@@ -118,6 +128,7 @@ export const SHIP_TYPES = {
     gunPorts: 20,
     crew: { min: 60, max: 120 },
     price: 12000,
+    oceanGoing: false,
   },
   hulk: {
     id: 'hulk',
@@ -130,6 +141,7 @@ export const SHIP_TYPES = {
     gunPorts: 10,
     crew: { min: 20, max: 40 },
     price: 14000,
+    oceanGoing: true,
   },
   frigate: {
     id: 'frigate',
@@ -142,6 +154,7 @@ export const SHIP_TYPES = {
     gunPorts: 24,
     crew: { min: 70, max: 130 },
     price: 17000,
+    oceanGoing: true,
   },
   nava: {
     id: 'nava',
@@ -154,6 +167,7 @@ export const SHIP_TYPES = {
     gunPorts: 16,
     crew: { min: 40, max: 80 },
     price: 21000,
+    oceanGoing: true,
   },
   galleon: {
     id: 'galleon',
@@ -166,6 +180,7 @@ export const SHIP_TYPES = {
     gunPorts: 36,
     crew: { min: 110, max: 220 },
     price: 38500,
+    oceanGoing: true,
   },
   carrack: {
     id: 'carrack',
@@ -178,6 +193,7 @@ export const SHIP_TYPES = {
     gunPorts: 24,
     crew: { min: 90, max: 160 },
     price: 40500,
+    oceanGoing: true,
   },
   galleass: {
     id: 'galleass',
@@ -190,6 +206,7 @@ export const SHIP_TYPES = {
     gunPorts: 40,
     crew: { min: 220, max: 350 },
     price: 48000,
+    oceanGoing: false,
   },
 } as const satisfies Record<ShipTypeId, ShipType>
 

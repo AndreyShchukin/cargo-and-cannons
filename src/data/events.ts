@@ -6,6 +6,17 @@ export const STORM_CHANCE_NORTH = 0.05;
 /** A storm on a day anywhere else: the Mediterranean is kinder. */
 export const STORM_CHANCE_SOUTH = 0.015;
 
+/**
+ * Out on the open ocean, this far from any land, a storm is likelier anywhere.
+ * Far enough that no passage between the European ports reaches it
+ * (Madeira lies at most ~280 miles off), so only true ocean crossings count.
+ */
+export const OPEN_OCEAN_MILES = 300;
+export const STORM_CHANCE_OCEAN = 0.04;
+
+/** A coastal ship (hoy, flyboat, xebec, galleass) meets storms this many times as often on the open ocean. */
+export const COASTAL_SHIP_OCEAN_STORMS = 2.5;
+
 /** Waters north of this latitude (and west of the Black Sea) count as stormy. */
 export const STORMY_LATITUDE = 43.5;
 
@@ -49,6 +60,15 @@ export const FAIR_WIND_CHANCE = 0.05;
 export const SICKNESS_AFTER_DAYS = 10;
 export const SICKNESS_STEP = 0.01;
 export const SICKNESS_MAX_CHANCE = 0.08;
+
+/**
+ * Scurvy: after this many days without touching land, sickness grows past
+ * its usual cap by a step a day, up to an extra share. Only ocean passages
+ * last that long.
+ */
+export const SCURVY_AFTER_DAYS = 60;
+export const SCURVY_STEP = 0.005;
+export const SCURVY_MAX_EXTRA = 0.1;
 
 /** Share of the sailors who fall sick, at least and at most. */
 export const SICKNESS_SHARE = { min: 0.1, max: 0.3 } as const;

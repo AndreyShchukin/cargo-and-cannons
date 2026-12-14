@@ -1,4 +1,5 @@
-import { GOODS, type GoodId } from './goods.ts'
+import { GOOD_IDS, GOODS, type GoodId } from './goods.ts'
+import type { RegionId } from './regions.ts'
 
 export const PORT_IDS = [
   'lisbon',
@@ -25,6 +26,8 @@ export type GoodRole = 'produces' | 'consumes' | 'neutral'
 export type Port = {
   id: PortId
   name: string
+  /** The trading region the port belongs to; Madeira trades with Europe. */
+  region: RegionId
   produces: readonly GoodId[]
   consumes: readonly GoodId[]
 }
@@ -33,12 +36,14 @@ export const PORTS = {
   lisbon: {
     id: 'lisbon',
     name: 'Лісабон',
+    region: 'europe',
     produces: ['wine'],
     consumes: ['spices', 'sugar', 'fish'],
   },
   antwerp: {
     id: 'antwerp',
     name: 'Антверпен',
+    region: 'europe',
     produces: ['cloth'],
     consumes: ['wine', 'sugar', 'furs'],
   },
@@ -47,19 +52,28 @@ export const PORTS = {
   genoa: {
     id: 'genoa',
     name: 'Генуя',
+    region: 'europe',
     produces: ['cloth', 'wine'],
     consumes: ['wood', 'grain', 'spices'],
   },
   gdansk: {
     id: 'gdansk',
     name: 'Гданськ',
+    region: 'europe',
     produces: ['wood', 'grain'],
     consumes: ['wine', 'cloth'],
   },
-  madeira: { id: 'madeira', name: 'Мадейра', produces: ['sugar'], consumes: ['grain', 'cloth'] },
+  madeira: {
+    id: 'madeira',
+    name: 'Мадейра',
+    region: 'europe',
+    produces: ['sugar'],
+    consumes: ['grain', 'cloth'],
+  },
   alexandria: {
     id: 'alexandria',
     name: 'Александрія',
+    region: 'europe',
     // Red Sea pepper and the sugar cane of the Nile delta; no timber, and the
     // pashas' households wore Muscovy sable brought round through Istanbul.
     produces: ['spices', 'sugar'],
@@ -69,12 +83,14 @@ export const PORTS = {
   amsterdam: {
     id: 'amsterdam',
     name: 'Амстердам',
+    region: 'europe',
     produces: ['fish', 'cloth'],
     consumes: ['grain', 'salt', 'wood'],
   },
   london: {
     id: 'london',
     name: 'Лондон',
+    region: 'europe',
     produces: ['cloth'],
     consumes: ['wine', 'sugar', 'furs'],
   },
@@ -82,18 +98,21 @@ export const PORTS = {
   seville: {
     id: 'seville',
     name: 'Севілья',
+    region: 'europe',
     produces: ['salt', 'wine'],
     consumes: ['cloth', 'wood', 'fish'],
   },
   venice: {
     id: 'venice',
     name: 'Венеція',
+    region: 'europe',
     produces: ['salt', 'cloth'],
     consumes: ['grain', 'furs', 'fish'],
   },
   marseille: {
     id: 'marseille',
     name: 'Марсель',
+    region: 'europe',
     produces: ['wine', 'salt'],
     consumes: ['spices', 'grain'],
   },
@@ -101,6 +120,7 @@ export const PORTS = {
   lubeck: {
     id: 'lubeck',
     name: 'Любек',
+    region: 'europe',
     produces: ['salt', 'furs'],
     consumes: ['wine', 'cloth', 'spices'],
   },
@@ -108,6 +128,7 @@ export const PORTS = {
   bergen: {
     id: 'bergen',
     name: 'Берген',
+    region: 'europe',
     produces: ['fish'],
     consumes: ['grain', 'salt', 'cloth'],
   },
@@ -115,6 +136,7 @@ export const PORTS = {
   istanbul: {
     id: 'istanbul',
     name: 'Стамбул',
+    region: 'europe',
     produces: ['furs'],
     consumes: ['grain', 'wood', 'sugar'],
   },
@@ -159,6 +181,17 @@ export const targetStock = (portId: PortId, goodId: GoodId): number =>
     GOODS[goodId].referenceStock *
       TARGET_STOCK_FACTOR[goodRole(portId, goodId)] *
       marketDepth(portId),
+  )
+
+/**
+ * Goods the port's market deals in: those its region trades, and any it makes
+ * or needs. The market shows these, and whatever the captain brings in.
+ */
+export const tradedGoods = (portId: PortId): GoodId[] =>
+  GOOD_IDS.filter(
+    (goodId) =>
+      goodRole(portId, goodId) !== 'neutral' ||
+      GOODS[goodId].markets.some((region) => region === PORTS[portId].region),
   )
 
 /** «Моряки з Генуї»: each port's name after «з», for the tavern. */

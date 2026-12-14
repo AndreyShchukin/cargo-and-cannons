@@ -2,7 +2,7 @@ import type { ConvoyActions } from './ConvoyPanel.tsx'
 import { SoundToggle } from './SoundToggle.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
-import { PORTS, type PortId } from '../data/ports.ts'
+import { PORTS, tradedGoods, type PortId } from '../data/ports.ts'
 import type { ShipTypeId } from '../data/ships.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
@@ -462,6 +462,18 @@ const ViaSwitch = ({
   </div>
 )
 
+/** The port's own goods, and any the captain carries or keeps in the warehouse here. */
+const shownGoods = (game: GameState, portId: PortId): GoodId[] => {
+  const traded = tradedGoods(portId)
+  const warehouse = warehouseIn(game.estate, portId)
+  return GOOD_IDS.filter(
+    (goodId) =>
+      traded.includes(goodId) ||
+      game.player.cargo[goodId].quantity > 0 ||
+      (warehouse?.[goodId].quantity ?? 0) > 0,
+  )
+}
+
 const Market = ({
   game,
   portId,
@@ -485,7 +497,7 @@ const Market = ({
         />
       )}
       <div className="grid grid-cols-1 gap-3 font-sans sm:grid-cols-2 lg:grid-cols-4">
-        {GOOD_IDS.map((goodId) => (
+        {shownGoods(game, portId).map((goodId) => (
           <GoodCard
             key={goodId}
             game={game}
