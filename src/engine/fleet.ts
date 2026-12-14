@@ -11,11 +11,13 @@ import {
   type NpcSpec,
   type Station,
 } from '../data/fleet.ts'
-import { OPEN_PORT_IDS, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
+import type { RegionId } from '../data/regions.ts'
+import { SHIP_TYPES } from '../data/ships.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath } from './navigation.ts'
 import { randomInt, type Rng } from './rng.ts'
-import { isAtSea, seaGrid } from './seaGrid.ts'
+import { isAtSea, isOnGrid, seaGrid, worldSeaGrid } from './seaGrid.ts'
 import {
   courseFix,
   fixAlong,
@@ -77,9 +79,22 @@ const spotOnStation = (station: Station, rng: Rng): GeoPoint | undefined => {
       station.centre.lon +
       (miles * Math.sin(angle)) / (60 * Math.cos((station.centre.lat * Math.PI) / 180))
     const spot = { lat, lon }
-    if (isAtSea(grid, spot)) return spot
+    if (isAtSea(isOnGrid(grid, spot) ? grid : worldSeaGrid(), spot)) return spot
   }
   return undefined
+}
+
+/**
+ * The open ports a merchant trades with: those of her waters, and only
+ * Europe's for a ship that is no ocean-goer.
+ */
+export const traderPorts = (id: NpcId): readonly PortId[] => {
+  const spec: NpcSpec = NPCS[id]
+  if (spec.kind !== 'trader') return []
+  const waters: readonly RegionId[] = SHIP_TYPES[spec.type].oceanGoing
+    ? (spec.waters ?? ['europe'])
+    : ['europe']
+  return OPEN_PORT_IDS.filter((port) => waters.includes(PORTS[port].region))
 }
 
 /** Where a ship chooses to go next: another port, or another spot on her station. */
@@ -91,7 +106,7 @@ const nextLeg = (
   if (spec.kind === 'trader') {
     const port = pick(
       rng,
-      OPEN_PORT_IDS.filter((id) => id !== ship.port),
+      traderPorts(ship.id).filter((id) => id !== ship.port),
     )
     const path = findSeaPath(ship.at, PORT_POSITIONS[port])
     return path && { course: startCourse(path), port, load: rollLoad(rng) }

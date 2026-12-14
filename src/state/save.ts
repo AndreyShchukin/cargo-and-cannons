@@ -20,12 +20,7 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   /** Version 15 added eight ports and three goods: fill them in from a fresh world. */
   14: (old) => withNewPortsAndGoods(old),
   /** Version 16 put more ships to sea: the new ones join the old fleet where a fresh world has them. */
-  15: (old) => {
-    const fleet = Array.isArray(old.fleet) ? old.fleet : []
-    const known = new Set(fleet.map((ship) => tableOf(ship).id))
-    const fresh = createGame(1).fleet.filter((ship) => !known.has(ship.id))
-    return { ...old, fleet: [...fleet, ...fresh] }
-  },
+  15: (old) => withNewShips(old),
   /** Version 17 brought countries' reputation: every country starts neutral. */
   16: (old) => ({ ...old, reputation: {} }),
   /** Version 18 started the captain's career: no experience, no skills yet. */
@@ -38,6 +33,16 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   20: (old) => withDeeperMarkets(old),
   /** Version 22 opened the Atlantic (Angra, Ribeira Grande, Elmina) and Arkhangelsk, and brought ivory. */
   21: (old) => withNewPortsAndGoods(old, { deepened: true }),
+  /** Version 23 put Atlantic merchants, English privateers and a Portuguese squadron to sea. */
+  22: (old) => withNewShips(old),
+}
+
+/** Ships a fresh world has and the old save lacks join the old fleet. */
+const withNewShips = (old: Table): Table => {
+  const fleet = Array.isArray(old.fleet) ? old.fleet : []
+  const known = new Set(fleet.map((ship) => tableOf(ship).id))
+  const fresh = createGame(1).fleet.filter((ship) => !known.has(ship.id))
+  return { ...old, fleet: [...fleet, ...fresh] }
 }
 
 /** A port's stocks scaled by `times` its market depth, leaving anything odd alone. */
