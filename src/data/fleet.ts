@@ -1,5 +1,6 @@
 import type { GeoPoint } from './map.ts'
 import type { PortId } from './ports.ts'
+import type { RegionId } from './regions.ts'
 import type { ShipTypeId } from './ships.ts'
 
 /** Who sails the other ships on the map. */
@@ -22,7 +23,15 @@ type NpcBase = {
 }
 
 /** Merchants sail from port to port and rest a few days in each. */
-export type TraderSpec = NpcBase & { kind: 'trader'; homePort: PortId }
+export type TraderSpec = NpcBase & {
+  kind: 'trader'
+  homePort: PortId
+  /**
+   * The regions whose ports she trades with; Europe alone when unset. A ship
+   * that is no ocean-goer keeps to Europe whatever this says.
+   */
+  waters?: readonly RegionId[]
+}
 
 /** Pirates and warships cruise their station and never enter a port. */
 export type CruiserSpec = NpcBase & {
@@ -49,17 +58,23 @@ export const NPC_IDS = [
   'adler',
   'nordstjernen',
   'bereket',
+  'sao-jorge',
+  'boa-viagem',
+  'madre-de-deus',
   'sale-rover',
   'algiers-corsair',
   'dunkirker',
   'sea-hawk',
   'maltese-corsair',
+  'malice-scourge',
+  'roebuck',
   'armada',
   'genoa-galley',
   'ottoman-squadron',
   'royal-navy',
   'dutch-squadron',
   'venetian-galley',
+  'portuguese-squadron',
 ] as const
 
 export type NpcId = (typeof NPC_IDS)[number]
@@ -69,7 +84,11 @@ export type NpcId = (typeof NPC_IDS)[number]
  * rovers off Morocco, the Barbary corsairs off Algiers, the Dunkirk
  * privateers in the Channel, English privateers off the Western Approaches,
  * the Knights of Malta raiding Ottoman shipping in the Aegean; navies guard
- * the waters of their own ports.
+ * the waters of their own ports. Out in the Atlantic the Portuguese carried
+ * Guinea gold from Elmina and island salt and grain, while English privateers
+ * lay in wait off the Azores for the ships coming home (the «Roebuck» took
+ * the great carrack «Madre de Deus» there in 1592) and a Portuguese squadron
+ * cruised the islands to bring the fleets in.
  */
 export const NPCS = {
   anna: {
@@ -85,6 +104,7 @@ export const NPCS = {
     name: 'каравела «Морська зірка»',
     speed: 90,
     homePort: 'lisbon',
+    waters: ['europe', 'atlantic'],
   },
   fortuna: { kind: 'trader', type: 'nava', name: 'нава «Фортуна»', speed: 80, homePort: 'genoa' },
   pelican: {
@@ -100,6 +120,7 @@ export const NPCS = {
     name: 'каракка «Санта-Крус»',
     speed: 70,
     homePort: 'madeira',
+    waters: ['europe', 'atlantic'],
   },
   'san-giorgio': {
     kind: 'trader',
@@ -128,6 +149,7 @@ export const NPCS = {
     name: 'галеон «Сан-Лукар»',
     speed: 70,
     homePort: 'seville',
+    waters: ['europe', 'atlantic'],
   },
   leone: {
     kind: 'trader',
@@ -163,6 +185,30 @@ export const NPCS = {
     name: 'шебека «Берекет»',
     speed: 90,
     homePort: 'istanbul',
+  },
+  'sao-jorge': {
+    kind: 'trader',
+    type: 'caravel',
+    name: 'каравела «Сан-Жорже»',
+    speed: 90,
+    homePort: 'elmina',
+    waters: ['atlantic', 'europe'],
+  },
+  'boa-viagem': {
+    kind: 'trader',
+    type: 'caravel',
+    name: 'каравела «Боа-Віажень»',
+    speed: 90,
+    homePort: 'ribeiraGrande',
+    waters: ['atlantic'],
+  },
+  'madre-de-deus': {
+    kind: 'trader',
+    type: 'carrack',
+    name: 'каракка «Мадре-де-Деуш»',
+    speed: 70,
+    homePort: 'angra',
+    waters: ['atlantic', 'europe'],
   },
   'sale-rover': {
     kind: 'pirate',
@@ -203,6 +249,22 @@ export const NPCS = {
     crew: 'мальтійські корсари',
     speed: 95,
     station: { centre: { lat: 37.4, lon: 25.2 }, radius: 220 },
+  },
+  'malice-scourge': {
+    kind: 'pirate',
+    type: 'frigate',
+    name: 'фрегат «Бич Злоби»',
+    crew: 'англійські капери',
+    speed: 100,
+    station: { centre: { lat: 38.0, lon: -25.0 }, radius: 320 },
+  },
+  roebuck: {
+    kind: 'pirate',
+    type: 'pinnace',
+    name: 'пінаса «Козуля»',
+    crew: 'англійські капери',
+    speed: 105,
+    station: { centre: { lat: 39.3, lon: -30.0 }, radius: 280 },
   },
   armada: {
     kind: 'navy',
@@ -251,6 +313,14 @@ export const NPCS = {
     crew: 'флот Венеції',
     speed: 85,
     station: { centre: { lat: 43.8, lon: 14.6 }, radius: 130 },
+  },
+  'portuguese-squadron': {
+    kind: 'navy',
+    type: 'galleon',
+    name: 'галеон «Сан-Крістован»',
+    crew: 'ескадра Португалії',
+    speed: 80,
+    station: { centre: { lat: 38.4, lon: -27.5 }, radius: 300 },
   },
 } as const satisfies Record<NpcId, NpcSpec>
 
