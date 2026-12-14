@@ -1,8 +1,8 @@
-import { COASTLINE_PATH } from '../src/data/coastline.ts'
+import { LAND_PATH } from '../src/data/coastline.ts'
 import { SEA_CHANNELS } from '../src/data/seaChannels.ts'
 import { project, type MapPoint } from '../src/ui/map/projection.ts'
 
-const coastRings: MapPoint[][] = COASTLINE_PATH.split('Z')
+const coastRings: MapPoint[][] = LAND_PATH.split('Z')
   .filter((part) => part.trim())
   .map((part) =>
     part

@@ -46,7 +46,7 @@ export const sightedShips = (
   fleet: Fleet,
   lookout: MapPoint,
   dayFraction: number,
-  radius?: number,
+  radius: number,
 ): NpcSighting[] =>
   fleet
     .filter((ship) => !isOutOfSight(ship))

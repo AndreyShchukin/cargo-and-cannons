@@ -2,7 +2,7 @@ import type { GeoPoint } from '../../data/map.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import { CAPITALS, STATE_IDS, STATES, type Capital, type StateId } from '../../data/states.ts'
-import { CARTOUCHE, COMPASS, SCALE_BAR } from './decor.ts'
+import { CARTOUCHE, COMPASSES, SCALE_BAR } from './decor.ts'
 import { project, type MapPoint } from './projection.ts'
 
 /**
@@ -213,6 +213,56 @@ export const NATURE_LABELS: readonly MapLabel[] = [
   nature('mountain', 'carpathians', at(48.3, 24.3), ['КАРПАТИ'], 7, 18),
   nature('mountain', 'atlas', at(33.6, 1.2), ['АТЛАС'], 7),
   nature('mountain', 'caucasus', at(43.3, 43.2), ['КАВКАЗ'], 7, -22),
+  // beyond Europe
+  nature('sea', 'atlanticWest', at(33, -48), ['Атлантичний', 'океан'], 13),
+  nature('sea', 'atlanticSouth', at(-22, -16), ['Атлантичний', 'океан'], 13),
+  nature('sea', 'sargasso', at(27, -64), ['Саргасове', 'море'], 8.5),
+  nature('sea', 'caribbean', at(14.5, -75), ['Карибське море'], 10),
+  nature('sea', 'mexico', at(25.2, -90), ['Мексиканська', 'затока'], 9),
+  nature('sea', 'labrador', at(58.5, -53), ['Лабрадорське', 'море'], 8.5),
+  nature('sea', 'guinea', at(1.5, 2), ['Гвінейська затока'], 9),
+  nature('sea', 'pacificNorth', at(22, -140), ['Тихий', 'океан'], 14),
+  nature('sea', 'pacificSouth', at(-28, -112), ['Тихий', 'океан'], 14),
+  nature('sea', 'pacificWest', at(8, 165), ['Тихий', 'океан'], 14),
+  nature('sea', 'indian', at(-20, 76), ['Індійський', 'океан'], 14),
+  nature('sea', 'arabian', at(14.5, 63), ['Аравійське', 'море'], 10),
+  nature('sea', 'bengal', at(15, 88.5), ['Бенгальська', 'затока'], 9),
+  nature('sea', 'persian', at(27.2, 51.4), ['Перська', 'затока'], 6, -35),
+  nature('sea', 'caspian', at(42.6, 50.8), ['Каспійське', 'море'], 6.5),
+  nature('sea', 'mozambique', at(-19.5, 40.6), ['Мозамбіцька', 'протока'], 6.5),
+  nature('sea', 'southChina', at(13.5, 114), ['Південно-', 'китайське море'], 8.5),
+  nature('sea', 'eastChina', at(29, 125.5), ['Східно-', 'китайське море'], 7),
+  nature('sea', 'philippine', at(20, 133), ['Філіппінське', 'море'], 8.5),
+  nature('sea', 'japan', at(40.5, 135), ['Японське', 'море'], 8),
+  nature('sea', 'okhotsk', at(54, 149.5), ['Охотське', 'море'], 9),
+  nature('sea', 'java', at(-5, 111), ['Яванське море'], 7),
+  nature('sea', 'white', at(65.6, 38.6), ['Біле', 'море'], 6),
+  nature('mountain', 'andes', at(-21, -66.5), ['АНДИ'], 8, 78),
+  nature('mountain', 'himalaya', at(29.6, 84), ['ГІМАЛАЇ'], 8, -18),
+  nature('mountain', 'urals', at(59, 59.3), ['УРАЛ'], 8, 90),
+  nature('mountain', 'sahara', at(23, 10), ['САХАРА'], 10),
+]
+
+/**
+ * Names for the whole world seen from far out, set large: the oceans, the
+ * great seas and the lines of the sphere. Port, state and small sea names
+ * would be too small to read there and are hidden.
+ */
+export const WORLD_LABELS: readonly MapLabel[] = [
+  nature('sea', 'world-atlantic', at(30, -42), ['Атлантичний', 'океан'], 50),
+  nature('sea', 'world-atlanticSouth', at(-26, -20), ['Атлантичний', 'океан'], 46),
+  nature('sea', 'world-pacific', at(16, -145), ['Тихий', 'океан'], 60),
+  nature('sea', 'world-pacificSouth', at(-24, -112), ['Тихий', 'океан'], 52),
+  nature('sea', 'world-indian', at(-18, 76), ['Індійський', 'океан'], 50),
+  nature('sea', 'world-mediterranean', at(34, 17.5), ['Середземне море'], 26),
+  nature('sea', 'world-caribbean', at(14.5, -76), ['Карибське', 'море'], 30),
+  nature('sea', 'world-arabian', at(13.5, 63), ['Аравійське', 'море'], 30),
+  nature('sea', 'world-southChina', at(13, 114), ['Південно-', 'китайське', 'море'], 26),
+  nature('sea', 'world-okhotsk', at(54, 150), ['Охотське', 'море'], 28),
+  nature('sea', 'world-guinea', at(0.8, 0), ['Гвінейська', 'затока'], 26),
+  nature('sea', 'equator', at(0.8, -160), ['Екватор'], 30),
+  nature('sea', 'cancer', at(24.2, -122), ['Тропік Рака'], 26),
+  nature('sea', 'capricorn', at(-22.4, -152), ['Тропік Козерога'], 26),
 ]
 
 // Everything together
@@ -274,7 +324,7 @@ const markBox = (id: string, { x, y }: MapPoint, radius: number): Box => ({
 
 /** The compass rose (with its point letters), scale bar and title panel. */
 const decorBoxes = (): Box[] => [
-  markBox('decor-compass', COMPASS.centre, COMPASS.radius + 10),
+  ...COMPASSES.map(({ centre, radius }, i) => markBox(`decor-compass-${i}`, centre, radius + 10)),
   {
     id: 'decor-scale',
     left: SCALE_BAR.origin.x - 4,
@@ -304,6 +354,9 @@ export const labelBoxes = (): Box[] => [
     markBox(`capital-mark-${capital.name}`, project(capital.position), 3.5),
   ),
 ]
+
+/** Everything on the chart seen from far out, as boxes. */
+export const worldLabelBoxes = (): Box[] => [...decorBoxes(), ...WORLD_LABELS.map(labelBox)]
 
 /** Line `index` of a label: its baseline offset from the first line. */
 export const lineOffset = (label: MapLabel, index: number): number =>

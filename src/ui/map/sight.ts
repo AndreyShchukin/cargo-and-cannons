@@ -1,17 +1,18 @@
 import { SIGHT_RANGE } from '../../data/player.ts'
 import { hasSkill, LOOKOUT_FACTOR, type Career } from '../../engine/career.ts'
-import { project, type MapPoint } from './projection.ts'
+import { unitsPerMileAt, type MapPoint } from './projection.ts'
 
-/** Map units per nautical mile, north to south (20 per degree, 60 miles per degree). */
-const UNITS_PER_MILE = project({ lat: 0, lon: 0 }).y / 60 - project({ lat: 1, lon: 0 }).y / 60
-
-/** How far the lookout sees, in map units: the clear circle around the ship. */
-export const SIGHT_RADIUS = SIGHT_RANGE * UNITS_PER_MILE
+/** How far the lookout sees from `at`, in map units: the clear circle around the ship. */
+export const sightRadiusAt = (at: MapPoint): number => SIGHT_RANGE * unitsPerMileAt(at)
 
 /** Whether a point on the map lies inside the lookout's circle. */
-export const isInSight = (point: MapPoint, lookout: MapPoint, radius = SIGHT_RADIUS): boolean =>
+export const isInSight = (point: MapPoint, lookout: MapPoint, radius: number): boolean =>
   Math.hypot(point.x - lookout.x, point.y - lookout.y) <= radius
 
-/** The lookout's circle for this captain: a sharp lookout sees half as far again. */
-export const sightRadiusFor = (career: Career): number =>
-  hasSkill(career, 'sharpLookout') ? SIGHT_RADIUS * LOOKOUT_FACTOR : SIGHT_RADIUS
+/**
+ * The lookout's circle for this captain standing at `at`: a sharp lookout
+ * sees half as far again. On the chart it grows towards the poles, as
+ * every distance does on Mercator's sheet.
+ */
+export const sightRadiusFor = (career: Career, at: MapPoint): number =>
+  sightRadiusAt(at) * (hasSkill(career, 'sharpLookout') ? LOOKOUT_FACTOR : 1)

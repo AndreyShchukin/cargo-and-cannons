@@ -1,25 +1,39 @@
 import type { GeoPoint } from '../../data/map.ts'
 
-/** Map area: from the Azores to the Caspian, from the Sahara and the Red Sea to the middle of Scandinavia. */
-export const MAP_BOUNDS = { west: -32, east: 48, south: 24, north: 66 } as const
-
-/** SVG units per degree of latitude. */
-const SCALE = 20
+/**
+ * The whole world on one sheet, in Mercator's projection of 1569: the chart
+ * sailors of the time steered by. A course of one compass bearing is a
+ * straight line on it. The poles are cut off; the sheet runs from the
+ * North Cape to Cape Horn.
+ */
+export const MAP_BOUNDS = { west: -180, east: 180, south: -58, north: 72 } as const
 
 /**
- * Longitude degrees are shortened by cos(45°), the middle of the map, so
- * shapes look right without a real conic projection.
+ * SVG units per degree of longitude. Chosen so that around 45° north, the
+ * middle of Europe, a degree of latitude is 20 units, as on the old
+ * European sheet: ports, ships and names keep their size there.
  */
-const LON_SCALE = SCALE * Math.cos((45 * Math.PI) / 180)
+const LON_SCALE = 20 * Math.cos((45 * Math.PI) / 180)
+
+const RADIANS = Math.PI / 180
+
+/** Mercator's stretched latitude, in degrees of longitude from the equator. */
+const mercator = (lat: number): number =>
+  Math.log(Math.tan(Math.PI / 4 + (lat * RADIANS) / 2)) / RADIANS
+
+const inverseMercator = (stretched: number): number =>
+  (2 * Math.atan(Math.exp(stretched * RADIANS)) - Math.PI / 2) / RADIANS
+
+const TOP = mercator(MAP_BOUNDS.north)
 
 export const MAP_WIDTH = Math.round((MAP_BOUNDS.east - MAP_BOUNDS.west) * LON_SCALE)
-export const MAP_HEIGHT = Math.round((MAP_BOUNDS.north - MAP_BOUNDS.south) * SCALE)
+export const MAP_HEIGHT = Math.round((TOP - mercator(MAP_BOUNDS.south)) * LON_SCALE)
 
 export type MapPoint = { x: number; y: number }
 
 export const project = ({ lat, lon }: GeoPoint): MapPoint => ({
   x: (lon - MAP_BOUNDS.west) * LON_SCALE,
-  y: (MAP_BOUNDS.north - lat) * SCALE,
+  y: (TOP - mercator(lat)) * LON_SCALE,
 })
 
 /** Heading on the drawn map in degrees clockwise from up. */
@@ -28,6 +42,14 @@ export const mapHeading = (from: MapPoint, to: MapPoint): number =>
 
 /** The inverse of `project`: a point on the drawn map back to degrees. */
 export const unproject = ({ x, y }: MapPoint): GeoPoint => ({
-  lat: MAP_BOUNDS.north - y / SCALE,
+  lat: inverseMercator(TOP - y / LON_SCALE),
   lon: MAP_BOUNDS.west + x / LON_SCALE,
 })
+
+/**
+ * Map units per nautical mile around a point. Mercator keeps shapes true
+ * but stretches everything away from the equator, so a mile is longer on
+ * the sheet in the north than in the tropics.
+ */
+export const unitsPerMileAt = (point: MapPoint): number =>
+  LON_SCALE / 60 / Math.cos(unproject(point).lat * RADIANS)

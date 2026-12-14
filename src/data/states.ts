@@ -211,7 +211,7 @@ export const STATES = {
   spain: {
     id: 'spain',
     name: 'Іспанія',
-    labelAt: at(39.3, -1.9),
+    labelAt: at(38.95, -2.2),
     territories: [
       // Iberia, with Portugal and Roussillon (Iberian Union, 1580–1640)
       outline([[44.6, -10.5]], PYRENEES, [

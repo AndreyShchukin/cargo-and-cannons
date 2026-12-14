@@ -1,51 +1,74 @@
 """
-Renders src/assets/basemap.webp: the parchment-style base of the sea map
-(paper, sea, land tinted by shaded relief, coast ripples, rivers, lakes).
+Renders the parchment-style base of the world map (paper, sea, land tinted
+by shaded relief, coast ripples, rivers, lakes) in Mercator's projection,
+and cuts it into tiles so a phone only loads the part on screen:
+
+  public/map/overview.webp      the whole sheet, half a pixel per map unit
+  public/map/1/<col>-<row>.webp tiles of 512 px, one pixel per map unit
+  public/map/2/<col>-<row>.webp tiles of 512 px, two pixels per map unit
+
 Vector layers (coastline, routes, ports, labels) are drawn over it in SVG.
+It also writes the open-sea spots for the wave marks to src/ui/map/seaDecor.ts.
 
 Sources, all Natural Earth 1:50m (public domain, https://www.naturalearthdata.com):
   geojson from https://github.com/nvkelso/natural-earth-vector/tree/master/geojson
     ne_50m_land, ne_50m_lakes, ne_50m_rivers_lake_centerlines
   raster SR_50M.tif from https://naturalearth.s3.amazonaws.com/50m_raster/SR_50M.zip
 
-Usage (needs Pillow):
+Usage (needs Pillow and numpy):
   python3 scripts/build-basemap.py <folder with the .geojson files and SR_50M.tif>
 
-Keep BOUNDS and the scale in step with src/ui/map/projection.ts.
+Keep the bounds and the scale in step with src/ui/map/projection.ts, and the
+tile sizes with src/ui/map/basemap.ts.
 """
 
 import json
 import math
 import random
+import shutil
 import sys
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 Image.MAX_IMAGE_PIXELS = None
 
-WEST, EAST, SOUTH, NORTH = -32, 48, 24, 66
-SCALE = 20  # map units per degree of latitude, as in projection.ts
-PIXELS_PER_UNIT = 2  # the image is drawn at twice the map size for sharp screens
-LAT_PX = SCALE * PIXELS_PER_UNIT
-LON_PX = LAT_PX * math.cos(math.radians(45))
-WIDTH = round((EAST - WEST) * LON_PX)
-HEIGHT = round((NORTH - SOUTH) * LAT_PX)
+WEST, EAST, SOUTH, NORTH = -180, 180, -58, 72
+LON_SCALE = 20 * math.cos(math.radians(45))  # map units per degree of longitude, as in projection.ts
+PIXELS_PER_UNIT = 2  # the finest level is drawn at twice the map size for sharp screens
+TILE = 512
+LEVELS = (1, 2)  # pixels per map unit of the tiled levels
+OVERVIEW = 0.5  # pixels per map unit of the single picture of the whole sheet
+
+
+def mercator(lat):
+    return math.degrees(math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
+
+
+def inverse_mercator(stretched):
+    return math.degrees(2 * math.atan(math.exp(math.radians(stretched))) - math.pi / 2)
+
+
+TOP = mercator(NORTH)
+MAP_WIDTH = round((EAST - WEST) * LON_SCALE)
+MAP_HEIGHT = round((TOP - mercator(SOUTH)) * LON_SCALE)
+WIDTH = MAP_WIDTH * PIXELS_PER_UNIT
+HEIGHT = MAP_HEIGHT * PIXELS_PER_UNIT
 
 PAPER = (233, 218, 182)
-SEA = (205, 203, 176)
-LAND = (236, 220, 178)
 INK = (92, 62, 34)
 RIVER = (128, 140, 136)
 
 source = Path(sys.argv[1] if len(sys.argv) > 1 else '.')
 root = Path(__file__).resolve().parent.parent
-out = root / 'src' / 'assets' / 'basemap.webp'
+out_dir = root / 'public' / 'map'
 decor_out = root / 'src' / 'ui' / 'map' / 'seaDecor.ts'
 
 
 def project(lon, lat):
-    return ((lon - WEST) * LON_PX, (NORTH - lat) * LAT_PX)
+    lat = max(-85, min(85, lat))
+    return ((lon - WEST) * LON_SCALE * PIXELS_PER_UNIT, (TOP - mercator(lat)) * LON_SCALE * PIXELS_PER_UNIT)
 
 
 def features(name):
@@ -75,16 +98,18 @@ def land_mask():
 
 
 def relief():
-    """Shaded relief cropped to the map and stretched to its projection."""
+    """Shaded relief, from its plain latitude-longitude grid onto Mercator's stretched rows."""
     raster = Image.open(source / 'SR_50M.tif').convert('L')
     w, h = raster.size
-    box = (
-        round((WEST + 180) / 360 * w),
-        round((90 - NORTH) / 180 * h),
-        round((EAST + 180) / 360 * w),
-        round((90 - SOUTH) / 180 * h),
-    )
-    return raster.crop(box).resize((WIDTH, HEIGHT), Image.LANCZOS)
+    raster = raster.resize((WIDTH, h), Image.LANCZOS)
+    grid = np.asarray(raster, dtype=np.float32)
+    rows = np.arange(HEIGHT) + 0.5
+    lats = np.array([inverse_mercator(TOP - y / PIXELS_PER_UNIT / LON_SCALE) for y in rows])
+    src = np.clip((90 - lats) / 180 * h - 0.5, 0, h - 1.001)
+    low = np.floor(src).astype(int)
+    weight = (src - low)[:, None]
+    shaded = grid[low] * (1 - weight) + grid[low + 1] * weight
+    return Image.fromarray(shaded.astype(np.uint8))
 
 
 def paper_noise(seed=7):
@@ -115,37 +140,55 @@ def coast_ripples(mask):
 
 def vignette():
     """Edges of the sheet darken like handled paper."""
-    small = Image.new('L', (200, 160))
-    for y in range(160):
-        for x in range(200):
-            dx = (x - 100) / 100
-            dy = (y - 80) / 80
-            small.putpixel((x, y), round(255 * max(0, min(1, (dx * dx + dy * dy) ** 1.6 - 0.25))))
+    small = Image.new('L', (400, 200))
+    for y in range(200):
+        for x in range(400):
+            dx = (x - 200) / 200
+            dy = (y - 100) / 100
+            small.putpixel((x, y), round(255 * max(0, min(1, (dx * dx + dy * dy) ** 2.4 - 0.3))))
     return small.resize((WIDTH, HEIGHT), Image.BICUBIC)
 
 
 def wave_spots(mask, step=34, seed=11):
     """Open-sea spots for the little animated wave marks, well away from any coast."""
     random.seed(seed)
-    near_land = mask.filter(ImageFilter.GaussianBlur(14))
+    near_land = mask.resize((MAP_WIDTH, MAP_HEIGHT), Image.BILINEAR).filter(ImageFilter.GaussianBlur(7))
     spots = []
-    for gy in range(step // 2, HEIGHT // PIXELS_PER_UNIT, step):
-        for gx in range(step // 2, WIDTH // PIXELS_PER_UNIT, step):
+    for gy in range(step // 2, MAP_HEIGHT, step):
+        for gx in range(step // 2, MAP_WIDTH, step):
             x = gx + random.uniform(-step / 3, step / 3)
             y = gy + random.uniform(-step / 3, step / 3)
-            px, py = int(x * PIXELS_PER_UNIT), int(y * PIXELS_PER_UNIT)
-            if not (20 < x < WIDTH / PIXELS_PER_UNIT - 20 and 20 < y < HEIGHT / PIXELS_PER_UNIT - 20):
+            if not (20 < x < MAP_WIDTH - 20 and 20 < y < MAP_HEIGHT - 20):
                 continue
-            if near_land.getpixel((px, py)) == 0:
+            if near_land.getpixel((int(x), int(y))) == 0:
                 spots.append((round(x), round(y)))
-    lines = ',\n'.join(f'  {{ x: {x}, y: {y} }}' for x, y in spots)
+    numbers = ','.join(f'{x},{y}' for x, y in spots)
     decor_out.write_text(
         '// Generated by scripts/build-basemap.py. Do not edit.\n\n'
         "import type { MapPoint } from './projection.ts'\n\n"
-        '/** Open-sea spots, in map units, for the animated wave marks. */\n'
-        f'export const WAVE_SPOTS: readonly MapPoint[] = [\n{lines},\n]\n'
+        '/** Open-sea spots for the animated wave marks, as x, y pairs in map units. */\n'
+        f'const PAIRS = [{numbers}]\n\n'
+        'export const WAVE_SPOTS: readonly MapPoint[] = Array.from({ length: PAIRS.length / 2 }, (_, i) => ({\n'
+        '  x: PAIRS[i * 2] ?? 0,\n'
+        '  y: PAIRS[i * 2 + 1] ?? 0,\n'
+        '}))\n'
     )
     print(f'{decor_out.name}: {len(spots)} wave spots')
+
+
+def save_tiles(image, level):
+    folder = out_dir / str(level)
+    folder.mkdir(parents=True)
+    cols = math.ceil(image.width / TILE)
+    rows = math.ceil(image.height / TILE)
+    total = 0
+    for row in range(rows):
+        for col in range(cols):
+            box = (col * TILE, row * TILE, min(image.width, (col + 1) * TILE), min(image.height, (row + 1) * TILE))
+            path = folder / f'{col}-{row}.webp'
+            image.crop(box).save(path, 'WEBP', quality=80, method=6)
+            total += path.stat().st_size
+    print(f'level {level}: {cols}x{rows} tiles, {total // 1024} KB')
 
 
 def main():
@@ -155,8 +198,10 @@ def main():
     sea = tint(noise, (172, 180, 160), (204, 206, 184))
     shade = relief().point(lambda v: round(100 + v * 155 / 255))
     land = ImageChops.multiply(tint(noise, (222, 204, 160), (242, 228, 190)), tint(shade, (120, 90, 60), (255, 255, 255)))
+    del shade, noise
 
     base = Image.composite(land, sea, mask)
+    del land, sea
     base = Image.composite(Image.new('RGB', base.size, INK), base, coast_ripples(mask))
 
     draw = ImageDraw.Draw(base)
@@ -166,14 +211,23 @@ def main():
     for geometry in features('ne_50m_lakes'):
         for ring in rings(geometry):
             draw.polygon([project(lon, lat) for lon, lat in ring], outline=RIVER)
+    for geometry in features('ne_50m_land'):
+        for ring in rings(geometry):
+            draw.polygon([project(lon, lat) for lon, lat in ring], outline=INK)
 
     sepia = Image.new('RGB', base.size, (110, 80, 45))
     base = Image.composite(sepia, base, vignette().point(lambda v: round(v * 0.35)))
 
     wave_spots(mask)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    base.save(out, 'WEBP', quality=82, method=6)
-    print(f'{out.name}: {WIDTH}x{HEIGHT}, {out.stat().st_size // 1024} KB')
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+    for level in LEVELS:
+        size = (MAP_WIDTH * level, MAP_HEIGHT * level)
+        save_tiles(base if size == base.size else base.resize(size, Image.LANCZOS), level)
+    overview = base.resize((round(MAP_WIDTH * OVERVIEW), round(MAP_HEIGHT * OVERVIEW)), Image.LANCZOS)
+    overview.save(out_dir / 'overview.webp', 'WEBP', quality=80, method=6)
+    print(f'overview: {overview.width}x{overview.height}, {(out_dir / "overview.webp").stat().st_size // 1024} KB')
 
 
 main()

@@ -3,6 +3,7 @@ import {
   FULL_VIEW,
   fitView,
   fullView,
+  openingView,
   zoomOf,
   panBy,
   pinchBy,
@@ -66,7 +67,7 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
       setBoxWidth(svg.getBoundingClientRect().width)
       const next = hasOpened.current
         ? fitView(latest.current, aspect)
-        : fullView(aspect, focusRef.current)
+        : openingView(aspect, focusRef.current)
       hasOpened.current = true
       latest.current = next
       setView(next)

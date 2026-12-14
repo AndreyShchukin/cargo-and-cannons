@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_BOUNDS } from '../src/ui/map/projection.ts'
+import { SEA_GRID } from '../src/data/seaGrid.ts'
 import {
   createFog,
   exploredCells,
@@ -44,10 +44,15 @@ describe('fog', () => {
     expect(isExplored(fog, { lat: 70, lon: 60 })).toBe(false)
   })
 
-  it('covers the whole map area', () => {
-    expect(FOG_GRID.west).toBe(MAP_BOUNDS.west)
-    expect(FOG_GRID.south).toBe(MAP_BOUNDS.south)
-    expect(FOG_GRID.west + FOG_GRID.cols * FOG_GRID.cellDegrees).toBe(MAP_BOUNDS.east)
-    expect(FOG_GRID.south + FOG_GRID.rows * FOG_GRID.cellDegrees).toBe(MAP_BOUNDS.north)
+  it('covers the sailing waters', () => {
+    const { west, south, cols, rows, cellDegrees } = SEA_GRID
+    expect(FOG_GRID.west).toBe(west)
+    expect(FOG_GRID.south).toBe(south)
+    expect(FOG_GRID.west + FOG_GRID.cols * FOG_GRID.cellDegrees).toBeCloseTo(
+      west + cols * cellDegrees,
+    )
+    expect(FOG_GRID.south + FOG_GRID.rows * FOG_GRID.cellDegrees).toBeCloseTo(
+      south + rows * cellDegrees,
+    )
   })
 })

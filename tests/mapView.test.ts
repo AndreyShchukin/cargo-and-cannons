@@ -5,7 +5,8 @@ import {
   fitView,
   fullView,
   type MapView,
-  MAX_ZOOM,
+  maxZoom,
+  openingView,
   panBy,
   screenFraction,
   zoomAt,
@@ -24,7 +25,7 @@ describe('map view', () => {
 
   it('zooms between the whole map and the closest level', () => {
     expect(zoomOf(zoomAt(FULL_VIEW, 0.5, { x: 10, y: 10 }))).toBe(1)
-    expect(zoomOf(zoomAt(FULL_VIEW, 100, { x: 10, y: 10 }))).toBe(MAX_ZOOM)
+    expect(zoomOf(zoomAt(FULL_VIEW, 100, { x: 10, y: 10 }))).toBe(maxZoom(MAP_ASPECT))
   })
 
   it('never pans past the edge of the sheet', () => {
@@ -36,9 +37,28 @@ describe('map view', () => {
   })
 })
 
+describe('map view of the whole world', () => {
+  it('opens on the sailing waters, the size of the old European sheet', () => {
+    const lisbon = { x: 2400, y: 700 }
+    const laptop = openingView(16 / 10, lisbon)
+    expect(laptop.width).toBeCloseTo(1131)
+    expect(laptop.x + laptop.width / 2).toBeCloseTo(lisbon.x)
+    const phone = openingView(9 / 19.5, lisbon)
+    expect(phone.height).toBeCloseTo(840)
+  })
+
+  it('comes four times closer than the opening view, and out to the whole world', () => {
+    const wide = 16 / 10
+    const opening = openingView(wide, { x: 2400, y: 700 })
+    expect(zoomAt(opening, 100, { x: 2400, y: 700 }).width).toBeCloseTo(1131 / 4)
+    // the world is wider than a laptop: from farthest out its whole height shows
+    expect(zoomAt(opening, 0.001, { x: 2400, y: 700 }).height).toBeCloseTo(MAP_HEIGHT)
+  })
+})
+
 describe('map view on screens of any shape', () => {
   const tall = 9 / 19.5
-  const wide = 16 / 10
+  const wide = 21 / 9
   const middle = { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 }
 
   const onSheet = (view: MapView) =>

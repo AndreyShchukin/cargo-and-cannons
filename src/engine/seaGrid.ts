@@ -113,6 +113,14 @@ export const cellCentre = (grid: SeaGrid, cell: number): GeoPoint => {
 export const isWaterCell = (grid: SeaGrid, cell: number | undefined): boolean =>
   cell !== undefined && grid.water[cell] === 1
 
+/**
+ * Whether a point lies beyond the waters ships sail for now: the world map
+ * shows every ocean, but the sea grid covers only Europe and the
+ * Mediterranean until the far ports are added.
+ */
+export const isBeyondSailingWaters = (point: GeoPoint, grid: SeaGrid = seaGrid()): boolean =>
+  cellAt(grid, point) === undefined
+
 export const isAtSea = (grid: SeaGrid, point: GeoPoint): boolean =>
   isWaterCell(grid, cellAt(grid, point))
 
