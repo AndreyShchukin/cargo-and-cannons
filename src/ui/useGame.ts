@@ -107,6 +107,8 @@ import {
   type SetCourseError,
   milesToday,
   attackShip,
+  CHASE_STEPS_PER_DAY,
+  closeOnQuarry,
   type AttackError,
   type ChaseEnd,
   depositHere,
@@ -1197,6 +1199,27 @@ export const useGame = (initial: GameState) => {
     arrivalFraction(game),
   )
 
+  /**
+   * On a chase the ship looks again at her quarry several times a day and
+   * turns after her, or runs her down there and then.
+   */
+  const chaseStep =
+    game.chase && game.voyage && !game.encounter
+      ? Math.floor(dayFraction * CHASE_STEPS_PER_DAY)
+      : undefined
+  const chaseRef = useRef({ game, dayFraction })
+  useEffect(() => {
+    chaseRef.current = { game, dayFraction }
+  })
+  useEffect(() => {
+    if (chaseStep === undefined) return
+    const { game: now, dayFraction: fraction } = chaseRef.current
+    const next = closeOnQuarry(now, fraction)
+    if (next === now) return
+    setGameRaw(next)
+    if (next.encounter?.ourAttack) setNotice(undefined)
+  }, [chaseStep])
+
   /** Heads for a port or a point at sea; from a port this is setting sail. */
   const steer = (destination: Location, midDay?: MidDay) => {
     const departure = { at: shipPosition(game), milesToday: dayFraction * milesToday(game) }
@@ -1215,7 +1238,7 @@ export const useGame = (initial: GameState) => {
   /** Gives chase to another ship, to fight her when she is run down. */
   const attack = (target: NpcId, midDay?: MidDay) => {
     const departure = { at: shipPosition(game), milesToday: dayFraction * milesToday(game) }
-    const outcome = attackShip(game, target, midDay ?? departure)
+    const outcome = attackShip(game, target, midDay ?? departure, dayFraction)
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: ATTACK_ERROR_TEXT[outcome.error] })
       return

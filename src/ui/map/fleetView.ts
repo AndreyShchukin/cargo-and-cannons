@@ -1,7 +1,7 @@
 import { convoySpeed, convoysOf, type Convoys } from '../../engine/convoys.ts'
 import { NPCS, type NpcId, type NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
-import { isOutOfSight, type Fleet, type NpcShip } from '../../engine/fleet.ts'
+import { isOutOfSight, sailedBy, type Fleet, type NpcShip } from '../../engine/fleet.ts'
 import { fixAlong } from '../../engine/voyage.ts'
 import type { SeaBattle } from '../../engine/patrol.ts'
 import { mapHeading, project, type MapPoint } from './projection.ts'
@@ -22,10 +22,11 @@ const RESTING_HEADING = 270
 /** Where a ship is partway through the day, gliding like the player's own. */
 const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
   const { id } = ship
-  const { kind, speed, type } = NPCS[id]
+  const { kind, type } = NPCS[id]
   const { course } = ship
   if (!course) return { id, kind, type, at: project(ship.at), heading: RESTING_HEADING }
-  const sailed = Math.min(course.path.distance, course.sailed + dayFraction * speed)
+  // A ship resting today stays put, even with a course still ahead of her.
+  const sailed = sailedBy(ship, dayFraction)
   const here = project(fixAlong(course.path, sailed).at)
   // Looking back along the course keeps a ship that has stopped facing the way she came.
   const behind = project(fixAlong(course.path, Math.max(0, sailed - 2)).at)

@@ -33,6 +33,7 @@ import { townClassesOf } from '../../engine/towns.ts'
 import { Hud } from './Hud.tsx'
 import { hourOf } from '../dayTime.ts'
 import { npcLabel, sightedShips } from './fleetView.ts'
+import { useGlide } from './useGlide.ts'
 import { isInSight, sightRadiusFor } from './sight.ts'
 import { NpcTooltip } from './NpcTooltip.tsx'
 import { AttackPrompt } from './AttackPrompt.tsx'
@@ -123,7 +124,7 @@ export const MapScreen = ({
   const target = voyage?.destination ?? selected
   const hour = hourOf(sea.dayFraction)
   const sightRadius = sightRadiusFor(game.career)
-  const npcs = sightedShips(game.fleet, ship.at, sea.dayFraction, sightRadius)
+  const npcs = useGlide(sightedShips(game.fleet, ship.at, sea.dayFraction, sightRadius))
   const wrecks = afloatWrecks(game.wrecks, game.day).filter(
     (wreck) => isInSight(project(wreck.at), ship.at, sightRadius) && !isPassedBy(wreck, trackSoFar),
   )
@@ -157,7 +158,8 @@ export const MapScreen = ({
         currentPortId={currentPortId}
         selectedPortId={portOf(target)}
         path={path}
-        mark={seaMarkOf(target)}
+        // On a chase the course follows the quarry herself: no meeting point is marked.
+        mark={game.chase ? undefined : seaMarkOf(target)}
         sightRadius={sightRadius}
         ship={{ ...ship, type: game.ship.type }}
         onSelectPort={(portId) =>

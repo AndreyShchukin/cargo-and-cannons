@@ -156,13 +156,15 @@ export const errandIn = (
   day: number,
   isFriend = false,
   huntBonus = 1,
+  /** Pirates out on the sea today; one sunk and not yet replaced is not worth a bounty. */
+  pirates: readonly PirateId[] = PIRATE_IDS,
 ): Errand | undefined => {
   const random = createRng(day * 4241 + PORT_IDS.indexOf(portId) * 71_993 + 5)
   const bonus = isFriend ? 1 + FRIEND_BONUS : 1
   const id = `${portId}-${day}`
   const roll = random()
-  if (roll < 1 / 4) {
-    const target = pick(PIRATE_IDS, random) ?? 'sale-rover'
+  const target = roll < 1 / 4 ? pick(pirates, random) : undefined
+  if (target) {
     const { min, max } = HUNT_BOUNTY[target]
     const reward = Math.round((min + random() * (max - min)) * bonus * huntBonus)
     return { kind: 'hunt', id, from: portId, target, reward, dueDay: day + HUNT_DAYS }
@@ -365,6 +367,16 @@ export const supplyErrand = (
       results: [{ errand, gold: errand.reward }],
     },
   }
+}
+
+/**
+ * Hunts for a pirate someone else has sunk are called off: nobody is left to
+ * beat, so the magistrate lets the player go without blame or penalty.
+ */
+export const voidHunts = (player: Player, isAbsent: (id: PirateId) => boolean): Player => {
+  const errands = player.errands ?? []
+  const kept = errands.filter((errand) => errand.kind !== 'hunt' || !isAbsent(errand.target))
+  return kept.length === errands.length ? player : { ...player, errands: kept }
 }
 
 /**

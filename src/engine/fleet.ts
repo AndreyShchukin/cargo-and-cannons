@@ -16,7 +16,14 @@ import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath } from './navigation.ts'
 import { randomInt, type Rng } from './rng.ts'
 import { isAtSea, seaGrid } from './seaGrid.ts'
-import { courseFix, isCourseDone, sailCourse, startCourse, type Course } from './voyage.ts'
+import {
+  courseFix,
+  fixAlong,
+  isCourseDone,
+  sailCourse,
+  startCourse,
+  type Course,
+} from './voyage.ts'
 
 /**
  * One of the world's other ships as she is today. What never changes (her
@@ -199,6 +206,28 @@ export const advanceFleet = (fleet: Fleet, rng: Rng): Fleet =>
 
 /** Miles a ship sails each day. */
 export const npcSpeed = (ship: NpcShip): number => NPCS[ship.id].speed
+
+/**
+ * True while she lies still today: resting with no prey to follow. Such a
+ * ship keeps her old course only to face the way she came; she does not sail it.
+ */
+export const isResting = (ship: NpcShip): boolean => ship.chase === undefined && ship.restDays > 0
+
+/** Miles along her course she has sailed `dayFraction` of the way through today. */
+export const sailedBy = (ship: NpcShip, dayFraction: number): number => {
+  const { course } = ship
+  if (!course) return 0
+  if (isGone(ship) || isResting(ship)) return course.sailed
+  const share = Math.min(1, Math.max(0, dayFraction))
+  return Math.min(course.path.distance, course.sailed + share * npcSpeed(ship))
+}
+
+/**
+ * Where she is `dayFraction` of the way through today (1 is dusk), exactly as
+ * `advanceFleet` will move her, so the map and the hunt see her in the same place.
+ */
+export const positionAt = (ship: NpcShip, dayFraction: number): GeoPoint =>
+  ship.course ? fixAlong(ship.course.path, sailedBy(ship, dayFraction)).at : ship.at
 
 /** Turns a hunter towards where her prey will be: a fresh sea path from where she is. */
 export const headFor = (ship: NpcShip, to: GeoPoint): NpcShip => {
