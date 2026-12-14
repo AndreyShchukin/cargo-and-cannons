@@ -1,8 +1,10 @@
 import type { GeoPoint } from './map.ts'
 import type { PortId } from './ports.ts'
+import { IBERIAN_OVERSEAS, WORLD_STATES } from './worldStates.ts'
 
 /**
- * Europe and the Mediterranean around 1600, simplified for a game map.
+ * The states of around 1600, simplified for a game map: Europe and the
+ * Mediterranean here, the rest of the world in worldStates.ts.
  * Borders were drawn by hand from historical atlases; they are rough on
  * purpose. Territory outlines may run far out to sea: the map clips them
  * to land, so only land borders show.
@@ -27,6 +29,47 @@ export const STATE_IDS = [
   'denmark',
   'sweden',
   'morocco',
+  // beyond Europe; the order matters where outlines overlap: the first one listed keeps the land
+  'muscovy',
+  'safavid',
+  'mughal',
+  'nogai',
+  'kazakh',
+  'khiva',
+  'bukhara',
+  'ahmadnagar',
+  'golconda',
+  'bijapur',
+  'vijayanagara',
+  'kandy',
+  'tibet',
+  'yarkent',
+  'mongols',
+  'ming',
+  'joseon',
+  'japan',
+  'daiViet',
+  'lanXang',
+  'cambodia',
+  'ayutthaya',
+  'toungoo',
+  'aceh',
+  'johor',
+  'banten',
+  'mataram',
+  'brunei',
+  'maguindanao',
+  'ternate',
+  'ethiopia',
+  'funj',
+  'ajuran',
+  'bornu',
+  'mali',
+  'oyo',
+  'benin',
+  'kongo',
+  'ndongo',
+  'mutapa',
 ] as const
 
 export type StateId = (typeof STATE_IDS)[number]
@@ -181,6 +224,13 @@ const NORWAY_SWEDEN: LatLon[] = [
   [65.5, 14.5],
   [67.0, 16.0],
 ]
+/** Danish Finnmark against Swedish Lapland, west to east. */
+const LAPLAND: LatLon[] = [
+  [68.4, 18.2],
+  [69.0, 20.8],
+  [69.2, 24.0],
+  [69.1, 26.5],
+]
 const POLAND_SWEDEN: LatLon[] = [
   [58.0, 24.0],
   [57.8, 25.5],
@@ -222,8 +272,14 @@ export const STATES = {
         [36.0, -6.2],
         [36.5, -10.5],
       ]),
-      // Madeira (Portuguese)
+      // Madeira, the Azores, the Canaries and Cape Verde
       box(33.3, -17.5, 32.3, -16.0),
+      box(40.0, -31.6, 36.8, -24.8),
+      box(29.5, -18.5, 27.5, -13.2),
+      box(17.3, -25.6, 14.7, -22.5),
+      // Ceuta and Tangier, Portuguese outposts in Morocco
+      box(35.95, -5.95, 35.7, -5.25),
+      ...IBERIAN_OVERSEAS,
       // Kingdom of Naples with Sicily
       outline(
         [
@@ -425,12 +481,33 @@ export const STATES = {
           [33.0, 46.2],
           [31.0, 47.7],
           [29.5, 48.5],
-          // round inner Arabia to the Hejaz, then Egypt
-          [28.0, 40.0],
-          [26.0, 38.0],
-          [23.0, 39.5],
-          [23.0, 25.0],
-          [29.0, 25.0],
+          // al-Hasa on the Gulf, round inner Arabia to the Hejaz and Yemen
+          [27.5, 50.5],
+          [25.3, 50.3],
+          [25.0, 49.0],
+          [26.5, 47.5],
+          [28.0, 44.0],
+          [26.0, 41.5],
+          [22.0, 41.5],
+          [19.5, 42.5],
+          [17.5, 43.8],
+          [17.5, 45.5],
+          [15.5, 46.0],
+          [13.0, 45.5],
+          [12.3, 43.8],
+          // over the Red Sea to the Habesh coast, Suakin and Egypt
+          [15.0, 40.5],
+          [15.5, 39.2],
+          [18.5, 37.6],
+          [20.0, 37.2],
+          [22.0, 36.0],
+          [22.0, 31.5],
+          [22.0, 25.0],
+          // the Libyan desert behind Tripoli and Tunis
+          [27.0, 25.0],
+          [29.0, 18.0],
+          [30.5, 10.0],
+          [31.0, 3.0],
           [29.0, -1.6],
         ],
         reversed(MOROCCO_ALGIERS).slice(1),
@@ -550,7 +627,12 @@ export const STATES = {
         ],
         DENMARK_SWEDEN,
         NORWAY_SWEDEN.slice(1),
+        LAPLAND,
         [
+          // round the North Cape
+          [70.3, 31.5],
+          [72.0, 31.5],
+          [72.0, 10.0],
           [67.0, 10.0],
           [64.0, 6.0],
           [62.0, 3.5],
@@ -564,6 +646,9 @@ export const STATES = {
       ),
       // Gotland
       box(58.0, 18.0, 56.85, 19.4),
+      // Iceland and the Faroes
+      box(66.8, -25.0, 63.0, -13.0),
+      box(62.5, -7.8, 61.3, -6.2),
     ],
   },
   sweden: {
@@ -574,8 +659,10 @@ export const STATES = {
       // Sweden with Estonia
       outline(
         NORWAY_SWEDEN,
+        LAPLAND,
         [
           // Finland, the eastern half of the realm
+          [68.5, 29.0],
           [67.0, 30.0],
           [64.0, 30.5],
           [62.0, 31.5],
@@ -602,8 +689,16 @@ export const STATES = {
     labelAt: at(33.0, -5.0),
     territories: [
       outline(MOROCCO_ALGIERS, [
-        // south over the desert road the Saadians took to Timbuktu
-        [23.5, -1.6],
+        // south over the desert road the Saadians took to Timbuktu (1591)
+        [24.0, -0.5],
+        [19.5, 1.0],
+        [16.8, 1.8],
+        [15.2, 0.5],
+        [14.6, -3.0],
+        [15.0, -5.5],
+        [16.5, -6.5],
+        [20.0, -9.0],
+        [21.5, -13.0],
         [23.5, -17.0],
         [29.0, -12.0],
         [32.0, -11.0],
@@ -614,6 +709,7 @@ export const STATES = {
       ]),
     ],
   },
+  ...WORLD_STATES,
 } as const satisfies Record<StateId, HistoricState>
 
 /** Seats of government around 1600 that fall inside the map. */

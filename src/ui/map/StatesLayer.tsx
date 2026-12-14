@@ -1,10 +1,20 @@
-import { LAND_PATH } from '../../data/coastline.ts'
-import type { GeoPoint } from '../../data/map.ts'
-import { STATE_IDS, STATES, type StateId } from '../../data/states.ts'
+import { memo } from 'react'
+import { STATE_BORDERS, STATE_SHAPES, type StateShape } from '../../data/stateShapes.ts'
+import { STATE_IDS, type StateId } from '../../data/states.ts'
 import { CoatOfArms } from './CoatOfArms.tsx'
-import { capitalLabel, INLAND_CAPITALS, NATURE_LABELS, stateMark, WORLD_LABELS } from './labels.ts'
+import {
+  capitalLabel,
+  INLAND_CAPITALS,
+  LAND_LABELS,
+  NATURE_LABELS,
+  stateMark,
+  WORLD_LABELS,
+  WORLD_STATE_LABELS,
+} from './labels.ts'
 import { MapText } from './MapText.tsx'
 import { MAP_INK } from './palette.ts'
+import type { MapView } from './mapView.ts'
+import type { MapTier } from './mapTier.ts'
 import { project } from './projection.ts'
 
 /** Watercolour wash of each state, as colourists tinted printed maps. */
@@ -24,60 +34,114 @@ const STATE_TINT = {
   denmark: '#b84a3a',
   sweden: '#3a64a8',
   morocco: '#a8572f',
+  muscovy: '#8f5a3a',
+  safavid: '#5e8a6a',
+  mughal: '#b0743a',
+  nogai: '#a89060',
+  kazakh: '#8a7a4a',
+  khiva: '#9a6a8a',
+  bukhara: '#6a7aa0',
+  ahmadnagar: '#8a5a6a',
+  golconda: '#a87a3a',
+  bijapur: '#5a7a8a',
+  vijayanagara: '#9a5a3a',
+  kandy: '#7a6a3a',
+  tibet: '#8a6a9a',
+  yarkent: '#7a8a5a',
+  mongols: '#9a7a4a',
+  ming: '#b8863a',
+  joseon: '#5a7a9a',
+  japan: '#a8503a',
+  daiViet: '#7a9a6a',
+  lanXang: '#a87a6a',
+  cambodia: '#6a6aa0',
+  ayutthaya: '#b09040',
+  toungoo: '#7a5a8a',
+  aceh: '#5a8a7a',
+  johor: '#a86a4a',
+  banten: '#7a7a3a',
+  mataram: '#9a5a5a',
+  brunei: '#5a7aa0',
+  maguindanao: '#8a8a4a',
+  ternate: '#a8603a',
+  ethiopia: '#7a8a3a',
+  funj: '#a87a5a',
+  ajuran: '#6a8a9a',
+  bornu: '#9a6a3a',
+  mali: '#8a7a3a',
+  oyo: '#7a5a7a',
+  benin: '#a85a4a',
+  kongo: '#5a7a6a',
+  ndongo: '#9a8a5a',
+  mutapa: '#8a5a3a',
 } as const satisfies Record<StateId, string>
 
-const outlinePath = (outline: readonly GeoPoint[]): string =>
-  `M${outline
-    .map(project)
-    .map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`)
-    .join('L')}Z`
+type StatesLayerProps = {
+  /** The part of the map on screen: only states there get their border band. */
+  view: MapView
+  tier: MapTier
+}
 
-const statePath = (stateId: StateId): string =>
-  STATES[stateId].territories.map(outlinePath).join('')
+const isInView = (view: MapView, [left, top, right, bottom]: StateShape['box']): boolean =>
+  left <= view.x + view.width && right >= view.x && top <= view.y + view.height && bottom >= view.y
 
-/** States are drawn on land only: their outlines run out to sea and get clipped by the coast. */
-export const StatesLayer = () => (
-  <g pointerEvents="none" aria-hidden="true">
-    <defs>
-      <clipPath id="map-land">
-        <path d={LAND_PATH} />
-      </clipPath>
-      {STATE_IDS.map((stateId) => (
-        <clipPath key={stateId} id={`map-state-${stateId}`}>
-          <path d={statePath(stateId)} />
-        </clipPath>
-      ))}
-    </defs>
-    <g clipPath="url(#map-land)">
-      {STATE_IDS.map((stateId) => (
-        <g key={stateId} clipPath={`url(#map-state-${stateId})`}>
-          <path d={statePath(stateId)} fill={STATE_TINT[stateId]} opacity="0.1" />
-          {/* a stronger band along the inside of the border */}
-          <path
-            d={statePath(stateId)}
-            fill="none"
-            stroke={STATE_TINT[stateId]}
-            strokeWidth="7"
-            strokeLinejoin="round"
-            opacity="0.4"
-          />
-        </g>
-      ))}
-      {STATE_IDS.map((stateId) => (
+/**
+ * Each state's land with a watercolour wash, a stronger band inside its
+ * land borders and a dashed ink line along them. The shapes are cut to the
+ * land beforehand (scripts/build-states.ts); only the band needs a clip, so
+ * it is drawn up close and only for the states on screen.
+ */
+export const StatesLayer = memo(({ view, tier }: StatesLayerProps) => {
+  const shown = STATE_IDS.flatMap((stateId) => {
+    const shape = STATE_SHAPES[stateId]
+    return shape && isInView(view, shape.box) ? [{ stateId, shape }] : []
+  })
+  return (
+    <g pointerEvents="none" aria-hidden="true">
+      {shown.map(({ stateId, shape }) => (
         <path
           key={stateId}
-          d={statePath(stateId)}
-          fill="none"
-          stroke={MAP_INK.brown}
-          strokeWidth="0.7"
-          strokeDasharray="2.2 1.6"
-          strokeLinejoin="round"
-          opacity="0.75"
+          d={shape.fill}
+          fill={STATE_TINT[stateId]}
+          // no border band from far out, so the wash is a little stronger
+          opacity={tier === 'near' ? 0.12 : 0.2}
         />
       ))}
+      {tier === 'near' && (
+        <>
+          <defs>
+            {shown.map(({ stateId, shape }) => (
+              <clipPath key={stateId} id={`map-state-${stateId}`}>
+                <path d={shape.fill} />
+              </clipPath>
+            ))}
+          </defs>
+          {shown.map(({ stateId, shape }) => (
+            <path
+              key={stateId}
+              d={shape.band}
+              clipPath={`url(#map-state-${stateId})`}
+              fill="none"
+              stroke={STATE_TINT[stateId]}
+              strokeWidth="7"
+              strokeLinejoin="round"
+              opacity="0.4"
+            />
+          ))}
+        </>
+      )}
+      <path
+        d={STATE_BORDERS}
+        fill="none"
+        stroke={MAP_INK.brown}
+        strokeWidth={tier === 'near' ? 0.7 : 1.6}
+        strokeDasharray={tier === 'near' ? '2.2 1.6' : '5 3.5'}
+        strokeLinejoin="round"
+        opacity="0.75"
+      />
     </g>
-  </g>
-)
+  )
+})
 
 /** State names with their arms. */
 export const StateLabels = () => (
@@ -119,7 +183,7 @@ export const CapitalMarkers = () => (
 /** Seas, the ocean and mountain ranges. */
 export const NatureLabels = () => (
   <g aria-hidden="true">
-    {NATURE_LABELS.map((label) => (
+    {[...NATURE_LABELS, ...LAND_LABELS].map((label) => (
       <MapText key={label.id} label={label} />
     ))}
   </g>
@@ -128,7 +192,7 @@ export const NatureLabels = () => (
 /** Oceans, great seas and the lines of the sphere, set large for the whole world. */
 export const WorldLabels = () => (
   <g aria-hidden="true">
-    {WORLD_LABELS.map((label) => (
+    {[...WORLD_LABELS, ...WORLD_STATE_LABELS].map((label) => (
       <MapText key={label.id} label={label} />
     ))}
   </g>

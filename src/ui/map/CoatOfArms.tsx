@@ -435,7 +435,10 @@ const CHARGES = {
   ),
   // The Saadi sultans bore no arms; the plain red royal banner of Morocco stands in.
   morocco: <Field fill={RED} />,
-} as const satisfies Record<StateId, ReactNode>
+} as const satisfies Partial<Record<StateId, ReactNode>>
+
+const chargesOf = (stateId: StateId): ReactNode | undefined =>
+  (CHARGES as Partial<Record<StateId, ReactNode>>)[stateId]
 
 type CoatOfArmsProps = { stateId: StateId; x: number; y: number; size: number }
 
@@ -444,6 +447,8 @@ type CoatOfArmsProps = { stateId: StateId; x: number; y: number; size: number }
  * shield's height in map units; (x, y) is its centre.
  */
 export const CoatOfArms = ({ stateId, x, y, size }: CoatOfArmsProps) => {
+  const charges = chargesOf(stateId)
+  if (charges === undefined) return null
   const clipId = `arms-${stateId}`
   return (
     <g transform={`translate(${x} ${y}) scale(${size / 24})`} pointerEvents="none">
@@ -452,7 +457,7 @@ export const CoatOfArms = ({ stateId, x, y, size }: CoatOfArmsProps) => {
       </clipPath>
       <g clipPath={`url(#${clipId})`}>
         <path d={SHIELD} fill={WHITE} />
-        {CHARGES[stateId]}
+        {charges}
       </g>
       <path d={SHIELD} fill="none" stroke={MAP_INK.brown} strokeWidth="1.2" />
     </g>

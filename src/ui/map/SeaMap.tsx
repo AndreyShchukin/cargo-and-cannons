@@ -379,7 +379,7 @@ const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: St
       <Graticule />
       <SphereLines />
       <RhumbLines />
-      <StatesLayer />
+      <StatesLayer view={view} tier={tier} />
       {tier === 'near' && <CoastLines view={view} />}
       {/* from far out the lookout's circle is a speck: no haze over the whole world */}
       {tier === 'near' && sight && radius !== undefined && (

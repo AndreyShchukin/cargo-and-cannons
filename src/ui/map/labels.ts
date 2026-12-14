@@ -11,7 +11,7 @@ import { project, type MapPoint } from './projection.ts'
  * nothing overlaps.
  */
 
-export type LabelKind = 'port' | 'capital' | 'state' | 'sea' | 'mountain'
+export type LabelKind = 'port' | 'capital' | 'state' | 'sea' | 'mountain' | 'people'
 
 export type MapLabel = {
   id: string
@@ -146,6 +146,46 @@ const STATE_STYLE = {
   denmark: large('ДАНІЯ'),
   sweden: large('ШВЕЦІЯ'),
   morocco: large('МАРОККО'),
+  muscovy: large('МОСКОВІЯ'),
+  safavid: large('ПЕРСІЯ'),
+  mughal: { lines: ['ІМПЕРІЯ', 'ВЕЛИКИХ МОГОЛІВ'], fontSize: 8.5, armsSize: 15 },
+  nogai: small('НОГАЙСЬКА', 'ОРДА'),
+  kazakh: large('КАЗАХСЬКЕ ХАНСТВО'),
+  khiva: small('ХІВА'),
+  bukhara: small('БУХАРА'),
+  ahmadnagar: small('АХМАДНАГАР'),
+  golconda: small('ГОЛКОНДА'),
+  bijapur: small('БІДЖАПУР'),
+  vijayanagara: small('ВІДЖАЯНАГАРА'),
+  kandy: small('КАНДІ'),
+  tibet: large('ТИБЕТ'),
+  yarkent: small('ЯРКЕНД'),
+  mongols: large('МОНГОЛИ'),
+  ming: large('ІМПЕРІЯ МІН'),
+  joseon: small('ЧОСОН'),
+  japan: large('ЯПОНІЯ'),
+  daiViet: small('ДАЙВ’ЄТ'),
+  lanXang: small('ЛАНСАНГ'),
+  cambodia: small('КАМБОДЖА'),
+  ayutthaya: small('АЮТТХАЯ'),
+  toungoo: small('ТАУНГУ'),
+  aceh: small('АЧЕХ'),
+  johor: small('ДЖОХОР'),
+  banten: small('БАНТАМ'),
+  mataram: small('МАТАРАМ'),
+  brunei: small('БРУНЕЙ'),
+  maguindanao: small('МАГІНДАНАО'),
+  ternate: small('ТЕРНАТЕ'),
+  ethiopia: large('ЕФІОПІЯ'),
+  funj: small('СЕННАР'),
+  ajuran: small('АДЖУРАН'),
+  bornu: small('БОРНУ'),
+  mali: small('МАЛІ'),
+  oyo: small('ОЙО'),
+  benin: small('БЕНІН'),
+  kongo: small('КОНГО'),
+  ndongo: small('НДОНГО'),
+  mutapa: small('МОНОМОТАПА'),
 } as const satisfies Record<StateId, StateStyle>
 
 export type StateMark = { stateId: StateId; arms: MapPoint; armsSize: number; label: MapLabel }
@@ -172,7 +212,7 @@ export const stateMark = (stateId: StateId): StateMark => {
 // Seas and mountains
 
 const nature = (
-  kind: 'sea' | 'mountain',
+  kind: 'sea' | 'mountain' | 'people',
   id: string,
   position: GeoPoint,
   lines: readonly string[],
@@ -185,12 +225,95 @@ const nature = (
   lines,
   at: project(position),
   fontSize,
-  italic: kind === 'sea',
+  italic: kind !== 'mountain',
   letterSpacing: kind === 'mountain' ? fontSize * 0.45 : fontSize * 0.08,
   rotate,
 })
 
 const at = (lat: number, lon: number): GeoPoint => ({ lat, lon })
+
+/**
+ * Lands of a crown known by their own names: the Iberian crowns' realms
+ * overseas, set in the state's style without arms.
+ */
+const region = (
+  id: string,
+  position: GeoPoint,
+  lines: readonly string[],
+  fontSize: number,
+): MapLabel => ({
+  ...base,
+  id: `region-${id}`,
+  kind: 'state',
+  lines,
+  at: project(position),
+  fontSize,
+  letterSpacing: fontSize * 0.18,
+})
+
+/** The great states named from far out, set large; small ones would be unreadable there. */
+export const WORLD_STATE_LABELS: readonly MapLabel[] = [
+  region('world-muscovy', at(58.5, 48), ['МОСКОВІЯ'], 35),
+  region('world-ottoman', at(38.4, 35.5), ['ОСМАНСЬКА', 'ІМПЕРІЯ'], 23),
+  region('world-persia', at(32.2, 55), ['ПЕРСІЯ'], 27),
+  region('world-mughal', at(25.8, 77.2), ['ВЕЛИКІ', 'МОГОЛИ'], 24),
+  region('world-ming', at(31, 110), ['КИТАЙ'], 35),
+  region('world-mongols', at(47, 103), ['МОНГОЛИ'], 27),
+  region('world-kazakh', at(48.2, 70), ['КАЗАХИ'], 27),
+  region('world-morocco', at(26.5, -7.5), ['МАРОККО'], 24),
+  region('world-ethiopia', at(10.5, 38.2), ['ЕФІОПІЯ'], 19),
+  region('world-spain', at(40.2, -4), ['ІСПАНІЯ'], 19),
+  region('world-newSpain', at(22.5, -101), ['НОВА', 'ІСПАНІЯ'], 27),
+  region('world-newGranada', at(5, -73), ['НОВА', 'ГРАНАДА'], 22),
+  region('world-peru', at(-13.5, -71.5), ['ПЕРУ'], 30),
+  region('world-brazil', at(-12, -46), ['БРАЗИЛІЯ'], 24),
+  nature('mountain', 'world-siberia', at(62, 105), ['СИБІР'], 35),
+  nature('mountain', 'world-sahara', at(21.5, 6), ['САХАРА'], 30),
+  nature('people', 'world-australia', at(-24, 134), ['Невідома', 'Південна земля'], 30),
+]
+
+/** Overseas realms named up close. */
+const REGION_LABELS: readonly MapLabel[] = [
+  region('newSpain', at(23.5, -102), ['НОВА ІСПАНІЯ'], 8.5),
+  region('newGranada', at(5, -73.5), ['НОВА ГРАНАДА'], 8.5),
+  region('peru', at(-12.5, -74), ['ПЕРУ'], 8.5),
+  region('chile', at(-30, -70.6), ['ЧИЛІ'], 6),
+  region('plata', at(-31, -59.8), ['ЛА-ПЛАТА'], 6),
+  region('brazil', at(-13.3, -40.2), ['БРАЗИЛІЯ'], 6),
+  region('philippines', at(16.6, 121.4), ['ФІЛІППІНИ'], 6),
+  region('mozambique', at(-15.3, 38.7), ['МОЗАМБІК'], 6),
+  region('angola', at(-9.6, 13.7), ['АНГОЛА'], 6),
+]
+
+/** Peoples living with no state the chart can draw, named small as old maps did. */
+const PEOPLE_LABELS: readonly MapLabel[] = [
+  nature('people', 'iroquois', at(43.2, -76.2), ['ірокези'], 7),
+  nature('people', 'hurons', at(46, -81), ['гурони'], 7),
+  nature('people', 'algonquins', at(48.5, -71.5), ['алгонкіни'], 7),
+  nature('people', 'powhatan', at(37.3, -78.5), ['поугатан'], 7),
+  nature('people', 'apache', at(32.5, -101.5), ['апачі'], 7),
+  nature('people', 'inuit', at(64, -96), ['інуїти'], 8),
+  nature('people', 'caribs', at(14.2, -59.8), ['кариби'], 6.5),
+  nature('people', 'tupi', at(-8.5, -50), ['тупі'], 8),
+  nature('people', 'guarani', at(-22.8, -52.5), ['гуарані'], 7),
+  nature('people', 'mapuche', at(-40.5, -71.5), ['мапуче'], 7),
+  nature('people', 'tehuelche', at(-47, -69), ['теуельче'], 7),
+  nature('people', 'khoikhoi', at(-30, 20.5), ['койкоїн'], 7),
+  nature('people', 'oromo', at(5.6, 39.8), ['оромо'], 7),
+  nature('people', 'tuareg', at(19, 9), ['туареги'], 7),
+  nature('people', 'hausa', at(12, 7.8), ['хауса'], 6.5),
+  nature('people', 'luba', at(-7.5, 25.5), ['луба'], 7),
+  nature('people', 'malagasy', at(-19.5, 46.6), ['мальгаші'], 6.5),
+  nature('people', 'bedouin', at(23, 46), ['бедуїни'], 7),
+  nature('people', 'oirats', at(46.5, 85), ['ойрати'], 7),
+  nature('people', 'evenks', at(61, 106), ['евенки'], 8),
+  nature('people', 'yakuts', at(63, 126), ['якути'], 8),
+  nature('people', 'chukchi', at(66, 168), ['чукчі'], 8),
+  nature('people', 'ainu', at(43.6, 143), ['айни'], 6.5),
+  nature('people', 'formosa', at(23.6, 121), ['Формоза'], 6),
+  nature('people', 'papua', at(-5.5, 142.5), ['папуаси'], 7),
+  nature('people', 'australia', at(-24, 134), ['Невідома', 'Південна земля'], 13),
+]
 
 export const NATURE_LABELS: readonly MapLabel[] = [
   nature('sea', 'atlantic', at(46.2, -14.6), ['Атлантичний', 'океан'], 13),
@@ -272,7 +395,12 @@ export const allLabels = (): MapLabel[] => [
   ...INLAND_CAPITALS.flatMap((capital) => capitalLabel(capital) ?? []),
   ...STATE_IDS.map((stateId) => stateMark(stateId).label).filter((label) => label.lines.length > 0),
   ...NATURE_LABELS,
+  ...REGION_LABELS,
+  ...PEOPLE_LABELS,
 ]
+
+/** Overseas realms and peoples, drawn up close. */
+export const LAND_LABELS: readonly MapLabel[] = [...REGION_LABELS, ...PEOPLE_LABELS]
 
 /** Rough glyph widths in ems for the serif map face: capitals are wide, spaces narrow. */
 const glyphWidth = (char: string): number => {
@@ -356,7 +484,11 @@ export const labelBoxes = (): Box[] => [
 ]
 
 /** Everything on the chart seen from far out, as boxes. */
-export const worldLabelBoxes = (): Box[] => [...decorBoxes(), ...WORLD_LABELS.map(labelBox)]
+export const worldLabelBoxes = (): Box[] => [
+  ...decorBoxes(),
+  ...WORLD_LABELS.map(labelBox),
+  ...WORLD_STATE_LABELS.map(labelBox),
+]
 
 /** Line `index` of a label: its baseline offset from the first line. */
 export const lineOffset = (label: MapLabel, index: number): number =>
