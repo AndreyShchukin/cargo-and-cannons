@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { BIG_MARKET_DEPTH, marketDepth, targetStock } from '../src/data/ports.ts'
+import { createMarket, sellRevenue, unitPrice } from '../src/engine/market.ts'
+import { createGame } from '../src/state/game.ts'
+import { loadGame, SAVE_KEY } from '../src/state/save.ts'
+
+describe('big markets', () => {
+  it('keep deeper stocks at the same resting prices', () => {
+    expect(marketDepth('genoa')).toBe(BIG_MARKET_DEPTH)
+    expect(marketDepth('bergen')).toBe(1)
+    const market = createMarket()
+    // Both buy spices in: Lisbon keeps twice Marseille's stock at the same price.
+    expect(targetStock('lisbon', 'spices')).toBe(targetStock('marseille', 'spices') * BIG_MARKET_DEPTH)
+    expect(unitPrice('spices', market.lisbon.spices, marketDepth('lisbon'))).toBeCloseTo(
+      unitPrice('spices', market.marseille.spices, marketDepth('marseille')),
+    )
+  })
+
+  it('pay more for a big lot than a small market does', () => {
+    const market = createMarket()
+    const lot = 300
+    const big = sellRevenue('spices', market.lisbon.spices, lot, marketDepth('lisbon'))
+    const small = sellRevenue('spices', market.marseille.spices, lot, marketDepth('marseille'))
+    expect(big).toBeGreaterThan(small * 1.15)
+  })
+
+  it('deepen the stocks of older saves so prices stay where they were', () => {
+    const items = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    }
+    const game = createGame(1)
+    const shallow = { ...game.market, genoa: { ...game.market.genoa, wine: 500 } }
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...game, market: shallow, version: 20 }))
+    const loaded = loadGame(storage)
+    expect(loaded?.market.genoa.wine).toBe(500 * BIG_MARKET_DEPTH)
+    expect(loaded?.market.bergen.wine).toBe(game.market.bergen.wine)
+  })
+})

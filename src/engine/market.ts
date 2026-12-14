@@ -1,5 +1,5 @@
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
-import { PORT_IDS, targetStock, type PortId } from '../data/ports.ts'
+import { PORT_IDS, marketDepth, targetStock, type PortId } from '../data/ports.ts'
 import type { Rng } from './rng.ts'
 
 /** Price sensitivity k in P = P_base × (S_ref / S) ^ k. */
@@ -16,11 +16,14 @@ export type MarketState = Record<PortId, PortStocks>
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
-/** Unit price for a good at a given stock level, clamped to 0.3–3 × base. */
-export const unitPrice = (goodId: GoodId, stock: number): number => {
+/**
+ * Unit price for a good at a given stock level, clamped to 0.3–3 × base.
+ * A market of depth 2 (see `marketDepth`) needs twice the stock for the same price.
+ */
+export const unitPrice = (goodId: GoodId, stock: number, depth: number): number => {
   const { basePrice, referenceStock } = GOODS[goodId]
   if (stock <= 0) return basePrice * MAX_PRICE_FACTOR
-  const factor = (referenceStock / stock) ** PRICE_SENSITIVITY
+  const factor = ((referenceStock * depth) / stock) ** PRICE_SENSITIVITY
   return basePrice * clamp(factor, MIN_PRICE_FACTOR, MAX_PRICE_FACTOR)
 }
 
@@ -28,18 +31,31 @@ export const unitPrice = (goodId: GoodId, stock: number): number => {
  * Total cost of buying `quantity` units: each unit is priced at the stock
  * left after the previous one, so big lots eat their own margin.
  */
-export const buyCost = (goodId: GoodId, stock: number, quantity: number): number => {
+export const buyCost = (
+  goodId: GoodId,
+  stock: number,
+  quantity: number,
+  depth: number,
+): number => {
   let total = 0
-  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock - i)
+  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock - i, depth)
   return total
 }
 
 /** Total revenue from selling `quantity` units into a market holding `stock`. */
-export const sellRevenue = (goodId: GoodId, stock: number, quantity: number): number => {
+export const sellRevenue = (
+  goodId: GoodId,
+  stock: number,
+  quantity: number,
+  depth: number,
+): number => {
   let total = 0
-  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock + i)
+  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock + i, depth)
   return total
 }
+
+/** The port's market depth, for the price functions above. */
+export { marketDepth }
 
 export const createMarket = (): MarketState => {
   const portStocks = (portId: PortId): PortStocks => {

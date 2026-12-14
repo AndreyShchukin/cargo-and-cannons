@@ -1,12 +1,20 @@
 import { PIRATE_IDS, type PirateId } from '../data/battle.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
-import { PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
+import {
+  BIG_MARKETS,
+  PORT_IDS,
+  PORTS,
+  marketDepth,
+  targetStock,
+  type PortId,
+} from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { seaMiles } from './passengers.ts'
 import { changeStanding, type Reputation } from './reputation.ts'
 import { createRng, type Rng } from './rng.ts'
-import { freeHoldSpace, removeFromLot, type Player } from './trade.ts'
+import { unitPrice } from './market.ts'
+import { freeHoldSpace, removeFromLot, TRADE_SPREAD, type Player } from './trade.ts'
 
 /** How many taken errand ids are remembered, so none is taken twice. */
 export const TAKEN_MEMORY = 30
@@ -18,7 +26,7 @@ export const MAX_ERRANDS = 2
 export const FRIEND_BONUS = 0.25
 
 /** Standing gained for an errand done, by kind. */
-export const ERRAND_CREDIT = { dispatch: 4, cargo: 6, supply: 6, hunt: 10 } as const
+export const ERRAND_CREDIT = { dispatch: 4, cargo: 6, supply: 6, contract: 8, hunt: 10 } as const
 
 /**
  * What a magistrate pays for each pirate, by how hard she is to beat: enough
@@ -43,6 +51,28 @@ export const SUPPLY_MARKUP = 1.6
 
 /** Days a supply errand allows. */
 export const SUPPLY_DAYS = 25
+
+/** Only a ship with at least this much hold may take a great contract. */
+export const CONTRACT_MIN_HOLD = 500
+
+/**
+ * Freight a great contract pays on top of the town's usual price, in ducats
+ * per unit per sea mile from the nearest port that can sell the whole lot.
+ */
+export const CONTRACT_FREIGHT = 0.035
+
+/** Speed the deadline is reckoned at: a slow carrack, there and back, plus spare days. */
+const CONTRACT_PACE = SHIP_TYPES.carrack.speed
+export const CONTRACT_SPARE_DAYS = 20
+
+/** A great contract's lot is worth about this much at base prices, in ducats. */
+export const CONTRACT_VALUE = { min: 12_000, max: 30_000 } as const
+
+/** Fewest and most units in a great contract, in steps of this many. */
+export const CONTRACT_UNITS = { min: 500, max: 900, step: 50 } as const
+
+/** Days one great contract stays on offer before the town posts the next. */
+export const CONTRACT_WEEK = 7
 
 type ErrandBase = {
   /** The port and day it was given, so the same errand is never taken twice. */
@@ -81,10 +111,23 @@ export type Supply = ErrandBase & {
   voyaged?: boolean
 }
 
+/**
+ * A great town's order for a whole shipload of a good it buys in: brought from
+ * wherever the player likes, handed over in one go, paid at a fixed price that
+ * does not slide as the lot comes ashore. Only a big ship is offered one.
+ */
+export type Contract = ErrandBase & {
+  kind: 'contract'
+  goodId: GoodId
+  quantity: number
+  /** Set once the ship has docked anywhere after taking it. */
+  voyaged?: boolean
+}
+
 /** A pirate the authorities want beaten: sunk or taken, it counts the same. */
 export type Hunt = ErrandBase & { kind: 'hunt'; target: PirateId }
 
-export type Errand = Dispatch | Consignment | Supply | Hunt
+export type Errand = Dispatch | Consignment | Supply | Contract | Hunt
 
 export type ErrandError =
   | 'no-such-errand'
@@ -94,6 +137,7 @@ export type ErrandError =
   | 'not-enough-hold-space'
   | 'not-enough-goods'
   | 'needs-voyage'
+  | 'hold-too-small'
 
 const HOY_SPEED = SHIP_TYPES.hoy.speed
 
@@ -155,6 +199,59 @@ export const errandIn = (
   }
 }
 
+/** The town's usual price for one unit of the good, after the spread. */
+const restingPrice = (portId: PortId, goodId: GoodId): number =>
+  unitPrice(goodId, targetStock(portId, goodId), marketDepth(portId)) * (1 - TRADE_SPREAD)
+
+/**
+ * Sea miles to the nearest port whose market usually holds the whole lot, so
+ * it can be bought there in one go; none if no such port can reach this one.
+ */
+const nearestSource = (portId: PortId, goodId: GoodId, quantity: number): number | undefined => {
+  const miles = PORT_IDS.filter(
+    (each) => each !== portId && targetStock(each, goodId) >= quantity,
+  )
+    .map((each) => seaMiles(each, portId))
+    .filter((each) => each !== undefined)
+  return miles.length > 0 ? Math.min(...miles) : undefined
+}
+
+/**
+ * This week's great contract in a big market: a shipload of one good the town
+ * buys in, the same for everyone all week. Small markets post none.
+ */
+export const contractIn = (
+  portId: PortId,
+  day: number,
+  isFriend = false,
+): Contract | undefined => {
+  if (!BIG_MARKETS.includes(portId)) return undefined
+  const week = Math.floor(day / CONTRACT_WEEK)
+  const random = createRng(week * 7919 + PORT_IDS.indexOf(portId) * 104_729 + 11)
+  const goodId = pick(PORTS[portId].consumes, random)
+  if (!goodId) return undefined
+  const value = CONTRACT_VALUE.min + random() * (CONTRACT_VALUE.max - CONTRACT_VALUE.min)
+  const { min, max, step } = CONTRACT_UNITS
+  const units = Math.round(value / GOODS[goodId].basePrice / step) * step
+  const quantity = Math.min(max, Math.max(min, units))
+  const miles = nearestSource(portId, goodId, quantity)
+  if (miles === undefined) return undefined
+  const bonus = isFriend ? 1 + FRIEND_BONUS : 1
+  const perUnit = restingPrice(portId, goodId) + miles * CONTRACT_FREIGHT
+  const reward = Math.round(quantity * perUnit * bonus)
+  const posted = week * CONTRACT_WEEK
+  const roundTrip = 2 * Math.ceil(miles / CONTRACT_PACE)
+  return {
+    kind: 'contract',
+    id: `${portId}-contract-${week}`,
+    from: portId,
+    goodId,
+    quantity,
+    reward,
+    dueDay: posted + roundTrip + CONTRACT_SPARE_DAYS,
+  }
+}
+
 /** Whether this errand was ever taken, done or still carried. */
 export const wasTaken = (player: Player, id: string): boolean =>
   (player.errandsTaken ?? []).includes(id) || (player.errands ?? []).some((each) => each.id === id)
@@ -173,6 +270,8 @@ export const takeErrand = (
   if (errands.length >= MAX_ERRANDS) return { ok: false, error: 'too-many-errands' }
   if (offer.kind === 'cargo' && offer.quantity > freeHoldSpace(player))
     return { ok: false, error: 'not-enough-hold-space' }
+  if (offer.kind === 'contract' && player.holdCapacity < CONTRACT_MIN_HOLD)
+    return { ok: false, error: 'hold-too-small' }
   return {
     ok: true,
     player: {
@@ -197,7 +296,9 @@ const credit = (reputation: Reputation, errand: Errand, change: number): Reputat
  */
 export const deliverErrands = (player: Player, reputation: Reputation, portId: PortId): Settled => {
   const errands = (player.errands ?? []).map((errand) =>
-    errand.kind === 'supply' && !errand.voyaged ? { ...errand, voyaged: true } : errand,
+    (errand.kind === 'supply' || errand.kind === 'contract') && !errand.voyaged
+      ? { ...errand, voyaged: true }
+      : errand,
   )
   const done = errands.filter(
     (errand) => (errand.kind === 'dispatch' || errand.kind === 'cargo') && errand.to === portId,
@@ -237,7 +338,7 @@ export const huntDone = (player: Player, reputation: Reputation, foe: string): S
   }
 }
 
-/** Hands the town the goods it asked for, out of the hold. */
+/** Hands the town the goods it asked for, out of the hold: a supply errand or a great contract. */
 export const supplyErrand = (
   player: Player,
   reputation: Reputation,
@@ -246,7 +347,7 @@ export const supplyErrand = (
 ): { ok: true; settled: Settled } | { ok: false; error: ErrandError } => {
   const errands = player.errands ?? []
   const errand = errands.find((each) => each.id === id)
-  if (!errand || errand.kind !== 'supply' || errand.from !== portId)
+  if (!errand || (errand.kind !== 'supply' && errand.kind !== 'contract') || errand.from !== portId)
     return { ok: false, error: 'no-such-errand' }
   if (!errand.voyaged) return { ok: false, error: 'needs-voyage' }
   const lot = player.cargo[errand.goodId]
@@ -260,7 +361,7 @@ export const supplyErrand = (
         cargo: { ...player.cargo, [errand.goodId]: removeFromLot(lot, errand.quantity) },
         errands: errands.filter((each) => each !== errand),
       },
-      reputation: credit(reputation, errand, ERRAND_CREDIT.supply),
+      reputation: credit(reputation, errand, ERRAND_CREDIT[errand.kind]),
       results: [{ errand, gold: errand.reward }],
     },
   }

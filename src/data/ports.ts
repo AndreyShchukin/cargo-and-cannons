@@ -42,7 +42,14 @@ export const PORTS = {
     produces: ['cloth'],
     consumes: ['wine', 'sugar', 'furs'],
   },
-  genoa: { id: 'genoa', name: 'Генуя', produces: ['cloth', 'wine'], consumes: ['wood', 'fish'] },
+  // The 1590s famines brought Baltic grain to Italy by the shipload, and
+  // Genoese houses in Alexandria shipped pepper home past Venice.
+  genoa: {
+    id: 'genoa',
+    name: 'Генуя',
+    produces: ['cloth', 'wine'],
+    consumes: ['wood', 'grain', 'spices'],
+  },
   gdansk: {
     id: 'gdansk',
     name: 'Гданськ',
@@ -53,8 +60,10 @@ export const PORTS = {
   alexandria: {
     id: 'alexandria',
     name: 'Александрія',
-    produces: ['spices'],
-    consumes: ['wood', 'cloth'],
+    // Red Sea pepper and the sugar cane of the Nile delta; no timber, and the
+    // pashas' households wore Muscovy sable brought round through Istanbul.
+    produces: ['spices', 'sugar'],
+    consumes: ['wood', 'cloth', 'furs'],
   },
   // Herring and Leiden cloth; the Baltic grain and Biscay salt come in.
   amsterdam: {
@@ -111,6 +120,25 @@ export const PORTS = {
   },
 } as const satisfies Record<PortId, Port>
 
+/**
+ * The great entrepôts keep this many times the usual stocks: a big lot moves
+ * their prices only half as far, so a carrack can unload there whole.
+ */
+export const BIG_MARKET_DEPTH = 2
+
+export const BIG_MARKETS: readonly PortId[] = [
+  'lisbon',
+  'seville',
+  'venice',
+  'genoa',
+  'istanbul',
+  'alexandria',
+]
+
+/** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
+export const marketDepth = (portId: PortId): number =>
+  BIG_MARKETS.includes(portId) ? BIG_MARKET_DEPTH : 1
+
 /** Target stock as a multiple of the good's reference stock, by role. */
 export const TARGET_STOCK_FACTOR = {
   produces: 3,
@@ -127,7 +155,11 @@ export const goodRole = (portId: PortId, goodId: GoodId): GoodRole => {
 
 /** Stock the port's market drifts back to each day. */
 export const targetStock = (portId: PortId, goodId: GoodId): number =>
-  Math.round(GOODS[goodId].referenceStock * TARGET_STOCK_FACTOR[goodRole(portId, goodId)])
+  Math.round(
+    GOODS[goodId].referenceStock *
+      TARGET_STOCK_FACTOR[goodRole(portId, goodId)] *
+      marketDepth(portId),
+  )
 
 /** «Моряки з Генуї»: each port's name after «з», for the tavern. */
 export const PORT_FROM = {

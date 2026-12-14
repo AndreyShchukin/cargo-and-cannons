@@ -21,7 +21,7 @@ import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
-import { setStock, unitPrice, type MarketState } from './market.ts'
+import { marketDepth, setStock, unitPrice, type MarketState } from './market.ts'
 import { freeWarehouseSpace, warehouseCapacityIn, type Estate } from './production.ts'
 import { findSeaPath } from './navigation.ts'
 import { createRng } from './rng.ts'
@@ -389,8 +389,9 @@ const unitsAbove = (
   floor: number,
 ): number => {
   const stock = market[portId][goodId]
+  const depth = marketDepth(portId)
   let units = 0
-  while (units < available && unitPrice(goodId, stock + units + 1) * (1 - TRADE_SPREAD) >= floor) {
+  while (units < available && unitPrice(goodId, stock + units + 1, depth) * (1 - TRADE_SPREAD) >= floor) {
     units++
   }
   return units
@@ -405,11 +406,12 @@ const unitsBelow = (
   ceiling: number,
 ): number => {
   const stock = market[portId][goodId]
+  const depth = marketDepth(portId)
   let units = 0
   while (
     units < wanted &&
     stock - units - 1 > 0 &&
-    unitPrice(goodId, stock - units - 1) <= ceiling
+    unitPrice(goodId, stock - units - 1, depth) <= ceiling
   ) {
     units++
   }

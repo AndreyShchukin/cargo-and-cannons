@@ -1,5 +1,4 @@
-import { useState, type CSSProperties } from 'react'
-import basemapUrl from '../assets/basemap.webp'
+import { useState, type CSSProperties, type PointerEvent } from 'react'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
 import { GOODS } from '../data/goods.ts'
 import { PORTS, type Port, type PortId } from '../data/ports.ts'
@@ -8,6 +7,18 @@ import { STARTING_GOLD } from '../data/player.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { START_PORTS, STARTING_PORT, type GameSetup, type GameState } from '../state/game.ts'
 import { formatDucats } from './format.ts'
+import {
+  CabinStage,
+  Candle,
+  CandleLight,
+  Coins,
+  Dividers,
+  DucatCoin,
+  LogShipSketch,
+  NamePlank,
+  SeaChart,
+} from './CabinScene.tsx'
+import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { placeName } from './useGame.ts'
@@ -20,76 +31,186 @@ type StartScreenProps = {
   onStart: (setup: GameSetup) => void
 }
 
-/** The old chart laid under the cards, light parchment at every screen size. */
-const BACKDROP = {
-  '--cursor-quill': MAP_CURSOR,
-  '--cursor-pick': PICK_CURSOR,
-  backgroundImage: `linear-gradient(rgb(244 233 204 / 0.35), rgb(244 233 204 / 0.35)), url(${basemapUrl})`,
-  backgroundSize: 'cover',
-  backgroundPosition: 'center',
-  backgroundColor: '#e9dcb5',
-} as CSSProperties
+const CURSORS = { '--cursor-quill': MAP_CURSOR, '--cursor-pick': PICK_CURSOR } as CSSProperties
 
-/** The first screen: carry on with the saved game, or sign on as a new captain. */
+type Hovered = 'ledger' | 'chart' | undefined
+
+const CAPTIONS: Record<Exclude<Hovered, undefined>, string> = {
+  ledger: 'Продовжити з того місця, де ти зупинився',
+  chart: `Нова гра: старий ${SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()}, ${formatDucats(STARTING_GOLD)} і чиста карта`,
+}
+const IDLE_CAPTION = 'Обери річ на столі'
+
+/**
+ * The first screen: the merchant's cabin. The ship's log on the desk carries on with the
+ * saved game, the sea chart signs on a new captain.
+ */
 export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) => {
-  const [isNewGame, setNewGame] = useState(saved === undefined)
+  const [isNewGame, setNewGame] = useState(false)
+  const fit = useCabinFit()
   return (
-    <main className="themed-cursors fixed inset-0 flex overflow-y-auto p-3 sm:p-6" style={BACKDROP}>
-      <div className="m-auto w-full max-w-2xl">
-        {saved && !isNewGame ? (
-          <ContinueCard saved={saved} onContinue={onContinue} onNewGame={() => setNewGame(true)} />
-        ) : (
-          <NewGameCard
-            saved={saved}
-            onStart={onStart}
-            onBack={saved ? () => setNewGame(false) : undefined}
-          />
-        )}
-      </div>
+    <main className="themed-cursors fixed inset-0 overflow-hidden select-none" style={CURSORS}>
+      {isNewGame ? (
+        <>
+          <CabinStage fit={fit}>
+            <NamePlank style={positionOf(fit, 'plank')} />
+            <Candle flame={CANDLE_FLAME[fit.layout]} />
+            <CandleLight flame={CANDLE_FLAME[fit.layout]} />
+          </CabinStage>
+          <div className="absolute inset-0 flex overflow-y-auto bg-black/45 p-3 select-text sm:p-6">
+            <div className="m-auto w-full max-w-2xl">
+              <NewGameCard saved={saved} onStart={onStart} onBack={() => setNewGame(false)} />
+            </div>
+          </div>
+        </>
+      ) : (
+        <Cabin fit={fit} saved={saved} onContinue={onContinue} onNewGame={() => setNewGame(true)} />
+      )}
     </main>
+  )
+}
+
+type CabinProps = {
+  fit: CabinFit
+  saved: GameState | undefined
+  onContinue: () => void
+  onNewGame: () => void
+}
+
+const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
+  const [hovered, setHovered] = useState<Hovered>(undefined)
+  const tagZoom = tagZoomFor(fit)
+  /** Only a mouse lifts a thing: a finger would leave it lifted after the tap. */
+  const hoverHandlers = (key: Exclude<Hovered, undefined>) => ({
+    onPointerEnter: (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') setHovered(key)
+    },
+    onPointerLeave: () => setHovered(undefined),
+    onFocus: () => setHovered(key),
+    onBlur: () => setHovered(undefined),
+  })
+  return (
+    <CabinStage fit={fit}>
+      <NamePlank style={positionOf(fit, 'plank')} />
+      <button
+        type="button"
+        onClick={onNewGame}
+        aria-label="Нове плавання: нова гра"
+        className={`cabin-obj ${hovered === 'chart' ? 'is-hovered' : ''}`}
+        style={{ ...positionOf(fit, 'chart'), width: 540, height: 320 }}
+        {...hoverHandlers('chart')}
+      >
+        <span className="cabin-silhouette" aria-hidden="true">
+          <span className="cabin-silhouette-shape cabin-chart rounded-[3px]" />
+        </span>
+        <span className="cabin-lift cabin-chart block rounded-[3px] border border-[#8a5a2e] bg-[#f1e4c3] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
+          <SeaChart />
+        </span>
+        <ObjectTag zoom={tagZoom} left="70%" title="Нове плавання" note="Нова карта" />
+      </button>
+      {saved && (
+        <button
+          type="button"
+          onClick={onContinue}
+          aria-label={`Продовжити: капітан ${saved.captain.name}, день ${saved.day}`}
+          className={`cabin-obj ${hovered === 'ledger' ? 'is-hovered' : ''}`}
+          style={{ ...positionOf(fit, 'book'), width: 420, height: 280 }}
+          {...hoverHandlers('ledger')}
+        >
+          <span className="cabin-silhouette" aria-hidden="true">
+            <span className="cabin-silhouette-shape cabin-book rounded-md" />
+          </span>
+          <ShipsLog saved={saved} />
+          <ObjectTag zoom={tagZoom} left="50%" title="Продовжити" note="Рахункова книга" />
+        </button>
+      )}
+      <Candle flame={CANDLE_FLAME[fit.layout]} />
+      <Dividers style={positionOf(fit, 'dividers')} />
+      <Coins style={positionOf(fit, 'coins')} />
+      <Coins style={positionOf(fit, 'coins2')} few />
+      <CandleLight flame={CANDLE_FLAME[fit.layout]} />
+      <p
+        className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
+        style={{ zoom: tagZoom }}
+        aria-live="polite"
+      >
+        {hovered ? CAPTIONS[hovered] : IDLE_CAPTION}
+      </p>
+    </CabinStage>
+  )
+}
+
+type ObjectTagProps = { zoom: number; left: string; title: string; note: string }
+
+/** The paper label pinned over a thing on the desk. */
+const ObjectTag = ({ zoom, left, title, note }: ObjectTagProps) => (
+  <span
+    className="cabin-tag absolute -top-3.5 flex flex-col items-center gap-0.5 rounded border border-amber-900/50 bg-[#f4e9cc] px-3.5 py-1.5 whitespace-nowrap shadow-[0_1px_3px_rgba(0,0,0,.25)]"
+    style={{ left, zoom }}
+  >
+    <span className="text-lg leading-6 font-semibold text-stone-900">{title}</span>
+    <span className="text-[13px] leading-4 text-stone-600 italic">{note}</span>
+  </span>
+)
+
+const SMALL_CAPS = 'font-sans text-[10.4px] leading-[13px] tracking-[0.1em] text-stone-600'
+
+/** The saved game, written up as the ship's log lying open on the desk. */
+const ShipsLog = ({ saved }: { saved: GameState }) => {
+  const atPort = saved.location.kind === 'port'
+  return (
+    <span className="cabin-lift cabin-book flex box-border rounded-md bg-[#5a1e10] p-2 shadow-[0_24px_30px_rgba(0,0,0,.6)]">
+      <span className="flex min-w-0 flex-1 flex-col gap-1 rounded-l-[3px] bg-[#f4e9cc] p-3.5 shadow-[inset_-16px_0_16px_-12px_rgba(90,58,28,.5)]">
+        <span className={SMALL_CAPS}>СУДНОВИЙ ЖУРНАЛ</span>
+        <span className="text-sm leading-[17px] text-stone-600 italic">Капітан</span>
+        <span className="truncate text-xl leading-6 font-bold text-stone-900">
+          {saved.captain.name}
+        </span>
+        <LogShipSketch />
+        <span className="truncate text-lg leading-[22px] font-bold text-[#5a3a1c] italic">
+          «{saved.captain.shipName}»
+        </span>
+        <span className="text-sm leading-[18px] text-stone-700">
+          {SHIP_TYPES[saved.ship.type].name}
+        </span>
+      </span>
+      <span className="w-0.5 bg-[#8a5a2e]" />
+      <span className="flex min-w-0 flex-1 flex-col gap-1 rounded-r-[3px] bg-[#efe1bd] bg-[repeating-linear-gradient(transparent_0_25px,rgba(90,60,32,.16)_25px_26px)] p-3.5 shadow-[inset_16px_0_16px_-12px_rgba(90,58,28,.5)]">
+        <span className={SMALL_CAPS}>ОСТАННІЙ ЗАПИС</span>
+        <span className="text-[28px] leading-[34px] font-bold text-stone-900 tabular-nums">
+          День {saved.day}
+        </span>
+        <span className="truncate text-lg leading-6 font-semibold text-stone-800">
+          {atPort ? '⚓' : '⛵'} {placeName(saved.location)}
+        </span>
+        <span className="text-sm leading-[18px] text-stone-600 italic">
+          {atPort ? 'у гавані' : 'у морі'}
+        </span>
+        <span className="my-1.5 h-px bg-amber-900/40" />
+        <span className={SMALL_CAPS}>СКАРБНИЦЯ</span>
+        <span className="flex items-center gap-1.5 text-xl leading-[26px] font-bold whitespace-nowrap text-stone-900 tabular-nums">
+          <DucatCoin />
+          {formatDucats(saved.player.gold)}
+        </span>
+      </span>
+    </span>
   )
 }
 
 const Title = ({ subtitle }: { subtitle: string }) => (
   <header className="text-center">
-    <h1 className="font-serif text-3xl font-bold tracking-wide text-[#5a3a1c] sm:text-4xl">
+    <h2 className="font-serif text-3xl font-bold tracking-wide text-[#5a3a1c] sm:text-4xl">
       Cargo &amp; Cannons
-    </h1>
+    </h2>
     <p className="mt-1 font-serif text-stone-600 italic">{subtitle}</p>
   </header>
-)
-
-type ContinueCardProps = { saved: GameState; onContinue: () => void; onNewGame: () => void }
-
-const ContinueCard = ({ saved, onContinue, onNewGame }: ContinueCardProps) => (
-  <section className={`${PARCHMENT_CARD} flex flex-col gap-5 p-5 sm:p-8`}>
-    <Title subtitle="З поверненням, капітане" />
-    <div className="rounded border border-amber-900/25 bg-[#fbf5e4]/70 px-4 py-3 text-center font-serif">
-      <p className="text-lg font-bold text-stone-900">Капітан {saved.captain.name}</p>
-      <p className="text-stone-700">
-        <span className="italic">«{saved.captain.shipName}»</span> ·{' '}
-        {SHIP_TYPES[saved.ship.type].name}
-      </p>
-      <p className="mt-1 font-sans text-sm text-stone-600 tabular-nums">
-        День {saved.day} · {placeName(saved.location)} · {formatDucats(saved.player.gold)}
-      </p>
-    </div>
-    <div className="grid grid-cols-2 gap-3">
-      <button type="button" onClick={onContinue} className={`${SEAL_BUTTON} whitespace-nowrap`}>
-        ⚓ Продовжити
-      </button>
-      <button type="button" onClick={onNewGame} className={`${INK_BUTTON} whitespace-nowrap`}>
-        Нова гра
-      </button>
-    </div>
-  </section>
 )
 
 type NewGameCardProps = {
   saved: GameState | undefined
   onStart: (setup: GameSetup) => void
-  /** Back to the saved game, when there is one. */
-  onBack: (() => void) | undefined
+  /** Back to the cabin. */
+  onBack: () => void
 }
 
 const NewGameCard = ({ saved, onStart, onBack }: NewGameCardProps) => {
@@ -141,15 +262,13 @@ const NewGameCard = ({ saved, onStart, onBack }: NewGameCardProps) => {
         </p>
       </fieldset>
       <div className="flex flex-col gap-2">
-        <div className={onBack ? 'grid grid-cols-[1fr_auto] gap-3' : 'grid'}>
+        <div className="grid grid-cols-[1fr_auto] gap-3">
           <button type="submit" className={`${SEAL_BUTTON} whitespace-nowrap`}>
             ⛵ Вийти в море
           </button>
-          {onBack && (
-            <button type="button" onClick={onBack} className={`${INK_BUTTON} whitespace-nowrap`}>
-              Назад
-            </button>
-          )}
+          <button type="button" onClick={onBack} className={`${INK_BUTTON} whitespace-nowrap`}>
+            Назад
+          </button>
         </div>
         {saved && (
           <p className={`text-center text-xs ${LOSS_TEXT}`}>

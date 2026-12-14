@@ -1,7 +1,7 @@
 import type { GoodId } from '../data/goods.ts'
 import { GOOD_IDS } from '../data/goods.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
-import { buyCost, sellRevenue, type PortStocks } from './market.ts'
+import { buyCost, marketDepth, sellRevenue, type PortStocks } from './market.ts'
 import { createRng } from './rng.ts'
 import { TRADE_SPREAD } from './trade.ts'
 
@@ -33,10 +33,15 @@ export type TradeTip = { goodId: GoodId; buyAt: number; sellAt: number; margin: 
  * Goods that sell for more at `to` than they cost at `from`, best first.
  * Prices are for a single unit, after the selling spread.
  */
-export const tradeTips = (from: PortStocks, to: PortStocks, limit = 3): TradeTip[] =>
+export const tradeTips = (
+  from: { portId: PortId; stocks: PortStocks },
+  to: { portId: PortId; stocks: PortStocks },
+  limit = 3,
+): TradeTip[] =>
   GOOD_IDS.map((goodId) => {
-    const buyAt = buyCost(goodId, from[goodId], 1)
-    const sellAt = sellRevenue(goodId, to[goodId], 1) * (1 - TRADE_SPREAD)
+    const buyAt = buyCost(goodId, from.stocks[goodId], 1, marketDepth(from.portId))
+    const sellAt =
+      sellRevenue(goodId, to.stocks[goodId], 1, marketDepth(to.portId)) * (1 - TRADE_SPREAD)
     return { goodId, buyAt, sellAt, margin: sellAt / buyAt - 1 }
   })
     .filter((tip) => tip.margin > 0)

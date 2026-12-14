@@ -65,7 +65,10 @@ describe('hearRumour', () => {
 describe('tradeTips', () => {
   it('lists only profitable goods, best first', () => {
     const market = createMarket()
-    const tips = tradeTips(market.lisbon, market.gdansk)
+    const tips = tradeTips(
+      { portId: 'lisbon', stocks: market.lisbon },
+      { portId: 'gdansk', stocks: market.gdansk },
+    )
     expect(tips.length).toBeGreaterThan(0)
     expect(tips.length).toBeLessThanOrEqual(3)
     for (const tip of tips) expect(tip.sellAt).toBeGreaterThan(tip.buyAt)

@@ -59,6 +59,7 @@ import { RESCUE_GOLD_BELOW, SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { DEPOSIT_RATE_PER_YEAR } from '../data/bank.ts'
 import type { LedgerEntry } from '../engine/ledger.ts'
 import {
+  contractIn,
   deliverErrands,
   errandIn,
   huntDone,
@@ -190,6 +191,7 @@ import {
   sell,
   type Player,
   type TradeError,
+  fairTerms,
   type TradeTerms,
 } from '../engine/trade.ts'
 import type { WorkshopId } from '../data/workshops.ts'
@@ -267,7 +269,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 20
+export const GAME_STATE_VERSION = 21
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -829,10 +831,10 @@ export const termsIn = (state: GameState, portId: PortId): TradeTerms => {
   const friend = isFriendly(state.reputation, PORT_STATE[portId]) ? FRIEND_DISCOUNT : 0
   const haggle = hasSkill(state.career, 'haggler') ? HAGGLER_DISCOUNT : 0
   const deal = hasSkill(state.career, 'dealer') ? DEALER_SPREAD_CUT : 0
-  return {
+  return fairTerms({
     buyDiscount: terms.buyDiscount + friend + haggle,
     spread: Math.max(0, terms.spread - deal),
-  }
+  })
 }
 
 /** Ports a market-wise captain hears prices from on arrival: the nearest ones. */
@@ -919,16 +921,22 @@ export const errandHere = (state: GameState, portId: PortId) =>
     huntBonusOf(state.career),
   )
 
+/** This week's great contract in this port, if it is a big market; richer for a friend. */
+export const contractHere = (state: GameState, portId: PortId) =>
+  contractIn(portId, state.day, isFriendly(state.reputation, PORT_STATE[portId]))
+
 export type ErrandOutcome =
   | { ok: true; state: GameState; results?: ErrandResult[] }
   | { ok: false; error: ErrandError | AtSeaError }
 
-/** Takes the magistrate's errand in this port. */
+/** Takes the magistrate's errand, or the great contract, on offer in this port. */
 export const takeErrandHere = (state: GameState, id: string): ErrandOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const hostile = isHostile(state.reputation, PORT_STATE[portId])
-  const result = takeErrand(state.player, errandHere(state, portId), id, hostile)
+  const contract = contractHere(state, portId)
+  const offer = contract?.id === id ? contract : errandHere(state, portId)
+  const result = takeErrand(state.player, offer, id, hostile)
   return result.ok ? { ok: true, state: { ...state, player: result.player } } : result
 }
 

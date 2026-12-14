@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { GUN_RANGE, BATTLE_SECONDS } from '../src/data/liveBattle.ts'
 import { startBattle } from '../src/engine/battle.ts'
 import {
+  aimOf,
   canBoard,
   repairsLeft,
+  spreadOf,
   foeHelm,
   foeShot,
   gunsOn,
@@ -282,5 +284,40 @@ describe('settling the battle at the helm', () => {
       seconds: 1,
     })
     expect(done.ok).toBe(false)
+  })
+})
+
+describe('aiming guides', () => {
+  it('trains the guns square off the side when the foe is out of the arc', () => {
+    const battle = placed(startLive(SETUP), 0, -2000)
+    const aim = aimOf(battle.us, 'starboard', battle.them, 'round')
+    expect(aim.angle).toBeCloseTo(Math.PI / 2)
+    expect(aim.lead).toBeUndefined()
+  })
+
+  it('leads a foe in the arc, and the broadside flies the way the guide shows', () => {
+    const battle = placed(startLive(SETUP), 30, 200, 0)
+    const moving = { ...battle, them: { ...battle.them, speed: 20 } }
+    const aim = aimOf(moving.us, 'starboard', moving.them, 'round')
+    expect(aim.lead).toBeDefined()
+    expect(aim.lead!.x).toBeGreaterThan(30)
+    const fired = stepLive(moving, { rudder: 0, fire: 'starboard' }, 1 / 60)
+    const ours = fired.balls.filter((ball) => ball.by === 'us')
+    expect(ours.length).toBeGreaterThan(0)
+    for (const ball of ours) {
+      const flight = Math.atan2(ball.vy, ball.vx)
+      // Each ball strays at most the spread off the guide's line (the ship's own way bends it a hair).
+      expect(Math.abs(flight - aim.angle)).toBeLessThan((spreadOf('round') + 1) * (Math.PI / 180))
+      expect(ball.range).toBeGreaterThanOrEqual(ball.left)
+    }
+  })
+
+  it('marks a hit with the kind of shot that struck', () => {
+    let battle = placed(startLive(SETUP), 0, 120, 0)
+    battle = stepLive(battle, { rudder: 0, shot: 'chain', fire: 'starboard' }, 1 / 60)
+    for (let t = 0; t < 1.5; t += 1 / 60) battle = stepLive(battle, { rudder: 0, shot: 'chain' }, 1 / 60)
+    const hits = battle.flashes.filter((flash) => flash.kind === 'hit')
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits.some((flash) => flash.shot === 'chain')).toBe(true)
   })
 })

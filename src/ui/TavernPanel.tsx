@@ -15,9 +15,9 @@ import {
 import { PORT_FROM, PORTS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { passengersIn } from '../engine/passengers.ts'
-import { MAX_ERRANDS, wasTaken } from '../engine/errands.ts'
+import { CONTRACT_MIN_HOLD, MAX_ERRANDS, wasTaken, type Errand } from '../engine/errands.ts'
 import { isHostile } from '../engine/reputation.ts'
-import { errandHere, sailorPriceFor } from '../state/game.ts'
+import { contractHere, errandHere, sailorPriceFor } from '../state/game.ts'
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
 import { freeHoldSpace } from '../engine/trade.ts'
 import { RUMOUR_PRICE, sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
@@ -135,8 +135,15 @@ const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
       {isFresh && sighting ? (
         <Tips
           about={about}
-          toThere={tradeTips(game.market[portId], sighting.stocks)}
-          fromThere={tradeTips(sighting.stocks, game.market[portId], 2)}
+          toThere={tradeTips(
+            { portId, stocks: game.market[portId] },
+            { portId: about, stocks: sighting.stocks },
+          )}
+          fromThere={tradeTips(
+            { portId: about, stocks: sighting.stocks },
+            { portId, stocks: game.market[portId] },
+            2,
+          )}
         />
       ) : (
         <button
@@ -410,11 +417,24 @@ type MagistrateCardProps = {
   onSupply: (id: string) => void
 }
 
+/** Errands whose goods are handed in at this port's town hall. */
+const isHandedInHere = (
+  errand: Errand,
+  portId: PortId,
+): errand is Extract<Errand, { kind: 'supply' | 'contract' }> =>
+  (errand.kind === 'supply' || errand.kind === 'contract') && errand.from === portId
+
+const cargoOf = (game: GameState, errand: Extract<Errand, { goodId: unknown }>): number =>
+  game.player.cargo[errand.goodId].quantity
+
 /** The magistrate's man with today's errand, and the errands the player carries. */
 const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps) => {
   const taken = game.player.errands ?? []
   const offer = errandHere(game, portId)
   const isOfferOpen = offer && !wasTaken(game.player, offer.id)
+  const contract = contractHere(game, portId)
+  const isContractOpen = contract && !wasTaken(game.player, contract.id)
+  const isShipTooSmall = game.player.holdCapacity < CONTRACT_MIN_HOLD
   const isDistrusted = isHostile(game.reputation, PORT_STATE[portId])
   const isFull = taken.length >= MAX_ERRANDS
   return (
@@ -433,14 +453,11 @@ const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps)
               errand={errand}
               day={game.day}
               action={
-                errand.kind === 'supply' && errand.from === portId ? (
+                isHandedInHere(errand, portId) ? (
                   <button
                     type="button"
                     onClick={() => onSupply(errand.id)}
-                    disabled={
-                      !errand.voyaged ||
-                      game.player.cargo[errand.goodId].quantity < errand.quantity
-                    }
+                    disabled={!errand.voyaged || cargoOf(game, errand) < errand.quantity}
                     title={errand.voyaged ? undefined : 'Спершу привези товар з рейсу'}
                     className={SMALL_BUTTON}
                   >
@@ -477,6 +494,30 @@ const MagistrateCard = ({ game, portId, onTake, onSupply }: MagistrateCardProps)
         <p className="text-xs text-stone-500 italic">
           Сьогодні доручень більше немає. Завтра посланець прийде знову.
         </p>
+      )}
+      {!isDistrusted && isContractOpen && (
+        <ul className="flex flex-col gap-2">
+          <ErrandRow
+            errand={contract}
+            day={game.day}
+            action={
+              <button
+                type="button"
+                onClick={() => onTake(contract.id)}
+                disabled={isFull || isShipTooSmall}
+                title={isShipTooSmall ? `Потрібен трюм від ${CONTRACT_MIN_HOLD}` : undefined}
+                className={SMALL_BUTTON}
+              >
+                Взяти
+              </button>
+            }
+          />
+          <li className="text-xs text-stone-500">
+            Великий підряд міста на тиждень: уся партія за сталою ціною, яка не падає при
+            розвантаженні. Лише для кораблів із трюмом від {CONTRACT_MIN_HOLD}
+            {isShipTooSmall ? ', а твій менший' : ''}.
+          </li>
+        </ul>
       )}
       <p className="text-xs text-stone-500">
         Виконаєш, і репутація в країні зросте. Не встигнеш, і вона впаде на 10, а за недовезений

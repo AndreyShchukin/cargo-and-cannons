@@ -31,7 +31,12 @@ import type { FarePaid, PassageError } from '../engine/passengers.ts'
 import { levelOf } from '../engine/career.ts'
 import { record } from '../engine/ledger.ts'
 import type { SkillId } from '../data/skills.ts'
-import type { Errand, ErrandError, ErrandResult } from '../engine/errands.ts'
+import {
+  CONTRACT_MIN_HOLD,
+  type Errand,
+  type ErrandError,
+  type ErrandResult,
+} from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import type { CrewError } from '../engine/crew.ts'
 import { isLuckyEvent, type SeaEvent } from '../engine/events.ts'
@@ -188,6 +193,7 @@ const ERRAND_ERROR_TEXT = {
   'not-enough-hold-space': 'У трюмі не вистачає місця для казенного вантажу.',
   'not-enough-goods': 'У трюмі немає стільки товару.',
   'needs-voyage': 'Товар треба привезти: спершу вийди в море і повернись.',
+  'hold-too-small': `Великий підряд дають лише кораблям із трюмом від ${CONTRACT_MIN_HOLD}.`,
   'at-sea': 'Доручення дають лише в порту.',
 } as const satisfies Record<ErrandError | AtSeaError, string>
 
@@ -200,6 +206,8 @@ export const errandName = (errand: Errand): string => {
       return `казенний вантаж ${portTo(errand.to)}`
     case 'supply':
       return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
+    case 'contract':
+      return `великий підряд: ${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
     case 'hunt':
       return `пірат ${NPCS[errand.target].name.replace(/^[^«]*/, '')}`
   }
@@ -553,13 +561,13 @@ export const useGame = (initial: GameState) => {
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const level = levelOf(game.career)
   const lastLevel = useRef(level)
+  /** Levels gained and not yet celebrated; the new-level card shows while this is above 0. */
+  const [levelsGained, setLevelsGained] = useState(0)
   useEffect(() => {
     if (level <= lastLevel.current) return
+    const gained = level - lastLevel.current
     lastLevel.current = level
-    setNotice({
-      tone: 'info',
-      text: `Новий рівень капітана: ${level}. Натисни на назву корабля вгорі й обери навичку.`,
-    })
+    setLevelsGained((waiting) => waiting + gained)
   }, [level])
   const [speed, setSpeed] = useState<SailSpeed>(1)
   /** A game loaded mid-voyage waits paused, so the player can look around before the days run. */
@@ -1181,7 +1189,8 @@ export const useGame = (initial: GameState) => {
       !seaEvent &&
       !isHeld &&
       !game.encounter &&
-      errandReports.length === 0,
+      errandReports.length === 0 &&
+      levelsGained === 0,
     MS_PER_DAY / speed,
     sailOneDay,
     NO_RESET,
@@ -1327,6 +1336,8 @@ export const useGame = (initial: GameState) => {
     learnSkill,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
+    levelsGained,
+    dismissLevelUp: () => setLevelsGained(0),
     sea: {
       dayFraction,
       speed,
