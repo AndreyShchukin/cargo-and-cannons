@@ -81,6 +81,12 @@ def rings(geometry):
     return [polygon[0] for polygon in polygons]
 
 
+def holes(geometry):
+    """Inland seas cut out of the land, such as the Caspian."""
+    polygons = [geometry['coordinates']] if geometry['type'] == 'Polygon' else geometry['coordinates']
+    return [hole for polygon in polygons for hole in polygon[1:]]
+
+
 def lines(geometry):
     return [geometry['coordinates']] if geometry['type'] == 'LineString' else geometry['coordinates']
 
@@ -91,6 +97,9 @@ def land_mask():
     for geometry in features('ne_50m_land'):
         for ring in rings(geometry):
             draw.polygon([project(lon, lat) for lon, lat in ring], fill=255)
+    for geometry in features('ne_50m_land'):
+        for ring in holes(geometry):
+            draw.polygon([project(lon, lat) for lon, lat in ring], fill=0)
     for geometry in features('ne_50m_lakes'):
         for ring in rings(geometry):
             draw.polygon([project(lon, lat) for lon, lat in ring], fill=0)
@@ -212,7 +221,7 @@ def main():
         for ring in rings(geometry):
             draw.polygon([project(lon, lat) for lon, lat in ring], outline=RIVER)
     for geometry in features('ne_50m_land'):
-        for ring in rings(geometry):
+        for ring in rings(geometry) + holes(geometry):
             draw.polygon([project(lon, lat) for lon, lat in ring], outline=INK)
 
     sepia = Image.new('RGB', base.size, (110, 80, 45))
