@@ -2,9 +2,12 @@ import type { GeoPoint } from '../data/map.ts'
 import {
   cellAt,
   cellCentre,
+  isAtSea,
+  isOnGrid,
   nearestWaterCell,
   neighbourCells,
   seaGrid,
+  worldSeaGrid,
   type SeaGrid,
 } from './seaGrid.ts'
 import { distanceBetween } from './travel.ts'
@@ -83,8 +86,17 @@ const stepCost = (grid: SeaGrid, from: number, to: number): number => {
   return length * (1 + (COAST_PENALTY[grid.coastDistance[to] ?? 0] ?? 0))
 }
 
-/** A* over open-water cells, 8 ways. */
-const searchCells = (grid: SeaGrid, start: number, goal: number): number[] | undefined => {
+/**
+ * A* over open-water cells, 8 ways. A `greed` above 1 leans on the straight
+ * line to the goal: the way may come out a little longer, but far fewer
+ * cells are searched, which keeps ocean crossings quick on a phone.
+ */
+const searchCells = (
+  grid: SeaGrid,
+  start: number,
+  goal: number,
+  greed = 1,
+): number[] | undefined => {
   const goalCentre = cellCentre(grid, goal)
   const cost = new Float64Array(grid.water.length).fill(Infinity)
   const previous = new Int32Array(grid.water.length).fill(-1)
@@ -105,7 +117,7 @@ const searchCells = (grid: SeaGrid, start: number, goal: number): number[] | und
       if (through >= (cost[next] ?? Infinity)) continue
       cost[next] = through
       previous[next] = cell
-      open.push(next, through + distanceBetween(cellCentre(grid, next), goalCentre))
+      open.push(next, through + greed * distanceBetween(cellCentre(grid, next), goalCentre))
     }
   }
   if (start !== goal && previous[goal] === -1) return undefined
@@ -175,17 +187,14 @@ const pathLength = (points: readonly GeoPoint[]): number =>
  * The shortest sensible way by sea between two points anywhere on the map.
  * Points on the shore (ports, clicks just inland) start from the nearest
  * open water. Undefined when either end is far inland or the waters do not
- * connect.
+ * connect. Without a `grid` the voyage may cross every ocean: Europe's
+ * waters are sailed on their fine grid, the rest on the coarse world grid.
  */
-export const findSeaPath = (
-  from: GeoPoint,
-  to: GeoPoint,
-  grid: SeaGrid = seaGrid(),
-): SeaPath | undefined => {
+export const findSeaPath = (from: GeoPoint, to: GeoPoint, grid?: SeaGrid): SeaPath | undefined => {
   const key = `${from.lat},${from.lon}>${to.lat},${to.lon}`
-  const cache = cacheFor(grid)
+  const cache = cacheFor(grid ?? WORLD)
   if (cache.has(key)) return cache.get(key)
-  const path = searchPath(from, to, grid)
+  const path = grid ? searchPath(from, to, grid) : searchWorldPath(from, to)
   if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value ?? '')
   cache.set(key, path)
   return path
@@ -193,13 +202,14 @@ export const findSeaPath = (
 
 /** Recent paths per grid: the map asks for the same ones on every hover and redraw. */
 const CACHE_SIZE = 64
-const caches = new WeakMap<SeaGrid, Map<string, SeaPath | undefined>>()
+const WORLD = {}
+const caches = new WeakMap<object, Map<string, SeaPath | undefined>>()
 
-const cacheFor = (grid: SeaGrid): Map<string, SeaPath | undefined> => {
-  const existing = caches.get(grid)
+const cacheFor = (owner: object): Map<string, SeaPath | undefined> => {
+  const existing = caches.get(owner)
   if (existing) return existing
   const created = new Map<string, SeaPath | undefined>()
-  caches.set(grid, created)
+  caches.set(owner, created)
   return created
 }
 
@@ -211,5 +221,83 @@ const searchPath = (from: GeoPoint, to: GeoPoint, grid: SeaGrid): SeaPath | unde
   if (!cells) return undefined
   const inner = straighten(grid, cells).map((cell) => cellCentre(grid, cell))
   const points = [from, ...inner, to]
+  return { points, distance: pathLength(points) }
+}
+
+/** How hard ocean crossings lean on the straight line to the goal (see searchCells). */
+const WORLD_GREED = 1.3
+
+/** World cells are coarse: a point snaps to open water no further than this many of them. */
+const WORLD_SNAP = 3
+
+/** A world cell hands over to Europe's fine grid only this many degrees inside its edge. */
+const HANDOVER_MARGIN = 1
+
+/** Whether a point lies well inside Europe's fine grid, on its open water. */
+const isEuropeanWater = (europe: SeaGrid, point: GeoPoint): boolean =>
+  isOnGrid(europe, { lat: point.lat - HANDOVER_MARGIN, lon: point.lon - HANDOVER_MARGIN }) &&
+  isOnGrid(europe, { lat: point.lat + HANDOVER_MARGIN, lon: point.lon + HANDOVER_MARGIN }) &&
+  isAtSea(europe, point)
+
+/**
+ * Of the world cells a voyage starts with, the last one from which Europe's
+ * fine grid can take the ship on: the voyage's European stretch ends there.
+ */
+const handover = (europe: SeaGrid, world: SeaGrid, cells: readonly number[]): number => {
+  let last = -1
+  for (const [i, cell] of cells.entries()) {
+    const centre = cellCentre(world, cell)
+    if (!isOnGrid(europe, centre)) break
+    if (isEuropeanWater(europe, centre)) last = i
+  }
+  return last
+}
+
+/** Europe's fine stretch from a point to a world cell, or undefined when the fine grid has none. */
+const fineStretch = (europe: SeaGrid, from: GeoPoint, to: GeoPoint): GeoPoint[] | undefined =>
+  searchPath(from, to, europe)?.points.slice()
+
+const searchWorldPath = (from: GeoPoint, to: GeoPoint): SeaPath | undefined => {
+  const europe = seaGrid()
+  if (isOnGrid(europe, from) && isOnGrid(europe, to)) {
+    const european = searchPath(from, to, europe)
+    if (european) return european
+  }
+  const world = worldSeaGrid()
+  const start = nearestWaterCell(world, from, WORLD_SNAP)
+  const goal = nearestWaterCell(world, to, WORLD_SNAP)
+  if (start === undefined || goal === undefined) return undefined
+  const cells = searchCells(world, start, goal, WORLD_GREED)
+  if (!cells) return undefined
+
+  let head: GeoPoint[] = [from]
+  let first = 0
+  const out = isOnGrid(europe, from) ? handover(europe, world, cells) : -1
+  const outCell = cells[out]
+  const outward =
+    outCell === undefined ? undefined : fineStretch(europe, from, cellCentre(world, outCell))
+  if (outward) {
+    head = outward
+    first = out + 1
+  }
+
+  let tail: GeoPoint[] = [to]
+  let last = cells.length - 1
+  const back = isOnGrid(europe, to) ? handover(europe, world, cells.toReversed()) : -1
+  const inCell = cells[cells.length - 1 - back]
+  const inward =
+    back < 0 || inCell === undefined
+      ? undefined
+      : fineStretch(europe, cellCentre(world, inCell), to)
+  if (inward && cells.length - 1 - back >= first) {
+    tail = inward
+    last = cells.length - 2 - back
+  }
+
+  const middle =
+    first <= last
+      ? straighten(world, cells.slice(first, last + 1)).map((c) => cellCentre(world, c))
+      : []
+  const points = [...head, ...middle, ...tail]
   return { points, distance: pathLength(points) }
 }

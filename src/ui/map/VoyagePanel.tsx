@@ -13,8 +13,7 @@ import {
   type VoyagePlan,
 } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
-import { FAR_WATERS_TEXT, placeName } from '../useGame.ts'
-import { isBeyondSailingWaters } from '../../engine/seaGrid.ts'
+import { placeName } from '../useGame.ts'
 import { GAIN_TEXT, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 
 type VoyagePanelProps = {
@@ -35,11 +34,10 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
     )
   }
   const isHere = target.kind === 'port' && dockedPort(game) === target.portId
-  const isFar = target.kind === 'sea' && !plan && isBeyondSailingWaters(target.at)
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-serif text-xl font-bold text-stone-900">
-        {isFar ? 'Далекі води' : target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}
+        {target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}
       </h2>
       {plan && isShortHanded(game.crew, game.ship.type) && <ShortHanded game={game} />}
       {plan && !isShortHanded(game.crew, game.ship.type) && (
@@ -54,8 +52,7 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
         </>
       )}
       {!plan && isHere && <p className="text-amber-800">Ти тут.</p>}
-      {isFar && <p className="text-stone-700">{FAR_WATERS_TEXT}</p>}
-      {!plan && !isHere && !isFar && <p className={LOSS_TEXT}>Туди морем не дістатись.</p>}
+      {!plan && !isHere && <p className={LOSS_TEXT}>Туди морем не дістатись.</p>}
       {plan && target.kind === 'port' && (
         <SightingTable
           game={game}

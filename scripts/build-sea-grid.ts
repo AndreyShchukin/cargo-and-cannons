@@ -1,17 +1,23 @@
 /**
- * Builds src/data/seaGrid.ts: which cells of the map are open water, so
- * ships can find their way anywhere at sea.
+ * Builds the grids of open water ships find their way on:
  *
- * The land comes from the drawn coastline (src/data/coastline.ts), so a ship
- * never sails over land the player can see. Narrow straits that the
- * simplified coastline closes are carved open by hand in src/data/seaChannels.ts.
+ * - src/data/seaGrid.ts: Europe and the Mediterranean in fine 0.1° cells,
+ *   from the drawn coastline (src/data/coastline.ts), so a ship never sails
+ *   over land the player can see there.
+ * - src/data/worldSeaGrid.ts: every ocean in coarse cells, from Natural
+ *   Earth's land, for voyages beyond Europe. Light enough for a phone.
  *
- *   node scripts/build-sea-grid.ts
+ * Narrow straits a grid closes are carved open by hand in src/data/seaChannels.ts.
+ *
+ *   node scripts/build-sea-grid.ts <ne_50m_land.geojson> [--europe]
+ *
+ * The fine grid is rewritten only with --europe: game balance and the seeded
+ * tests are tuned to the one in the repository.
  */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { LAND_PATH } from '../src/data/coastline.ts'
 import type { GeoPoint } from '../src/data/map.ts'
-import { SEA_CHANNELS } from '../src/data/seaChannels.ts'
+import { SEA_CHANNELS, WORLD_CHANNELS } from '../src/data/seaChannels.ts'
 import { project, unproject } from '../src/ui/map/projection.ts'
 
 /** The waters ships can sail for now: Europe and the Mediterranean. */
@@ -168,8 +174,146 @@ export const SEA_GRID = {
 } as const
 `
 
-writeFileSync(new URL('../src/data/seaGrid.ts', import.meta.url), output)
+if (process.argv.includes('--europe'))
+  writeFileSync(new URL('../src/data/seaGrid.ts', import.meta.url), output)
 const seaCells = reached.reduce((sum, cell) => sum + cell, 0)
 console.log(
   `${cols}×${rows} cells, ${seaCells} at sea, ${runs.length} runs, ${output.length} bytes`,
+)
+
+// ---- The world's oceans, coarse ----
+
+const landPath = process.argv[2]
+if (!landPath) throw new Error('Usage: node scripts/build-sea-grid.ts <ne_50m_land.geojson>')
+
+/** The whole map but the polar seas. */
+const WORLD_BOUNDS = { west: -180, east: 180, south: -58, north: 72 }
+
+/** Degrees per world cell: about 15 nautical miles. */
+const WORLD_CELL = 0.25
+
+type Ring = readonly (readonly [number, number])[]
+type Geometry =
+  | { type: 'Polygon'; coordinates: Ring[] }
+  | { type: 'MultiPolygon'; coordinates: Ring[][] }
+
+const { features } = JSON.parse(readFileSync(landPath, 'utf8')) as {
+  features: { geometry: Geometry }[]
+}
+/** Every ring of the land, holes (the Caspian) included: crossings flip land and water. */
+const landRings: Ring[] = features.flatMap(({ geometry }) =>
+  geometry.type === 'Polygon' ? geometry.coordinates : geometry.coordinates.flat(),
+)
+
+const wCols = Math.round((WORLD_BOUNDS.east - WORLD_BOUNDS.west) / WORLD_CELL)
+const wRows = Math.round((WORLD_BOUNDS.north - WORLD_BOUNDS.south) / WORLD_CELL)
+const wWater = new Uint8Array(wCols * wRows).fill(1)
+
+const wCellOf = ({ lat, lon }: GeoPoint): number | undefined => {
+  const col = Math.floor((lon - WORLD_BOUNDS.west) / WORLD_CELL)
+  const row = Math.floor((lat - WORLD_BOUNDS.south) / WORLD_CELL)
+  if (col < 0 || row < 0 || col >= wCols || row >= wRows) return undefined
+  return row * wCols + col
+}
+
+for (let row = 0; row < wRows; row++) {
+  const lat = WORLD_BOUNDS.south + (row + 0.5) * WORLD_CELL
+  const crossings: number[] = []
+  for (const ring of landRings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [ax = 0, ay = 0] = ring[i] ?? []
+      const [bx = 0, by = 0] = ring[j] ?? []
+      if (ay > lat === by > lat) continue
+      crossings.push(ax + ((lat - ay) * (bx - ax)) / (by - ay))
+    }
+  }
+  crossings.sort((a, b) => a - b)
+  let k = 0
+  for (let col = 0; col < wCols; col++) {
+    const lon = WORLD_BOUNDS.west + (col + 0.5) * WORLD_CELL
+    while (k < crossings.length && (crossings[k] ?? 0) < lon) k++
+    if (k % 2 === 1) wWater[row * wCols + col] = 0
+  }
+}
+
+// Cells the coast passes through are land too, so legs between cell centres keep off the capes.
+for (const ring of landRings) {
+  ring.forEach(([bx = 0, by = 0], i) => {
+    const [ax = 0, ay = 0] = ring[i - 1] ?? ring.at(-1) ?? [bx, by]
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (WORLD_CELL / 4)))
+    for (let s = 0; s <= steps; s++) {
+      const cell = wCellOf({ lat: ay + ((by - ay) * s) / steps, lon: ax + ((bx - ax) * s) / steps })
+      if (cell !== undefined) wWater[cell] = 0
+    }
+  })
+}
+
+for (const line of [...Object.values(SEA_CHANNELS), ...Object.values(WORLD_CHANNELS)]) {
+  line.slice(1).forEach((b, i) => {
+    const a = line[i] ?? b
+    const steps = Math.ceil(Math.hypot(b.lat - a.lat, b.lon - a.lon) / (WORLD_CELL / 4))
+    for (let s = 0; s <= steps; s++) {
+      const cell = wCellOf({
+        lat: a.lat + ((b.lat - a.lat) * s) / steps,
+        lon: a.lon + ((b.lon - a.lon) * s) / steps,
+      })
+      if (cell !== undefined) wWater[cell] = 1
+    }
+  })
+}
+
+const wReached = new Uint8Array(wCols * wRows)
+const wStart = wCellOf(OCEAN) ?? 0
+const wQueue = [wStart]
+wReached[wStart] = 1
+while (wQueue.length > 0) {
+  const cell = wQueue.pop() ?? 0
+  const col = cell % wCols
+  const row = (cell - col) / wCols
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const c = col + dc
+      const r = row + dr
+      if (c < 0 || r < 0 || c >= wCols || r >= wRows) continue
+      const next = r * wCols + c
+      if (!wWater[next] || wReached[next]) continue
+      wReached[next] = 1
+      wQueue.push(next)
+    }
+  }
+}
+
+const wRuns: number[] = []
+let wCurrent = 1
+let wLength = 0
+for (const cell of wReached) {
+  if (cell === wCurrent) {
+    wLength++
+    continue
+  }
+  wRuns.push(wLength)
+  wCurrent = cell
+  wLength = 1
+}
+wRuns.push(wLength)
+
+const worldOutput = `// Generated by scripts/build-sea-grid.ts from Natural Earth 1:50m land. Do not edit.
+
+/**
+ * The open water of every ocean on a grid of ${WORLD_CELL}° cells, run-length
+ * encoded like SEA_GRID: alternating counts of water and land cells (base 36),
+ * row by row from the south-west corner.
+ */
+export const WORLD_SEA_GRID = {
+  west: ${WORLD_BOUNDS.west},
+  south: ${WORLD_BOUNDS.south},
+  cellDegrees: ${WORLD_CELL},
+  cols: ${wCols},
+  rows: ${wRows},
+  runs: '${wRuns.map((n) => n.toString(36)).join(',')}',
+} as const
+`
+writeFileSync(new URL('../src/data/worldSeaGrid.ts', import.meta.url), worldOutput)
+console.log(
+  `world: ${wCols}×${wRows} cells, ${wReached.reduce((sum, c) => sum + c, 0)} at sea, ${worldOutput.length} bytes`,
 )

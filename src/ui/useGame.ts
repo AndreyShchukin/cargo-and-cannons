@@ -1,4 +1,3 @@
-import { isBeyondSailingWaters } from '../engine/seaGrid.ts'
 import type { DepotError } from '../engine/depot.ts'
 import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
 import { music } from '../audio/music.ts'
@@ -508,10 +507,6 @@ const CHASE_END_TEXT = {
 
 export const SAIL_SPEEDS = [1, 2, 4] as const
 export type SailSpeed = (typeof SAIL_SPEEDS)[number]
-
-/** A click on the world map past the waters ships sail for now. */
-export const FAR_WATERS_TEXT =
-  'Сюди кораблі ще не ходять: поки що плавають лише Європою та Середземним морем.'
 
 const COURSE_ERROR_TEXT = {
   'already-there': 'Корабель уже тут.',
@@ -1230,12 +1225,7 @@ export const useGame = (initial: GameState) => {
     const departure = { at: shipPosition(game), milesToday: dayFraction * milesToday(game) }
     const outcome = setCourse(game, destination, midDay ?? departure)
     if (!outcome.ok) {
-      const isFar =
-        outcome.error === 'no-sea-path' &&
-        destination.kind === 'sea' &&
-        isBeyondSailingWaters(destination.at)
-      const text = isFar ? FAR_WATERS_TEXT : COURSE_ERROR_TEXT[outcome.error]
-      setNotice({ tone: 'error', text })
+      setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
       return
     }
     if (game.location.kind === 'port') passage.current = NO_PASSAGE
