@@ -123,7 +123,7 @@ export const MapScreen = ({
   }
   const target = voyage?.destination ?? selected
   const hour = hourOf(sea.dayFraction)
-  const sightRadius = sightRadiusFor(game.career)
+  const sightRadius = sightRadiusFor(game.career, ship.at)
   const npcs = useGlide(sightedShips(game.fleet, ship.at, sea.dayFraction, sightRadius))
   const lastSeen = lastSeenMarks(game, npcs)
   const wrecks = afloatWrecks(game.wrecks, game.day).filter(
@@ -302,7 +302,9 @@ export const MapScreen = ({
           onClose={sea.dismissLuckyEvent}
         />
       )}
-      {sea.event && <SeaEventCard event={sea.event} shipType={game.ship.type} onClose={sea.dismissEvent} />}
+      {sea.event && (
+        <SeaEventCard event={sea.event} shipType={game.ship.type} onClose={sea.dismissEvent} />
+      )}
       {!sea.event && game.encounter && (
         <EncounterCard game={game} encounter={game.encounter} actions={sea.pirates} />
       )}

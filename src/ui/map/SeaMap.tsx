@@ -4,8 +4,7 @@ import { flipStyle, pose } from './shipPose.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { PLAYER_LOOK, SHIP_SCALE } from '../ships/shipLooks.ts'
 import type { TownClass } from '../../engine/towns.ts'
-import basemapUrl from '../../assets/basemap.webp'
-import { COASTLINE_PATH } from '../../data/coastline.ts'
+import { COAST_CELL, COAST_CELLS } from '../../data/coastline.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import {
@@ -17,15 +16,30 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import { screenFraction, viewBoxOf } from './mapView.ts'
+import { screenFraction, viewBoxOf, type MapView } from './mapView.ts'
+import { OVERVIEW_HREF, tilesFor } from './basemap.ts'
+import { markScaleFor, tierOf, type MapTier } from './mapTier.ts'
 import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { WAVE_SPOTS } from './seaDecor.ts'
 import { useMapView } from './useMapView.ts'
 import { MapAmbience } from './MapAmbience.tsx'
-import { Cartouche, CompassRose, Graticule, RhumbLines, ScaleBar } from './MapDecor.tsx'
+import {
+  Cartouche,
+  CompassRoses,
+  Graticule,
+  RhumbLines,
+  ScaleBar,
+  SphereLines,
+} from './MapDecor.tsx'
 import { MAP_INK } from './palette.ts'
 import { ShipMarker } from './ShipMarker.tsx'
-import { CapitalMarkers, NatureLabels, StateLabels, StatesLayer } from './StatesLayer.tsx'
+import {
+  CapitalMarkers,
+  NatureLabels,
+  StateLabels,
+  StatesLayer,
+  WorldLabels,
+} from './StatesLayer.tsx'
 import { portLabel } from './labels.ts'
 import { MapText } from './MapText.tsx'
 import { SightLayer, SIGHT_STEP } from './SightLayer.tsx'
@@ -136,6 +150,10 @@ export const SeaMap = ({
     svgRef,
     ship.at,
   )
+  /** Screen pixels per map unit: far out, small names hide and marks grow. */
+  const pixelsPerUnit = 1 / unitsPerPixel
+  const tier = tierOf(pixelsPerUnit)
+  const markScale = markScaleFor(pixelsPerUnit)
   /** How far around a port or ship a tap still hits it: a fingertip's size at any zoom. */
   const hitRadius = Math.max(MIN_HIT_UNITS, TOUCH_RADIUS * unitsPerPixel)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
@@ -179,9 +197,11 @@ export const SeaMap = ({
       onPointerLeave={() => (pointer.current = undefined)}
     >
       <StaticChart
-        viewBox={viewBoxOf(view)}
+        view={view}
+        devicePixelsPerUnit={pixelsPerUnit * Math.min(2, window.devicePixelRatio || 1)}
+        tier={tier}
         sight={sightRadius ? sight : undefined}
-        radius={sightRadius}
+        radius={sightRadius && Math.round(sightRadius / SIGHT_STEP) * SIGHT_STEP}
       />
       <svg
         ref={svgRef}
@@ -189,7 +209,7 @@ export const SeaMap = ({
         className="absolute inset-0 block h-full w-full touch-none select-none"
         style={{ cursor: MAP_CURSOR, willChange: 'transform' }}
         role="img"
-        aria-label="Карта морів Європи"
+        aria-label="Карта світу"
         fontFamily={MAP_FONT}
         {...handlers}
         onClick={clickOnMap}
@@ -200,7 +220,7 @@ export const SeaMap = ({
           </clipPath>
         </defs>
         <g clipPath={`url(#${LIVE_CLIP})`}>
-          <MapAmbience waves={WAVE_SPOTS} />
+          {tier === 'near' && <MapAmbience waves={WAVE_SPOTS} view={view} />}
           {path && (
             <polyline
               points={pathPoints(path)}
@@ -274,6 +294,8 @@ export const SeaMap = ({
               isSelected={portId === selectedPortId}
               hasWorkshop={workshopPortIds.includes(portId)}
               townClass={townClasses[portId] ?? 'town'}
+              showName={tier === 'near'}
+              markScale={markScale}
               onSelect={onSelectPort}
               onHover={onHoverPort}
               hitRadius={hitRadius}
@@ -286,6 +308,7 @@ export const SeaMap = ({
             type={ship.type}
             at={ship.at}
             heading={ship.heading}
+            scale={markScale}
             onClick={onShipClick}
             hitRadius={currentPortId ? 0 : hitRadius}
           />
@@ -316,7 +339,10 @@ const SHEET_CLIP = 'map-sheet'
 const LIVE_CLIP = 'map-live'
 
 type StaticChartProps = {
-  viewBox: string
+  view: MapView
+  /** Device pixels per map unit, to pick how sharp a picture of the sheet to load. */
+  devicePixelsPerUnit: number
+  tier: MapTier
   sight: MapPoint | undefined
   radius: number | undefined
 }
@@ -326,9 +352,9 @@ type StaticChartProps = {
  * names and the lookout's haze. It sits under the live layer and is redrawn only when the
  * view or the lookout's spot changes, never because a wave or the ship moved.
  */
-const StaticChart = memo(({ viewBox, sight, radius }: StaticChartProps) => (
+const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: StaticChartProps) => (
   <svg
-    viewBox={viewBox}
+    viewBox={viewBoxOf(view)}
     className="pointer-events-none absolute inset-0 block h-full w-full select-none"
     aria-hidden="true"
     fontFamily={MAP_FONT}
@@ -341,27 +367,67 @@ const StaticChart = memo(({ viewBox, sight, radius }: StaticChartProps) => (
     {/* the sheet: nothing drawn on it spills onto the table around it */}
     <g clipPath={`url(#${SHEET_CLIP})`}>
       <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
-      <image href={basemapUrl} width={MAP_WIDTH} height={MAP_HEIGHT} preserveAspectRatio="none" />
+      <image
+        href={OVERVIEW_HREF}
+        width={MAP_WIDTH}
+        height={MAP_HEIGHT}
+        preserveAspectRatio="none"
+      />
+      {tilesFor(view, devicePixelsPerUnit).map(({ key, href, ...box }) => (
+        <image key={key} href={href} {...box} preserveAspectRatio="none" />
+      ))}
       <Graticule />
+      <SphereLines />
       <RhumbLines />
       <StatesLayer />
-      <path
-        d={COASTLINE_PATH}
-        fill="none"
-        stroke={MAP_INK.brown}
-        strokeWidth="0.7"
-        strokeLinejoin="round"
-      />
-      {sight && <SightLayer sight={sight} {...(radius !== undefined && { radius })} />}
-      <NatureLabels />
-      <StateLabels />
-      <CapitalMarkers />
-      <CompassRose />
+      {tier === 'near' && <CoastLines view={view} />}
+      {/* from far out the lookout's circle is a speck: no haze over the whole world */}
+      {tier === 'near' && sight && radius !== undefined && (
+        <SightLayer sight={sight} radius={radius} />
+      )}
+      {tier === 'near' ? (
+        <>
+          <NatureLabels />
+          <StateLabels />
+          <CapitalMarkers />
+        </>
+      ) : (
+        <WorldLabels />
+      )}
+      <CompassRoses />
       <ScaleBar />
       <Cartouche />
     </g>
   </svg>
 ))
+
+/** The inked coast, only the cells on screen: the whole world's would be too much for a phone. */
+const CoastLines = ({ view }: { view: MapView }) => {
+  const left = Math.floor(view.x / COAST_CELL)
+  const top = Math.floor(view.y / COAST_CELL)
+  const right = Math.floor((view.x + view.width) / COAST_CELL)
+  const bottom = Math.floor((view.y + view.height) / COAST_CELL)
+  // the path is rebuilt only when the view crosses into other cells, not on every drag frame
+  const d = useMemo(
+    () =>
+      COAST_CELLS.filter(
+        ({ col, row }) => col >= left && col <= right && row >= top && row <= bottom,
+      )
+        .map((cell) => cell.d)
+        .join(''),
+    [left, top, right, bottom],
+  )
+  return (
+    <path
+      d={d}
+      fill="none"
+      stroke={MAP_INK.brown}
+      strokeWidth="0.7"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    />
+  )
+}
 
 /** An inked cross where the ship is bound in open water, as on a chart. */
 const DestinationMark = ({ at }: { at: MapPoint }) => (
@@ -415,7 +481,10 @@ type PortMarkerProps = {
   isSelected: boolean
   hasWorkshop: boolean
   townClass: TownClass
-  /** Known only by hearsay: the player has not seen its waters yet. */
+  /** Far out the name is hidden: it would be too small to read. */
+  showName: boolean
+  /** How much bigger than up close the mark is drawn, so it still shows from far out. */
+  markScale: number
   onSelect: (portId: PortId) => void
   onHover: ((portId: PortId | undefined) => void) | undefined
   /** Reach of a tap around the port, in map units. */
@@ -425,7 +494,8 @@ type PortMarkerProps = {
 const PortMarker = (props: PortMarkerProps) => {
   const { portId, isCurrent, isSelected, hasWorkshop, townClass, onSelect, onHover, hitRadius } =
     props
-  const dot = DOT_RADIUS[townClass]
+  const { showName, markScale } = props
+  const dot = DOT_RADIUS[townClass] * markScale
   const isTouch = useRef(false)
   const { x, y } = project(PORT_POSITIONS[portId])
   return (
@@ -458,21 +528,21 @@ const PortMarker = (props: PortMarkerProps) => {
           className="map-port-pulse"
           cx={x}
           cy={y}
-          r="5"
+          r={5 * markScale}
           fill="none"
           stroke={MAP_INK.gold}
-          strokeWidth="1.5"
+          strokeWidth={1.5 * markScale}
         />
       )}
       <circle
         cx={x}
         cy={y}
-        r={isSelected ? dot + 1.5 : dot}
+        r={isSelected ? dot + 1.5 * markScale : dot}
         fill={isCurrent ? MAP_INK.gold : MAP_INK.paper}
         stroke={isSelected ? MAP_INK.red : MAP_INK.brown}
-        strokeWidth={isSelected ? 2.5 : 1.5}
+        strokeWidth={(isSelected ? 2.5 : 1.5) * markScale}
       />
-      <MapText label={portLabel(portId)} bold={isSelected || isCurrent} clickable />
+      {showName && <MapText label={portLabel(portId)} bold={isSelected || isCurrent} clickable />}
     </g>
   )
 }

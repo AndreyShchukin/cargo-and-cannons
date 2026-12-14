@@ -7,7 +7,15 @@ import { MAP_HEIGHT, MAP_WIDTH, type MapPoint } from './projection.ts'
  */
 export type MapView = { x: number; y: number; width: number; height: number }
 
-export const MAX_ZOOM = 4
+/**
+ * The waters ships sail, in map units: Europe and the Mediterranean, the
+ * size of the old European sheet. The map opens this far out, and lets you
+ * come four times closer than that.
+ */
+const SAILING_SHEET = { width: 1131, height: 840 } as const
+
+/** How much closer than the opening view the map can zoom. */
+const CLOSEST = 4
 
 /** The map's own proportions; a view this shape shows the whole sheet. */
 export const MAP_ASPECT = MAP_WIDTH / MAP_HEIGHT
@@ -20,6 +28,14 @@ const aspectOf = (view: MapView): number => view.width / view.height
 
 /** Widest view of this shape that still lies wholly on the sheet. */
 const coverWidth = (aspect: number): number => Math.min(MAP_WIDTH, MAP_HEIGHT * aspect)
+
+/** Width of the view the map opens with: the sailing waters filling the screen. */
+const openingWidth = (aspect: number): number =>
+  Math.min(SAILING_SHEET.width, SAILING_SHEET.height * aspect)
+
+/** How close the view can come on a screen of this shape (1 is the whole world). */
+export const maxZoom = (aspect: number): number =>
+  (coverWidth(aspect) / openingWidth(aspect)) * CLOSEST
 
 /** How close the view is, 1 being as far out as a screen of its shape allows. */
 export const zoomOf = (view: MapView): number => coverWidth(aspectOf(view)) / view.width
@@ -36,6 +52,10 @@ const viewAround = (centre: MapPoint, width: number, aspect: number): MapView =>
   return clampToMap({ x: centre.x - width / 2, y: centre.y - height / 2, width, height })
 }
 
+/** The view the map opens with: the sailing waters around `centre`. */
+export const openingView = (aspect: number, centre: MapPoint): MapView =>
+  viewAround(centre, openingWidth(aspect), aspect)
+
 /**
  * The farthest-out view for a screen of `aspect` (width / height),
  * centred on `centre` as far as the edges of the sheet allow.
@@ -45,7 +65,7 @@ export const fullView = (aspect: number, centre: MapPoint = MAP_MIDDLE): MapView
 
 /** The same spot and zoom on a screen of another shape, as after a resize. */
 export const fitView = (view: MapView, aspect: number): MapView => {
-  const zoom = zoomOf(view)
+  const zoom = Math.min(maxZoom(aspect), zoomOf(view))
   const centre = { x: view.x + view.width / 2, y: view.y + view.height / 2 }
   return viewAround(centre, coverWidth(aspect) / zoom, aspect)
 }
@@ -53,7 +73,7 @@ export const fitView = (view: MapView, aspect: number): MapView => {
 /** Zoom by `factor` (>1 closer) keeping `focus` (map units) under the same screen spot. */
 export const zoomAt = (view: MapView, factor: number, focus: MapPoint): MapView => {
   const aspect = aspectOf(view)
-  const zoom = Math.min(MAX_ZOOM, Math.max(1, zoomOf(view) * factor))
+  const zoom = Math.min(maxZoom(aspect), Math.max(1, zoomOf(view) * factor))
   const width = coverWidth(aspect) / zoom
   const height = width / aspect
   const fx = (focus.x - view.x) / view.width

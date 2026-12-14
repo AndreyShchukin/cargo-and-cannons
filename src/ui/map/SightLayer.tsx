@@ -1,13 +1,12 @@
 import { memo } from 'react'
 import { MAP_INK } from './palette.ts'
 import { MAP_HEIGHT, MAP_WIDTH, type MapPoint } from './projection.ts'
-import { SIGHT_RADIUS } from './sight.ts'
 
 type SightLayerProps = {
   /** Where the lookout stands: the ship, or the port she lies in. */
   sight: MapPoint
   /** How far the lookout sees, in map units. */
-  radius?: number
+  radius: number
 }
 
 /** How soft the edge of the lookout's circle is, in map units. */
@@ -24,7 +23,7 @@ export const SIGHT_STEP = 3
  * sees. Coasts, states and names are always known; only what sails there is
  * hidden. One gradient fill, no mask or blur, so a phone draws it cheaply.
  */
-export const SightLayer = memo(({ sight, radius = SIGHT_RADIUS }: SightLayerProps) => {
+export const SightLayer = memo(({ sight, radius }: SightLayerProps) => {
   const outer = radius + EDGE_SOFTNESS
   const clearUntil = (radius - EDGE_SOFTNESS) / outer
   return (

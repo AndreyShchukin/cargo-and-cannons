@@ -12,6 +12,8 @@ type ShipMarkerProps = {
   heading: number
   /** Gently sways on the swell; on by default. */
   rocking?: boolean
+  /** Drawn this much bigger, so she still shows on the whole world. */
+  scale?: number
   onClick?: (() => void) | undefined
   /** Reach of a tap around the ship, in map units; only when she can be clicked. */
   hitRadius?: number
@@ -30,11 +32,12 @@ export const ShipMarker = ({
   at,
   heading,
   rocking = true,
+  scale: enlarge = 1,
   onClick,
   hitRadius = 0,
 }: ShipMarkerProps) => {
   const { facing, tilt } = pose(heading)
-  const scale = SCALE * SHIP_SCALE[type]
+  const scale = SCALE * SHIP_SCALE[type] * enlarge
   return (
     <g
       transform={`translate(${at.x} ${at.y}) rotate(${tilt}) scale(${scale})`}

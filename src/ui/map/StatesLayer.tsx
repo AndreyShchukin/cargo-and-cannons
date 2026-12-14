@@ -1,8 +1,8 @@
-import { COASTLINE_PATH } from '../../data/coastline.ts'
+import { LAND_PATH } from '../../data/coastline.ts'
 import type { GeoPoint } from '../../data/map.ts'
 import { STATE_IDS, STATES, type StateId } from '../../data/states.ts'
 import { CoatOfArms } from './CoatOfArms.tsx'
-import { capitalLabel, INLAND_CAPITALS, NATURE_LABELS, stateMark } from './labels.ts'
+import { capitalLabel, INLAND_CAPITALS, NATURE_LABELS, stateMark, WORLD_LABELS } from './labels.ts'
 import { MapText } from './MapText.tsx'
 import { MAP_INK } from './palette.ts'
 import { project } from './projection.ts'
@@ -40,7 +40,7 @@ export const StatesLayer = () => (
   <g pointerEvents="none" aria-hidden="true">
     <defs>
       <clipPath id="map-land">
-        <path d={COASTLINE_PATH} />
+        <path d={LAND_PATH} />
       </clipPath>
       {STATE_IDS.map((stateId) => (
         <clipPath key={stateId} id={`map-state-${stateId}`}>
@@ -120,6 +120,15 @@ export const CapitalMarkers = () => (
 export const NatureLabels = () => (
   <g aria-hidden="true">
     {NATURE_LABELS.map((label) => (
+      <MapText key={label.id} label={label} />
+    ))}
+  </g>
+)
+
+/** Oceans, great seas and the lines of the sphere, set large for the whole world. */
+export const WorldLabels = () => (
+  <g aria-hidden="true">
+    {WORLD_LABELS.map((label) => (
       <MapText key={label.id} label={label} />
     ))}
   </g>

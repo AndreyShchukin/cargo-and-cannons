@@ -1,5 +1,6 @@
-import { memo, type CSSProperties } from 'react'
-import { MAP_HEIGHT, type MapPoint } from './projection.ts'
+import { memo, useMemo, type CSSProperties } from 'react'
+import type { MapView } from './mapView.ts'
+import { MAP_HEIGHT, MAP_WIDTH, type MapPoint } from './projection.ts'
 import { MAP_INK } from './palette.ts'
 
 /** A wave mark: two small ink crests, as engravers drew the sea. */
@@ -15,12 +16,30 @@ const WAVE_CYCLE = 7
  */
 const WAVE_GROUPS = 6
 
-/** Shadows of high clouds drifting across the sheet: [y, size, seconds per crossing, start offset]. */
+/** Shadows of high clouds drifting east: [y, size, seconds per crossing, start offset]. */
 const CLOUDS = [
   [0.22, 120, 140, 0],
   [0.58, 160, 190, -70],
   [0.85, 100, 160, -120],
 ] as const
+
+/**
+ * The clouds above cross a patch this big in map units (the CSS animation
+ * moves them 1260 units); the patch repeats over the whole world, and each
+ * cloud's copies move as one group, so a phone restyles three things.
+ */
+const CLOUD_PATCH = { width: 1260, height: 840 }
+
+const CLOUD_COPIES: readonly MapPoint[] = Array.from(
+  { length: Math.ceil(MAP_WIDTH / CLOUD_PATCH.width) * Math.ceil(MAP_HEIGHT / CLOUD_PATCH.height) },
+  (_, i) => {
+    const across = Math.ceil(MAP_WIDTH / CLOUD_PATCH.width)
+    return { x: (i % across) * CLOUD_PATCH.width, y: Math.floor(i / across) * CLOUD_PATCH.height }
+  },
+)
+
+/** Waves are drawn only this close around the screen, in blocks of this many map units. */
+const WAVE_BLOCK = 256
 
 const waveStyle = (group: number): CSSProperties => ({
   animationDelay: `${-((group * 2.618) % WAVE_CYCLE).toFixed(2)}s`,
@@ -28,12 +47,33 @@ const waveStyle = (group: number): CSSProperties => ({
 })
 
 type MapAmbienceProps = {
-  /** Where wave marks show: only in waters the player has seen. */
+  /** Where wave marks may show, over the whole world. */
   waves: readonly MapPoint[]
+  /** The part of the map on screen: only waves there are drawn. */
+  view: MapView
 }
 
 /** Decorative motion under the routes and ports; ignores the pointer. */
-export const MapAmbience = memo(({ waves }: MapAmbienceProps) => (
+export const MapAmbience = ({ waves, view }: MapAmbienceProps) => {
+  const left = Math.floor(view.x / WAVE_BLOCK)
+  const top = Math.floor(view.y / WAVE_BLOCK)
+  const right = Math.ceil((view.x + view.width) / WAVE_BLOCK)
+  const bottom = Math.ceil((view.y + view.height) / WAVE_BLOCK)
+  const shown = useMemo(
+    () =>
+      waves.filter(
+        ({ x, y }) =>
+          x >= left * WAVE_BLOCK &&
+          x <= right * WAVE_BLOCK &&
+          y >= top * WAVE_BLOCK &&
+          y <= bottom * WAVE_BLOCK,
+      ),
+    [waves, left, top, right, bottom],
+  )
+  return <Ambience waves={shown} />
+}
+
+const Ambience = memo(({ waves }: { waves: readonly MapPoint[] }) => (
   <g pointerEvents="none" aria-hidden="true">
     <defs>
       {/* a soft-edged shadow drawn with a gradient: a blur filter would be redrawn every frame */}
@@ -61,19 +101,25 @@ export const MapAmbience = memo(({ waves }: MapAmbienceProps) => (
       </g>
     ))}
     {CLOUDS.map(([y, size, seconds, offset]) => (
-      <ellipse
+      <g
         key={y}
         className="map-cloud"
         style={{
           animationDuration: `${seconds}s`,
           animationDelay: `${offset}s`,
         }}
-        cx="0"
-        cy={y * MAP_HEIGHT}
-        rx={size * 1.4}
-        ry={size * 0.7}
-        fill="url(#map-cloud-shade)"
-      />
+      >
+        {CLOUD_COPIES.map((copy) => (
+          <ellipse
+            key={`${copy.x}-${copy.y}`}
+            cx={copy.x}
+            cy={copy.y + y * CLOUD_PATCH.height}
+            rx={size * 1.4}
+            ry={size * 0.7}
+            fill="url(#map-cloud-shade)"
+          />
+        ))}
+      </g>
     ))}
   </g>
 ))

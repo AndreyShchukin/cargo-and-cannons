@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { labelBoxes, type Box } from '../src/ui/map/labels.ts'
+import { labelBoxes, worldLabelBoxes, type Box } from '../src/ui/map/labels.ts'
 import { MAP_HEIGHT, MAP_WIDTH } from '../src/ui/map/projection.ts'
 
 /** Breathing room between any two labels, in map units. */
@@ -21,9 +21,10 @@ const belongTogether = (a: Box, b: Box): boolean => {
   )
 }
 
-describe('map labels', () => {
-  const boxes = labelBoxes()
-
+describe.each([
+  ['up close', labelBoxes()],
+  ['from far out', worldLabelBoxes()],
+])('map labels %s', (_, boxes) => {
   it('stay inside the map frame', () => {
     const outside = boxes.filter(
       (b) => b.left < 10 || b.top < 10 || b.right > MAP_WIDTH - 10 || b.bottom > MAP_HEIGHT - 10,
