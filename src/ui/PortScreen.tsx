@@ -279,7 +279,8 @@ type QuayProps = { portId: PortId; places: Places; onPick: (place: PlaceId) => v
 /** The harbour scene; on narrow screens the same places also come as a plain list below it. */
 const Quay = ({ portId, places, onPick }: QuayProps) => (
   <>
-    <div className="overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
+    {/* On a phone held sideways the picture is kept short enough to be seen whole. */}
+    <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
       <PortScene portId={portId} places={places} onPick={onPick} />
     </div>
     <p className="hidden text-center text-sm text-stone-600 italic sm:block">

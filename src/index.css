@@ -105,25 +105,10 @@
   }
 }
 
-@keyframes port-ship-bob {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-0.6deg);
-  }
-  50% {
-    transform: translateY(2.5px) rotate(0.6deg);
-  }
-}
-
 .port-smoke {
   transform-box: fill-box;
   transform-origin: center;
   animation: port-smoke 4.5s ease-out infinite;
-}
-.port-ship-bob {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: port-ship-bob 4s ease-in-out infinite;
 }
 
 /* Themed pointers everywhere over the map: a quill to point, an inked arrow on anything clickable. */
@@ -142,91 +127,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .port-smoke,
-  .port-ship-bob {
+  .port-smoke {
     animation: none;
   }
 }
 
-/* Port scene ambience: turning mill sails, a pulsing harbour light, flags and gulls. */
 @keyframes port-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes port-lantern {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 0.75;
-  }
-}
-
-@keyframes port-flag {
-  0%,
-  100% {
-    transform: scaleX(1) skewY(0deg);
-  }
-  50% {
-    transform: scaleX(0.82) skewY(5deg);
-  }
-}
-
-@keyframes port-gull {
-  from {
-    transform: translate(-40px, 0);
-  }
-  to {
-    transform: translate(1040px, -40px);
-  }
-}
-
-@keyframes port-gull-wings {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.4);
-  }
-}
-
-.port-mill-sails {
-  transform-origin: 534px 240px;
-  animation: port-spin 14s linear infinite;
-}
-.port-lantern {
-  animation: port-lantern 3s ease-in-out infinite;
-}
-.port-flag,
-.port-flag-left {
-  transform-box: fill-box;
-  transform-origin: left center;
-  animation: port-flag 2.2s ease-in-out infinite;
-}
-.port-flag-left {
-  transform-origin: right center;
-}
-.port-gull {
-  animation: port-gull 26s linear infinite;
-}
-.port-gull-wings {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: port-gull-wings 0.9s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .port-mill-sails,
-  .port-lantern,
-  .port-flag,
-  .port-flag-left,
-  .port-gull,
-  .port-gull-wings {
-    animation: none;
   }
 }
 
@@ -1582,5 +1490,90 @@
   }
   .level-spark {
     display: none;
+  }
+}
+
+/* Port entry scenes (Claude Design boards "Вхід у порт"): painted pictures in src/ui/portScenes. */
+.port-stage .pa-b {
+  transition: filter 0.3s ease;
+}
+
+.port-stage:has(.port-spot:not(:disabled):is(:hover, :focus-visible)) .pa-b {
+  filter: brightness(0.8) saturate(0.85);
+}
+
+.port-stage:has(.port-spot-tavern:not(:disabled):is(:hover, :focus-visible)) .pa-b-tavern,
+.port-stage:has(.port-spot-market:not(:disabled):is(:hover, :focus-visible)) .pa-b-market,
+.port-stage:has(.port-spot-bank:not(:disabled):is(:hover, :focus-visible)) .pa-b-bank,
+.port-stage:has(.port-spot-work:not(:disabled):is(:hover, :focus-visible)) .pa-b-work,
+.port-stage:has(.port-spot-yard:not(:disabled):is(:hover, :focus-visible)) .pa-b-yard,
+.port-stage:has(.port-spot-harbour:not(:disabled):is(:hover, :focus-visible)) .pa-b-harbour {
+  filter: brightness(1.12) drop-shadow(0 0 6px rgb(255 224 160 / 0.95));
+}
+
+/* As strong as the hover dimming above, so a shut building stays grey while others are hovered. */
+.port-stage.port-shut-tavern:has(.port-spot) .pa-b.pa-b-tavern,
+.port-stage.port-shut-market:has(.port-spot) .pa-b.pa-b-market,
+.port-stage.port-shut-bank:has(.port-spot) .pa-b.pa-b-bank,
+.port-stage.port-shut-work:has(.port-spot) .pa-b.pa-b-work,
+.port-stage.port-shut-yard:has(.port-spot) .pa-b.pa-b-yard,
+.port-stage.port-shut-harbour:has(.port-spot) .pa-b.pa-b-harbour {
+  filter: grayscale(0.55) brightness(0.82);
+}
+
+.port-tag {
+  transform: translateX(-50%) scale(var(--tag-zoom, 1));
+  transform-origin: 50% 0;
+  transition:
+    transform 0.25s ease,
+    filter 0.25s ease;
+}
+
+.port-spot:not(:disabled):is(:hover, :focus-visible) .port-tag {
+  transform: translate(-50%, -4px) scale(var(--tag-zoom, 1));
+  filter: brightness(1.06);
+}
+
+.port-stage .pa-smoke {
+  animation: pa-smoke 6s ease-in-out infinite;
+}
+
+@keyframes pa-smoke {
+  0%,
+  100% {
+    transform: translate(0, 0);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate(6px, -6px);
+    opacity: 0.6;
+  }
+}
+
+.port-stage .pa-flag {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: pa-flag 2.4s ease-in-out infinite;
+}
+
+@keyframes pa-flag {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.8) skewY(4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .port-stage .pa-smoke,
+  .port-stage .pa-flag {
+    animation: none;
+  }
+
+  .port-stage .pa-b,
+  .port-tag {
+    transition: none;
   }
 }
