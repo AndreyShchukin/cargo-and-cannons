@@ -66,7 +66,11 @@ const FillButton = ({
       className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${className}`}
     >
       {isFull ? (
-        'Комора повна'
+        barrelsToFill(game.stores, game.ship.type) === 0 ? (
+          'Комора повна'
+        ) : (
+          'Поповнено'
+        )
       ) : (
         <span>
           Поповнити<span className="hidden sm:inline"> все</span>
@@ -161,7 +165,7 @@ export const SuppliesCard = (props: SuppliesProps) => {
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {[1, 10].map((barrels) => (
+        {[1, 10, 50].map((barrels) => (
           <button
             key={barrels}
             type="button"

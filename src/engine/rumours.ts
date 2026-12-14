@@ -1,6 +1,6 @@
 import type { GoodId } from '../data/goods.ts'
 import { GOOD_IDS } from '../data/goods.ts'
-import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORT_IDS, type PortId } from '../data/ports.ts'
 import { buyCost, pricingAt, sellRevenue, type PortStocks } from './market.ts'
 import { createRng } from './rng.ts'
 import { TRADE_SPREAD } from './trade.ts'
@@ -19,7 +19,7 @@ export type RumourError = 'no-such-sailors' | 'already-known' | 'not-enough-gold
  */
 export const sailorsIn = (portId: PortId, day: number): PortId[] => {
   const random = createRng(day * 7919 + PORT_IDS.indexOf(portId) * 104_729)
-  return PORT_IDS.filter((each) => each !== portId)
+  return OPEN_PORT_IDS.filter((each) => each !== portId)
     .map((each) => ({ each, key: random() }))
     .sort((a, b) => a.key - b.key)
     .slice(0, SAILOR_TABLES)

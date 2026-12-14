@@ -490,12 +490,16 @@ export const arrivalFraction = (state: GameState): number => {
   return Math.min(1, milesLeft(state.voyage.course) / miles)
 }
 
+/** What a closed port's guard boat shouts. */
+export const PLAGUE_TEXT = 'Чума: порт на карантині, жоден корабель не заходить.'
+
 const ATTACK_ERROR_TEXT = {
   'unknown-ship': 'Цього корабля вже не видно.',
   'in-harbour': 'Корабель у порту, там на нього не напасти.',
   busy: 'Спершу розберися з тим, хто вже поруч.',
   'already-there': 'Ти вже поруч із ним.',
   'no-sea-path': 'Морем до нього не дістатися.',
+  'port-closed': 'Порт закритий.',
   'short-handed': 'Замало матросів, щоб гнатися за кимось.',
   drifting: 'Корабель дрейфує, кермувати нема кому.',
 } as const satisfies Record<AttackError, string>
@@ -520,6 +524,7 @@ export const speedsFor = (isOpenOcean: boolean): readonly SailSpeed[] =>
 const COURSE_ERROR_TEXT = {
   'already-there': 'Корабель уже тут.',
   'no-sea-path': 'Туди морем не дістатись.',
+  'port-closed': PLAGUE_TEXT,
   'short-handed': 'Замало матросів, щоб вийти в море. Найми їх у таверні.',
   drifting: 'Корабель дрейфує до найближчого порту: кермувати нема кому.',
 } as const satisfies Record<SetCourseError, string>

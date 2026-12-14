@@ -62,6 +62,10 @@ export const CONVOY_CAPTAIN_NAMES = {
   lubeck: ['Клаус Бракель', 'Генрік Віттенборг'],
   bergen: ['Еспен Гансен', 'Улав Тордсен'],
   istanbul: ['Пірі Раїс', 'Мурат Раїс'],
+  angra: ['Ціпріану де Фігейреду', 'Жуан де Бетанкур'],
+  ribeiraGrande: ['Бранку Гонсалвеш', 'Жорже Барбоза'],
+  elmina: ['Вашку Фернандеш', 'Дуарте Лобу'],
+  arkhangelsk: ['Олексій Кологрив', 'Іван Строганов'],
 } as const satisfies Record<PortId, readonly string[]>
 
 /** Most ports on one convoy's round. */

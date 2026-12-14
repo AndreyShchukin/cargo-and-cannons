@@ -44,6 +44,16 @@ const expectSailed = (outcome: SailOutcome) => {
   return outcome
 }
 
+/** Full crew and two months' food: storms on a long way must not leave her drifting elsewhere. */
+const seaworthy = (state: GameState): GameState => {
+  const sailors = SHIP_TYPES[state.ship.type].crew.max
+  return {
+    ...state,
+    crew: { ...state.crew, sailors },
+    stores: { ...state.stores, provisions: sailors * 60 },
+  }
+}
+
 const sailed = (state: GameState, to: PortId): GameState =>
   expectSailed(sailTo(state, toPort(to))).state
 
@@ -75,7 +85,7 @@ describe('createGame', () => {
 
 describe('buyGoods and sellGoods', () => {
   it('trade in the current port', () => {
-    const game = sailed(createGame(3), 'gdansk')
+    const game = sailed(seaworthy(createGame(3)), 'gdansk')
     const expected = quoteBuy(game.market, 'gdansk', 'grain', 10)
     const bought = expectOk(buyGoods(game, 'grain', 10))
     expect(bought.total).toBe(expected)
@@ -248,7 +258,7 @@ describe('fog of the map', () => {
   })
 
   it('lifts along the way the ship sailed', () => {
-    const there = sailed(createGame(3), 'gdansk')
+    const there = sailed(seaworthy(createGame(3)), 'gdansk')
     expect(isExplored(there.explored, PORT_POSITIONS.gdansk)).toBe(true)
     expect(isExplored(there.explored, { lat: 50.5, lon: 0.5 })).toBe(true) // the Channel
     expect(isExplored(there.explored, PORT_POSITIONS.genoa)).toBe(false)
@@ -312,7 +322,16 @@ describe('workshops in the game', () => {
 
   it('moves goods only where the player has a warehouse', () => {
     const owner = distilleryOwner()
-    const inLisbon = sailed(owner, 'lisbon')
+    // Signed on and victualled afresh: hands or food lost on the way to Gdansk must not
+    // leave her drifting into another port.
+    const sailors = SHIP_TYPES[owner.ship.type].crew.max
+    const manned = {
+      ...owner,
+      crew: { ...owner.crew, sailors },
+      stores: { ...owner.stores, provisions: sailors * 60 },
+    }
+    const inLisbon = sailed(manned, 'lisbon')
+    expect(inLisbon.location).toEqual(toPort('lisbon'))
     expect(storeGoodsHere(inLisbon, 'grain', 1)).toEqual({ ok: false, error: 'no-warehouse' })
   })
 

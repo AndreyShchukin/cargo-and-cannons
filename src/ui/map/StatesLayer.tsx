@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { STATE_BORDERS, STATE_SHAPES, type StateShape } from '../../data/stateShapes.ts'
-import { STATE_IDS, type StateId } from '../../data/states.ts'
+import { MAPPED_STATE_IDS, type StateId } from '../../data/states.ts'
 import { CoatOfArms } from './CoatOfArms.tsx'
 import {
   capitalLabel,
@@ -92,7 +92,7 @@ const isInView = (view: MapView, [left, top, right, bottom]: StateShape['box']):
  * it is drawn up close and only for the states on screen.
  */
 export const StatesLayer = memo(({ view, tier }: StatesLayerProps) => {
-  const shown = STATE_IDS.flatMap((stateId) => {
+  const shown = MAPPED_STATE_IDS.flatMap((stateId) => {
     const shape = STATE_SHAPES[stateId]
     return shape && isInView(view, shape.box) ? [{ stateId, shape }] : []
   })
@@ -146,7 +146,7 @@ export const StatesLayer = memo(({ view, tier }: StatesLayerProps) => {
 /** State names with their arms. */
 export const StateLabels = () => (
   <g pointerEvents="none" aria-hidden="true">
-    {STATE_IDS.map((stateId) => {
+    {MAPPED_STATE_IDS.map((stateId) => {
       const { arms, armsSize, label } = stateMark(stateId)
       return (
         <g key={stateId}>

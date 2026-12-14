@@ -172,6 +172,14 @@ const DRAWINGS = {
       <path d="M17 33 Q24 36 31 33" fill="none" stroke={GOLD} strokeWidth="1.2" />
     </>
   ),
+  ivory: (
+    <>
+      <path d="M10 42 Q8 22 22 8 Q25 6 26 9 Q16 22 17 42 Z" fill="#efe3c4" />
+      <path d="M22 44 Q24 26 37 13 Q40 11 41 14 Q31 28 29 44 Z" fill="#e6d6ae" />
+      <path d="M13 34 Q14 24 21 14 M25 36 Q28 26 35 18" fill="none" strokeWidth="0.7" opacity="0.5" />
+      <path d="M8 42 H19 M20 44 H31" fill="none" stroke="#7a4a22" strokeWidth="2" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

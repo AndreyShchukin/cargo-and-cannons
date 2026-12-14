@@ -19,4 +19,8 @@ export const PORT_POSITIONS = {
   lubeck: { lat: 53.87, lon: 10.69 },
   bergen: { lat: 60.39, lon: 5.32 },
   istanbul: { lat: 41.01, lon: 28.97 },
+  angra: { lat: 38.65, lon: -27.22 },
+  ribeiraGrande: { lat: 14.92, lon: -23.6 },
+  elmina: { lat: 5.08, lon: -1.35 },
+  arkhangelsk: { lat: 64.7, lon: 40.4 },
 } as const satisfies Record<PortId, GeoPoint>

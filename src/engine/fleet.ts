@@ -11,7 +11,7 @@ import {
   type NpcSpec,
   type Station,
 } from '../data/fleet.ts'
-import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, type PortId } from '../data/ports.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath } from './navigation.ts'
 import { randomInt, type Rng } from './rng.ts'
@@ -91,7 +91,7 @@ const nextLeg = (
   if (spec.kind === 'trader') {
     const port = pick(
       rng,
-      PORT_IDS.filter((id) => id !== ship.port),
+      OPEN_PORT_IDS.filter((id) => id !== ship.port),
     )
     const path = findSeaPath(ship.at, PORT_POSITIONS[port])
     return path && { course: startCourse(path), port, load: rollLoad(rng) }

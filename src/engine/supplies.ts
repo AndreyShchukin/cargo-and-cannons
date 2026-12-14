@@ -3,6 +3,7 @@ import type { PortId } from '../data/ports.ts'
 import type { ShipTypeId } from '../data/ships.ts'
 import {
   barrelCapacity,
+  usualBarrels,
   barrelPrice,
   CHARGE_PRICE,
   chargeCapacity,
@@ -58,6 +59,13 @@ export const barrelsAboard = (stores: Stores): number =>
 /** Whole barrels that still fit in the store room. */
 export const barrelsToFill = (stores: Stores, type: ShipTypeId): number =>
   Math.max(0, Math.floor((rationCapacity(type) - stores.provisions) / RATIONS_PER_BARREL))
+
+/** Whole barrels "top up" buys: up to the usual days of food, never past the store room. */
+export const barrelsToTopUp = (stores: Stores, type: ShipTypeId): number =>
+  Math.min(
+    barrelsToFill(stores, type),
+    Math.max(0, Math.floor((usualBarrels(type) * RATIONS_PER_BARREL - stores.provisions) / RATIONS_PER_BARREL)),
+  )
 
 /** Stores with food for this many days for this crew, as far as the store room holds. */
 export const storesFor = (crew: Crew, type: ShipTypeId, days: number): Stores => ({
@@ -214,13 +222,13 @@ export const buyProvisions = (
   }
 }
 
-/** Barrels to fill the store room, or as many as the purse can pay for. */
+/** Barrels "top up" buys, or as many as the purse can pay for. */
 export const affordableBarrels = (
   player: Player,
   stores: Stores,
   type: ShipTypeId,
   portId: PortId,
-): number => Math.min(barrelsToFill(stores, type), Math.floor(player.gold / barrelPrice(portId)))
+): number => Math.min(barrelsToTopUp(stores, type), Math.floor(player.gold / barrelPrice(portId)))
 
 export type MealDay = { stores: Stores; crew: Crew; starved: number }
 

@@ -2,7 +2,7 @@ import { NPCS } from '../data/fleet.ts'
 import { useState } from 'react'
 import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS, MAX_ROUTE_STOPS } from '../data/convoys.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
-import { PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
   captainAdvance,
@@ -399,7 +399,7 @@ const FleetOrders = ({
           onChange={(event) => setPort(event.target.value as PortId)}
           className={INK_INPUT}
         >
-          {PORT_IDS.map((id) => (
+          {OPEN_PORT_IDS.map((id) => (
             <option key={id} value={id}>
               {PORTS[id].name}
             </option>
@@ -666,7 +666,7 @@ const StopEditor = ({
             onChange({ ...rest, port: event.target.value as PortId })
           }}
         >
-          {PORT_IDS.map((id) => (
+          {OPEN_PORT_IDS.map((id) => (
             <option key={id} value={id}>
               {PORTS[id].name}
             </option>

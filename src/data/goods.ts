@@ -12,6 +12,7 @@ export const GOOD_IDS = [
   'furs',
   'brandy',
   'rum',
+  'ivory',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -36,7 +37,7 @@ export type Good = {
   markets: readonly RegionId[]
   /**
    * Where the good comes from. Markets further from home keep less of it and
-   * pay more (see `FAR_STOCK`, `FAR_PRICE`). Every good so far is European.
+   * pay more (see `FAR_STOCK`, `FAR_PRICE`). Ivory comes from the Gold Coast.
    */
   home: RegionId
 }
@@ -143,5 +144,16 @@ export const GOODS = {
     referenceStock: 240,
     markets: EUROPE,
     home: 'europe',
+  },
+  // Elephant tusks bought on the Gold Coast for cloth and brandy, carved in
+  // Lisbon and Antwerp into crucifixes, combs and salt cellars.
+  ivory: {
+    id: 'ivory',
+    name: 'Слонова кістка',
+    kind: 'raw',
+    basePrice: 80,
+    referenceStock: 160,
+    markets: ['atlantic'],
+    home: 'atlantic',
   },
 } as const satisfies Record<GoodId, Good>
