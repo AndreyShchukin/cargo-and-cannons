@@ -13,7 +13,14 @@ type ErrandReportCardProps = { report: ErrandReport; onClose: () => void }
 export const ErrandReportCard = ({ report, onClose }: ErrandReportCardProps) => {
   const isAllDone = report.settled.every(({ outcome }) => outcome === 'done')
   const isAllFailed = report.settled.every(({ outcome }) => outcome === 'failed')
-  const title = isAllDone ? 'Доручення виконано' : isAllFailed ? 'Доручення провалено' : 'Доручення'
+  const isAllCancelled = report.settled.every(({ outcome }) => outcome === 'cancelled')
+  const title = isAllDone
+    ? 'Доручення виконано'
+    : isAllFailed
+      ? 'Доручення провалено'
+      : isAllCancelled
+        ? 'Доручення знято'
+        : 'Доручення'
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-stone-900/30 p-4">
       <article
@@ -26,7 +33,9 @@ export const ErrandReportCard = ({ report, onClose }: ErrandReportCardProps) => 
         <h2 id="errand-report-title" className="text-2xl font-bold text-stone-900">
           {title}
         </h2>
-        <p className="text-stone-700 italic">{storyOf(isAllDone, isAllFailed)}</p>
+        <p className="text-stone-700 italic">
+          {isAllCancelled ? CANCELLED_STORY : storyOf(isAllDone, isAllFailed)}
+        </p>
         <ul className="flex w-full flex-col gap-2 text-left">
           {report.settled.map((each) => (
             <SettledRow key={each.errand.id} settled={each} />
@@ -50,6 +59,8 @@ export const ErrandReportCard = ({ report, onClose }: ErrandReportCardProps) => 
   )
 }
 
+const CANCELLED_STORY = 'Пірата потопили без тебе. Магістрат знімає доручення без жодних докорів.'
+
 const storyOf = (isAllDone: boolean, isAllFailed: boolean): string =>
   isAllDone
     ? 'Магістрат дякує за службу і відлічує обіцяне золото.'
@@ -60,6 +71,7 @@ const storyOf = (isAllDone: boolean, isAllFailed: boolean): string =>
 const SettledRow = ({ settled: { errand, outcome, gold } }: { settled: SettledErrand }) => {
   const name = errandName(errand)
   const isDone = outcome === 'done'
+  const isCancelled = outcome === 'cancelled'
   return (
     <li className="flex items-center gap-3 rounded border border-amber-900/20 bg-[#f4e9cc]/60 p-2">
       <svg viewBox="-14 -14 28 28" className="h-9 w-9 shrink-0" aria-hidden="true">
@@ -69,8 +81,12 @@ const SettledRow = ({ settled: { errand, outcome, gold } }: { settled: SettledEr
         <p className="text-sm font-semibold text-balance text-stone-900">
           {name.charAt(0).toUpperCase() + name.slice(1)}
         </p>
-        <p className={`font-sans text-xs ${isDone ? 'text-stone-500' : LOSS_TEXT}`}>
-          {isDone ? 'Виконано вчасно' : 'Строк вийшов'}
+        <p className={`font-sans text-xs ${isDone || isCancelled ? 'text-stone-500' : LOSS_TEXT}`}>
+          {isDone
+            ? 'Виконано вчасно'
+            : isCancelled
+              ? 'Пірата потопили інші, без штрафу'
+              : 'Строк вийшов'}
         </p>
       </div>
       {gold !== 0 && (

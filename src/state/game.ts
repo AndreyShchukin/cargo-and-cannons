@@ -34,6 +34,7 @@ import {
   gainXp,
   HAGGLER_DISCOUNT,
   hasSkill,
+  LOOKOUT_FACTOR,
   learnSkill,
   MASTER_CRAFT_BONUS,
   profitXp,
@@ -64,6 +65,7 @@ import {
   errandIn,
   huntDone,
   lapseErrands,
+  voidHunts,
   supplyErrand,
   takeErrand,
   type ErrandError,
@@ -138,7 +140,7 @@ import {
   isGone,
   isInPort,
   sinkShip,
-  npcSpeed,
+  positionAt,
   type Fleet,
   type NpcShip,
 } from '../engine/fleet.ts'
@@ -223,6 +225,8 @@ import {
 import {
   CATCH_RANGE,
   NEWCOMER_QUIET_DAYS,
+  PIRATE_IDS,
+  type PirateId,
   QUIET_DAYS,
   WANTED_DAYS,
 } from '../data/battle.ts'
@@ -336,8 +340,15 @@ export type GameState = {
   seaBattles: readonly SeaBattle[]
   /** Wreckage drifting at sea, seen only within the lookout's sight. */
   wrecks: Wrecks
+  /** Where each pirate the player hunts was last seen: by the lookout, or in the magistrate's report. */
+  sightings?: Sightings
   rngState: RngState
 }
+
+/** A pirate seen at sea: where, and on which day. */
+export type Sighting = { at: GeoPoint; day: number }
+
+export type Sightings = Partial<Record<PirateId, Sighting>>
 
 export type MarketSighting = { day: number; stocks: PortStocks }
 
@@ -645,7 +656,11 @@ export const passDay = (state: GameState): DayOutcome => {
     ...(state.convoys && { convoys }),
     bank: usurersShare(state, accrueInterest(managed.bank, day)),
   }
-  const lapse = lapseErrands(player, state.reputation, day)
+  const lapse = lapseErrands(
+    voidHunts(player, (id) => isGoneFrom(fleet, id)),
+    state.reputation,
+    day,
+  )
   const settled = collectIfDue({
     ...next,
     player: lapse.player,
@@ -653,7 +668,7 @@ export const passDay = (state: GameState): DayOutcome => {
     shipSpeed: skilledSpeed(state.career, crew, ship.type),
   })
   return {
-    state: settled.state,
+    state: noteSightings(settled.state),
     made,
     ...(rebuilt.finished.length > 0 && { rebuilt: rebuilt.finished }),
     ...(managed.quit.length > 0 && { stewardsQuit: managed.quit }),
@@ -912,13 +927,23 @@ const boosted = (state: GameState, reputation: Reputation): Reputation =>
 const holdFor = (career: Career, type: ShipTypeId): number =>
   Math.round(SHIP_TYPES[type].hold * holdFactorOf(career))
 
-/** The magistrate's errand in this port today, richer for a friend of the country. */
+/** True when the ship is sunk or taken and no other has replaced her yet. */
+const isGoneFrom = (fleet: Fleet, id: NpcId): boolean => {
+  const ship = fleet.find((each) => each.id === id)
+  return ship === undefined || isGone(ship)
+}
+
+/**
+ * The magistrate's errand in this port today, richer for a friend of the
+ * country. No bounty is offered on a pirate already sunk and not yet replaced.
+ */
 export const errandHere = (state: GameState, portId: PortId) =>
   errandIn(
     portId,
     state.day,
     isFriendly(state.reputation, PORT_STATE[portId]),
     huntBonusOf(state.career),
+    PIRATE_IDS.filter((id) => !isGoneFrom(state.fleet, id)),
   )
 
 /** This week's great contract in this port, if it is a big market; richer for a friend. */
@@ -937,7 +962,55 @@ export const takeErrandHere = (state: GameState, id: string): ErrandOutcome => {
   const contract = contractHere(state, portId)
   const offer = contract?.id === id ? contract : errandHere(state, portId)
   const result = takeErrand(state.player, offer, id, hostile)
-  return result.ok ? { ok: true, state: { ...state, player: result.player } } : result
+  if (!result.ok) return result
+  const taken = { ...state, player: result.player }
+  return { ok: true, state: offer?.kind === 'hunt' ? reportPirate(taken, offer.target) : taken }
+}
+
+/** Pirates the player has been asked to hunt. */
+const huntedPirates = (state: GameState): PirateId[] => [
+  ...new Set(
+    (state.player.errands ?? []).flatMap((errand) => (errand.kind === 'hunt' ? [errand.target] : [])),
+  ),
+]
+
+/** How far the lookout sees, in miles: a sharp lookout half as far again. */
+const lookoutMiles = (career: Career): number =>
+  hasSkill(career, 'sharpLookout') ? SIGHT_RANGE * LOOKOUT_FACTOR : SIGHT_RANGE
+
+/** The magistrate tells where the pirate was last reported, the day the hunt is taken. */
+const reportPirate = (state: GameState, id: PirateId): GameState => {
+  const pirate = state.fleet.find((ship) => ship.id === id)
+  if (!pirate || isGone(pirate)) return state
+  return { ...state, sightings: { ...state.sightings, [id]: { at: pirate.at, day: state.day } } }
+}
+
+/**
+ * The lookout's log for the hunted pirates: one in sight now is marked where
+ * she is today, the others keep their last sighting. Pirates no longer hunted,
+ * or sunk, are struck off.
+ */
+export const noteSightings = (state: GameState): GameState => {
+  const lookout = shipPosition(state)
+  const reach = lookoutMiles(state.career)
+  const next: Sightings = {}
+  for (const id of huntedPirates(state)) {
+    const pirate = state.fleet.find((ship) => ship.id === id)
+    if (!pirate || isGone(pirate)) continue
+    const seen = !isInPort(pirate) && distanceBetween(pirate.at, lookout) <= reach
+    const last = seen ? { at: pirate.at, day: state.day } : state.sightings?.[id]
+    if (last) next[id] = last
+  }
+  const before = state.sightings ?? {}
+  const same =
+    Object.keys(next).length === Object.keys(before).length &&
+    Object.entries(next).every(([id, seen]) => before[id as PirateId] === seen)
+  if (same) return state
+  if (Object.keys(next).length === 0) {
+    const { sightings: _none, ...rest } = state
+    return rest
+  }
+  return { ...state, sightings: next }
 }
 
 /** Hands this town the goods its magistrate asked for. */
@@ -1467,11 +1540,15 @@ export const fillStoresHere = (state: GameState): StoresOutcome => {
 /** True while the navies hunt the player. */
 export const isWanted = (state: GameState): boolean => state.day < state.wantedUntil
 
-/** Where another ship will be after one more day on her course. */
-const dayAhead = (ship: NpcShip): GeoPoint =>
-  ship.course && ship.restDays === 0
-    ? fixAlong(ship.course.path, ship.course.sailed + npcSpeed(ship)).at
-    : ship.at
+/**
+ * How often through the day a chasing ship looks again at her quarry and
+ * turns after her: a true chase, not a run for a meeting point.
+ */
+export const CHASE_STEPS_PER_DAY = 8
+
+/** Where the quarry will be at the next look, `dayFraction` through today: what the chaser steers for. */
+const chaseAim = (ship: NpcShip, dayFraction: number): GeoPoint =>
+  positionAt(ship, Math.min(1, dayFraction + 1 / CHASE_STEPS_PER_DAY))
 
 const withoutChase = (state: GameState): GameState => {
   const { chase: _over, ...rest } = state
@@ -1494,30 +1571,11 @@ const followChase = (outcome: SailDayOutcome): SailDayOutcome => {
   if (!target || isGone(target))
     return { ...outcome, state: withoutChase(state), chaseEnded: 'gone' }
   if (isInPort(target)) return { ...outcome, state: withoutChase(state), chaseEnded: 'harbour' }
-  if (distanceBetween(target.at, at) <= CATCH_RANGE) {
-    const [battle, rngState] = withRng(state.rngState, (rng) => startBattle(target.id, rng))
-    const { voyage: _stopped, ...anchored } = withoutChase(state)
-    const isCrime = kindOf(target.id) !== 'pirate'
-    const spec = NPCS[target.id]
-    return {
-      ...outcome,
-      arrived: undefined,
-      state: {
-        ...anchored,
-        ...(spec.kind === 'trader' && {
-          reputation: changeStanding(state.reputation, PORT_STATE[spec.homePort], -ATTACK_PENALTY),
-        }),
-        rngState,
-        encounter: { foe: target.id, ourAttack: true, battle },
-        quietUntil: state.day + QUIET_DAYS,
-        ...(isCrime && {
-          wantedUntil: state.day + Math.round(WANTED_DAYS * wantedFactorOf(state.career)),
-        }),
-      },
-    }
-  }
+  if (distanceBetween(target.at, at) <= CATCH_RANGE)
+    return { ...outcome, arrived: undefined, state: engage(state, target.id) }
   const days = chase.days + 1
-  const path = days < PLAYER_CHASE_DAYS ? findSeaPath(at, dayAhead(target)) : undefined
+  const aim = chaseAim(target, 0)
+  const path = days < PLAYER_CHASE_DAYS ? findSeaPath(at, aim) : undefined
   if (!path) return { ...outcome, state: withoutChase(state), chaseEnded: 'tired' }
   return {
     ...outcome,
@@ -1526,7 +1584,56 @@ const followChase = (outcome: SailDayOutcome): SailDayOutcome => {
       ...state,
       chase: { ...chase, days },
       location: { kind: 'sea', at },
-      voyage: { destination: { kind: 'sea', at: dayAhead(target) }, course: startCourse(path) },
+      voyage: { destination: { kind: 'sea', at: aim }, course: startCourse(path) },
+    },
+  }
+}
+
+/** The quarry is run down: the ship heaves to beside her and the guns run out. */
+const engage = (state: GameState, foe: NpcId): GameState => {
+  const [battle, rngState] = withRng(state.rngState, (rng) => startBattle(foe, rng))
+  const { voyage: _stopped, ...anchored } = withoutChase(state)
+  const isCrime = kindOf(foe) !== 'pirate'
+  const spec = NPCS[foe]
+  return {
+    ...anchored,
+    ...(spec.kind === 'trader' && {
+      reputation: changeStanding(state.reputation, PORT_STATE[spec.homePort], -ATTACK_PENALTY),
+    }),
+    rngState,
+    encounter: { foe, ourAttack: true, battle },
+    quietUntil: state.day + QUIET_DAYS,
+    ...(isCrime && {
+      wantedUntil: state.day + Math.round(WANTED_DAYS * wantedFactorOf(state.career)),
+    }),
+  }
+}
+
+/**
+ * A look at the quarry partway through the day, `dayFraction` of it gone:
+ * close enough and the fight begins here and now; otherwise the ship turns
+ * after her again, from where she is, so she follows the quarry herself
+ * instead of making for a meeting point. Nothing changes off a chase.
+ */
+export const closeOnQuarry = (state: GameState, dayFraction: number): GameState => {
+  const { chase, voyage } = state
+  if (!chase || !voyage || state.encounter || voyage.drifting) return state
+  const target = state.fleet.find((ship) => ship.id === chase.target)
+  if (!target || isGone(target) || isInPort(target)) return state
+  const milesSoFar = Math.max(0, dayFraction) * milesToday(state)
+  const at = fixAlong(voyage.course.path, voyage.course.sailed + milesSoFar).at
+  const here = atMidDay(state, { at, milesToday: milesSoFar })
+  if (distanceBetween(positionAt(target, dayFraction), at) <= CATCH_RANGE)
+    return engage(here, target.id)
+  const aim = chaseAim(target, dayFraction)
+  const path = findSeaPath(at, aim)
+  if (!path) return state
+  return {
+    ...here,
+    voyage: {
+      ...voyage,
+      destination: { kind: 'sea', at: aim },
+      course: startCourse(path, milesSoFar),
     },
   }
 }
@@ -1535,8 +1642,10 @@ const followChase = (outcome: SailDayOutcome): SailDayOutcome => {
  * One day passes for the whole world while the ship sails a day's distance
  * along its course; on a chase, the course then turns after the quarry.
  */
-export const sailDay = (state: GameState): SailDayOutcome =>
-  withWrecks(state, followChase(sailDayAlone(state)))
+export const sailDay = (state: GameState): SailDayOutcome => {
+  const outcome = withWrecks(state, followChase(sailDayAlone(state)))
+  return { ...outcome, state: noteSightings(outcome.state) }
+}
 
 /** The stretch of sea the ship covers today on her course, as `sailDayAlone` sails it. */
 const trackToday = (state: GameState): GeoPoint[] => {
@@ -1596,13 +1705,18 @@ export type AttackError = 'unknown-ship' | 'in-harbour' | 'busy' | SetCourseErro
 export type AttackOutcome = { ok: true; state: GameState } | { ok: false; error: AttackError }
 
 /** Gives chase to another ship, to fight her once she is run down. */
-export const attackShip = (state: GameState, target: NpcId, midDay?: MidDay): AttackOutcome => {
+export const attackShip = (
+  state: GameState,
+  target: NpcId,
+  midDay?: MidDay,
+  dayFraction = 0,
+): AttackOutcome => {
   if (state.encounter) return { ok: false, error: 'busy' }
   if (isShortHanded(state.crew, state.ship.type)) return { ok: false, error: 'short-handed' }
   const ship = state.fleet.find(({ id }) => id === target)
   if (!ship || isGone(ship)) return { ok: false, error: 'unknown-ship' }
   if (isInPort(ship)) return { ok: false, error: 'in-harbour' }
-  const set = setCourse(state, { kind: 'sea', at: dayAhead(ship) }, midDay)
+  const set = setCourse(state, { kind: 'sea', at: chaseAim(ship, dayFraction) }, midDay)
   if (!set.ok) return set
   return { ok: true, state: { ...set.state, chase: { target, days: 0 } } }
 }
