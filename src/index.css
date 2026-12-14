@@ -1577,3 +1577,79 @@
     transition: none;
   }
 }
+
+/* Townsfolk on the quay (src/ui/QuayPeople.tsx): each walker is its own layer moved by transform
+   only, so the painted town under them is not redrawn while they walk. */
+.quay-walker {
+  transform-origin: 50% 100%;
+  will-change: transform;
+  animation: quay-walk linear infinite;
+}
+
+@keyframes quay-walk {
+  0% {
+    transform: translateX(var(--walk-from)) scale(var(--walk-scale), var(--walk-scale));
+  }
+  49.9% {
+    transform: translateX(var(--walk-to)) scale(var(--walk-scale), var(--walk-scale));
+  }
+  50% {
+    transform: translateX(var(--walk-to)) scale(calc(-1 * var(--walk-scale)), var(--walk-scale));
+  }
+  100% {
+    transform: translateX(var(--walk-from)) scale(calc(-1 * var(--walk-scale)), var(--walk-scale));
+  }
+}
+
+.quay-leg {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: quay-step 0.55s ease-in-out infinite alternate;
+}
+
+.quay-leg-late {
+  animation-delay: -0.55s;
+}
+
+@keyframes quay-step {
+  from {
+    transform: rotate(-22deg);
+  }
+  to {
+    transform: rotate(22deg);
+  }
+}
+
+.quay-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: quay-sway 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes quay-sway {
+  from {
+    transform: skewX(-3deg);
+  }
+  to {
+    transform: skewX(3deg);
+  }
+}
+
+.quay-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: port-spin 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quay-walker,
+  .quay-leg,
+  .quay-sway,
+  .quay-wheel {
+    animation: none;
+  }
+
+  .quay-walker {
+    transform: translateX(var(--walk-from)) scale(var(--walk-scale), var(--walk-scale));
+  }
+}
