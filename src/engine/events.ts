@@ -1,5 +1,9 @@
 import {
+  COASTAL_SHIP_OCEAN_STORMS,
   FAIR_WIND_CHANCE,
+  SCURVY_AFTER_DAYS,
+  SCURVY_MAX_EXTRA,
+  SCURVY_STEP,
   FAIR_WIND_RUN,
   SICKNESS_AFTER_DAYS,
   SICKNESS_MAX_CHANCE,
@@ -8,6 +12,7 @@ import {
   STORM_CARGO_CHANCE,
   STORM_CARGO_LOSS,
   STORM_CHANCE_NORTH,
+  STORM_CHANCE_OCEAN,
   STORM_CHANCE_SOUTH,
   STORM_CREW_CHANCE,
   STORM_CREW_LOSS,
@@ -22,9 +27,10 @@ import {
 } from "../data/events.ts";
 import { GOOD_IDS, type GoodId } from "../data/goods.ts";
 import type { GeoPoint } from "../data/map.ts";
-import { SHIP_TYPES } from "../data/ships.ts";
+import { SHIP_TYPES, type ShipTypeId } from "../data/ships.ts";
 import type { Spoils } from "./battle.ts";
 import { layUp, type Crew } from "./crew.ts";
+import { isOpenOcean } from "./openSea.ts";
 import { randomInt, type Rng } from "./rng.ts";
 import type { OwnedShip } from "./shipyard.ts";
 import { cargoLoad, removeFromLot, type Player } from "./trade.ts";
@@ -73,14 +79,30 @@ export type Voyager = {
 export const isStormyWaters = (at: GeoPoint): boolean =>
   at.lat >= STORMY_LATITUDE && at.lon <= 27;
 
-export const stormChance = (at: GeoPoint): number =>
-  isStormyWaters(at) ? STORM_CHANCE_NORTH : STORM_CHANCE_SOUTH;
+/**
+ * The day's odds of a storm where the ship is. On the open ocean storms come
+ * more often, and far more often to a coastal ship that has no business there.
+ */
+export const stormChance = (at: GeoPoint, shipType?: ShipTypeId): number => {
+  const local = isStormyWaters(at) ? STORM_CHANCE_NORTH : STORM_CHANCE_SOUTH;
+  if (!isOpenOcean(at)) return local;
+  const ocean = Math.max(local, STORM_CHANCE_OCEAN);
+  return shipType && !SHIP_TYPES[shipType].oceanGoing
+    ? ocean * COASTAL_SHIP_OCEAN_STORMS
+    : ocean;
+};
 
-export const sicknessChance = (daysAtSea: number): number =>
-  Math.min(
+export const sicknessChance = (daysAtSea: number): number => {
+  const usual = Math.min(
     SICKNESS_MAX_CHANCE,
     Math.max(0, daysAtSea - SICKNESS_AFTER_DAYS) * SICKNESS_STEP,
   );
+  const scurvy = Math.min(
+    SCURVY_MAX_EXTRA,
+    Math.max(0, daysAtSea - SCURVY_AFTER_DAYS) * SCURVY_STEP,
+  );
+  return usual + scurvy;
+};
 
 const between = (rng: Rng, range: { min: number; max: number }): number =>
   range.min + rng() * (range.max - range.min);
@@ -178,7 +200,7 @@ export const rollSeaEvent = (
   luck: SeaLuck = PLAIN_LUCK,
 ): SeaEvent | undefined => {
   const chances: [number, () => SeaEvent | undefined][] = [
-    [stormChance(voyager.at), () => storm(voyager, rng)],
+    [stormChance(voyager.at, voyager.ship.type), () => storm(voyager, rng)],
     [sicknessChance(voyager.daysAtSea), () => sickness(voyager, rng)],
     [FAIR_WIND_CHANCE * luck.fairWind, () => ({ kind: "fair-wind" })],
   ];
