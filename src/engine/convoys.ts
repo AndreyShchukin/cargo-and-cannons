@@ -17,6 +17,7 @@ import {
   type ConvoySkill,
 } from '../data/convoys.ts'
 import { SAILOR_WAGE } from '../data/crew.ts'
+import { SHIP_NAMES } from '../data/shipNames.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
@@ -915,4 +916,34 @@ export const armConvoy = (
     convoys: replace(convoysOf(convoys), armed),
     player: { ...player, gold: player.gold - cost },
   }
+}
+
+/**
+ * A plain name for a new convoy ship, one not on any stern of the player's yet;
+ * the day picks where in the list to start, so fleets differ from game to game.
+ */
+export const freshShipName = (taken: readonly string[], day: number): string => {
+  const start = Math.abs(Math.floor(day)) % SHIP_NAMES.length
+  for (let step = 0; step < SHIP_NAMES.length; step++) {
+    const name = SHIP_NAMES[(start + step) % SHIP_NAMES.length]
+    if (name && !taken.includes(name)) return name
+  }
+  return `${SHIP_NAMES[start] ?? 'Фортуна'} ${taken.length + 1}`
+}
+
+/** Convoy ships an older game named «Надія 2» after the flagship get a name of their own. */
+export const withPlainShipNames = (
+  convoys: Convoys | undefined,
+  flagship: string,
+): Convoys | undefined => {
+  if (!convoys) return convoys
+  const numbered = new RegExp(`^${flagship.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\d+$`)
+  if (!convoys.some(({ name }) => numbered.test(name))) return convoys
+  const taken = [flagship, ...convoys.map(({ name }) => name)]
+  return convoys.map((convoy, index) => {
+    if (!numbered.test(convoy.name)) return convoy
+    const name = freshShipName(taken, convoy.since + index)
+    taken.push(name)
+    return { ...convoy, name }
+  })
 }

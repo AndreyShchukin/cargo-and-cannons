@@ -1,8 +1,8 @@
 import { NPCS } from '../data/fleet.ts'
 import { useState } from 'react'
-import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS, MAX_ROUTE_STOPS } from '../data/convoys.ts'
-import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
-import { OPEN_PORT_IDS, PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
+import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS } from '../data/convoys.ts'
+import { GOOD_IDS, GOODS } from '../data/goods.ts'
+import { OPEN_PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
   captainAdvance,
@@ -15,20 +15,20 @@ import {
   idleConvoyIn,
   recentProfit,
   SAILOR_HIRE_COST,
-  simpleRoute,
   type Convoy,
   type ConvoyOrder,
   type ConvoyOrderKind,
   type ConvoyLogEntry,
   type ConvoyNote,
   type ConvoyRoute,
-  type RouteStop,
 } from '../engine/convoys.ts'
 import { milesLeft } from '../engine/voyage.ts'
 import { tradeInValue } from '../engine/shipyard.ts'
 import { cannonPriceFor, type GameState } from '../state/game.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
+import { RouteWizard } from './RouteWizard.tsx'
+import { stopDuties } from './routeText.ts'
 import {
   GAIN_TEXT,
   INK_BUTTON,
@@ -277,27 +277,27 @@ const ConvoyEntry = ({
         </span>{' '}
         · утримання {formatDucats(convoyDailyCost(convoy))}/день
       </p>
-      {convoy.route && !isEditing && <RouteSummary route={convoy.route} />}
-      {convoy.captain &&
-        (isEditing ? (
-          <RouteEditor
-            convoy={convoy}
-            warehousePorts={warehousePorts(game)}
-            onSave={(route) => {
-              actions.setRoute(convoy.id, route)
-              setEditing(false)
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className={`self-start whitespace-nowrap ${INK_BUTTON}`}
-          >
-            {convoy.route ? 'Змінити маршрут' : 'Дати маршрут'}
-          </button>
-        ))}
+      {convoy.route && <RouteSummary route={convoy.route} />}
+      {convoy.captain && (
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className={`self-start whitespace-nowrap ${INK_BUTTON}`}
+        >
+          {convoy.route ? 'Змінити маршрут' : 'Дати маршрут'}
+        </button>
+      )}
+      {isEditing && (
+        <RouteWizard
+          game={game}
+          convoy={convoy}
+          onSave={(route) => {
+            actions.setRoute(convoy.id, route)
+            setEditing(false)
+          }}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {convoy.log.length > 0 && (
         <details className="text-xs text-stone-600">
           <summary className="cursor-pointer">Журнал</summary>
@@ -514,287 +514,21 @@ const ConfirmButton = ({
     </button>
   )
 
-const stopText = (stop: RouteStop): string => {
-  const parts = [
-    stop.unload ? `здає на склад ${GOODS[stop.unload].name.toLowerCase()}` : '',
-    stop.load ? `бере зі складу ${GOODS[stop.load].name.toLowerCase()}` : '',
-    stop.buy ? `купує ${GOODS[stop.buy.good].name.toLowerCase()} до ${stop.buy.maxPrice}` : '',
-  ].filter(Boolean)
-  return parts.length > 0 ? parts.join(', ') : 'лише продає'
-}
-
 const RouteSummary = ({ route }: { route: ConvoyRoute }) => (
-  <ol className="flex flex-col gap-0.5 text-sm text-stone-800">
-    {route.stops.map((stop, index) => (
-      <li key={`${stop.port}-${index}`}>
-        {index + 1}. {PORTS[stop.port].name}
-        <span className="text-stone-600">: {stopText(stop)}</span>
-      </li>
-    ))}
-    <li className="text-xs text-stone-500">
-      Продає, коли ціна на {Math.round(route.sellMargin * 100)}% вища за купівлю
-    </li>
-  </ol>
-)
-
-/** Price a captain may pay by default: a fifth under the usual price, so he buys only cheap. */
-const defaultMaxPrice = (goodId: GoodId): number => Math.round(GOODS[goodId].basePrice * 0.8)
-
-const SELECT =
-  'min-w-0 rounded border border-amber-900/40 bg-[#fbf5e4] px-2 py-1.5 text-sm text-stone-900'
-const STEP_BUTTON = `inline-flex h-9 w-9 shrink-0 items-center justify-center ${INK_BUTTON} px-0`
-
-/** Ports where the player keeps a warehouse, where a convoy may load and unload. */
-const warehousePorts = (game: GameState): readonly PortId[] =>
-  PORT_IDS.filter((id) => game.estate.warehouses[id] !== undefined)
-
-const RouteEditor = ({
-  convoy,
-  warehousePorts,
-  onSave,
-  onCancel,
-}: {
-  convoy: Convoy
-  warehousePorts: readonly PortId[]
-  onSave: (route: ConvoyRoute) => void
-  onCancel: () => void
-}) => {
-  const start = convoy.port ?? 'lisbon'
-  const [route, setRoute] = useState<ConvoyRoute>(
-    convoy.route ?? simpleRoute(start, PORT_IDS.find((id) => id !== start) ?? 'antwerp'),
-  )
-  const setStop = (index: number, stop: RouteStop) =>
-    setRoute({ ...route, stops: route.stops.map((other, i) => (i === index ? stop : other)) })
-  const removeStop = (index: number) =>
-    setRoute({ ...route, stops: route.stops.filter((_, i) => i !== index) })
-  const addStop = () => {
-    const last = route.stops[route.stops.length - 1]?.port
-    const first = route.stops[0]?.port
-    const port = PORT_IDS.find((id) => id !== last && id !== first) ?? 'antwerp'
-    setRoute({ ...route, stops: [...route.stops, { port }] })
-  }
-  const isValid = route.stops.every(
-    (stop, i) => stop.port !== route.stops[(i + 1) % route.stops.length]?.port,
-  )
-  return (
-    <div className="flex flex-col gap-2 rounded border border-amber-900/20 bg-[#f4e9cc]/60 p-2">
+  <div className="flex flex-col gap-0.5 text-sm text-stone-800">
+    <p className="font-semibold">
+      {route.stops.map((stop) => PORTS[stop.port].name).join(' → ')} ↺
+    </p>
+    <ul className="flex flex-col gap-0.5">
       {route.stops.map((stop, index) => (
-        <StopEditor
-          key={index}
-          index={index}
-          stop={stop}
-          hasWarehouse={warehousePorts.includes(stop.port)}
-          onChange={(next) => setStop(index, next)}
-          onRemove={route.stops.length > 2 ? () => removeStop(index) : undefined}
-        />
+        <li key={`${stop.port}-${index}`} className="text-stone-600">
+          {PORTS[stop.port].name}: {stopDuties(stop)}
+        </li>
       ))}
-      {route.stops.length < MAX_ROUTE_STOPS && (
-        <button
-          type="button"
-          onClick={addStop}
-          className={`self-start whitespace-nowrap ${INK_BUTTON}`}
-        >
-          + Додати зупинку
-        </button>
-      )}
-      <label className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
-        Продавати від
-        <span className="flex items-center gap-1">
-          <button
-            type="button"
-            className={STEP_BUTTON}
-            aria-label="Менша націнка"
-            onClick={() => setRoute({ ...route, sellMargin: Math.max(0, route.sellMargin - 0.05) })}
-          >
-            −
-          </button>
-          <span className="w-12 text-center font-semibold tabular-nums">
-            +{Math.round(route.sellMargin * 100)}%
-          </span>
-          <button
-            type="button"
-            className={STEP_BUTTON}
-            aria-label="Більша націнка"
-            onClick={() => setRoute({ ...route, sellMargin: Math.min(1, route.sellMargin + 0.05) })}
-          >
-            +
-          </button>
-        </span>
-        до ціни купівлі
-      </label>
-      {!isValid && (
-        <p className={`text-xs ${LOSS_TEXT}`}>Сусідні зупинки мають бути різними портами.</p>
-      )}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={!isValid}
-          onClick={() => onSave(route)}
-          className={`whitespace-nowrap ${SEAL_BUTTON}`}
-        >
-          Віддати наказ
-        </button>
-        <button type="button" onClick={onCancel} className={`whitespace-nowrap ${INK_BUTTON}`}>
-          Скасувати
-        </button>
-      </div>
-      <p className="text-xs text-stone-500">
-        Наказ дійде листом, де б корабель не був. Звичайна ціна товару вказана в дужках. Брати й
-        здавати товар можна там, де в тебе склад.
-      </p>
-    </div>
-  )
-}
-
-const StopEditor = ({
-  index,
-  stop,
-  hasWarehouse,
-  onChange,
-  onRemove,
-}: {
-  index: number
-  stop: RouteStop
-  hasWarehouse: boolean
-  onChange: (stop: RouteStop) => void
-  onRemove: (() => void) | undefined
-}) => {
-  const buy = stop.buy
-  const step = buy ? Math.max(1, Math.round(GOODS[buy.good].basePrice / 20)) : 1
-  return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="text-xs font-semibold text-stone-600">Зупинка {index + 1}</legend>
-      <div className="flex items-center gap-1.5">
-        <select
-          className={`${SELECT} flex-1`}
-          value={stop.port}
-          aria-label={`Порт зупинки ${index + 1}`}
-          onChange={(event) => {
-            const { load: _l, unload: _u, ...rest } = stop
-            onChange({ ...rest, port: event.target.value as PortId })
-          }}
-        >
-          {OPEN_PORT_IDS.map((id) => (
-            <option key={id} value={id}>
-              {PORTS[id].name}
-            </option>
-          ))}
-        </select>
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            className={STEP_BUTTON}
-            aria-label={`Прибрати зупинку ${index + 1}`}
-          >
-            ×
-          </button>
-        )}
-      </div>
-      {hasWarehouse && (
-        <>
-          <WarehouseChoice
-            label="Зі складу"
-            value={stop.load}
-            onChange={(good) => {
-              const { load: _old, ...rest } = stop
-              onChange(good ? { ...rest, load: good } : rest)
-            }}
-          />
-          <WarehouseChoice
-            label="На склад"
-            value={stop.unload}
-            onChange={(good) => {
-              const { unload: _old, ...rest } = stop
-              onChange(good ? { ...rest, unload: good } : rest)
-            }}
-          />
-        </>
-      )}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="w-20 shrink-0 text-sm text-stone-700">Купити</span>
-        <select
-          className={`${SELECT} min-w-[9rem] flex-1`}
-          value={buy?.good ?? ''}
-          aria-label={`Що купувати на зупинці ${index + 1}`}
-          onChange={(event) => {
-            const good = event.target.value as GoodId | ''
-            if (good === '') {
-              const { buy: _none, ...rest } = stop
-              onChange(rest)
-            } else onChange({ ...stop, buy: { good, maxPrice: defaultMaxPrice(good) } })
-          }}
-        >
-          <option value="">Нічого</option>
-          {GOOD_IDS.map((goodId) => (
-            <option key={goodId} value={goodId}>
-              {GOODS[goodId].name} ({GOODS[goodId].basePrice})
-            </option>
-          ))}
-        </select>
-        {buy && (
-          <span className="flex items-center gap-1 text-sm text-stone-700">
-            до
-            <button
-              type="button"
-              className={STEP_BUTTON}
-              aria-label="Дешевше"
-              onClick={() =>
-                onChange({ ...stop, buy: { ...buy, maxPrice: Math.max(1, buy.maxPrice - step) } })
-              }
-            >
-              −
-            </button>
-            <input
-              className={`${INK_INPUT} w-14`}
-              inputMode="numeric"
-              aria-label="Найвища ціна"
-              value={buy.maxPrice}
-              onChange={(event) => {
-                const value = Number(event.target.value)
-                if (Number.isFinite(value) && value > 0)
-                  onChange({ ...stop, buy: { ...buy, maxPrice: Math.round(value) } })
-              }}
-            />
-            <button
-              type="button"
-              className={STEP_BUTTON}
-              aria-label="Дорожче"
-              onClick={() => onChange({ ...stop, buy: { ...buy, maxPrice: buy.maxPrice + step } })}
-            >
-              +
-            </button>
-          </span>
-        )}
-      </div>
-    </fieldset>
-  )
-}
-
-/** «Зі складу [товар]»: one good to take from, or leave in, the player's warehouse at a stop. */
-const WarehouseChoice = ({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: GoodId | undefined
-  onChange: (good: GoodId | undefined) => void
-}) => (
-  <div className="flex items-center gap-1.5">
-    <span className="w-20 shrink-0 text-sm text-stone-700">{label}</span>
-    <select
-      className={`${SELECT} flex-1`}
-      value={value ?? ''}
-      aria-label={label}
-      onChange={(event) => onChange((event.target.value || undefined) as GoodId | undefined)}
-    >
-      <option value="">Нічого</option>
-      {GOOD_IDS.map((goodId) => (
-        <option key={goodId} value={goodId}>
-          {GOODS[goodId].name}
-        </option>
-      ))}
-    </select>
+    </ul>
+    <p className="text-xs text-stone-500">
+      Продає, коли ціна на {Math.round(route.sellMargin * 100)}% вища за купівлю
+    </p>
   </div>
 )
+

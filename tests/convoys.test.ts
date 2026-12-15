@@ -13,8 +13,11 @@ import {
   setConvoyOrder,
   setConvoyRoute,
   settleConvoyHere,
+  type Convoy,
   type ConvoyRoute,
   type Convoys,
+  freshShipName,
+  withPlainShipNames,
 } from '../src/engine/convoys.ts'
 import { createMarket } from '../src/engine/market.ts'
 import { emptyCargo } from '../src/engine/trade.ts'
@@ -380,5 +383,27 @@ describe('pirates and convoys', () => {
     if (!armed.ok) throw new Error(armed.error)
     expect(armed.state.convoys?.[0]?.ship.cannons).toBe(2)
     expect(armConvoyHere(armed.state, convoy.id, 99).ok).toBe(false)
+  })
+})
+
+describe('ship names', () => {
+  it('gives a convoy ship a plain name, never the flagship one with a number', () => {
+    const name = freshShipName(['Надія'], 0)
+    expect(name).not.toMatch(/\d/)
+    expect(name).not.toBe('Надія')
+  })
+
+  it('never repeats a name already on a stern', () => {
+    const first = freshShipName(['Надія'], 3)
+    expect(freshShipName(['Надія', first], 3)).not.toBe(first)
+  })
+
+  it('renames «Надія 2» from an older game', () => {
+    const renamed = withPlainShipNames(
+      [{ name: 'Надія 2', since: 5 } as Convoy, { name: 'Пелікан', since: 9 } as Convoy],
+      'Надія',
+    )
+    expect(renamed?.[0]?.name).not.toMatch(/Надія|\d/)
+    expect(renamed?.[1]?.name).toBe('Пелікан')
   })
 })
