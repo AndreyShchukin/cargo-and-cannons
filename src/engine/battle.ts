@@ -196,6 +196,8 @@ export type Encounter = {
   escorts?: readonly Escort[]
   /** Set when a squadron has come to detain the player for her bad standing with its crown. */
   arrest?: true
+  /** Set when that squadron beat her: once the card is read she is taken to gaol. */
+  arrested?: true
   /** Set when the battle is over: how each escort came out of it, in order. */
   escortFates?: readonly EscortFate[]
 }

@@ -4,10 +4,18 @@ import { escortsOf, NAVY_STATE, NPC_IDS, NPCS, navyStateOf, type NpcId } from '.
 import { pursuePlayer, type Quarry } from '../src/engine/battle.ts'
 import type { Fleet } from '../src/engine/fleet.ts'
 import { createRng } from '../src/engine/rng.ts'
+import { OLD_HOY_PRICE, PRISON_DAYS, STANDING_AFTER_PRISON } from '../src/data/prison.ts'
+import { PORT_STATE } from '../src/data/states.ts'
+import { startBattle } from '../src/engine/battle.ts'
+import { GOOD_IDS } from '../src/data/goods.ts'
 import {
   arrestingCrowns,
+  buyOldHoy,
+  closeEncounter,
   createGame,
+  finishLiveBattle,
   payOffEncounter,
+  surrenderEncounter,
   sailDay,
   setCourse,
   type GameState,
@@ -102,5 +110,118 @@ describe('meeting the squadron', () => {
     expect(paid.state.arrestFreeUntil).toBe(game.day + ARREST_FINE_DAYS)
     expect(paid.state.reputation.spain).toBe(-40)
     expect(arrestingCrowns(paid.state)).toEqual([])
+  })
+})
+
+describe('arrest and gaol', () => {
+  const caught = (): GameState => {
+    const set = setCourse(createGame(4), { kind: 'port', portId: 'seville' })
+    if (!set.ok) throw new Error(set.error)
+    let game: GameState = { ...set.state, quietUntil: 1e9, reputation: { spain: -40 } }
+    for (let day = 0; day < 40 && game.voyage && !game.encounter; day++) game = sailDay(game).state
+    // A richer captain with a better ship, to see what is taken.
+    return {
+      ...game,
+      player: {
+        ...game.player,
+        gold: 5000,
+        cargo: { ...game.player.cargo, wine: { quantity: 10, averageCost: 20 } },
+      },
+      ship: { type: 'frigate', hull: 150, cannons: 20 },
+    }
+  }
+
+  const goodsIn = (game: GameState): number =>
+    GOOD_IDS.reduce((sum, goodId) => sum + game.player.cargo[goodId].quantity, 0)
+
+  it('surrendering takes the ship, the hold and four fifths of the gold, and a month passes in gaol', () => {
+    const game = caught()
+    const done = surrenderEncounter(game)
+    if (!done.ok) throw new Error(done.error)
+    const jailed = done.state
+    expect(jailed.encounter).toBeUndefined()
+    expect(jailed.voyage).toBeUndefined()
+    expect(jailed.prison?.ship).toEqual(game.ship)
+    expect(jailed.prison?.gold).toBe(4000)
+    expect(jailed.prison?.goods).toBe(10)
+    expect(goodsIn(jailed)).toBe(0)
+    expect(jailed.day).toBe(game.day + PRISON_DAYS)
+    expect(jailed.location.kind).toBe('port')
+    if (jailed.location.kind === 'port') expect(PORT_STATE[jailed.location.portId]).toBe('spain')
+    expect(jailed.reputation.spain).toBe(STANDING_AFTER_PRISON)
+    expect(arrestingCrowns(jailed)).toEqual([])
+    expect(jailed.crew.sailors).toBe(0)
+    expect(jailed.ship.type).toBe('hoy')
+  })
+
+  it('only a squadron come to arrest takes a surrender', () => {
+    const game = caught()
+    const { arrest: _no, ...plain } = game.encounter ?? { foe: 'armada' as const }
+    expect(surrenderEncounter({ ...game, encounter: plain }).ok).toBe(false)
+  })
+
+  it('beaten in battle by the squadron, she goes to gaol once the card is read', () => {
+    const game = caught()
+    const fighting: GameState = {
+      ...game,
+      encounter: { ...(game.encounter ?? { foe: 'armada' }), battle: startBattle('armada', createRng(1)) },
+    }
+    const done = finishLiveBattle(fighting, {
+      end: 'beaten',
+      hull: 1,
+      sailors: 40,
+      chargesUsed: 10,
+      enemy: { hull: 200, cannons: 24, sailors: 120, rigging: 1 },
+      seconds: 120,
+    })
+    if (!done.ok) throw new Error(done.error)
+    expect(done.state.encounter?.arrested).toBe(true)
+    // Nothing is taken on the spot: the gaol takes it all.
+    expect(done.state.player.gold).toBe(5000)
+    const jailed = closeEncounter(done.state)
+    expect(jailed.prison?.gold).toBe(4000)
+    expect(jailed.day).toBe(game.day + PRISON_DAYS)
+  })
+
+  it('winning against the squadron is no arrest', () => {
+    const game = caught()
+    const fighting: GameState = {
+      ...game,
+      encounter: { ...(game.encounter ?? { foe: 'armada' }), battle: startBattle('armada', createRng(1)) },
+    }
+    const done = finishLiveBattle(fighting, {
+      end: 'sunk',
+      hull: 100,
+      sailors: 90,
+      chargesUsed: 10,
+      enemy: { hull: 0, cannons: 24, sailors: 120, rigging: 1 },
+      seconds: 120,
+    })
+    if (!done.ok) throw new Error(done.error)
+    expect(done.state.encounter?.arrested).toBeUndefined()
+    expect(closeEncounter(done.state).prison).toBeUndefined()
+  })
+
+  it('at the gate an old hoy is sold for little, with a few hands, and she is free', () => {
+    const done = surrenderEncounter(caught())
+    if (!done.ok) throw new Error(done.error)
+    const jailed = done.state
+    const freed = buyOldHoy(jailed)
+    if (!freed.ok) throw new Error(freed.error)
+    expect(freed.state.prison).toBeUndefined()
+    expect(freed.state.player.gold).toBe(jailed.player.gold - OLD_HOY_PRICE)
+    expect(freed.state.ship.type).toBe('hoy')
+    expect(freed.state.ship.cannons).toBe(0)
+    expect(freed.state.crew.sailors).toBeGreaterThan(0)
+    expect(freed.state.stores.provisions).toBeGreaterThan(0)
+  })
+
+  it('a captain with less gold pays what he has, even nothing', () => {
+    const done = surrenderEncounter(caught())
+    if (!done.ok) throw new Error(done.error)
+    const broke = { ...done.state, player: { ...done.state.player, gold: 30 } }
+    const freed = buyOldHoy(broke)
+    if (!freed.ok) throw new Error(freed.error)
+    expect(freed.state.player.gold).toBe(0)
   })
 })

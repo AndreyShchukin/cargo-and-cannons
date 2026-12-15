@@ -80,6 +80,7 @@ import {
   FRIEND_DISCOUNT,
   isFriendly,
   isHostile,
+  standingWith,
   madeAmends,
   type Reputation,
 } from '../engine/reputation.ts'
@@ -103,7 +104,7 @@ import {
   type PassageError,
 } from '../engine/passengers.ts'
 import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
-import type { GoodId } from '../data/goods.ts'
+import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORT_IDS, PORTS, isPortOpen, type PortId } from '../data/ports.ts'
 import { cleanName, DEFAULT_CAPTAIN, type Captain } from '../data/captain.ts'
 import { hasBank } from '../data/bank.ts'
@@ -177,7 +178,7 @@ import {
   type ShipyardError,
   type Yards,
 } from '../engine/shipyard.ts'
-import { CANNON_PRICE, SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
+import { CANNON_PRICE, SHIP_TYPES, STARTING_SHIP_TYPE, type ShipTypeId } from '../data/ships.ts'
 import {
   addReports,
   buyWorkshop,
@@ -204,6 +205,7 @@ import { buyToDepot, sellFromDepot, type DepotError } from '../engine/depot.ts'
 import {
   buy,
   createPlayer,
+  emptyCargo,
   sell,
   type Player,
   type TradeError,
@@ -246,7 +248,15 @@ import {
   QUIET_DAYS,
   WANTED_DAYS,
 } from '../data/battle.ts'
-import { NPCS, escortsOf, type Escort, type NpcId } from '../data/fleet.ts'
+import { NPCS, escortsOf, navyStateOf, type Escort, type NpcId } from '../data/fleet.ts'
+import {
+  ARREST_GOLD_SHARE,
+  OLD_HOY_FOOD_DAYS,
+  OLD_HOY_HULL,
+  OLD_HOY_PRICE,
+  PRISON_DAYS,
+  STANDING_AFTER_PRISON,
+} from '../data/prison.ts'
 import { PORT_STATE, type StateId } from '../data/states.ts'
 import {
   barrelPrice,
@@ -343,6 +353,8 @@ export type GameState = {
   wantedUntil: number
   /** Until this day no squadron comes to detain her for bad standing: she paid its fine. */
   arrestFreeUntil?: number
+  /** Set from her arrest until she buys a ship at the gaol gate. */
+  prison?: Prison
   /** The ship the player is chasing to attack; her course is re-aimed at it every dusk. */
   chase?: PlayerChase
   /** Ships ready for sale at each port's yard. */
@@ -2080,11 +2092,16 @@ const concludeRound = (
   const { battle } = result
   const prowess = prowessOf(state.career)
   const isBeaten = battle.end === 'sunk' || battle.end === 'captured'
+  const arrested = encounter.arrest === true && battle.end === 'beaten'
   const { ship, crew } = result
   const foe = state.fleet.find(({ id }) => id === battle.foe)
   const spent = withCharges(state.stores, ship.type, state.ship.cannons, -result.chargesUsed)
   const [{ spoils, fleet }, rngState] = withRng(state.rngState, (rng) => {
-    const won = battle.end ? battleSpoils(battle, rng, prowess.plunder, foe?.load, foe?.freight) : undefined
+    // Beaten by a squadron come to arrest her, she loses everything at once in gaol, not a share here.
+    const won =
+      battle.end && !arrested
+        ? battleSpoils(battle, rng, prowess.plunder, foe?.load, foe?.freight)
+        : undefined
     return {
       // Only what fits in the hold and the store room is taken; the card shows what was.
       spoils: won && stowSpoils(won, state.player, spent, ship),
@@ -2116,14 +2133,136 @@ const concludeRound = (
         (isBeaten ? BATTLE_XP : 0) + earnedXp(hunt.results.map(({ gold }) => gold)),
       ),
       fleet,
-      encounter: { ...encounter, battle, ...(spoils && { spoils }) },
+      encounter: {
+        ...encounter,
+        battle,
+        ...(spoils && { spoils }),
+        ...(arrested && { arrested: true as const }),
+      },
     },
   }
 }
 
-/** The battle is over and its card read: sail on. */
-export const closeEncounter = (state: GameState): GameState =>
-  state.encounter?.battle?.end ? withoutEncounter(state) : state
+/** The battle is over and its card read: sail on, or, beaten by a squadron come to arrest her, to gaol. */
+export const closeEncounter = (state: GameState): GameState => {
+  if (!state.encounter?.battle?.end) return state
+  return state.encounter.arrested ? arrest(state) : withoutEncounter(state)
+}
+
+/** A captain arrested by a crown's squadron, and what it cost him. */
+export type Prison = {
+  portId: PortId
+  crown: StateId
+  /** The day of the arrest and the day the gates open. */
+  from: number
+  until: number
+  /** What was confiscated: the ship, the gold, the goods in the hold. */
+  ship: OwnedShip
+  gold: number
+  goods: number
+  /** Sailors and officers who went their way. */
+  crewLost: number
+}
+
+export type SurrenderError = 'no-encounter' | 'already-fighting' | 'not-an-arrest'
+
+/** Strikes her colours to the squadron sent to detain her. */
+export const surrenderEncounter = (
+  state: GameState,
+): { ok: true; state: GameState } | { ok: false; error: SurrenderError } => {
+  const { encounter } = state
+  if (!encounter) return { ok: false, error: 'no-encounter' }
+  if (encounter.battle) return { ok: false, error: 'already-fighting' }
+  if (!encounter.arrest) return { ok: false, error: 'not-an-arrest' }
+  return { ok: true, state: arrest(state) }
+}
+
+/** The crown's port nearest the place of arrest, where the gaol is. */
+const gaolPort = (crown: StateId, at: GeoPoint): PortId => {
+  const ports = OPEN_PORT_IDS.filter((portId) => PORT_STATE[portId] === crown)
+  const candidates = ports.length > 0 ? ports : OPEN_PORT_IDS
+  return [...candidates].sort(
+    (a, b) => distanceBetween(PORT_POSITIONS[a], at) - distanceBetween(PORT_POSITIONS[b], at),
+  )[0] ?? STARTING_PORT
+}
+
+/**
+ * Taken by the squadron: the ship and everything aboard confiscated, most of
+ * the purse taken, the crew gone, and a month in the crown's gaol. The world
+ * goes on meanwhile: markets, workshops, convoys, the bank. When the gates
+ * open the account with the crown is settled and an old hoy waits at the
+ * gate for whatever he can pay.
+ */
+export const arrest = (state: GameState): GameState => {
+  const foe = state.encounter?.foe
+  const crown = (foe && navyStateOf(foe)) ?? 'spain'
+  const portId = gaolPort(crown, shipPosition(state))
+  const taken = Math.round(state.player.gold * ARREST_GOLD_SHARE)
+  const goods = GOOD_IDS.reduce((sum, goodId) => sum + state.player.cargo[goodId].quantity, 0)
+  const crewLost =
+    state.crew.sailors + (state.crew.navigator ? 1 : 0) + (state.crew.merchant ? 1 : 0)
+  const { voyage: _seized, chase: _over, encounter: _done, ...rest } = state
+  const hoy = createShip(STARTING_SHIP_TYPE)
+  const jailed: GameState = {
+    ...rest,
+    location: { kind: 'port', portId },
+    player: {
+      ...state.player,
+      gold: state.player.gold - taken,
+      cargo: emptyCargo(),
+      passengers: [],
+      holdCapacity: holdFor(state.career, hoy.type),
+    },
+    // The ship stands for the old hoy he will be offered at the gate; she is his only once paid for.
+    ship: { ...hoy, hull: Math.round(hoy.hull * OLD_HOY_HULL) },
+    crew: { sailors: 0 },
+    stores: { provisions: 0, medicine: 0, charges: 0 },
+    daysAtSea: 0,
+    run: 1,
+    wantedUntil: state.day,
+    reputation: {
+      ...state.reputation,
+      [crown]: Math.max(standingWith(state.reputation, crown), STANDING_AFTER_PRISON),
+    },
+    prison: {
+      portId,
+      crown,
+      from: state.day,
+      until: state.day + PRISON_DAYS,
+      ship: state.ship,
+      gold: taken,
+      goods,
+      crewLost,
+    },
+  }
+  let served = { ...jailed, shipSpeed: skilledSpeed(state.career, jailed.crew, jailed.ship.type) }
+  for (let day = 0; day < PRISON_DAYS; day++) served = passDay(served).state
+  return served
+}
+
+/** What the old hoy at the gaol gate costs this captain: the price, or all he has. */
+export const oldHoyPrice = (state: GameState): number =>
+  Math.max(0, Math.min(OLD_HOY_PRICE, state.player.gold))
+
+/** Buys the old hoy at the gaol gate, with a few hands and a week's biscuit, and is free. */
+export const buyOldHoy = (
+  state: GameState,
+): { ok: true; state: GameState } | { ok: false; error: 'not-in-prison' } => {
+  if (!state.prison) return { ok: false, error: 'not-in-prison' }
+  const { prison: _served, ...free } = state
+  const crew = createCrew(STARTING_SHIP_TYPE)
+  const player = { ...free.player, gold: free.player.gold - oldHoyPrice(state) }
+  return {
+    ok: true,
+    state: {
+      ...free,
+      player,
+      crew,
+      stores: storesFor(crew, STARTING_SHIP_TYPE, OLD_HOY_FOOD_DAYS),
+      shipSpeed: skilledSpeed(state.career, crew, free.ship.type),
+    },
+  }
+}
 
 export type BankOutcome =
   | { ok: true; state: GameState }
