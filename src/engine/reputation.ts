@@ -1,4 +1,5 @@
 import type { StateId } from '../data/states.ts'
+import { AMENDS_PRICE_PER_POINT } from '../data/pardon.ts'
 
 /** How each country's authorities think of the player, from −100 to +100; 0 when absent. */
 export type Reputation = Partial<Record<StateId, number>>
@@ -49,3 +50,11 @@ export const boostGains = (before: Reputation, after: Reputation, factor: number
   }
   return next
 }
+
+/** What the chancery asks to bring a bad standing back to neutral; 0 when it is not bad. */
+export const amendsPrice = (reputation: Reputation, stateId: StateId): number =>
+  Math.max(0, -standingWith(reputation, stateId)) * AMENDS_PRICE_PER_POINT
+
+/** Standing brought back to neutral: bought amends never make a friend. */
+export const madeAmends = (reputation: Reputation, stateId: StateId): Reputation =>
+  standingWith(reputation, stateId) < 0 ? { ...reputation, [stateId]: 0 } : reputation

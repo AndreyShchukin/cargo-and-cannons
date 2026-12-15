@@ -73,14 +73,17 @@ import {
   type ErrandResult,
 } from '../engine/errands.ts'
 import {
+  amendsPrice,
   ATTACK_PENALTY,
   boostGains,
   changeStanding,
   FRIEND_DISCOUNT,
   isFriendly,
   isHostile,
+  madeAmends,
   type Reputation,
 } from '../engine/reputation.ts'
+import { PARDON_PRICE } from '../data/pardon.ts'
 import {
   afterSmuggling,
   buyLicence,
@@ -912,6 +915,43 @@ export const buyLicenceHere = (state: GameState): LicenceTradeOutcome => {
   const result = buyLicence(portId, state.player, state.day, state.licenceUntil)
   if (!result.ok) return result
   return { ok: true, state: { ...state, player: result.player, licenceUntil: result.licenceUntil } }
+}
+
+export type AmendsError = 'not-in-bad-standing' | 'not-wanted' | 'not-enough-gold'
+
+export type AmendsOutcome = { ok: true; state: GameState } | { ok: false; error: AmendsError | AtSeaError }
+
+/** Pays the chancery of the port's country to bring a bad standing back to neutral. */
+export const makeAmendsHere = (state: GameState): AmendsOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const stateId = PORT_STATE[portId]
+  const price = amendsPrice(state.reputation, stateId)
+  if (price === 0) return { ok: false, error: 'not-in-bad-standing' }
+  if (state.player.gold < price) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      player: { ...state.player, gold: state.player.gold - price },
+      reputation: madeAmends(state.reputation, stateId),
+    },
+  }
+}
+
+/** Buys the king's pardon in port: the navies stop hunting at once. */
+export const buyPardonHere = (state: GameState): AmendsOutcome => {
+  if (!dockedPort(state)) return { ok: false, error: 'at-sea' }
+  if (!isWanted(state)) return { ok: false, error: 'not-wanted' }
+  if (state.player.gold < PARDON_PRICE) return { ok: false, error: 'not-enough-gold' }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      player: { ...state.player, gold: state.player.gold - PARDON_PRICE },
+      wantedUntil: state.day,
+    },
+  }
 }
 
 /** Ports a market-wise captain hears prices from on arrival: the nearest ones. */
