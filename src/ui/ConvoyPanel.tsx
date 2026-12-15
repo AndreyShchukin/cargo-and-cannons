@@ -204,20 +204,30 @@ export const ConvoysCard = ({
           ×
         </button>
       </div>
-      <div className="flex flex-col gap-3 overflow-y-auto font-sans">
-        <p className="text-sm text-stone-700">
-          «{game.captain.shipName}» · {SHIP_TYPES[game.ship.type].name}: під твоєю командою.
-        </p>
-        {convoys.length === 0 && (
-          <p className="text-sm text-stone-500">
-            Купи на верфі ще один корабель «для конвою», найми в таверні капітана й дай йому
-            маршрут: він возитиме товари сам.
-          </p>
-        )}
-        {convoys.map((convoy) => (
-          <ConvoyEntry key={convoy.id} game={game} convoy={convoy} actions={actions} />
-        ))}
+      <div className="overflow-y-auto">
+        <FleetList game={game} actions={actions} />
       </div>
+    </div>
+  )
+}
+
+/** Every ship of the player's: his own, then each one under a hired captain, with her orders. */
+export const FleetList = ({ game, actions }: { game: GameState; actions: ConvoyActions }) => {
+  const convoys = convoysOf(game.convoys)
+  return (
+    <div className="flex flex-col gap-3 font-sans">
+      <p className="text-sm text-stone-700">
+        «{game.captain.shipName}» · {SHIP_TYPES[game.ship.type].name}: під твоєю командою.
+      </p>
+      {convoys.length === 0 && (
+        <p className="text-sm text-stone-500">
+          Купи на верфі ще один корабель «для конвою», найми в таверні капітана й дай йому маршрут:
+          він возитиме товари сам.
+        </p>
+      )}
+      {convoys.map((convoy) => (
+        <ConvoyEntry key={convoy.id} game={game} convoy={convoy} actions={actions} />
+      ))}
     </div>
   )
 }
@@ -352,8 +362,8 @@ const FleetOrders = ({
     return (
       <div className="flex flex-col gap-1 border-t border-amber-900/20 pt-2">
         <p className="text-xs text-stone-600">
-          Корабель тут, поруч із тобою. Верф дасть за нього {formatDucats(price)} (половину
-          ціни без ремонту).{hasCargo ? ' Вантаж спершу піде на ринок.' : ''}
+          Корабель тут, поруч із тобою. Верф дасть за нього {formatDucats(price)} (половину ціни без
+          ремонту).{hasCargo ? ' Вантаж спершу піде на ринок.' : ''}
         </p>
         <div className="flex flex-wrap gap-2">
           <ConfirmButton
@@ -432,8 +442,8 @@ const FleetOrders = ({
         />
       </div>
       <p className="text-xs text-stone-500">
-        Відкликати: капітан припливе й чекатиме. Розформувати: розрахує людей і залишить корабель
-        у порту. Продати: верф дасть ≈{formatDucats(price)}, гроші прийдуть тобі.{cargoNote}
+        Відкликати: капітан припливе й чекатиме. Розформувати: розрахує людей і залишить корабель у
+        порту. Продати: верф дасть ≈{formatDucats(price)}, гроші прийдуть тобі.{cargoNote}
       </p>
     </div>
   )
@@ -449,9 +459,7 @@ export const HarbourFleet = ({
   portId: PortId
   actions: ConvoyActions
 }) => {
-  const ships = convoysOf(game.convoys).filter(
-    (convoy) => convoy.port === portId && !convoy.course,
-  )
+  const ships = convoysOf(game.convoys).filter((convoy) => convoy.port === portId && !convoy.course)
   if (ships.length === 0) return null
   return (
     <div className="flex flex-col gap-2">
