@@ -20,6 +20,11 @@ export const PORT_IDS = [
   'ribeiraGrande',
   'elmina',
   'arkhangelsk',
+  'havana',
+  'veracruz',
+  'cartagena',
+  'salvador',
+  'recife',
 ] as const
 
 export type PortId = (typeof PORT_IDS)[number]
@@ -49,7 +54,7 @@ export const PORTS = {
     name: 'Антверпен',
     region: 'europe',
     produces: ['cloth'],
-    consumes: ['wine', 'sugar', 'furs'],
+    consumes: ['wine', 'sugar', 'furs', 'cochineal'],
   },
   // The 1590s famines brought Baltic grain to Italy by the shipload, and
   // Genoese houses in Alexandria shipped pepper home past Venice.
@@ -58,7 +63,7 @@ export const PORTS = {
     name: 'Генуя',
     region: 'europe',
     produces: ['cloth', 'wine'],
-    consumes: ['wood', 'grain', 'spices'],
+    consumes: ['wood', 'grain', 'spices', 'silver'],
   },
   gdansk: {
     id: 'gdansk',
@@ -89,14 +94,14 @@ export const PORTS = {
     name: 'Амстердам',
     region: 'europe',
     produces: ['fish', 'cloth'],
-    consumes: ['grain', 'salt', 'wood'],
+    consumes: ['grain', 'salt', 'wood', 'tobacco'],
   },
   london: {
     id: 'london',
     name: 'Лондон',
     region: 'europe',
     produces: ['cloth'],
-    consumes: ['wine', 'sugar', 'furs'],
+    consumes: ['wine', 'sugar', 'furs', 'tobacco', 'cochineal'],
   },
   // The Indies fleet's harbour, with the salt pans of Cádiz Bay nearby.
   seville: {
@@ -104,14 +109,14 @@ export const PORTS = {
     name: 'Севілья',
     region: 'europe',
     produces: ['salt', 'wine'],
-    consumes: ['cloth', 'wood', 'fish'],
+    consumes: ['cloth', 'wood', 'fish', 'cocoa', 'silver'],
   },
   venice: {
     id: 'venice',
     name: 'Венеція',
     region: 'europe',
     produces: ['salt', 'cloth'],
-    consumes: ['grain', 'furs', 'fish'],
+    consumes: ['grain', 'furs', 'fish', 'cochineal'],
   },
   marseille: {
     id: 'marseille',
@@ -142,7 +147,7 @@ export const PORTS = {
     name: 'Стамбул',
     region: 'europe',
     produces: ['furs'],
-    consumes: ['grain', 'wood', 'sugar'],
+    consumes: ['grain', 'wood', 'sugar', 'tobacco'],
   },
   // Terceira in the Azores: where the treasure fleets and the India carracks
   // took on water and bread on the way home.
@@ -178,6 +183,47 @@ export const PORTS = {
     produces: ['furs', 'wood'],
     consumes: ['cloth', 'wine', 'salt'],
   },
+  // Where the treasure fleets gathered each spring before the run home
+  // through the Florida Strait; Cuban leaf and hardwood, hungry for Europe's goods.
+  havana: {
+    id: 'havana',
+    name: 'Гавана',
+    region: 'newWorld',
+    produces: ['tobacco', 'wood'],
+    consumes: ['wine', 'cloth', 'grain'],
+  },
+  // New Spain's one port: the fleet fair for Mexican silver, cochineal and cocoa.
+  veracruz: {
+    id: 'veracruz',
+    name: 'Веракрус',
+    region: 'newWorld',
+    produces: ['silver', 'cochineal', 'cocoa'],
+    consumes: ['wine', 'cloth'],
+  },
+  // Walled port of the Tierra Firme fleet, where Peru's silver came down from Portobelo.
+  cartagena: {
+    id: 'cartagena',
+    name: 'Картахена',
+    region: 'newWorld',
+    produces: ['silver'],
+    consumes: ['wine', 'cloth', 'grain'],
+  },
+  // Salvador da Bahia, capital of Portuguese Brazil: sugar mills and tobacco.
+  salvador: {
+    id: 'salvador',
+    name: 'Сальвадор',
+    region: 'newWorld',
+    produces: ['sugar', 'tobacco'],
+    consumes: ['wine', 'cloth', 'brandy'],
+  },
+  // Pernambuco, the greatest sugar country in the world around 1600.
+  recife: {
+    id: 'recife',
+    name: 'Ресіфі',
+    region: 'newWorld',
+    produces: ['sugar'],
+    consumes: ['grain', 'cloth', 'salt'],
+  },
 } as const satisfies Record<PortId, Port>
 
 /**
@@ -193,6 +239,9 @@ export const BIG_MARKETS: readonly PortId[] = [
   'genoa',
   'istanbul',
   'alexandria',
+  // The treasure fleets loaded and unloaded whole at Havana and at the Veracruz fair.
+  'havana',
+  'veracruz',
 ]
 
 /** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
@@ -278,6 +327,11 @@ export const PORT_FROM = {
   ribeiraGrande: 'з Рібейра-Гранде',
   elmina: 'з Ельміни',
   arkhangelsk: 'з Архангельська',
+  havana: 'з Гавани',
+  veracruz: 'з Веракруса',
+  cartagena: 'з Картахени',
+  salvador: 'з Сальвадора',
+  recife: 'з Ресіфі',
 } as const satisfies Record<PortId, string>
 
 /** «до Генуї»: where travellers are bound. */

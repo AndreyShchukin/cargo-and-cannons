@@ -180,6 +180,48 @@ const DRAWINGS = {
       <path d="M8 42 H19 M20 44 H31" fill="none" stroke="#7a4a22" strokeWidth="2" />
     </>
   ),
+  // A hand of dried leaves tied at the stalks.
+  tobacco: (
+    <>
+      <path d="M24 40 Q10 30 12 8 Q22 16 24 40 Z" fill="#8a5a2c" />
+      <path d="M24 40 Q38 30 36 8 Q26 16 24 40 Z" fill="#7a4e26" />
+      <path d="M24 42 Q20 24 24 4 Q28 24 24 42 Z" fill="#a06a34" />
+      <path d="M24 38 V8 M14 12 Q19 22 23 36 M34 12 Q29 22 25 36" fill="none" strokeWidth="0.7" opacity="0.5" />
+      <rect x="19" y="35" width="10" height="4" rx="1" fill={GOLD} />
+    </>
+  ),
+  // Two cast bars and a piece of eight.
+  silver: (
+    <>
+      <path d="M6 38 L10 30 H30 L34 38 Z" fill="#b9bdb8" />
+      <path d="M12 30 L16 22 H34 L38 30 Z" fill="#d3d6d0" />
+      <path d="M14 33 H28 M19 25 H32" fill="none" stroke="#f4f5f0" strokeWidth="1" />
+      <circle cx="36" cy="38" r="7" fill="#c9ccc6" />
+      <path d="M36 33.5 V42.5 M31.5 38 H40.5" fill="none" strokeWidth="0.8" opacity="0.6" />
+    </>
+  ),
+  // A dish of the dried crimson insects.
+  cochineal: (
+    <>
+      <path d="M8 28 H40 Q38 42 24 42 Q10 42 8 28 Z" fill="#a8743e" />
+      <path d="M11 28 Q24 14 37 28 Z" fill="#8e2a2a" />
+      <circle cx="18" cy="24" r="1.4" fill="#c0504a" stroke="none" />
+      <circle cx="24" cy="20" r="1.4" fill="#c0504a" stroke="none" />
+      <circle cx="29" cy="24" r="1.4" fill="#c0504a" stroke="none" />
+      <circle cx="22" cy="26" r="1.2" fill="#5e1a1a" stroke="none" />
+      <path d="M12 34 Q24 37 36 34" fill="none" stroke="#e9c98f" strokeWidth="1" />
+    </>
+  ),
+  // A ribbed pod and its beans.
+  cocoa: (
+    <>
+      <path d="M8 22 Q14 8 30 10 Q40 14 34 26 Q24 36 12 32 Q6 28 8 22 Z" fill="#a8642c" />
+      <path d="M12 16 Q20 22 32 14 M10 24 Q22 28 34 22 M14 30 Q22 30 30 28" fill="none" strokeWidth="0.8" opacity="0.6" />
+      <ellipse cx="22" cy="40" rx="5" ry="3.4" fill="#5a3418" />
+      <ellipse cx="33" cy="38" rx="5" ry="3.4" fill="#6a3c1c" />
+      <path d="M18 40 H26 M29 38 H37" fill="none" stroke="#c48a52" strokeWidth="0.8" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

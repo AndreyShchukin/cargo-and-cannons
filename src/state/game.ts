@@ -81,6 +81,14 @@ import {
   type Reputation,
 } from '../engine/reputation.ts'
 import {
+  afterSmuggling,
+  buyLicence,
+  smugglersTerms,
+  tradeRightIn,
+  type LicenceError,
+  type TradeRight,
+} from '../engine/licences.ts'
+import {
   boardPassengers,
   creditFares,
   landPassengers,
@@ -273,7 +281,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 23
+export const GAME_STATE_VERSION = 24
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -285,6 +293,8 @@ export type GameState = {
   day: number
   /** How each country's authorities think of the player. */
   reputation: Reputation
+  /** Day the player's licence to trade in Spain's colonies runs out; absent until one is bought. */
+  licenceUntil?: number
   /** The captain's experience and skills. */
   career: Career
   /** The purse's account book, newest last; absent in saves from before it was kept. */
@@ -552,9 +562,10 @@ const trade =
     const result = execute({ market, player, portId, goodId, quantity, terms })
     if (!result.ok) return result
     const career = execute === sell ? gainXp(state.career, profitXp(result.profit)) : state.career
+    const reputation = reputationAfterDeal(state, portId)
     return {
       ok: true,
-      state: { ...state, market: result.market, player: result.player, career },
+      state: { ...state, market: result.market, player: result.player, career, reputation },
       total: result.total,
       profit: result.profit,
     }
@@ -599,6 +610,7 @@ const depotTrade =
         player: result.player,
         estate: { ...estate, warehouses: { ...estate.warehouses, [portId]: result.warehouse } },
         career,
+        reputation: reputationAfterDeal(state, portId),
       },
       total: result.total,
       fee: result.fee,
@@ -853,10 +865,35 @@ export const termsIn = (state: GameState, portId: PortId): TradeTerms => {
   const friend = isFriendly(state.reputation, PORT_STATE[portId]) ? FRIEND_DISCOUNT : 0
   const haggle = hasSkill(state.career, 'haggler') ? HAGGLER_DISCOUNT : 0
   const deal = hasSkill(state.career, 'dealer') ? DEALER_SPREAD_CUT : 0
-  return fairTerms({
+  const fair = fairTerms({
     buyDiscount: terms.buyDiscount + friend + haggle,
     spread: Math.max(0, terms.spread - deal),
   })
+  return isSmuggling(state, portId) ? smugglersTerms(fair) : fair
+}
+
+/** How the player may trade in this port: openly, as Spain's friend, by licence, or smuggling. */
+export const tradeRightHere = (state: GameState, portId: PortId): TradeRight =>
+  tradeRightIn(portId, state)
+
+const isSmuggling = (state: GameState, portId: PortId): boolean =>
+  tradeRightHere(state, portId) === 'smuggling'
+
+/** Standing after a deal: a smuggled one costs some with Spain. */
+const reputationAfterDeal = (state: GameState, portId: PortId): Reputation =>
+  isSmuggling(state, portId) ? afterSmuggling(state.reputation) : state.reputation
+
+export type LicenceTradeOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: LicenceError | AtSeaError }
+
+/** Buys the governor's licence to trade in Spain's colonies, in one of them. */
+export const buyLicenceHere = (state: GameState): LicenceTradeOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = buyLicence(portId, state.player, state.day, state.licenceUntil)
+  if (!result.ok) return result
+  return { ok: true, state: { ...state, player: result.player, licenceUntil: result.licenceUntil } }
 }
 
 /** Ports a market-wise captain hears prices from on arrival: the nearest ones. */

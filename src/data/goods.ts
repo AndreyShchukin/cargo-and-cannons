@@ -13,6 +13,10 @@ export const GOOD_IDS = [
   'brandy',
   'rum',
   'ivory',
+  'tobacco',
+  'silver',
+  'cochineal',
+  'cocoa',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -37,13 +41,17 @@ export type Good = {
   markets: readonly RegionId[]
   /**
    * Where the good comes from. Markets further from home keep less of it and
-   * pay more (see `FAR_STOCK`, `FAR_PRICE`). Ivory comes from the Gold Coast.
+   * pay more (see `FAR_STOCK`, `FAR_PRICE`). Ivory comes from the Gold Coast;
+   * tobacco, silver, cochineal and cocoa from the New World.
    */
   home: RegionId
 }
 
 /** The goods every European and Mediterranean market has dealt in from the start. */
 const EUROPE = ['europe'] as const
+
+/** The colonial goods of Spanish and Portuguese America. */
+const NEW_WORLD = ['newWorld'] as const
 
 export const GOODS = {
   grain: {
@@ -155,5 +163,47 @@ export const GOODS = {
     referenceStock: 160,
     markets: ['atlantic'],
     home: 'atlantic',
+  },
+  // Cuban and Bahian leaf: smoked by sailors first, then the rage of
+  // Amsterdam, London and Istanbul's coffee-less pipe houses.
+  tobacco: {
+    id: 'tobacco',
+    name: 'Тютюн',
+    kind: 'raw',
+    basePrice: 40,
+    referenceStock: 400,
+    markets: NEW_WORLD,
+    home: 'newWorld',
+  },
+  // Bars and pieces of eight from Potosí and Zacatecas, shipped through
+  // Cartagena and Veracruz; Genoa's bankers took much of it in Seville.
+  silver: {
+    id: 'silver',
+    name: 'Срібло',
+    kind: 'raw',
+    basePrice: 90,
+    referenceStock: 240,
+    markets: NEW_WORLD,
+    home: 'newWorld',
+  },
+  // Dried insects from Oaxaca giving the finest crimson: worth its weight in silver to dyers.
+  cochineal: {
+    id: 'cochineal',
+    name: 'Кошеніль',
+    kind: 'raw',
+    basePrice: 120,
+    referenceStock: 160,
+    markets: NEW_WORLD,
+    home: 'newWorld',
+  },
+  // Beans for chocolate, drunk in 1600 only in Spain and its colonies.
+  cocoa: {
+    id: 'cocoa',
+    name: 'Какао',
+    kind: 'raw',
+    basePrice: 35,
+    referenceStock: 400,
+    markets: NEW_WORLD,
+    home: 'newWorld',
   },
 } as const satisfies Record<GoodId, Good>

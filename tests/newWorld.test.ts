@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest'
+import { BANKS, BILL_OF_EXCHANGE_FEE, FAR_BILL_OF_EXCHANGE_FEE } from '../src/data/bank.ts'
+import { GOODS } from '../src/data/goods.ts'
+import {
+  LICENCE_DAYS,
+  LICENCE_PRICE,
+  SMUGGLER_CUT,
+  SMUGGLING_STANDING_LOSS,
+  isColonialPort,
+} from '../src/data/licences.ts'
+import { PORTS, PORT_IDS, tradedGoods, type PortId } from '../src/data/ports.ts'
+import { PORT_STATE } from '../src/data/states.ts'
+import { withdrawalFee } from '../src/engine/bank.ts'
+import { findSeaPath } from '../src/engine/navigation.ts'
+import { PORT_POSITIONS } from '../src/data/map.ts'
+import { standingWith } from '../src/engine/reputation.ts'
+import { quoteBuy } from '../src/engine/trade.ts'
+import {
+  GAME_STATE_VERSION,
+  START_PORTS,
+  buyGoods,
+  buyLicenceHere,
+  createGame,
+  termsIn,
+  tradeRightHere,
+  type GameState,
+} from '../src/state/game.ts'
+import { SAVE_KEY, loadGame } from '../src/state/save.ts'
+
+const NEW_WORLD: readonly PortId[] = ['havana', 'veracruz', 'cartagena', 'salvador', 'recife']
+
+const inPort = (portId: PortId, patch: Partial<GameState> = {}): GameState => ({
+  ...createGame(1),
+  location: { kind: 'port', portId },
+  quietUntil: 1e9,
+  ...patch,
+})
+
+describe('the New World', () => {
+  it('has five Spanish-crown ports reachable by sea from Seville', () => {
+    for (const portId of NEW_WORLD) {
+      expect(PORTS[portId].region).toBe('newWorld')
+      expect(PORT_STATE[portId]).toBe('spain')
+      expect(isColonialPort(portId)).toBe(true)
+      expect(findSeaPath(PORT_POSITIONS.seville, PORT_POSITIONS[portId])).toBeDefined()
+    }
+  }, 60_000)
+
+  it('makes its own goods and sells them dear in the European ports that want them', () => {
+    expect(PORTS.veracruz.produces).toEqual(expect.arrayContaining(['silver', 'cochineal', 'cocoa']))
+    expect(PORTS.havana.produces).toContain('tobacco')
+    for (const goodId of ['tobacco', 'silver', 'cochineal', 'cocoa'] as const) {
+      expect(GOODS[goodId].home).toBe('newWorld')
+      const buyers = PORT_IDS.filter((port) => (PORTS[port].consumes as readonly string[]).includes(goodId))
+      expect(buyers.some((port) => PORTS[port].region === 'europe')).toBe(true)
+      for (const port of buyers) expect(tradedGoods(port)).toContain(goodId)
+    }
+  })
+
+  it('never starts a new game there', () => {
+    for (const portId of NEW_WORLD) expect(START_PORTS).not.toContain(portId)
+  })
+})
+
+describe('licences and smuggling', () => {
+  it('lets a stranger trade only through smugglers, at worse prices and lost standing', () => {
+    const game = inPort('havana')
+    expect(tradeRightHere(game, 'havana')).toBe('smuggling')
+    expect(tradeRightHere(game, 'lisbon')).toBe('open')
+    const fair = termsIn({ ...game, licenceUntil: 1e9 }, 'havana')
+    const smuggled = termsIn(game, 'havana')
+    expect(smuggled.buyDiscount).toBeCloseTo(fair.buyDiscount - SMUGGLER_CUT)
+    expect(smuggled.spread).toBeCloseTo(fair.spread + SMUGGLER_CUT)
+    const bought = buyGoods(game, 'tobacco', 5)
+    if (!bought.ok) throw new Error(bought.error)
+    expect(standingWith(bought.state.reputation, 'spain')).toBe(-SMUGGLING_STANDING_LOSS)
+    expect(bought.total).toBeGreaterThan(
+      quoteBuy(game.market, 'havana', 'tobacco', 5, fair) * (1 + SMUGGLER_CUT * 0.9),
+    )
+  })
+
+  it('sells a year licence that makes trade lawful, and extends it', () => {
+    const game = inPort('veracruz', { day: 10 })
+    const first = buyLicenceHere(game)
+    if (!first.ok) throw new Error(first.error)
+    expect(first.state.player.gold).toBe(game.player.gold - LICENCE_PRICE)
+    expect(first.state.licenceUntil).toBe(10 + LICENCE_DAYS)
+    expect(tradeRightHere(first.state, 'veracruz')).toBe('licence')
+    const bought = buyGoods(first.state, 'silver', 3)
+    if (!bought.ok) throw new Error(bought.error)
+    expect(bought.state.reputation).toEqual(first.state.reputation)
+    const second = buyLicenceHere(first.state)
+    if (!second.ok) throw new Error(second.error)
+    expect(second.state.licenceUntil).toBe(10 + 2 * LICENCE_DAYS)
+    expect(tradeRightHere({ ...first.state, day: 10 + LICENCE_DAYS }, 'veracruz')).toBe('smuggling')
+  })
+
+  it('needs no licence for a friend of Spain, and sells none outside the colonies', () => {
+    expect(tradeRightHere(inPort('havana', { reputation: { spain: 30 } }), 'havana')).toBe('friend')
+    const lisbon = buyLicenceHere(inPort('lisbon'))
+    expect(lisbon.ok).toBe(false)
+    const poor = buyLicenceHere(inPort('havana', { player: { ...createGame(1).player, gold: 10 } }))
+    expect(poor).toEqual({ ok: false, error: 'not-enough-gold' })
+  })
+})
+
+describe('the bank at Havana', () => {
+  it('draws a deposit across the ocean at a dearer bill of exchange', () => {
+    expect(BANKS.havana).toBeDefined()
+    const fromSeville = { deposit: 1000, depositPort: 'seville' as const }
+    expect(withdrawalFee(fromSeville, 'havana', 1000)).toBe(1000 * FAR_BILL_OF_EXCHANGE_FEE)
+    expect(withdrawalFee(fromSeville, 'lisbon', 1000)).toBe(1000 * BILL_OF_EXCHANGE_FEE)
+    expect(withdrawalFee(fromSeville, 'seville', 1000)).toBe(0)
+  })
+})
+
+describe('saves from before the New World', () => {
+  it('get its ports, yards, towns and goods, keeping everything old', () => {
+    const items = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    }
+    const game = createGame(1)
+    const strip = <T extends object>(table: T): Partial<T> =>
+      Object.fromEntries(
+        Object.entries(table).filter(([key]) => !(NEW_WORLD as readonly string[]).includes(key)),
+      ) as Partial<T>
+    const oldGoods = (stocks: object) =>
+      Object.fromEntries(
+        Object.entries(stocks).filter(
+          ([good]) => !['tobacco', 'silver', 'cochineal', 'cocoa'].includes(good),
+        ),
+      )
+    const market = Object.fromEntries(
+      Object.entries(strip(game.market)).map(([port, stocks]) => [
+        port,
+        { ...oldGoods(stocks), wine: port === 'genoa' ? 777 : stocks.wine },
+      ]),
+    )
+    const old = {
+      ...game,
+      version: 23,
+      market,
+      yards: strip(game.yards),
+      towns: strip(game.towns ?? {}),
+      player: { ...game.player, cargo: oldGoods(game.player.cargo) },
+    }
+    storage.setItem(SAVE_KEY, JSON.stringify(old))
+    const loaded = loadGame(storage)
+    expect(loaded?.version).toBe(GAME_STATE_VERSION)
+    expect(loaded?.market.genoa.wine).toBe(777)
+    expect(loaded?.market.veracruz.silver).toBe(game.market.veracruz.silver)
+    expect(loaded?.market.amsterdam.tobacco).toBe(game.market.amsterdam.tobacco)
+    expect(loaded?.player.cargo.cocoa.quantity).toBe(0)
+    expect(loaded?.yards.havana).toEqual(game.yards.havana)
+    expect(loaded?.towns?.recife).toEqual(game.towns?.recife)
+    expect(loaded?.licenceUntil).toBeUndefined()
+  })
+})

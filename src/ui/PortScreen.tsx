@@ -16,7 +16,8 @@ import { PORTERAGE_SHARE } from '../engine/depot.ts'
 import { cargoLoad, freeHoldSpace } from '../engine/trade.ts'
 import { standingWith } from '../engine/reputation.ts'
 import { StandingBadge } from './StandingBadge.tsx'
-import type { GameState } from '../state/game.ts'
+import { tradeRightHere, type GameState } from '../state/game.ts'
+import { LICENCE_PRICE, SMUGGLER_CUT } from '../data/licences.ts'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
 import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
@@ -54,6 +55,8 @@ type PortScreenProps = {
   onBuyHouse: () => void
   onBuyManor: () => void
   onCollectRent: () => void
+  /** Buys the governor's licence to trade in Spain's colonies. */
+  onBuyLicence: () => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
@@ -474,6 +477,40 @@ const shownGoods = (game: GameState, portId: PortId): GoodId[] => {
   )
 }
 
+/** In Spain's colonies: whether the player trades openly, and the licence that makes it so. */
+const LicenceNote = ({
+  game,
+  portId,
+  onBuyLicence,
+}: {
+  game: GameState
+  portId: PortId
+  onBuyLicence: () => void
+}) => {
+  const right = tradeRightHere(game, portId)
+  if (right === 'open') return null
+  const text = {
+    friend: 'Іспанська колонія. Ти друг Іспанії, тож торгуєш вільно.',
+    licence: `Іспанська колонія. Ліцензія губернатора чинна до дня ${game.licenceUntil ?? 0}.`,
+    smuggling: `Іспанська колонія: чужинцям торгувати заборонено. Без ліцензії угоди йдуть через контрабандистів: купуєш на ${Math.round(SMUGGLER_CUT * 100)}% дорожче, продаєш на ${Math.round(SMUGGLER_CUT * 100)}% дешевше, а кожна угода псує стосунки з Іспанією.`,
+  }[right]
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded border border-amber-900/30 bg-[#fbf3dd] px-3 py-2 font-sans text-sm text-stone-800">
+      <p className="min-w-0 flex-1">{text}</p>
+      {right !== 'friend' && (
+        <button
+          type="button"
+          onClick={onBuyLicence}
+          disabled={game.player.gold < LICENCE_PRICE}
+          className={`whitespace-nowrap ${SEAL_BUTTON}`}
+        >
+          {right === 'licence' ? 'Продовжити' : 'Ліцензія'} · {formatAmount(LICENCE_PRICE)}
+        </button>
+      )}
+    </div>
+  )
+}
+
 const Market = ({
   game,
   portId,
@@ -481,12 +518,14 @@ const Market = ({
   onSell,
   onBuyToStore,
   onSellFromStore,
+  onBuyLicence,
 }: PortScreenProps) => {
   const [chosenVia, setVia] = useState<TradeVia>('hold')
   const warehouse = warehouseIn(game.estate, portId)
   const via = warehouse ? chosenVia : 'hold'
   return (
     <>
+      <LicenceNote game={game} portId={portId} onBuyLicence={onBuyLicence} />
       <TownNeeds game={game} portId={portId} />
       {warehouse && (
         <ViaSwitch

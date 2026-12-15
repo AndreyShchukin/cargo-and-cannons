@@ -23,4 +23,9 @@ export const PORT_POSITIONS = {
   ribeiraGrande: { lat: 14.92, lon: -23.6 },
   elmina: { lat: 5.08, lon: -1.35 },
   arkhangelsk: { lat: 64.7, lon: 40.4 },
+  havana: { lat: 23.14, lon: -82.36 },
+  veracruz: { lat: 19.2, lon: -96.13 },
+  cartagena: { lat: 10.42, lon: -75.55 },
+  salvador: { lat: -12.97, lon: -38.51 },
+  recife: { lat: -8.05, lon: -34.88 },
 } as const satisfies Record<PortId, GeoPoint>

@@ -1,5 +1,6 @@
 import {
   BILL_OF_EXCHANGE_FEE,
+  FAR_BILL_OF_EXCHANGE_FEE,
   DEPOSIT_RATE_PER_YEAR,
   GRACE_DAYS,
   LOAN_DAYS,
@@ -8,6 +9,7 @@ import {
   OVERDUE_RATE_PER_MONTH,
   type BankPortId,
 } from '../data/bank.ts'
+import { PORTS } from '../data/ports.ts'
 import type { Player } from './trade.ts'
 
 /** A loan: what is owed now, interest included, and the day it falls due. */
@@ -63,9 +65,19 @@ export const putIn = (
   }
 }
 
-/** The fee for drawing `amount` here: nothing in the town the money was put in. */
+/**
+ * The share a bill of exchange costs here: nothing in the town the money was
+ * put in, more across the ocean than within one region.
+ */
+export const withdrawalRate = (bank: Bank, portId: BankPortId): number => {
+  const from = bank.depositPort
+  if (!from || from === portId) return 0
+  return PORTS[from].region === PORTS[portId].region ? BILL_OF_EXCHANGE_FEE : FAR_BILL_OF_EXCHANGE_FEE
+}
+
+/** The fee for drawing `amount` here. */
 export const withdrawalFee = (bank: Bank, portId: BankPortId, amount: number): number =>
-  bank.depositPort && bank.depositPort !== portId ? Math.ceil(amount * BILL_OF_EXCHANGE_FEE) : 0
+  Math.ceil(amount * withdrawalRate(bank, portId))
 
 /** Draws `amount` from the deposit; in another town the fee comes out of what is handed over. */
 export const takeOut = (

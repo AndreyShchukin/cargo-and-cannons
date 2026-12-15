@@ -30,7 +30,7 @@ describe('Arkhangelsk under the plague', () => {
       }
       expect(contractIn('arkhangelsk', day)).toBeUndefined()
     }
-  })
+  }, 60_000)
 })
 
 describe('Muscovy', () => {

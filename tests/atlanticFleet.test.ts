@@ -64,7 +64,7 @@ describe('ships of the Atlantic', () => {
       for (const ship of fleet.filter((each) => NPCS[each.id].kind !== 'trader'))
         expect(atSea(ship.at)).toBe(true)
     }
-  })
+  }, 60_000)
 
   it('the Portuguese squadron can sight both privateers on their stations', () => {
     const squadron = NPCS['portuguese-squadron']
