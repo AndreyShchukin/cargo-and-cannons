@@ -29,6 +29,13 @@ const SKYLINE = {
   cartagena: 'spires',
   salvador: 'spires',
   recife: 'spires',
+  mozambique: 'spires',
+  mocha: 'domes',
+  hormuz: 'domes',
+  surat: 'domes',
+  goa: 'spires',
+  cochin: 'spires',
+  colombo: 'spires',
 } as const satisfies Record<PortId, Skyline>
 
 /** A small seeded sequence, so every port keeps its own skyline from visit to visit. */
@@ -64,6 +71,13 @@ const PORT_SEEDS = {
   cartagena: 79,
   salvador: 83,
   recife: 89,
+  mozambique: 97,
+  mocha: 101,
+  hormuz: 103,
+  surat: 107,
+  goa: 109,
+  cochin: 113,
+  colombo: 127,
 } as const satisfies Record<PortId, number>
 
 export type Building = {

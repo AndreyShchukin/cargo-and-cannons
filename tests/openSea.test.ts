@@ -81,6 +81,6 @@ describe('the goods each market deals in', () => {
   it('show far goods only where they are made or wanted', () => {
     expect(tradedGoods('lisbon')).toContain('ivory')
     expect(tradedGoods('genoa')).not.toContain('ivory')
-    expect(tradedGoods('elmina')).toEqual(['cloth', 'brandy', 'ivory'])
+    expect(tradedGoods('elmina')).toEqual(['cloth', 'brandy', 'ivory', 'calico'])
   })
 })

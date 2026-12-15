@@ -477,7 +477,7 @@ const shownGoods = (game: GameState, portId: PortId): GoodId[] => {
   )
 }
 
-/** In Spain's colonies: whether the player trades openly, and the licence that makes it so. */
+/** In the crown's colonies (Spanish America, Portuguese India): whether the player trades openly, and the licence that makes it so. */
 const LicenceNote = ({
   game,
   portId,
@@ -489,10 +489,14 @@ const LicenceNote = ({
 }) => {
   const right = tradeRightHere(game, portId)
   if (right === 'open') return null
+  const indies = PORTS[portId].region === 'indian'
+  const colony = indies ? 'Португальська Індія, під спільною з Іспанією короною' : 'Іспанська колонія'
+  const cut = Math.round(SMUGGLER_CUT * 100)
+  const guard = indies ? '' : ', а куплене іспанська варта може відібрати в морі'
   const text = {
-    friend: 'Іспанська колонія. Ти друг Іспанії, тож торгуєш вільно.',
-    licence: `Іспанська колонія. Ліцензія губернатора чинна до дня ${game.licenceUntil ?? 0}.`,
-    smuggling: `Іспанська колонія: чужинцям торгувати заборонено. Без ліцензії угоди йдуть через контрабандистів: купуєш на ${Math.round(SMUGGLER_CUT * 100)}% дорожче, продаєш на ${Math.round(SMUGGLER_CUT * 100)}% дешевше, кожна угода псує стосунки з Іспанією, а куплене іспанська варта може відібрати в морі.`,
+    friend: `${colony}. Ти друг Іспанії, тож торгуєш вільно.`,
+    licence: `${colony}. Ліцензія губернатора чинна до дня ${game.licenceUntil ?? 0}.`,
+    smuggling: `${colony}: чужинцям торгувати заборонено. Без ліцензії угоди йдуть через контрабандистів: купуєш на ${cut}% дорожче, продаєш на ${cut}% дешевше, кожна угода псує стосунки з Іспанією${guard}.`,
   }[right]
   return (
     <div className="flex flex-wrap items-center gap-3 rounded border border-amber-900/30 bg-[#fbf3dd] px-3 py-2 font-sans text-sm text-stone-800">

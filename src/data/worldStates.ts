@@ -365,7 +365,7 @@ export const WORLD_STATES = {
   bijapur: {
     id: 'bijapur',
     name: 'Біджапур',
-    labelAt: at(16.4, 75.4),
+    labelAt: at(16.8, 76.4),
     territories: [
       outline(
         [18.5, 72.5],
@@ -400,7 +400,7 @@ export const WORLD_STATES = {
   kandy: {
     id: 'kandy',
     name: 'Канді',
-    labelAt: at(7.6, 80.9),
+    labelAt: at(8.4, 81.1),
     territories: [
       outline([9.9, 80.2], [9.9, 82.2], [5.6, 82.2], [5.8, 80.6], [6.4, 80.4], [7.8, 80.2]),
     ],

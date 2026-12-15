@@ -21,7 +21,7 @@ describe('home region of a good', () => {
       expect(regionHops(a, a)).toBe(0)
       for (const b of REGION_IDS) expect(regionHops(a, b)).toBe(regionHops(b, a))
     }
-    expect(regionHops('europe', 'farEast')).toBe(3)
+    expect(regionHops('europe', 'farEast')).toBe(4)
   })
 
   it('keeps less and pays more the further from home', () => {
@@ -34,7 +34,7 @@ describe('home region of a good', () => {
 
   it('changes nothing for European goods in European ports', () => {
     const goods = GOOD_IDS.filter((goodId) => GOODS[goodId].home === 'europe')
-    expect(goods).toHaveLength(GOOD_IDS.length - 5)
+    expect(goods).toHaveLength(GOOD_IDS.length - 9)
     for (const portId of PORT_IDS.filter((port) => PORTS[port].region === 'europe'))
       for (const goodId of goods) {
         expect(pricingAt(portId, goodId).markup).toBe(1)
@@ -55,7 +55,7 @@ describe('home region of a good', () => {
     expect(targetStock('elmina', 'cloth')).toBeLessThan(targetStock('marseille', 'cloth'))
   })
 
-  it('opens a ~6x gap one hop from home and a ~12x gap three hops away', () => {
+  it('opens a ~6x gap one hop from home and a ~20x gap three hops away (Europe and the Indies)', () => {
     const ref = GOODS.spices.referenceStock
     const atHome = unitPrice('spices', ref * TARGET_STOCK_FACTOR.produces, { depth: 1, markup: 1 })
     const buyer = (hops: number) =>
@@ -65,8 +65,8 @@ describe('home region of a good', () => {
       }) / atHome
     expect(buyer(1)).toBeGreaterThan(5)
     expect(buyer(1)).toBeLessThan(7)
-    expect(buyer(3)).toBeGreaterThan(10)
-    expect(buyer(3)).toBeLessThan(14)
+    expect(buyer(3)).toBeGreaterThan(17)
+    expect(buyer(3)).toBeLessThan(24)
   })
 })
 

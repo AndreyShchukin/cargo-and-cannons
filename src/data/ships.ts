@@ -257,6 +257,13 @@ export const SHIPYARD_TYPES = {
   cartagena: [],
   salvador: [],
   recife: [],
+  mozambique: [],
+  mocha: [],
+  hormuz: [],
+  surat: [],
+  goa: ['carrack', 'galleon'],
+  cochin: ['carrack'],
+  colombo: [],
 } as const satisfies Record<PortId, readonly ShipTypeId[]>
 
 /** The player's old barge at the start of the game. */

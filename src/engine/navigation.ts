@@ -133,10 +133,15 @@ const cellSteps = (grid: SeaGrid, a: number, b: number): number => {
   return Math.max(dc, dr)
 }
 
+const RADIANS = Math.PI / 180
+const mercatorY = (lat: number): number => Math.log(Math.tan(Math.PI / 4 + (lat * RADIANS) / 2))
+const latOfMercatorY = (y: number): number => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) / RADIANS
+
 /**
  * True when a straight line between two cells crosses only open water, at
  * least CLEARANCE cells from land except close to the voyage's own start and
- * end, which may lie in a harbour or a narrow strait.
+ * end, which may lie in a harbour or a narrow strait. The line is straight on
+ * the Mercator map, as it is drawn and sailed: a long leg bows poleward.
  */
 const isClearLine = (
   grid: SeaGrid,
@@ -148,9 +153,11 @@ const isClearLine = (
   const to = cellCentre(grid, b)
   const span = Math.hypot(to.lat - from.lat, to.lon - from.lon)
   const steps = Math.max(1, Math.ceil(span / (grid.cellDegrees / 3)))
+  const fromY = mercatorY(from.lat)
+  const toY = mercatorY(to.lat)
   for (let s = 1; s < steps; s++) {
     const cell = cellAt(grid, {
-      lat: from.lat + ((to.lat - from.lat) * s) / steps,
+      lat: latOfMercatorY(fromY + ((toY - fromY) * s) / steps),
       lon: from.lon + ((to.lon - from.lon) * s) / steps,
     })
     if (cell === undefined || !grid.water[cell]) return false
