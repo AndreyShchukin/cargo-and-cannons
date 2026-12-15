@@ -2,7 +2,7 @@ import { SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
 import { LADEN_LOAD, NPCS, type NpcId } from '../../data/fleet.ts'
 import { GOODS } from '../../data/goods.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
-import type { GameState } from '../../state/game.ts'
+import { sailingSpeed, type GameState } from '../../state/game.ts'
 import { INK_BUTTON, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { Compare } from './EncounterCard.tsx'
 import { capitalized } from './fleetView.ts'
@@ -29,7 +29,7 @@ export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptP
   const spec = NPCS[target]
   const arms = SHIP_ARMS[target]
   const isCrime = spec.kind !== 'pirate'
-  const isFaster = spec.speed > game.shipSpeed
+  const isFaster = spec.speed > sailingSpeed(game)
   const ship = game.fleet.find(({ id }) => id === target)
   const lookout = ship?.freight
     ? `Галеон срібного флоту: у трюмі ${GOODS[ship.freight].name.toLowerCase()}.`
@@ -59,7 +59,7 @@ export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptP
             ['Гармати', game.ship.cannons, arms.cannons],
             ['Команда', game.crew.sailors, arms.crew],
             ['Корпус', game.ship.hull, SHIP_TYPES[spec.type].hull],
-            ['Швидкість', game.shipSpeed, spec.speed],
+            ['Швидкість', sailingSpeed(game), spec.speed],
           ]}
         />
         {lookout && <p className="text-center text-stone-700 italic">{lookout}</p>}

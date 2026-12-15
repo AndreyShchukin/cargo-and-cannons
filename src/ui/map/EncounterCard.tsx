@@ -15,7 +15,17 @@ import { prowessOf } from '../../engine/career.ts'
 import { chargesOf } from '../../engine/supplies.ts'
 import { GOODS } from '../../data/goods.ts'
 import { RATIONS_PER_BARREL } from '../../data/supplies.ts'
-import { contrabandAboard, tributeFor, type GameState, type LiveOutcome } from '../../state/game.ts'
+import { useState } from 'react'
+import { TOW_LIMIT } from '../../data/prizes.ts'
+import { prizeValue, towFactor } from '../../engine/prizes.ts'
+import {
+  contrabandAboard,
+  sailingSpeed,
+  trophyRepair,
+  tributeFor,
+  type GameState,
+  type LiveOutcome,
+} from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { Coin } from '../GoodIcon.tsx'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
@@ -48,7 +58,10 @@ export type PirateActions = {
   fight: () => void
   /** The battle at the helm is over: settle what it came to. */
   finish: (outcome: LiveOutcome) => void
-  close: () => void
+  /** Sail on, with these trophies (by their place on the card) in tow. */
+  close: (towed?: readonly number[]) => void
+  /** Patch our hull with timber stripped from the trophies. */
+  repair: () => void
 }
 
 type EncounterCardProps = { game: GameState; encounter: Encounter; actions: PirateActions }
@@ -84,7 +97,13 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
       >
         {!battle && <Challenge game={game} encounter={encounter} actions={actions} />}
         {battle && (
-          <Aftermath game={game} battle={battle} encounter={encounter} onClose={actions.close} />
+          <Aftermath
+            game={game}
+            battle={battle}
+            encounter={encounter}
+            onClose={actions.close}
+            onRepair={actions.repair}
+          />
         )}
       </article>
     </div>
@@ -127,7 +146,7 @@ type ChallengeProps = { game: GameState; encounter: Encounter; actions: PirateAc
 const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   const spec = NPCS[encounter.foe]
   const isNavy = spec.kind === 'navy'
-  const chance = fleeChance(encounter.foe, game.shipSpeed, game.crew, prowessOf(game.career))
+  const chance = fleeChance(encounter.foe, sailingSpeed(game), game.crew, prowessOf(game.career))
   const due = tributeFor(game)
   const crew = 'crew' in spec ? spec.crew : FOE_WORDS[spec.kind].they.toLowerCase()
   const inspection = encounter.inspection === true
@@ -175,7 +194,7 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
           ['Гармати', game.ship.cannons, theirGuns],
           ['Команда', game.crew.sailors, theirCrew],
           ['Корпус', game.ship.hull, SHIP_TYPES[spec.type].hull],
-          ['Швидкість', game.shipSpeed, spec.speed],
+          ['Швидкість', sailingSpeed(game), spec.speed],
         ]}
       />
       <div className="flex flex-col gap-2 font-sans">
@@ -226,7 +245,8 @@ type AftermathProps = {
   game: GameState
   battle: Battle
   encounter: Encounter
-  onClose: () => void
+  onClose: (towed?: readonly number[]) => void
+  onRepair: () => void
 }
 
 type Ending = { title: string; story: string; won: boolean }
@@ -297,7 +317,12 @@ const DEFEAT_LOSS = {
   navy: 'Конфісковано половину вантажу і третину золота',
 } as const satisfies Record<NpcKind, string>
 
-const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
+const Aftermath = ({ game, battle, encounter, onClose, onRepair }: AftermathProps) => {
+  const trophies = encounter.trophies ?? []
+  const room = Math.max(0, TOW_LIMIT - (game.prizes?.length ?? 0))
+  const [towed, setTowed] = useState<readonly number[]>(() =>
+    trophies.map((_, i) => i).slice(0, room),
+  )
   const spec = NPCS[battle.foe]
   const kind = kindOf(battle.foe)
   const ending = encounter.arrested
@@ -321,6 +346,14 @@ const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
       <p className="text-stone-700 italic">{ending.story}</p>
       <ul className="flex flex-col gap-1 font-sans text-sm font-semibold text-stone-800">
         {spoils && spoils.gold > 0 && <li>Здобич: {formatDucats(spoils.gold)}</li>}
+        {spoils?.escortGold ? (
+          <li className="font-normal text-stone-700">
+            з неї призові за ескорт: {formatDucats(spoils.escortGold)}
+          </li>
+        ) : null}
+        {spoils?.chest ? (
+          <li className={GAIN_TEXT}>Скарбниця ескадри: {formatDucats(spoils.chest)}</li>
+        ) : null}
         {spoils?.goods?.map(({ goodId, quantity }) => (
           <li key={goodId}>
             У трюм: {formatAmount(quantity)} од. «{GOODS[goodId].name}»
@@ -358,10 +391,105 @@ const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
             : `Раундів: ${battle.log.length}. Втрати команди: ${battle.log.reduce((sum, round) => sum + round.lost, 0)}.`}
         </li>
       </ul>
-      <button type="button" onClick={onClose} autoFocus className={`${SEAL_BUTTON} w-40`}>
+      {trophies.length > 0 && (
+        <Trophies
+          game={game}
+          encounter={encounter}
+          room={room}
+          towed={towed}
+          onToggle={(index) =>
+            setTowed((now) =>
+              now.includes(index)
+                ? now.filter((each) => each !== index)
+                : now.length < room
+                  ? [...now, index]
+                  : now,
+            )
+          }
+          onRepair={onRepair}
+        />
+      )}
+      <button
+        type="button"
+        onClick={() => onClose(towed)}
+        autoFocus
+        className={`${SEAL_BUTTON} w-40`}
+      >
         Далі
       </button>
     </div>
+  )
+}
+
+type TrophiesProps = {
+  game: GameState
+  encounter: Encounter
+  /** How many more prizes she can take in tow. */
+  room: number
+  towed: readonly number[]
+  onToggle: (index: number) => void
+  onRepair: () => void
+}
+
+/** The ships taken: patch our hull with their timber, and choose which to tow to the prize court. */
+const Trophies = ({ game, encounter, room, towed, onToggle, onRepair }: TrophiesProps) => {
+  const trophies = encounter.trophies ?? []
+  const repair = trophyRepair(game)
+  const maxHull = SHIP_TYPES[game.ship.type].hull
+  const inTow = [...(game.prizes ?? []), ...trophies.filter((_, i) => towed.includes(i))]
+  const speedShare = Math.round(towFactor(inTow) * 100)
+  return (
+    <section className="flex w-full flex-col gap-2 rounded border border-amber-900/25 bg-amber-50/50 px-3 py-2 text-left font-sans text-sm">
+      <h3 className="font-serif text-base font-bold text-stone-900">Трофеї</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-stone-700">
+          Корпус: {formatAmount(game.ship.hull)} / {formatAmount(maxHull)}
+          {encounter.repaired && <span className={GAIN_TEXT}> · залатано</span>}
+        </span>
+        {!encounter.repaired && repair > 0 && (
+          <button type="button" onClick={onRepair} className={INK_BUTTON}>
+            Залатати з трофеїв +{formatAmount(repair)}
+          </button>
+        )}
+      </div>
+      <p className="text-stone-600">
+        Взяти на буксир (до {TOW_LIMIT}) і продати в найближчому порту. Кого не візьмеш, підпалять.
+      </p>
+      <ul className="flex flex-col gap-1">
+        {trophies.map((prize, index) => {
+          const isTowed = towed.includes(index)
+          const isFull = !isTowed && towed.length >= room
+          return (
+            <li key={`${prize.name}-${index}`}>
+              <label
+                className={`flex min-h-11 items-center gap-2 rounded px-1 ${isFull ? 'opacity-50' : 'cursor-pointer'}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={isTowed}
+                  disabled={isFull}
+                  onChange={() => onToggle(index)}
+                  className="size-5 accent-amber-800"
+                />
+                <span className="flex-1 text-stone-800">
+                  {capitalized(prize.name)}, корпус{' '}
+                  {Math.round((prize.hull / SHIP_TYPES[prize.type].hull) * 100)}%
+                </span>
+                <span className="font-semibold tabular-nums text-stone-900">
+                  ~{formatDucats(prizeValue(prize))}
+                </span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+      {towed.length > 0 && (
+        <p className={LOSS_TEXT}>
+          З буксиром хід {speedShare}% від звичайного.
+        </p>
+      )}
+      {room === 0 && <p className="text-stone-600">Буксир уже повний.</p>}
+    </section>
   )
 }
 

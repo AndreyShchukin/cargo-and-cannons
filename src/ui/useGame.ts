@@ -86,6 +86,9 @@ import {
   surrenderEncounter,
   buyOldHoy,
   closeEncounter,
+  repairWithTrophies,
+  cutTow,
+  type PrizeSale,
   buyShipHere,
   buyCannonsHere,
   buyChargesHere,
@@ -284,7 +287,11 @@ const dayParts = (day: {
   lapsed?: readonly ErrandResult[] | undefined
   convoyIncome?: number | undefined
   salvaged?: readonly Spoils[] | undefined
+  prizesSold?: readonly PrizeSale[] | undefined
 }): Part[] => [
+  ...(day.prizesSold
+    ? [['Трофеї: продаж', day.prizesSold.reduce((sum, { gold }) => sum + gold, 0)] as const]
+    : []),
   ...(day.salvaged?.some(({ gold }) => gold > 0)
     ? [['Уламки', day.salvaged.reduce((sum, { gold }) => sum + gold, 0)] as const]
     : []),
@@ -296,6 +303,12 @@ const dayParts = (day: {
     ? [['Банк стягнув борг', (day.seized.ship?.change ?? 0) - day.seized.purse] as const]
     : []),
 ]
+
+/** The prizes the court bought on arrival, for the arrival notice. */
+const describePrizeSales = (sold: readonly PrizeSale[] | undefined): string =>
+  sold && sold.length > 0
+    ? ` Призовий суд купив ${sold.map(({ prize, gold }) => `${prize.name} за ${formatDucats(gold)}`).join(' і ')}.`
+    : ''
 
 /** Who went ashore and what they paid, for the arrival notice. */
 const describeFares = (fares: readonly FarePaid[] | undefined): string => {
@@ -1173,7 +1186,11 @@ export const useGame = (initial: GameState) => {
     state: GameState,
     seized: Seizure | undefined,
     fares: readonly FarePaid[] | undefined,
-    errands: { delivered?: ErrandResult[]; lapsed?: ErrandResult[] } = {},
+    errands: {
+      delivered?: ErrandResult[]
+      lapsed?: ErrandResult[]
+      prizesSold?: readonly PrizeSale[]
+    } = {},
   ) => {
     const production = describeProduction(made)
     const reached =
@@ -1188,7 +1205,7 @@ export const useGame = (initial: GameState) => {
     } else {
       setNotice({
         tone: errands.lapsed ? 'loss' : 'info',
-        text: `${reached} ${formatDays(days)} у морі.${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
+        text: `${reached} ${formatDays(days)} у морі.${describePrizeSales(errands.prizesSold)}${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
           production ? ` Поки ти плавав: ${production}.` : ''
         }${loanReminder(state)}`,
       })
@@ -1224,6 +1241,7 @@ export const useGame = (initial: GameState) => {
       convoyRaids,
       convoysSold,
       convoysDismissed,
+      prizesSold,
     } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
@@ -1250,11 +1268,16 @@ export const useGame = (initial: GameState) => {
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current
     passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
-    setGame(state, DAY_COSTS, dayParts({ seized, fares, delivered, lapsed, convoyIncome, salvaged }))
+    setGame(
+      state,
+      DAY_COSTS,
+      dayParts({ seized, fares, delivered, lapsed, convoyIncome, salvaged, prizesSold }),
+    )
     if (!arrived) return
     reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
       ...(delivered && { delivered }),
       ...(lapsed && { lapsed }),
+      ...(prizesSold && { prizesSold }),
     })
     passage.current = NO_PASSAGE
   }
@@ -1355,6 +1378,7 @@ export const useGame = (initial: GameState) => {
     reportArrival(destination, total, days, outcome.state, outcome.seized, outcome.fares, {
       ...(outcome.delivered && { delivered: outcome.delivered }),
       ...(outcome.lapsed && { lapsed: outcome.lapsed }),
+      ...(outcome.prizesSold && { prizesSold: outcome.prizesSold }),
     })
     passage.current = NO_PASSAGE
   }
@@ -1407,8 +1431,12 @@ export const useGame = (initial: GameState) => {
       if (outcome.ok) setGame(outcome.state, 'Арешт: конфіскація')
     },
     finish: (outcome: LiveOutcome) => applyEncounter(finishLiveBattle(game, outcome)),
-    close: () =>
-      setGame(closeEncounter(game), game.encounter?.arrested ? 'Арешт: конфіскація' : 'Бій'),
+    close: (towed?: readonly number[]) =>
+      setGame(closeEncounter(game, towed), game.encounter?.arrested ? 'Арешт: конфіскація' : 'Бій'),
+    repair: () => {
+      const outcome = repairWithTrophies(game)
+      if (outcome.ok) setGame(outcome.state, 'Ремонт з трофеїв')
+    },
   }
 
   /** Out of gaol: buys the old hoy at the gate. */
@@ -1483,6 +1511,10 @@ export const useGame = (initial: GameState) => {
       attack,
       anchor,
       skip,
+      cutTow: () => {
+        setGame(cutTow(game))
+        setNotice({ tone: 'info', text: 'Буксир кинуто: трофеї лишилися дрейфувати, ми йдемо своїм ходом.' })
+      },
       isPortShown,
       openPort,
       closePort,

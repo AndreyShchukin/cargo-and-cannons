@@ -78,6 +78,7 @@ import {
   type NpcShip,
 } from './fleet.ts'
 import { randomInt, type Rng } from './rng.ts'
+import type { Prize } from './prizes.ts'
 import type { OwnedShip } from './shipyard.ts'
 import { chargesOf, chestsToFill, rationCapacity, type Stores } from './supplies.ts'
 import { addToLot, freeHoldSpace, removeFromLot, type Cargo, type Player } from './trade.ts'
@@ -200,6 +201,10 @@ export type Encounter = {
   arrested?: true
   /** Set when the battle is over: how each escort came out of it, in order. */
   escortFates?: readonly EscortFate[]
+  /** Ships of a beaten squadron taken by boarding: to tow into port or strip for timber. */
+  trophies?: readonly Prize[]
+  /** Set once her carpenters have patched her hull with the trophies' timber. */
+  repaired?: true
 }
 
 /** How an escort came out of the battle. */
@@ -747,6 +752,9 @@ export type Spoils = {
   medicine?: number
   /** Charges of powder and shot taken from a captured ship's magazine. */
   charges?: number
+  /** Of the gold: prize money for the escorts beaten, and the squadron's war chest. */
+  escortGold?: number
+  chest?: number
 }
 
 /** Splits a merchant's cargo into one to three goods, the largest lot first. */

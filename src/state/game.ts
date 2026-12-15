@@ -150,6 +150,15 @@ import {
 } from '../engine/market.ts'
 import { withRng, type Rng, type RngState } from '../engine/rng.ts'
 import {
+  prizeValue,
+  repairFromPrizes,
+  squadronPrizeMoney,
+  towFactor,
+  trophiesOf,
+  type Prize,
+} from '../engine/prizes.ts'
+import { PRIZE_REPAIR_SHARE, TOW_LIMIT } from '../data/prizes.ts'
+import {
   advanceFleet,
   createFleet,
   isGone,
@@ -355,6 +364,8 @@ export type GameState = {
   arrestFreeUntil?: number
   /** Set from her arrest until she buys a ship at the gaol gate. */
   prison?: Prison
+  /** Ships taken from a beaten squadron, in tow to be sold in the next port. */
+  prizes?: readonly Prize[]
   /** The ship the player is chasing to attack; her course is re-aimed at it every dusk. */
   chase?: PlayerChase
   /** Ships ready for sale at each port's yard. */
@@ -428,6 +439,8 @@ export type SailDayOutcome = {
   chaseEnded?: ChaseEnd
   /** Set on the day the bank's men took what it was owed. */
   seized?: Seizure
+  /** Prizes towed in and sold to the prize court on arrival, and what each fetched. */
+  prizesSold?: readonly PrizeSale[]
   /** Fares paid by travellers who went ashore on arrival. */
   fares?: FarePaid[]
   /** Errands handed over on arrival. */
@@ -462,6 +475,8 @@ export type SailOutcome =
       made: ProductionReport
       /** Set when the bank's men met the ship in port. */
       seized?: Seizure
+      /** Prizes towed in and sold on arrival. */
+      prizesSold?: readonly PrizeSale[]
       /** Fares paid by travellers who went ashore on arrival. */
       fares?: FarePaid[]
       /** Errands handed over on arrival. */
@@ -1310,7 +1325,7 @@ export const planVoyage = (state: GameState, destination: Location): VoyagePlan 
   if (isSamePlace(state.location, destination)) return undefined
   const path = findSeaPath(shipPosition(state), positionOf(destination))
   if (!path) return undefined
-  return { destination, path, days: travelDays(path.distance, state.shipSpeed) }
+  return { destination, path, days: travelDays(path.distance, sailingSpeed(state)) }
 }
 
 /**
@@ -1413,11 +1428,11 @@ export const setCourse = (
 }
 
 /** Miles the ship makes today: her speed, cut by a storm or helped by a fair wind. */
-export const milesToday = (state: GameState): number => state.shipSpeed * state.run
+export const milesToday = (state: GameState): number => sailingSpeed(state) * state.run
 
 /** Days still to sail on the current voyage; 0 when not under way. */
 export const daysToGo = (state: GameState): number =>
-  state.voyage ? travelDays(milesLeft(state.voyage.course), state.shipSpeed) : 0
+  state.voyage ? travelDays(milesLeft(state.voyage.course), sailingSpeed(state)) : 0
 
 /**
  * One day passes for the whole world while the ship sails a day's distance
@@ -1484,8 +1499,10 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       run: 1,
       daysAtSea: isHome ? 0 : rest.daysAtSea + 1,
     })
+    // The prize court buys whatever she towed in.
+    const sale = isHome ? sellPrizes(settled.state) : { state: settled.state, sold: [] }
     // Reaching a point at sea short of hands, she cannot lie at anchor there: the drift begins.
-    const landedState = driftIfShortHanded(settled.state)
+    const landedState = driftIfShortHanded(sale.state)
     return {
       state: landedState,
       made: passed.made,
@@ -1494,6 +1511,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       event: undefined,
       ...(starved > 0 && { starved }),
       ...(settled.seized && { seized: settled.seized }),
+      ...(sale.sold.length > 0 && { prizesSold: sale.sold }),
       ...(landed.paid.length > 0 && { fares: landed.paid }),
       ...(handed.results.length > 0 && { delivered: handed.results }),
       ...(passed.lapsed && { lapsed: passed.lapsed }),
@@ -1520,7 +1538,10 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
       : sailed
     const shipSpeed = skilledSpeed(state.career, after.crew, after.ship.type)
-    const next = fixAlong(course.path, course.sailed + shipSpeed * runAfter(event)).at
+    const next = fixAlong(
+      course.path,
+      course.sailed + shipSpeed * towFactor(state.prizes) * runAfter(event),
+    ).at
     const quarry = {
       at,
       next,
@@ -1901,6 +1922,7 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   let atSea = set.state
   let made: ProductionReport = {}
   let seized: Seizure | undefined
+  let prizesSold: readonly PrizeSale[] | undefined
   let fares: FarePaid[] | undefined
   let delivered: ErrandResult[] | undefined
   const lapsed: ErrandResult[] = []
@@ -1911,6 +1933,7 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
     salvaged.push(...(sailed.salvaged ?? []))
     made = addReports(made, sailed.made)
     seized = sailed.seized ?? seized
+    prizesSold = sailed.prizesSold ?? prizesSold
     fares = sailed.fares ?? fares
     delivered = sailed.delivered ?? delivered
     lapsed.push(...(sailed.lapsed ?? []))
@@ -1923,6 +1946,7 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
     plan,
     made,
     ...(seized && { seized }),
+    ...(prizesSold && { prizesSold }),
     ...(fares && { fares }),
     ...(delivered && { delivered }),
     ...(lapsed.length > 0 && { lapsed }),
@@ -1958,7 +1982,7 @@ export const fleeEncounter = (state: GameState): EncounterOutcome => {
   const { encounter } = state
   if (!encounter) return { ok: false, error: 'no-encounter' }
   if (encounter.battle) return { ok: false, error: 'already-fighting' }
-  const chance = fleeChance(encounter.foe, state.shipSpeed, state.crew, prowessOf(state.career))
+  const chance = fleeChance(encounter.foe, sailingSpeed(state), state.crew, prowessOf(state.career))
   const [outcome, rngState] = withRng(state.rngState, (rng) =>
     rng() < chance ? undefined : startBattle(encounter.foe, rng),
   )
@@ -2053,8 +2077,9 @@ export type LiveOutcome = {
   /** What is left of the other ship. */
   enemy: Side
   seconds: number
-  /** How each of her escorts came out of it, in order. */
+  /** How each of her escorts came out of it, in order, and what was left of their hulls. */
   escorts?: readonly EscortFate[]
+  escortHulls?: readonly number[]
 }
 
 /** The battle fought at the helm is over: hull, crew and charges as they were left, then the spoils. */
@@ -2068,8 +2093,22 @@ export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): Encoun
   const sailors = Math.max(0, Math.min(state.crew.sailors, Math.round(outcome.sailors)))
   const { intent: _spent, hint: _read, ...settled } = battle
   const fates = outcome.escorts
-  const withFates =
-    fates && fates.length > 0 ? { ...encounter, escortFates: fates } : encounter
+  const trophies =
+    encounter.escorts && encounter.escorts.length > 0 && fates
+      ? trophiesOf(
+          encounter.foe,
+          outcome.end === 'captured',
+          outcome.enemy.hull,
+          encounter.escorts,
+          fates,
+          outcome.escortHulls ?? [],
+        )
+      : []
+  const withFates = {
+    ...encounter,
+    ...(fates && fates.length > 0 && { escortFates: fates }),
+    ...(trophies.length > 0 && { trophies }),
+  }
   return concludeRound(state, withFates, {
     battle: {
       ...settled,
@@ -2100,7 +2139,13 @@ const concludeRound = (
     // Beaten by a squadron come to arrest her, she loses everything at once in gaol, not a share here.
     const won =
       battle.end && !arrested
-        ? battleSpoils(battle, rng, prowess.plunder, foe?.load, foe?.freight)
+        ? withSquadronMoney(
+            battleSpoils(battle, rng, prowess.plunder, foe?.load, foe?.freight),
+            encounter,
+            isBeaten,
+            rng,
+            prowess.plunder,
+          )
         : undefined
     return {
       // Only what fits in the hold and the store room is taken; the card shows what was.
@@ -2143,10 +2188,107 @@ const concludeRound = (
   }
 }
 
-/** The battle is over and its card read: sail on, or, beaten by a squadron come to arrest her, to gaol. */
-export const closeEncounter = (state: GameState): GameState => {
-  if (!state.encounter?.battle?.end) return state
-  return state.encounter.arrested ? arrest(state) : withoutEncounter(state)
+/** Prize money for a squadron's beaten escorts and, with none of it afloat, its war chest. */
+const withSquadronMoney = (
+  spoils: Spoils,
+  encounter: Encounter,
+  leadBeaten: boolean,
+  rng: Rng,
+  plunder: number,
+): Spoils => {
+  const { escorts, escortFates } = encounter
+  if (!escorts || escorts.length === 0 || !escortFates || spoils.cargoTaken) return spoils
+  const { escortGold, chest } = squadronPrizeMoney(escorts, escortFates, leadBeaten, rng, plunder)
+  if (escortGold + chest === 0) return spoils
+  return {
+    ...spoils,
+    gold: spoils.gold + escortGold + chest,
+    ...(escortGold > 0 && { escortGold }),
+    ...(chest > 0 && { chest }),
+  }
+}
+
+/**
+ * The battle is over and its card read: sail on, with the trophies chosen in
+ * tow, or, beaten by a squadron come to arrest her, to gaol. Trophies left
+ * behind are scuttled.
+ */
+export const closeEncounter = (state: GameState, towed: readonly number[] = []): GameState => {
+  const { encounter } = state
+  if (!encounter?.battle?.end) return state
+  if (encounter.arrested) return arrest(state)
+  const taken = (encounter.trophies ?? []).filter((_, i) => towed.includes(i))
+  const prizes = [...(state.prizes ?? []), ...taken].slice(0, TOW_LIMIT)
+  const sailing = withoutEncounter(state)
+  return prizes.length > 0 ? { ...sailing, prizes } : sailing
+}
+
+/** Sailing speed today: her own, slowed by the prizes in tow. */
+export const sailingSpeed = (state: GameState): number =>
+  state.shipSpeed * towFactor(state.prizes)
+
+/** How many hull points the carpenters could patch from the trophies of the battle just won. */
+export const trophyRepair = (state: GameState): number => {
+  const { encounter } = state
+  if (!encounter?.trophies || encounter.repaired) return 0
+  return repairFromPrizes(state.ship, encounter.trophies)
+}
+
+export type TrophyRepairError = 'no-trophies' | 'sound' | 'done'
+
+/**
+ * Her carpenters strip planks and spars from the ships just taken to patch her
+ * own hull, free and at once. The trophies can still be towed, but stripped
+ * they fetch less.
+ */
+export const repairWithTrophies = (
+  state: GameState,
+): { ok: true; state: GameState; repaired: number } | { ok: false; error: TrophyRepairError } => {
+  const { encounter } = state
+  if (!encounter?.trophies || encounter.trophies.length === 0) return { ok: false, error: 'no-trophies' }
+  if (encounter.repaired) return { ok: false, error: 'done' }
+  const repaired = trophyRepair(state)
+  if (repaired <= 0) return { ok: false, error: 'sound' }
+  return {
+    ok: true,
+    repaired,
+    state: {
+      ...state,
+      ship: { ...state.ship, hull: state.ship.hull + repaired },
+      encounter: { ...encounter, repaired: true, trophies: stripped(encounter.trophies, repaired) },
+    },
+  }
+}
+
+/** The trophies once this much timber was taken from them, each giving her share. */
+const stripped = (trophies: readonly Prize[], used: number): Prize[] => {
+  const timber = trophies.reduce((sum, { hull }) => sum + hull * PRIZE_REPAIR_SHARE, 0)
+  const share = timber > 0 ? Math.min(1, used / timber) : 0
+  return trophies.map((prize) => ({
+    ...prize,
+    hull: Math.max(1, Math.round(prize.hull * (1 - PRIZE_REPAIR_SHARE * share))),
+  }))
+}
+
+/** Casts off the prizes in tow: they drift away and she sails at her own speed again. */
+export const cutTow = (state: GameState): GameState => {
+  if (!state.prizes) return state
+  const { prizes: _cast, ...free } = state
+  return free
+}
+
+/** A prize sold to the prize court, and what she fetched. */
+export type PrizeSale = { prize: Prize; gold: number }
+
+/** The prize court in port buys every prize in tow; what each fetched. */
+const sellPrizes = (
+  state: GameState,
+): { state: GameState; sold: readonly PrizeSale[] } => {
+  if (!state.prizes || state.prizes.length === 0) return { state, sold: [] }
+  const sold = state.prizes.map((prize) => ({ prize, gold: prizeValue(prize) }))
+  const gold = sold.reduce((sum, sale) => sum + sale.gold, 0)
+  const { prizes: _sold, ...rest } = state
+  return { state: { ...rest, player: { ...rest.player, gold: rest.player.gold + gold } }, sold }
 }
 
 /** A captain arrested by a crown's squadron, and what it cost him. */
@@ -2201,7 +2343,7 @@ export const arrest = (state: GameState): GameState => {
   const goods = GOOD_IDS.reduce((sum, goodId) => sum + state.player.cargo[goodId].quantity, 0)
   const crewLost =
     state.crew.sailors + (state.crew.navigator ? 1 : 0) + (state.crew.merchant ? 1 : 0)
-  const { voyage: _seized, chase: _over, encounter: _done, ...rest } = state
+  const { voyage: _seized, chase: _over, encounter: _done, prizes: _towed, ...rest } = state
   const hoy = createShip(STARTING_SHIP_TYPE)
   const jailed: GameState = {
     ...rest,

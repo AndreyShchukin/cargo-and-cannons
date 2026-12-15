@@ -195,6 +195,7 @@ const outcomeOf = (battle: LiveBattle): LiveOutcome => {
     seconds: battle.time,
     ...(battle.escorts.length > 0 && {
       escorts: battle.escorts.map(({ out }) => out ?? 'afloat'),
+      escortHulls: battle.escorts.map(({ ship }) => Math.max(0, Math.round(ship.hull))),
     }),
   }
 }

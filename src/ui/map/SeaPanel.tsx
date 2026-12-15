@@ -2,8 +2,10 @@ import { NPCS } from '../../data/fleet.ts'
 import { huntersOf } from '../../engine/battle.ts'
 import { portTo } from '../../data/ports.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
+import { useState } from 'react'
+import { prizeValue, towFactor } from '../../engine/prizes.ts'
 import { daysToGo, isWanted, type GameState } from '../../state/game.ts'
-import { formatDays } from '../format.ts'
+import { formatDays, formatDucats } from '../format.ts'
 import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
 import { placeName, type Notice, type useGame } from '../useGame.ts'
 
@@ -58,6 +60,7 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
             : `За нами женеться ${NPCS[hunter].name}! Тікай у порт або тримай повний хід.`}
         </p>
       )}
+      {game.prizes && game.prizes.length > 0 && <TowNote game={game} onCast={sea.cutTow} />}
       {voyage && (
         <div className="flex flex-wrap gap-2">
           {!voyage.drifting && (
@@ -79,6 +82,32 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
         </p>
       )}
       {notice && <p className="text-sm text-stone-700 italic">{notice.text}</p>}
+    </div>
+  )
+}
+
+type TowNoteProps = { game: GameState; onCast: () => void }
+
+/** The prizes in tow: what they will fetch in port, how they slow her, and the line to cut. */
+const TowNote = ({ game, onCast }: TowNoteProps) => {
+  const [isAsking, setAsking] = useState(false)
+  const prizes = game.prizes ?? []
+  const worth = prizes.reduce((sum, prize) => sum + prizeValue(prize), 0)
+  return (
+    <div className="flex flex-col gap-2 rounded border border-amber-900/25 bg-amber-50/50 px-3 py-2 text-sm">
+      <p className="text-stone-700">
+        На буксирі: <span className="font-semibold text-stone-900">{prizes.map(({ name }) => name).join(', ')}</span>.
+        Хід {Math.round(towFactor(prizes) * 100)}% від звичайного. У першому ж порту призовий суд
+        дасть близько {formatDucats(worth)}.
+      </p>
+      <button
+        type="button"
+        onClick={() => (isAsking ? onCast() : setAsking(true))}
+        onBlur={() => setAsking(false)}
+        className={`${INK_BUTTON} self-start`}
+      >
+        {isAsking ? 'Точно кинути?' : 'Кинути буксир'}
+      </button>
     </div>
   )
 }
