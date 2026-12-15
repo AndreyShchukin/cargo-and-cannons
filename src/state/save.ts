@@ -37,6 +37,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   22: (old) => withNewShips(old),
   /** Version 24 opened the New World (Havana, Veracruz, Cartagena, Salvador, Recife) and its four goods. */
   23: (old) => withNewPortsAndGoods(old, { deepened: true }),
+  /** Version 25 put the Caribbean's merchants, corsairs, the Indies guard and the silver fleet to sea. */
+  24: (old) => withNewShips(old),
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */

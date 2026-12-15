@@ -96,6 +96,20 @@ export const BUILDS = {
     oars: 0,
     roundStern: true,
   },
+  galizabra: {
+    half: 14,
+    deck: 4,
+    stern: { height: 7, length: 5 },
+    bow: { height: 4.5, length: 2 },
+    masts: [
+      { x: -8, height: 16, rig: 'lateen' },
+      { x: 0, height: 24, rig: 'square', tiers: 2 },
+      { x: 7.5, height: 20, rig: 'square', tiers: 2 },
+    ],
+    bowsprit: true,
+    gunPorts: 4,
+    oars: 0,
+  },
   xebec: {
     half: 15,
     deck: 3,

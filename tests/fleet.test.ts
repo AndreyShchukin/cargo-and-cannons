@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NPCS } from '../src/data/fleet.ts'
+import { NPCS, type NpcId, type NpcSpec } from '../src/data/fleet.ts'
 import { advanceFleet, createFleet, isInPort, type Fleet } from '../src/engine/fleet.ts'
 import { createRng } from '../src/engine/rng.ts'
 import { distanceBetween } from '../src/engine/travel.ts'
@@ -13,6 +13,11 @@ const sailFor = (days: number, seed = 7): Fleet[] => {
   return history
 }
 
+const scheduled = (id: NpcId): boolean => {
+  const spec: NpcSpec = NPCS[id]
+  return spec.schedule !== undefined
+}
+
 describe('the fleet', () => {
   it('is the same for the same seed', () => {
     expect(sailFor(20, 3)).toEqual(sailFor(20, 3))
@@ -21,7 +26,8 @@ describe('the fleet', () => {
   it('starts at sea, every ship about her business', () => {
     const [fleet = []] = sailFor(0)
     expect(fleet).toHaveLength(Object.keys(NPCS).length)
-    for (const ship of fleet) expect(isInPort(ship)).toBe(false)
+    // The silver fleet alone waits in Havana for its sailing day.
+    for (const ship of fleet) expect(isInPort(ship)).toBe(scheduled(ship.id))
   })
 
   it('keeps pirates and warships on their stations', () => {

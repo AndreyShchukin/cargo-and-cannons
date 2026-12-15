@@ -1,5 +1,6 @@
-import { NPCS, type NpcKind } from '../../data/fleet.ts'
+import { NPCS, type NpcKind, type NpcSpec } from '../../data/fleet.ts'
 import { capitalized } from './fleetView.ts'
+import { GOODS } from '../../data/goods.ts'
 import { PORT_FROM } from '../../data/ports.ts'
 import type { NpcShip } from '../../engine/fleet.ts'
 
@@ -11,12 +12,18 @@ const KIND_TITLE = {
 
 /** «Іде до Генуї», «Полюють на купців у цих водах». */
 const errandOf = (ship: NpcShip): string => {
-  const spec = NPCS[ship.id]
+  const spec: NpcSpec = NPCS[ship.id]
   if (ship.chase) return 'Женеться за тобою!'
   if (spec.kind === 'pirate') return `${capitalized(spec.crew)} полюють на купців у цих водах.`
+  const bound = ship.course && ship.port ? PORT_FROM[ship.port].replace(/^з /, 'до ') : undefined
+  if (spec.schedule && bound) {
+    return ship.freight
+      ? `Срібний флот везе ${GOODS[ship.freight].name.toLowerCase()} ${bound}.`
+      : `Срібний флот іде ${bound}.`
+  }
   if (spec.kind === 'navy') return `${capitalized(spec.crew)} вартує свої води.`
-  if (!ship.course || !ship.port) return 'Стоїть, чекає вітру.'
-  return `Іде ${PORT_FROM[ship.port].replace(/^з /, 'до ')}.`
+  if (!bound) return 'Стоїть, чекає вітру.'
+  return `Іде ${bound}.`
 }
 
 /** Who another ship is, in a chart note beside her. */

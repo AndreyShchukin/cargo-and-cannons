@@ -1,5 +1,6 @@
 import { SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
 import { LADEN_LOAD, NPCS, type NpcId } from '../../data/fleet.ts'
+import { GOODS } from '../../data/goods.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import type { GameState } from '../../state/game.ts'
 import { INK_BUTTON, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -30,7 +31,11 @@ export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptP
   const isCrime = spec.kind !== 'pirate'
   const isFaster = spec.speed > game.shipSpeed
   const ship = game.fleet.find(({ id }) => id === target)
-  const lookout = spec.kind === 'trader' && ship ? loadSeen(ship.load) : undefined
+  const lookout = ship?.freight
+    ? `Галеон срібного флоту: у трюмі ${GOODS[ship.freight].name.toLowerCase()}.`
+    : spec.kind === 'trader' && ship
+      ? loadSeen(ship.load)
+      : undefined
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/40 p-3">
       <article

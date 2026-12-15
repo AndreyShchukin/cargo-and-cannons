@@ -6,9 +6,10 @@ import {
   SMUGGLING_STANDING_LOSS,
   isColonialPort,
 } from '../data/licences.ts'
+import type { GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
 import { changeStanding, isFriendly, type Reputation } from './reputation.ts'
-import type { Player, TradeTerms } from './trade.ts'
+import { removeFromLot, type Cargo, type Player, type TradeTerms } from './trade.ts'
 
 /** How a captain may trade in a port: openly, by friendship, by licence, or only through smugglers. */
 export type TradeRight = 'open' | 'friend' | 'licence' | 'smuggling'
@@ -53,4 +54,24 @@ export const buyLicence = (
     player: { ...player, gold: player.gold - LICENCE_PRICE },
     licenceUntil: Math.max(day, licenceUntil ?? 0) + LICENCE_DAYS,
   }
+}
+
+/**
+ * Goods bought from smugglers that are still aboard: a smuggled purchase
+ * joins the list, and a good no longer in the hold leaves it.
+ */
+export const contrabandAfter = (
+  contraband: readonly GoodId[] | undefined,
+  cargo: Cargo,
+  smuggled?: GoodId,
+): GoodId[] =>
+  [...new Set([...(contraband ?? []), ...(smuggled ? [smuggled] : [])])].filter(
+    (goodId) => cargo[goodId].quantity > 0,
+  )
+
+/** Spain's guard ship takes every smuggled good aboard, the whole lot of each. */
+export const confiscate = (player: Player, contraband: readonly GoodId[]): Player => {
+  const cargo = { ...player.cargo }
+  for (const goodId of contraband) cargo[goodId] = removeFromLot(cargo[goodId], cargo[goodId].quantity)
+  return { ...player, cargo }
 }

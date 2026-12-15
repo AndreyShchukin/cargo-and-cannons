@@ -1,3 +1,4 @@
+import type { GoodId } from './goods.ts'
 import type { GeoPoint } from './map.ts'
 import type { PortId } from './ports.ts'
 import type { RegionId } from './regions.ts'
@@ -13,6 +14,12 @@ export type Station = {
   radius: number
 }
 
+/**
+ * One sailing of a ship that keeps a timetable: on this day of every year she
+ * leaves for `to`, with a hold full of `cargo` when it is set.
+ */
+export type ScheduledLeg = { to: PortId; sailsOn: number; cargo?: GoodId }
+
 type NpcBase = {
   /** «флейт «Свята Анна»»: the kind of ship and her name, as a sailor would say it. */
   name: string
@@ -20,6 +27,13 @@ type NpcBase = {
   speed: number
   /** Her build, from the shipyards' catalogue: how she looks on the map. */
   type: ShipTypeId
+  /**
+   * A ship of a fleet that keeps a yearly timetable instead of trading or
+   * cruising at will: she lies in port until the day of her next sailing.
+   */
+  schedule?: readonly ScheduledLeg[]
+  /** Her place in the fleet's line: how many miles she sails behind the leader. */
+  astern?: number
 }
 
 /** Merchants sail from port to port and rest a few days in each. */
@@ -39,9 +53,23 @@ export type CruiserSpec = NpcBase & {
   /** «корсари з Алжиру», «армада Іспанії»: who sails her. */
   crew: string
   station: Station
+  /** Stops and searches a captain carrying goods bought from smugglers. */
+  inspects?: true
 }
 
 export type NpcSpec = TraderSpec | CruiserSpec
+
+/** Days in the game's year, for fleets that keep a yearly timetable. */
+export const YEAR_DAYS = 365
+
+/**
+ * The silver fleet: it gathers at Havana and sails for Seville in late spring
+ * with the year's silver, then comes back out in the summer with wine and cloth.
+ */
+export const TREASURE_FLEET: readonly ScheduledLeg[] = [
+  { to: 'seville', sailsOn: 60, cargo: 'silver' },
+  { to: 'havana', sailsOn: 170 },
+]
 
 export const NPC_IDS = [
   'anna',
@@ -61,6 +89,13 @@ export const NPC_IDS = [
   'sao-jorge',
   'boa-viagem',
   'madre-de-deus',
+  'rosario',
+  'santa-clara',
+  'san-pedro',
+  'conceicao',
+  'san-felipe',
+  'santo-tomas',
+  'buen-jesus',
   'sale-rover',
   'algiers-corsair',
   'dunkirker',
@@ -68,6 +103,8 @@ export const NPC_IDS = [
   'maltese-corsair',
   'malice-scourge',
   'roebuck',
+  'la-sirene',
+  'dragon',
   'armada',
   'genoa-galley',
   'ottoman-squadron',
@@ -75,6 +112,8 @@ export const NPC_IDS = [
   'dutch-squadron',
   'venetian-galley',
   'portuguese-squadron',
+  'indies-guard',
+  'flota-capitana',
 ] as const
 
 export type NpcId = (typeof NPC_IDS)[number]
@@ -88,7 +127,11 @@ export type NpcId = (typeof NPC_IDS)[number]
  * Guinea gold from Elmina and island salt and grain, while English privateers
  * lay in wait off the Azores for the ships coming home (the «Roebuck» took
  * the great carrack «Madre de Deus» there in 1592) and a Portuguese squadron
- * cruised the islands to bring the fleets in.
+ * cruised the islands to bring the fleets in. In the Caribbean Spanish ships
+ * carried silver, cochineal and cocoa between the Main and Havana, French
+ * corsairs haunted Hispaniola and English privateers the Spanish Main, a
+ * Spanish squadron guarded the Indies, and once a year the silver fleet sailed
+ * from Havana to Seville under the guns of its capitana.
  */
 export const NPCS = {
   anna: {
@@ -210,6 +253,65 @@ export const NPCS = {
     homePort: 'angra',
     waters: ['atlantic', 'europe'],
   },
+  rosario: {
+    kind: 'trader',
+    type: 'nava',
+    name: 'нава «Нуестра-Сеньйора-дель-Росаріо»',
+    speed: 75,
+    homePort: 'veracruz',
+    waters: ['newWorld'],
+  },
+  'santa-clara': {
+    kind: 'trader',
+    type: 'caravel',
+    name: 'каравела «Санта-Клара»',
+    speed: 90,
+    homePort: 'cartagena',
+    waters: ['newWorld'],
+  },
+  'san-pedro': {
+    kind: 'trader',
+    type: 'galizabra',
+    name: 'галісабра «Сан-Педро»',
+    speed: 95,
+    homePort: 'havana',
+    waters: ['newWorld', 'europe'],
+  },
+  conceicao: {
+    kind: 'trader',
+    type: 'caravel',
+    name: 'каравела «Консейсан»',
+    speed: 90,
+    homePort: 'salvador',
+    waters: ['newWorld', 'europe'],
+  },
+  'san-felipe': {
+    kind: 'trader',
+    type: 'galleon',
+    name: 'галеон «Сан-Феліпе»',
+    speed: 70,
+    homePort: 'havana',
+    schedule: TREASURE_FLEET,
+    astern: 20,
+  },
+  'santo-tomas': {
+    kind: 'trader',
+    type: 'galleon',
+    name: 'галеон «Санто-Томас»',
+    speed: 70,
+    homePort: 'havana',
+    schedule: TREASURE_FLEET,
+    astern: 40,
+  },
+  'buen-jesus': {
+    kind: 'trader',
+    type: 'galleon',
+    name: 'галеон «Буен-Хесус»',
+    speed: 70,
+    homePort: 'havana',
+    schedule: TREASURE_FLEET,
+    astern: 60,
+  },
   'sale-rover': {
     kind: 'pirate',
     type: 'xebec',
@@ -266,6 +368,22 @@ export const NPCS = {
     speed: 105,
     station: { centre: { lat: 39.3, lon: -30.0 }, radius: 280 },
   },
+  'la-sirene': {
+    kind: 'pirate',
+    type: 'pinnace',
+    name: 'пінаса «Сирена»',
+    crew: 'французькі корсари',
+    speed: 105,
+    station: { centre: { lat: 20.0, lon: -73.5 }, radius: 320 },
+  },
+  dragon: {
+    kind: 'pirate',
+    type: 'frigate',
+    name: 'фрегат «Дракон»',
+    crew: 'англійські капери',
+    speed: 100,
+    station: { centre: { lat: 13.4, lon: -77.5 }, radius: 360 },
+  },
   armada: {
     kind: 'navy',
     type: 'galleon',
@@ -321,6 +439,25 @@ export const NPCS = {
     crew: 'ескадра Португалії',
     speed: 80,
     station: { centre: { lat: 38.4, lon: -27.5 }, radius: 300 },
+  },
+  'indies-guard': {
+    kind: 'navy',
+    type: 'galleon',
+    name: 'галеон «Сантьяго»',
+    crew: 'варта Індій',
+    speed: 80,
+    station: { centre: { lat: 17.5, lon: -78.5 }, radius: 480 },
+    inspects: true,
+  },
+  'flota-capitana': {
+    kind: 'navy',
+    type: 'galleon',
+    name: 'галеон «Санта-Маргарита»',
+    crew: 'охорона срібного флоту',
+    speed: 70,
+    station: { centre: { lat: 23.6, lon: -82.4 }, radius: 60 },
+    schedule: TREASURE_FLEET,
+    inspects: true,
   },
 } as const satisfies Record<NpcId, NpcSpec>
 

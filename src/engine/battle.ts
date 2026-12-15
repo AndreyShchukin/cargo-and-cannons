@@ -50,13 +50,21 @@ import {
   type PirateId,
   type Range,
 } from '../data/battle.ts'
-import { MAX_CARGO_KINDS, NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
+import { MAX_CARGO_KINDS, NPCS, type NpcId, type NpcKind, type NpcSpec } from '../data/fleet.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { chargeCapacity, PRIZE_CHARGES_PER_CANNON } from '../data/supplies.ts'
 import type { Crew } from './crew.ts'
-import { giveUpChase, headFor, isGone, rollLoad, type Fleet, type NpcShip } from './fleet.ts'
+import {
+  giveUpChase,
+  headFor,
+  isGone,
+  isInPort,
+  rollLoad,
+  type Fleet,
+  type NpcShip,
+} from './fleet.ts'
 import { randomInt, type Rng } from './rng.ts'
 import type { OwnedShip } from './shipyard.ts'
 import { chargesOf, chestsToFill, rationCapacity, type Stores } from './supplies.ts'
@@ -170,6 +178,8 @@ export type Encounter = {
   fledFailed?: boolean
   /** Set when the battle is over: what was won or lost. */
   spoils?: Spoils
+  /** Set when a Spanish warship stops her to search for smuggled goods, not to fight. */
+  inspection?: true
 }
 
 export const isPirate = (id: NpcId): id is PirateId => (PIRATE_IDS as readonly NpcId[]).includes(id)
@@ -185,6 +195,8 @@ export type Quarry = {
   canBeSpotted: boolean
   /** True while the navies hunt her for attacking peaceful ships. */
   isWanted: boolean
+  /** True while she carries goods bought from smugglers: Spain's guard ships stop her. */
+  hasContraband?: boolean
   /** Pirates' chance of spotting her against the usual: a dreaded name keeps them off. */
   dread?: number
 }
@@ -197,12 +209,16 @@ export type PursuitOutcome = {
 
 const isChasingPlayer = (ship: NpcShip): boolean => ship.chase?.target === 'player'
 
-/** Pirates hunt any sail; warships hunt only a captain who has turned on peaceful ships. */
+/**
+ * Pirates hunt any sail; warships hunt a captain who has turned on peaceful
+ * ships, and Spain's guard ships also one carrying smuggled goods.
+ */
 const huntsPlayer = (ship: NpcShip, quarry: Quarry): boolean => {
-  if (isGone(ship)) return false
-  const kind = kindOf(ship.id)
-  if (kind === 'pirate') return quarry.canBeSpotted
-  return kind === 'navy' && quarry.isWanted
+  if (isGone(ship) || isInPort(ship)) return false
+  const spec: NpcSpec = NPCS[ship.id]
+  if (spec.kind === 'pirate') return quarry.canBeSpotted
+  if (spec.kind !== 'navy') return false
+  return quarry.isWanted || (quarry.hasContraband === true && spec.inspects === true)
 }
 
 /** Every ship hunting the player turns for home. */
@@ -704,6 +720,14 @@ const merchantCargo = (units: number, rng: Rng): Haul[] => {
     .sort((a, b) => b.quantity - a.quantity)
 }
 
+/** What her hold carries: her one freight when she has one, else a merchant's mixed cargo. */
+const holdOf = (units: number, rng: Rng, freight?: GoodId): Haul[] =>
+  freight === undefined
+    ? merchantCargo(units, rng)
+    : units > 0
+      ? [{ goodId: freight, quantity: units }]
+      : []
+
 /** A captured cruiser's stores: food for her crew, a few chests of medicine, her magazine. */
 const cruiserStores = (foe: NpcId, rng: Rng) => {
   const { crew, cannons } = SHIP_ARMS[foe]
@@ -722,7 +746,13 @@ const cruiserStores = (foe: NpcId, rng: Rng) => {
  * gold and a few bales are fished out. A merchant's `load` is how full she
  * sailed; a save from before it was kept rolls one.
  */
-export const battleSpoils = (battle: Battle, rng: Rng, plunder = 1, load?: number): Spoils => {
+export const battleSpoils = (
+  battle: Battle,
+  rng: Rng,
+  plunder = 1,
+  load?: number,
+  freight?: GoodId,
+): Spoils => {
   const { purse } = SHIP_ARMS[battle.foe]
   const isTrader = kindOf(battle.foe) === 'trader'
   const cargoUnits = () =>
@@ -730,13 +760,13 @@ export const battleSpoils = (battle: Battle, rng: Rng, plunder = 1, load?: numbe
   if (battle.end === 'captured') {
     const gold = Math.round(randomInt(rng, purse.min, purse.max) * CAPTURE_GOLD_FACTOR * plunder)
     if (!isTrader) return { gold, cargoTaken: false, ...cruiserStores(battle.foe, rng) }
-    const goods = merchantCargo(cargoUnits(), rng)
+    const goods = holdOf(cargoUnits(), rng, freight)
     return goods.length > 0 ? { gold, cargoTaken: false, goods } : { gold, cargoTaken: false, emptyHold: true }
   }
   if (battle.end === 'sunk') {
     const gold = Math.round(randomInt(rng, purse.min, purse.max) * SUNK_LOOT_SHARE * plunder)
     if (!isTrader) return { gold, cargoTaken: false }
-    const goods = merchantCargo(Math.round(cargoUnits() * SUNK_CARGO_SHARE), rng)
+    const goods = holdOf(Math.round(cargoUnits() * SUNK_CARGO_SHARE), rng, freight)
     return goods.length > 0 ? { gold, cargoTaken: false, goods } : { gold, cargoTaken: false }
   }
   if (battle.end === 'beaten') return { gold: 0, cargoTaken: true }

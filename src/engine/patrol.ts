@@ -13,6 +13,7 @@ import {
   giveUpChase,
   headFor,
   isGone,
+  isInPort,
   npcSpeed,
   sinkShip,
   type Fleet,
@@ -29,7 +30,7 @@ export type PatrolOutcome = { fleet: Fleet; battles: SeaBattle[] }
 
 /** Out on the sea and fit to fight: not sunk, only drifting a day or two. */
 const isAbout = (ship: NpcShip): boolean =>
-  !isGone(ship) && ship.restDays <= CRUISER_REST_DAYS.max
+  !isGone(ship) && !isInPort(ship) && ship.restDays <= CRUISER_REST_DAYS.max
 
 const isNavy = (ship: NpcShip): boolean => NPCS[ship.id].kind === 'navy'
 const isPirateShip = (ship: NpcShip): boolean => NPCS[ship.id].kind === 'pirate'
@@ -85,7 +86,8 @@ export const patrol = (start: Fleet, rng: Rng): PatrolOutcome => {
   const find = (id: NpcId) => fleet.find((ship) => ship.id === id)
   for (const { id } of start) {
     const navy = find(id)
-    if (!navy || !isNavy(navy) || isGone(navy) || navy.chase?.target === 'player') continue
+    if (!navy || !isNavy(navy) || isGone(navy) || isInPort(navy) || navy.chase?.target === 'player')
+      continue
     const target = navy.chase?.target
     if (target !== undefined) {
       const pirate = find(target)
