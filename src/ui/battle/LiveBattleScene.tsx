@@ -5,18 +5,22 @@ import type { Side } from '../../engine/battle.ts'
 import {
   BROADSIDES,
   gunsOn,
+  anyInArc,
   apartNeeded,
+  asSeenBy,
   canBoard,
   canRepair,
-  inArc,
+  foeShips,
   isRunning,
-  reachOf,
+  nearestFoe,
+  outOf,
   repairsLeft,
   reloadTime,
   startLive,
   stepLive,
   turnBetween,
   type Broadside,
+  type FoeOut,
   type LiveBattle,
   type LiveSetup,
 } from '../../engine/liveBattle.ts'
@@ -54,8 +58,13 @@ type Hud = {
   theirSailors: number
   rigging: number
   theirRigging: number
+  /** Which foe ship the right-hand panel shows: the nearest still fighting. */
+  focus: number
+  /** Every foe ship, when she sails with escorts: for the strip under the panel. */
+  flotilla: readonly FlotillaShip[]
   shot: ShotKind
-  theirShot: ShotKind
+  /** What the nearest foe has loaded, when we know it (the lead's gunners only). */
+  theirShot?: ShotKind | undefined
   sails: number
   /** Wind direction as seen from our deck, radians: 0 means it blows from dead ahead. */
   windFrom: number
@@ -82,6 +91,8 @@ type Hud = {
   coaching: boolean
 }
 
+type FlotillaShip = { hullShare: number; out?: FoeOut | undefined }
+
 /** For this long, until the first broadside, the banner says what to do. */
 const COACH_SECONDS = 60
 
@@ -92,7 +103,9 @@ const secondsOf = (ship: LiveBattle['us'], side: Broadside): number | undefined 
   gunsOn(ship.cannons, side) > 0 ? ship.reload[side] : undefined
 
 const hudOf = (battle: LiveBattle): Hud => {
-  const { us, them } = battle
+  const { us } = battle
+  const focus = nearestFoe(battle) ?? 0
+  const them = foeShips(battle)[focus] ?? battle.them
   const full = reloadTime(us)
   const windFrom = turnBetween(us.heading, battle.wind + Math.PI)
   return {
@@ -105,16 +118,21 @@ const hudOf = (battle: LiveBattle): Hud => {
     theirSailors: them.sailors,
     rigging: us.rigging,
     theirRigging: them.rigging,
+    focus,
+    flotilla:
+      battle.escorts.length === 0
+        ? []
+        : foeShips(battle).map((ship, index) => ({
+            hullShare: Math.max(0, ship.hull / ship.maxHull),
+            out: outOf(battle, index),
+          })),
     shot: battle.shot,
-    theirShot: battle.theirShot,
+    theirShot: focus === 0 ? battle.theirShot : undefined,
     sails: us.sails,
     windFrom,
     pointName: pointName(Math.abs(windFrom)),
     reload: { port: us.reload.port / full, starboard: us.reload.starboard / full },
-    aimed: {
-      port: inArc(us, 'port', them, reachOf(battle.shot)),
-      starboard: inArc(us, 'starboard', them, reachOf(battle.shot)),
-    },
+    aimed: { port: anyInArc(battle, 'port'), starboard: anyInArc(battle, 'starboard') },
     guns: {
       port: Math.min(gunsOn(us.cannons, 'port'), battle.chargesLeft),
       starboard: Math.min(gunsOn(us.cannons, 'starboard'), battle.chargesLeft),
@@ -132,7 +150,7 @@ const hudOf = (battle: LiveBattle): Hud => {
     repairing: battle.repairing === undefined ? undefined : battle.repairing / REPAIR_SECONDS,
     apart: battle.apartFor,
     apartNeeded: apartNeeded(battle),
-    foeRunning: isRunning(battle),
+    foeRunning: isRunning(asSeenBy(battle, focus)),
     coaching: battle.chargesUsed === 0 && battle.time < COACH_SECONDS,
   }
 }
@@ -152,10 +170,13 @@ const playBooms = (before: LiveBattle, after: LiveBattle): void => {
   const fired = (was: LiveBattle['us'], now: LiveBattle['us']) =>
     BROADSIDES.some((side) => now.reload[side] > was.reload[side])
   if (fired(before.us, after.us)) playBoom(1)
-  if (fired(before.them, after.them)) {
-    const d = Math.hypot(after.them.x - after.us.x, after.them.y - after.us.y)
+  const was = foeShips(before)
+  foeShips(after).forEach((ship, index) => {
+    const then = was[index]
+    if (!then || !fired(then, ship)) return
+    const d = Math.hypot(ship.x - after.us.x, ship.y - after.us.y)
     playBoom(Math.max(0.25, 1 - d / 700))
-  }
+  })
 }
 
 const outcomeOf = (battle: LiveBattle): LiveOutcome => {
@@ -172,6 +193,9 @@ const outcomeOf = (battle: LiveBattle): LiveOutcome => {
     chargesUsed: battle.chargesUsed,
     enemy,
     seconds: battle.time,
+    ...(battle.escorts.length > 0 && {
+      escorts: battle.escorts.map(({ out }) => out ?? 'afloat'),
+    }),
   }
 }
 
@@ -216,6 +240,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
   }, [onFinish])
   const foeName = NPCS[setup.foe].name
   const foeKind = NPCS[setup.foe].kind
+  const foeNames = [foeName, ...(setup.escorts ?? []).map(({ name }) => name)]
 
   const setPause = useCallback((value: boolean) => {
     pausedRef.current = value
@@ -401,16 +426,21 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
             {paused ? <PlayIcon /> : <PauseIcon />}
           </button>
         </div>
-        <ShipPanel
-          title={capitalized(foeName)}
-          hull={hud.theirHull}
-          maxHull={hud.theirMaxHull}
-          sailors={hud.theirSailors}
-          rigging={hud.theirRigging}
-          reload={hud.theirSeconds}
-          shot={hud.theirShot}
-          isFoe
-        />
+        <div className="flex flex-col items-end gap-1">
+          <ShipPanel
+            title={capitalized(foeNames[hud.focus] ?? foeName)}
+            hull={hud.theirHull}
+            maxHull={hud.theirMaxHull}
+            sailors={hud.theirSailors}
+            rigging={hud.theirRigging}
+            reload={hud.theirSeconds}
+            {...(hud.theirShot && { shot: hud.theirShot })}
+            isFoe
+          />
+          {hud.flotilla.length > 0 && (
+            <FlotillaStrip ships={hud.flotilla} names={foeNames} focus={hud.focus} />
+          )}
+        </div>
       </div>
 
       <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -465,7 +495,10 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
         )}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)] flex justify-center px-2">
+      {/* On a narrow screen the squadron's list hangs below the foe panel: the banner goes under it. */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 flex justify-center px-2 ${hud.flotilla.length > 0 ? 'top-[calc(max(0.5rem,env(safe-area-inset-top))+12.75rem)] sm:top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)]' : 'top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)]'}`}
+      >
         <Banner hud={hud} />
       </div>
 
@@ -585,6 +618,49 @@ const ShipPanel = ({
     </p>
   </div>
 )
+
+const OUT_MARKS = { sunk: 'на дні', captured: 'взято', fled: 'втік' } as const satisfies Record<
+  FoeOut,
+  string
+>
+
+/** The whole enemy squadron under the foe panel: a thin hull bar for each ship, struck through once she is out. */
+const FlotillaStrip = ({
+  ships,
+  names,
+  focus,
+}: {
+  ships: readonly FlotillaShip[]
+  names: readonly string[]
+  focus: number
+}) => (
+  <ul
+    className={`${PARCHMENT_CARD} flex w-[min(11rem,36vw)] flex-col gap-0.5 px-2 py-1 font-sans text-[11px] text-stone-700`}
+    aria-label="Ворожа ескадра"
+  >
+    {ships.map((ship, index) => (
+      <li
+        key={names[index] ?? index}
+        className={`flex items-center gap-1 ${ship.out ? 'text-stone-400 line-through' : ''} ${index === focus && !ship.out ? 'font-semibold text-stone-900' : ''}`}
+      >
+        <span className="min-w-0 flex-1 truncate">{shortName(names[index] ?? '')}</span>
+        {ship.out ? (
+          <span className="shrink-0 no-underline">{OUT_MARKS[ship.out]}</span>
+        ) : (
+          <span className="h-1.5 w-10 shrink-0 overflow-hidden rounded-full bg-stone-300/80">
+            <span
+              className="block h-full rounded-full bg-[#8a3a1e]"
+              style={{ width: `${Math.round(ship.hullShare * 100)}%` }}
+            />
+          </span>
+        )}
+      </li>
+    ))}
+  </ul>
+)
+
+/** «фрегат «Тигр»» → «Тигр»: the name alone, where room is short. */
+const shortName = (name: string): string => name.match(/«(.+)»/)?.[1] ?? name
 
 /** The wind as it stands to our bow (the bow is always up), with the old name for it. */
 const WindRose = ({ windFrom, name }: { windFrom: number; name: string }) => (

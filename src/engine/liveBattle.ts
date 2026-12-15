@@ -7,7 +7,7 @@ import {
   SHIP_ARMS,
   VOLLEY_DAMAGE_PER_CANNON,
 } from '../data/battle.ts'
-import { NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
+import { NPCS, type Escort, type NpcId, type NpcKind } from '../data/fleet.ts'
 import {
   APART_DISTANCE,
   APART_SECONDS,
@@ -21,6 +21,7 @@ import {
   BROADSIDE_ARC,
   CHAIN_HULL,
   CHAIN_RIGGING_PER_BALL,
+  ESCORT_SPACING,
   FOE_BOARDS_AT,
   FOE_FIRE_RANGE,
   FOE_TACTICS,
@@ -84,6 +85,8 @@ export type Vessel = {
   hull: number
   maxHull: number
   sailors: number
+  /** The men she had when the fight began: a crew cut down to a third has had enough. */
+  mustered: number
   cannons: number
   /** What is left of her sails and rigging, 1 whole; torn rigging slows her. */
   rigging: number
@@ -119,6 +122,20 @@ export type Flash = {
   shot?: ShotKind
 }
 
+/** How a foe ship left the fight before the end. */
+export type FoeOut = 'sunk' | 'captured' | 'fled'
+
+/** A ship fighting beside the foe: her own hull, men and guns, the lead's way of fighting. */
+export type EscortShip = {
+  name: string
+  ship: Vessel
+  /** Fractions of a sailor owed to the next hit. */
+  owed: number
+  out?: FoeOut | undefined
+  /** Battle seconds when she left the fight, for the scene to let her sink from sight. */
+  outAt?: number | undefined
+}
+
 export type LiveBattle = {
   foe: NpcId
   kind: NpcKind
@@ -128,7 +145,13 @@ export type LiveBattle = {
   /** The way the wind blows towards, radians. */
   wind: number
   us: Vessel
+  /** The ship that brought the fight on: the pirate, the merchant, the flagship. */
   them: Vessel
+  /** Ships sailing in company with her; empty in a fight of one against one. */
+  escorts: readonly EscortShip[]
+  /** Set once the lead ship is sunk, taken or gone while her escorts fight on. */
+  leadOut?: FoeOut | undefined
+  leadOutAt?: number | undefined
   balls: readonly Ball[]
   flashes: readonly Flash[]
   /** The kind of shot our gunners load next. */
@@ -141,9 +164,9 @@ export type LiveBattle = {
   /** What the captain's fighting skills add: gunnery, boarding, escape, repair. */
   prowess: Prowess
   /** Crews locked hand to hand: who boarded, and seconds until the deck is carried or the boarders thrown back. */
-  grapple?: { by: 'us' | 'them'; left: number; surprised: boolean } | undefined
+  grapple?: { by: 'us' | 'them'; left: number; surprised: boolean; with: FoeIndex } | undefined
   /** How the last boarding went, for the scene to tell. */
-  lastBoarding?: { by: 'us' | 'them'; carried: boolean; at: number }
+  lastBoarding?: { by: 'us' | 'them'; carried: boolean; at: number; with?: FoeIndex }
   /** Seconds before anyone tries to board again. */
   boardWait: number
   /** Seconds left of the carpenters' patch-up, if one is under way. */
@@ -184,8 +207,13 @@ export type LiveSetup = {
   speed: number
   charges?: number
   prowess?: Prowess
+  /** Ships sailing with the foe, who join the fight beside her. */
+  escorts?: readonly Escort[]
   seed: RngState
 }
+
+/** Which foe ship: 0 is the lead, 1 and on her escorts in order. */
+export type FoeIndex = number
 
 const TAU = Math.PI * 2
 const DEG = Math.PI / 180
@@ -225,6 +253,7 @@ const vessel = (
   hull,
   maxHull: SHIP_TYPES[type].hull,
   sailors,
+  mustered: sailors,
   cannons,
   rigging: 1,
   reload: { port: 0, starboard: 0 },
@@ -255,6 +284,24 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
     arms.cannons,
     spec.speed,
   )
+  // Escorts keep station abeam of their leader, one on each side.
+  const escorts = (setup.escorts ?? []).map((escort, i): EscortShip => {
+    const side = (i % 2 === 0 ? 1 : -1) * (1 + Math.floor(i / 2))
+    const across = bearing + Math.PI / 2
+    const ship = vessel(
+      escort.type,
+      {
+        x: them.x + Math.cos(across) * ESCORT_SPACING * side + Math.cos(bearing) * 40,
+        y: them.y + Math.sin(across) * ESCORT_SPACING * side + Math.sin(bearing) * 40,
+        heading: bearing + Math.PI,
+      },
+      SHIP_TYPES[escort.type].hull,
+      escort.crew,
+      escort.cannons,
+      escort.speed,
+    )
+    return { name: escort.name, ship: { ...ship, heading: aimOffWind(ship.heading, start.wind) }, owed: 0 }
+  })
   return {
     foe: setup.foe,
     kind: spec.kind,
@@ -270,6 +317,7 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
       setup.speed,
     ),
     them: { ...them, heading: aimOffWind(them.heading, start.wind) },
+    escorts,
     balls: [],
     flashes: [],
     shot: 'round',
@@ -351,11 +399,72 @@ const aimOffWind = (wanted: number, wind: number): number => {
 export const isBroken = (battle: LiveBattle): boolean => {
   if (battle.kind === 'navy') return false
   const { them } = battle
-  return (
-    them.hull < them.maxHull * BREAK_SHARE ||
-    them.sailors < SHIP_ARMS[battle.foe].crew * BREAK_SHARE
-  )
+  return them.hull < them.maxHull * BREAK_SHARE || them.sailors < them.mustered * BREAK_SHARE
 }
+
+/** Every foe ship, the lead first, afloat or not. */
+export const foeShips = (battle: LiveBattle): readonly Vessel[] => [
+  battle.them,
+  ...battle.escorts.map(({ ship }) => ship),
+]
+
+/** Battle seconds when this foe ship left the fight, if she has. */
+export const outAtOf = (battle: LiveBattle, index: FoeIndex): number | undefined =>
+  index === 0 ? battle.leadOutAt : battle.escorts[index - 1]?.outAt
+
+/** How this foe ship left the fight, if she has. */
+export const outOf = (battle: LiveBattle, index: FoeIndex): FoeOut | undefined =>
+  index === 0 ? battle.leadOut : battle.escorts[index - 1]?.out
+
+/** The foe ships still fighting, by index. */
+export const foesAfloat = (battle: LiveBattle): FoeIndex[] =>
+  foeShips(battle)
+    .map((_, index) => index)
+    .filter((index) => outOf(battle, index) === undefined)
+
+export const foeShip = (battle: LiveBattle, index: FoeIndex): Vessel =>
+  index === 0 ? battle.them : (battle.escorts[index - 1]?.ship ?? battle.them)
+
+/** The battle as one foe ship sees it, with her in the place of the lead: for her helm and her guns. */
+export const asSeenBy = (battle: LiveBattle, index: FoeIndex): LiveBattle =>
+  index === 0 ? battle : { ...battle, them: foeShip(battle, index) }
+
+/** The foe ship still fighting that lies nearest us, if any is. */
+export const nearestFoe = (battle: LiveBattle): FoeIndex | undefined => {
+  let best: FoeIndex | undefined
+  let bestDistance = Infinity
+  for (const index of foesAfloat(battle)) {
+    const d = distance(battle.us, foeShip(battle, index))
+    if (d < bestDistance) {
+      bestDistance = d
+      best = index
+    }
+  }
+  return best
+}
+
+/**
+ * The ship a broadside is trained on: the nearest foe inside its arc and
+ * reach, or else the nearest one of all.
+ */
+export const targetOf = (battle: LiveBattle, side: Broadside, shot: ShotKind = battle.shot): Vessel => {
+  const reach = reachOf(shot)
+  let best: Vessel | undefined
+  for (const index of foesAfloat(battle)) {
+    const ship = foeShip(battle, index)
+    if (!inArc(battle.us, side, ship, reach)) continue
+    if (!best || distance(battle.us, ship) < distance(battle.us, best)) best = ship
+  }
+  if (best) return best
+  const nearest = nearestFoe(battle)
+  return nearest === undefined ? battle.them : foeShip(battle, nearest)
+}
+
+/** True when some foe ship still fighting lies in this broadside's arc and the shot's reach. */
+export const anyInArc = (battle: LiveBattle, side: Broadside, shot: ShotKind = battle.shot): boolean =>
+  foesAfloat(battle).some((index) =>
+    inArc(battle.us, side, foeShip(battle, index), reachOf(shot)),
+  )
 
 /** The best heading to run away on: as straight away as the wind allows, at good speed. */
 const runningHeading = (ship: Vessel, away: number, wind: number): number => {
@@ -483,11 +592,21 @@ const sail = (
 }
 
 /** True when the ships lie close enough to throw grapnels and nobody is locked already. */
-export const canBoard = (battle: LiveBattle): boolean =>
-  !battle.grapple && battle.boardWait === 0 && distance(battle.us, battle.them) <= BOARD_RANGE
+export const canBoard = (battle: LiveBattle): boolean => boardTarget(battle) !== undefined
+
+/** The nearest foe ship still fighting that lies close enough to board. */
+export const boardTarget = (battle: LiveBattle): FoeIndex | undefined => {
+  const nearest = nearestFoe(battle)
+  if (nearest === undefined || !canGrapple(battle, foeShip(battle, nearest))) return undefined
+  return nearest
+}
+
+const canGrapple = (battle: LiveBattle, ship: Vessel): boolean =>
+  !battle.grapple && battle.boardWait === 0 && distance(battle.us, ship) <= BOARD_RANGE
 
 /** A captain who outnumbers us enough, by her kind's boldness, sends her boarders across. */
-export const foeBoards = (battle: LiveBattle): boolean => canBoard(battle) && outnumbers(battle)
+export const foeBoards = (battle: LiveBattle): boolean =>
+  canGrapple(battle, battle.them) && outnumbers(battle)
 
 /** Our ship is battered enough, and the foe's crew strong enough for her kind's boldness, to carry our deck. */
 const outnumbers = (battle: LiveBattle): boolean => {
@@ -657,19 +776,69 @@ const wound = (
   }
 }
 
+/** The lead ship's fate, once she is sunk or taken: that is what the battle comes to for the spoils. */
+const leadTaken = (battle: LiveBattle): BattleEnd | undefined =>
+  battle.leadOut === 'sunk' || battle.leadOut === 'captured' ? battle.leadOut : undefined
+
 /** How the battle stands after this moment, if it is over. */
 const endOf = (battle: LiveBattle): BattleEnd | undefined => {
-  const { us, them } = battle
-  if (them.hull <= 0) return 'sunk'
-  if (them.sailors <= 0) return 'captured'
+  const { us } = battle
+  const afloat = foesAfloat(battle)
+  const lead = leadTaken(battle)
+  if (afloat.length === 0) return lead ?? 'withdrew'
   if (us.hull <= 1 || us.sailors <= 0) return 'beaten'
-  if (distance(us, them) > PARTING_DISTANCE || battle.apartFor >= apartNeeded(battle))
-    return battle.ourAttack || isBroken(battle) ? 'withdrew' : 'escaped'
-  if (battle.time >= BATTLE_SECONDS) return 'withdrew'
+  const apart = separation(battle)
+  if (apart > PARTING_DISTANCE || battle.apartFor >= apartNeeded(battle)) {
+    const allBroken = afloat.every((index) => isBroken(asSeenBy(battle, index)))
+    return lead ?? (battle.ourAttack || allBroken ? 'withdrew' : 'escaped')
+  }
+  if (battle.time >= BATTLE_SECONDS) return lead ?? 'withdrew'
   return undefined
 }
 
-/** One moment of the battle: both helms, the guns, the balls in flight, and maybe the end. */
+/** Puts a foe ship back into the battle after she has moved, fired or been struck. */
+const withFoe = (
+  battle: LiveBattle,
+  index: FoeIndex,
+  change: { ship?: Vessel; owed?: number; out?: FoeOut },
+): LiveBattle => {
+  if (index === 0) {
+    return {
+      ...battle,
+      ...(change.ship && { them: change.ship }),
+      ...(change.owed !== undefined && { owed: { ...battle.owed, them: change.owed } }),
+      ...(change.out && { leadOut: change.out, leadOutAt: battle.time }),
+    }
+  }
+  return {
+    ...battle,
+    escorts: battle.escorts.map((escort, i) =>
+      i === index - 1
+        ? {
+            ...escort,
+            ...(change.ship && { ship: change.ship }),
+            ...(change.owed !== undefined && { owed: change.owed }),
+            ...(change.out && { out: change.out, outAt: battle.time }),
+          }
+        : escort,
+    ),
+  }
+}
+
+const owedBy = (battle: LiveBattle, index: FoeIndex): number =>
+  index === 0 ? battle.owed.them : (battle.escorts[index - 1]?.owed ?? 0)
+
+/** A foe ship that is sunk, taken or has run far off leaves the fight. */
+const outNow = (battle: LiveBattle, index: FoeIndex): FoeOut | undefined => {
+  const ship = foeShip(battle, index)
+  if (ship.hull <= 0) return 'sunk'
+  if (ship.sailors <= 0) return 'captured'
+  if (distance(battle.us, ship) > PARTING_DISTANCE && isRunning(asSeenBy(battle, index)))
+    return 'fled'
+  return undefined
+}
+
+/** One moment of the battle: every helm, the guns, the balls in flight, and maybe the end. */
 export const stepLive = (battle: LiveBattle, helm: Helm, dt: number): LiveBattle => {
   if (battle.end || dt <= 0) return battle
   const [next, rngState] = withRng(battle.rngState, (rng) => advance(battle, helm, dt, rng))
@@ -679,16 +848,26 @@ export const stepLive = (battle: LiveBattle, helm: Helm, dt: number): LiveBattle
 const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBattle => {
   const time = battle.time + dt
   const held = battle.grapple !== undefined
-  const theirHelm: Helm = held ? { rudder: 0 } : foeHelm(battle)
+  const grappled = battle.grapple?.with
+  const afloat = foesAfloat(battle)
+  // Each foe captain decides from the same moment; a ship out of the fight drifts with her sails furled.
+  const helms = foeShips(battle).map((_, index): Helm | undefined => {
+    if (!afloat.includes(index)) return undefined
+    return held && grappled === index ? { rudder: 0 } : foeHelm(asSeenBy(battle, index))
+  })
   let us = sail(battle.us, helm, battle.wind, dt, held, battle.repairing !== undefined)
-  let them = sail(battle.them, theirHelm, battle.wind, dt, held)
+  let next: LiveBattle = battle
+  foeShips(battle).forEach((ship, index) => {
+    const moved = sail(ship, helms[index] ?? { rudder: 0, sails: 0 }, battle.wind, dt, held && grappled === index)
+    next = withFoe(next, index, { ship: moved })
+  })
   const balls: Ball[] = []
   const flashes: Flash[] = battle.flashes.filter((flash) => time - flash.born < FLASH_SECONDS)
   let { chargesLeft, chargesUsed, lost, killed } = battle
   let grapple = battle.grapple
   let lastBoarding = battle.lastBoarding
   let boardWait = Math.max(0, battle.boardWait - dt)
-  let boardEnd: BattleEnd | undefined
+  let beaten = false
   let { repairing, repairs } = battle
 
   // The carpenters at work: a share of the hull and rigging mended over the patch-up.
@@ -708,54 +887,71 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     repairs += 1
   }
 
-  // Grapnels away: ours when the captain calls it, theirs when they outnumber us.
+  // Grapnels away: ours when the captain calls it, theirs when one of them outnumbers us.
   if (grapple) {
     const left = grapple.left - dt
     if (left > 0) grapple = { ...grapple, left }
     else {
-      const fought = melee({ ...battle, us, them }, grapple.by, grapple.surprised, rng)
+      const index = grapple.with
+      const fought = melee(
+        { ...asSeenBy(next, index), us },
+        grapple.by,
+        grapple.surprised,
+        rng,
+      )
       us = fought.us
-      them = fought.them
+      next = withFoe(next, index, {
+        ship: fought.them,
+        ...(fought.end === 'captured' && { out: 'captured' as const }),
+      })
       lost += fought.lost
       killed += fought.killed
-      boardEnd = fought.end
-      lastBoarding = { by: grapple.by, carried: fought.end !== undefined, at: time }
+      beaten = fought.end === 'beaten'
+      lastBoarding = { by: grapple.by, carried: fought.end !== undefined, at: time, with: index }
       grapple = undefined
       boardWait = BOARD_COOLDOWN
     }
-  } else if (helm.board && canBoard(battle)) {
-    const atTheGuns = them.reload.port > 0 || them.reload.starboard > 0
-    grapple = { by: 'us', left: GRAPPLE_SECONDS, surprised: atTheGuns }
-    repairing = undefined
-  } else if (foeBoards(battle)) {
-    const atTheGuns = us.reload.port > 0 || us.reload.starboard > 0 || repairing !== undefined
-    grapple = { by: 'them', left: GRAPPLE_SECONDS, surprised: atTheGuns }
-    repairing = undefined
+  } else {
+    const ours = helm.board ? boardTarget(battle) : undefined
+    const theirs = afloat.find((index) => foeBoards(asSeenBy(battle, index)))
+    if (ours !== undefined) {
+      const target = foeShip(next, ours)
+      const atTheGuns = target.reload.port > 0 || target.reload.starboard > 0
+      grapple = { by: 'us', left: GRAPPLE_SECONDS, surprised: atTheGuns, with: ours }
+      repairing = undefined
+    } else if (theirs !== undefined) {
+      const atTheGuns = us.reload.port > 0 || us.reload.starboard > 0 || repairing !== undefined
+      grapple = { by: 'them', left: GRAPPLE_SECONDS, surprised: atTheGuns, with: theirs }
+      repairing = undefined
+    }
   }
-  const gunsQuiet = grapple !== undefined
 
   const shot = helm.shot ?? battle.shot
   const ourDamage = BASE_BALL * battle.prowess.gunnery
-  if (helm.fire && !gunsQuiet && repairing === undefined && us.reload[helm.fire] === 0) {
+  if (helm.fire && grapple === undefined && repairing === undefined && us.reload[helm.fire] === 0) {
     const guns = Math.min(gunsOn(us.cannons, helm.fire), Math.max(0, chargesLeft))
     if (guns > 0) {
-      balls.push(...broadside(us, helm.fire, them, guns, ourDamage, 'us', shot, rng))
+      const target = targetOf({ ...next, us }, helm.fire, shot)
+      balls.push(...broadside(us, helm.fire, target, guns, ourDamage, 'us', shot, rng))
       chargesLeft -= guns
       chargesUsed += guns
       us = { ...us, reload: { ...us.reload, [helm.fire]: reloadTime(us) } }
       flashes.push(...smokeOf(us, helm.fire, time))
     }
   }
-  if (theirHelm.fire && !gunsQuiet) {
+  // Every foe still fighting fires when her helm says so; only the ship locked alongside us is silent.
+  for (const index of afloat) {
+    const theirHelm = helms[index]
+    if (!theirHelm?.fire || grapple?.with === index) continue
     const side = theirHelm.fire
     const theirShot = theirHelm.shot ?? 'round'
-    const guns = gunsOn(them.cannons, side)
-    balls.push(...broadside(them, side, us, guns, BASE_BALL, 'them', theirShot, rng))
-    them = { ...them, reload: { ...them.reload, [side]: reloadTime(them) } }
-    flashes.push(...smokeOf(them, side, time))
+    const ship = foeShip(next, index)
+    balls.push(...broadside(ship, side, us, gunsOn(ship.cannons, side), BASE_BALL, 'them', theirShot, rng))
+    next = withFoe(next, index, { ship: { ...ship, reload: { ...ship.reload, [side]: reloadTime(ship) } } })
+    flashes.push(...smokeOf(ship, side, time))
   }
 
-  const owed = { ...battle.owed }
+  let owedUs = battle.owed.us
   const flying: Ball[] = []
   for (const ball of [...battle.balls, ...balls]) {
     if (ball.wait > 0) {
@@ -765,20 +961,21 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     const x = ball.x + ball.vx * dt
     const y = ball.y + ball.vy * dt
     const left = ball.left - Math.hypot(ball.vx, ball.vy) * dt
-    const target = ball.by === 'us' ? them : us
-    if (strikes(target, x, y)) {
-      flashes.push({ kind: 'hit', x, y, born: time, shot: ball.shot })
-      if (ball.by === 'us') {
-        const hit = wound(them, ball, owed.them, 0)
-        them = hit.ship
+    if (ball.by === 'us') {
+      const struck = afloat.find((index) => strikes(foeShip(next, index), x, y))
+      if (struck !== undefined) {
+        flashes.push({ kind: 'hit', x, y, born: time, shot: ball.shot })
+        const hit = wound(foeShip(next, struck), ball, owedBy(next, struck), 0)
+        next = withFoe(next, struck, { ship: hit.ship, owed: hit.owed })
         killed += hit.killed
-        owed.them = hit.owed
-      } else {
-        const hit = wound(us, ball, owed.us, 1)
-        us = hit.ship
-        lost += hit.killed
-        owed.us = hit.owed
+        continue
       }
+    } else if (strikes(us, x, y)) {
+      flashes.push({ kind: 'hit', x, y, born: time, shot: ball.shot })
+      const hit = wound(us, ball, owedUs, 1)
+      us = hit.ship
+      lost += hit.killed
+      owedUs = hit.owed
       continue
     }
     if (left <= 0) {
@@ -788,28 +985,36 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     flying.push({ ...ball, x, y, left })
   }
 
-  const next: LiveBattle = {
-    ...battle,
+  next = {
+    ...next,
     time,
     us,
-    them,
     balls: flying,
     flashes,
     shot,
-    theirShot: theirHelm.shot ?? battle.theirShot,
+    theirShot: helms[0]?.shot ?? battle.theirShot,
     chargesLeft,
     chargesUsed,
     lost,
     killed,
-    owed,
+    owed: { ...next.owed, us: owedUs },
     boardWait,
     repairs,
     grapple,
     repairing,
     ...(lastBoarding && { lastBoarding }),
-    apartFor: distance(us, them) > APART_DISTANCE ? battle.apartFor + dt : 0,
   }
-  const end = boardEnd ?? endOf(next)
+  for (const index of foesAfloat(next)) {
+    const out = outNow(next, index)
+    if (out) next = withFoe(next, index, { out })
+  }
+  // A grapple with a ship that has left the fight comes to nothing.
+  if (next.grapple && outOf(next, next.grapple.with)) next = { ...next, grapple: undefined }
+  next = {
+    ...next,
+    apartFor: separation(next) > APART_DISTANCE ? battle.apartFor + dt : 0,
+  }
+  const end = beaten ? 'beaten' : endOf(next)
   return end ? { ...next, end } : next
 }
 
@@ -824,5 +1029,8 @@ const smokeOf = (ship: Vessel, side: Broadside, time: number): Flash[] => {
   }))
 }
 
-/** Distance between the two ships, for the scene's camera and the HUD. */
-export const separation = (battle: LiveBattle): number => distance(battle.us, battle.them)
+/** Distance to the nearest foe still fighting (or to the lead, once none is), for the scene's camera and the HUD. */
+export const separation = (battle: LiveBattle): number => {
+  const nearest = nearestFoe(battle)
+  return distance(battle.us, foeShip(battle, nearest ?? 0))
+}

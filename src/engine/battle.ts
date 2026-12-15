@@ -50,7 +50,14 @@ import {
   type PirateId,
   type Range,
 } from '../data/battle.ts'
-import { MAX_CARGO_KINDS, NPCS, type NpcId, type NpcKind, type NpcSpec } from '../data/fleet.ts'
+import {
+  MAX_CARGO_KINDS,
+  NPCS,
+  type Escort,
+  type NpcId,
+  type NpcKind,
+  type NpcSpec,
+} from '../data/fleet.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
@@ -180,7 +187,14 @@ export type Encounter = {
   spoils?: Spoils
   /** Set when a Spanish warship stops her to search for smuggled goods, not to fight. */
   inspection?: true
+  /** Ships sailing with the foe, who join the fight beside her. */
+  escorts?: readonly Escort[]
+  /** Set when the battle is over: how each escort came out of it, in order. */
+  escortFates?: readonly EscortFate[]
 }
+
+/** How an escort came out of the battle. */
+export type EscortFate = 'sunk' | 'captured' | 'fled' | 'afloat'
 
 export const isPirate = (id: NpcId): id is PirateId => (PIRATE_IDS as readonly NpcId[]).includes(id)
 
