@@ -41,6 +41,8 @@ export const HUNT_BOUNTY = {
   'maltese-corsair': { min: 3500, max: 4500 },
   'malice-scourge': { min: 3000, max: 4000 },
   roebuck: { min: 2000, max: 2600 },
+  'la-sirene': { min: 2200, max: 2800 },
+  dragon: { min: 3200, max: 4200 },
 } as const satisfies Record<PirateId, { min: number; max: number }>
 
 /** Days a pirate hunt allows. */

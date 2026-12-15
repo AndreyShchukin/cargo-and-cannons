@@ -7,7 +7,7 @@ import { chargesOf } from '../../engine/supplies.ts'
 import { WANTED_DAYS } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
 import { RATIONS_PER_BARREL } from '../../data/supplies.ts'
-import { tributeFor, type GameState, type LiveOutcome } from '../../state/game.ts'
+import { contrabandAboard, tributeFor, type GameState, type LiveOutcome } from '../../state/game.ts'
 import { formatAmount, formatDucats } from '../format.ts'
 import { Coin } from '../GoodIcon.tsx'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
@@ -119,16 +119,22 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   const chance = fleeChance(encounter.foe, game.shipSpeed, game.crew, prowessOf(game.career))
   const due = tributeFor(game)
   const crew = 'crew' in spec ? spec.crew : FOE_WORDS[spec.kind].they.toLowerCase()
+  const inspection = encounter.inspection === true
+  const smuggledNames = contrabandAboard(game)
+    .map((goodId) => GOODS[goodId].name.toLowerCase())
+    .join(', ')
   return (
     <>
       <header className="text-center">
         <h2 id="encounter-title" className="text-2xl font-bold text-stone-900">
-          {isNavy ? 'Військовий корабель!' : 'Пірати!'}
+          {inspection ? 'Огляд вантажу!' : isNavy ? 'Військовий корабель!' : 'Пірати!'}
         </h2>
         <p className="text-stone-700 italic">
-          {isNavy
-            ? `Тебе розшукують за напад на мирні кораблі: ${crew} наказують спустити вітрила. Це ${spec.name}.`
-            : `Чорний прапор на обрії: ${crew} наздоганяють тебе. Це ${spec.name}.`}
+          {inspection
+            ? `${capitalized(spec.name)} (${crew}) наказує спустити вітрила: у твоєму трюмі контрабанда (${smuggledNames}).`
+            : isNavy
+              ? `Тебе розшукують за напад на мирні кораблі: ${crew} наказують спустити вітрила. Це ${spec.name}.`
+              : `Чорний прапор на обрії: ${crew} наздоганяють тебе. Це ${spec.name}.`}
         </p>
       </header>
       <BattleScene ours={ourShip(game)} theirs={theirShip(undefined, encounter.foe)} range="near" />
@@ -154,12 +160,20 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
             onClick={actions.payOff}
             className={`${INK_BUTTON} inline-flex items-center justify-center gap-1 py-2! whitespace-nowrap`}
           >
-            {isNavy ? 'Штраф' : 'Відкупитися'} <Coin className="h-4 w-4" />
-            {formatAmount(due)}
+            {inspection ? (
+              'Віддати товар'
+            ) : (
+              <>
+                {isNavy ? 'Штраф' : 'Відкупитися'} <Coin className="h-4 w-4" />
+                {formatAmount(due)}
+              </>
+            )}
           </button>
         </div>
         <p className="text-center text-xs text-stone-500">
-          {isNavy
+          {inspection
+            ? 'Варта забере весь куплений у контрабандистів товар. Якщо відкриєш вогонь, тебе оголосять у розшук.'
+            : isNavy
             ? 'Сплатиш штраф, і військові перестануть на тебе полювати.'
             : due > game.player.gold
               ? 'Золота не вистачить: решту пірати візьмуть товаром.'

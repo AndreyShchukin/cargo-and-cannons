@@ -122,6 +122,7 @@ import {
   type BankOutcome,
   type BankHereError,
   tributeFor,
+  contrabandAboard,
 } from '../state/game.ts'
 import {
   armConvoyHere,
@@ -1339,6 +1340,13 @@ export const useGame = (initial: GameState) => {
       )
     },
     payOff: () => {
+      if (game.encounter?.inspection) {
+        const seized = contrabandAboard(game)
+          .map((goodId) => GOODS[goodId].name.toLowerCase())
+          .join(', ')
+        applyEncounter(payOffEncounter(game), `Варта забрала контрабанду: ${seized}.`, 'Конфіскація')
+        return
+      }
       const due = tributeFor(game)
       const paid =
         due > game.player.gold

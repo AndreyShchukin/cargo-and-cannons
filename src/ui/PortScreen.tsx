@@ -492,7 +492,7 @@ const LicenceNote = ({
   const text = {
     friend: 'Іспанська колонія. Ти друг Іспанії, тож торгуєш вільно.',
     licence: `Іспанська колонія. Ліцензія губернатора чинна до дня ${game.licenceUntil ?? 0}.`,
-    smuggling: `Іспанська колонія: чужинцям торгувати заборонено. Без ліцензії угоди йдуть через контрабандистів: купуєш на ${Math.round(SMUGGLER_CUT * 100)}% дорожче, продаєш на ${Math.round(SMUGGLER_CUT * 100)}% дешевше, а кожна угода псує стосунки з Іспанією.`,
+    smuggling: `Іспанська колонія: чужинцям торгувати заборонено. Без ліцензії угоди йдуть через контрабандистів: купуєш на ${Math.round(SMUGGLER_CUT * 100)}% дорожче, продаєш на ${Math.round(SMUGGLER_CUT * 100)}% дешевше, кожна угода псує стосунки з Іспанією, а куплене іспанська варта може відібрати в морі.`,
   }[right]
   return (
     <div className="flex flex-wrap items-center gap-3 rounded border border-amber-900/30 bg-[#fbf3dd] px-3 py-2 font-sans text-sm text-stone-800">

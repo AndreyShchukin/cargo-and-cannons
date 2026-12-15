@@ -26,6 +26,7 @@ export const SHIP_SCALE = {
   flyboat: 0.9,
   pinnace: 0.92,
   fluyt: 1,
+  galizabra: 0.93,
   xebec: 0.95,
   hulk: 1.02,
   frigate: 1,

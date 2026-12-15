@@ -61,7 +61,11 @@ describe('ships of the Atlantic', () => {
     }
     for (let seed = 1; seed <= 20; seed++) {
       const fleet = createFleet(createRng(seed))
-      for (const ship of fleet.filter((each) => NPCS[each.id].kind !== 'trader'))
+      const cruisers = fleet.filter((each) => {
+        const spec: NpcSpec = NPCS[each.id]
+        return spec.kind !== 'trader' && spec.schedule === undefined
+      })
+      for (const ship of cruisers)
         expect(atSea(ship.at)).toBe(true)
     }
   }, 60_000)

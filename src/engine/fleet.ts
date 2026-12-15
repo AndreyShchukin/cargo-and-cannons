@@ -7,10 +7,13 @@ import {
   PART_LOAD_MIN,
   REPLACEMENT_DAYS,
   TRADER_REST_DAYS,
+  YEAR_DAYS,
   type NpcId,
   type NpcSpec,
+  type ScheduledLeg,
   type Station,
 } from '../data/fleet.ts'
+import type { GoodId } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
 import type { RegionId } from '../data/regions.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
@@ -50,6 +53,8 @@ export type NpcShip = {
   gone?: true
   /** A merchant's cargo as a share of her hold, 0 empty to 1 full; set as she leaves port. */
   load?: number
+  /** The one good she carries this voyage, when her timetable says so: the silver fleet's silver. */
+  freight?: GoodId
 }
 
 /** Whom a ship is hunting: the player, or (for a warship) a pirate. */
@@ -95,6 +100,65 @@ export const traderPorts = (id: NpcId): readonly PortId[] => {
     ? (spec.waters ?? ['europe'])
     : ['europe']
   return OPEN_PORT_IDS.filter((port) => waters.includes(PORTS[port].region))
+}
+
+/**
+ * The sailing a timetabled ship is on today: the last one whose day of the
+ * year has come, or last year's last one before the first comes round.
+ */
+export const legDue = (schedule: readonly ScheduledLeg[], day: number): ScheduledLeg => {
+  const today = ((day % YEAR_DAYS) + YEAR_DAYS) % YEAR_DAYS
+  const legs = [...schedule].sort((a, b) => a.sailsOn - b.sailsOn)
+  const leg = legs.filter(({ sailsOn }) => sailsOn <= today).at(-1) ?? legs.at(-1)
+  if (!leg) throw new Error('A timetable with no sailings')
+  return leg
+}
+
+/** Days until a timetable's next sailing, 0 on the day itself. */
+export const daysToSailing = (
+  schedule: readonly ScheduledLeg[],
+  day: number,
+): { leg: ScheduledLeg; days: number } => {
+  const today = ((day % YEAR_DAYS) + YEAR_DAYS) % YEAR_DAYS
+  const waits = schedule.map((leg) => ({ leg, days: (leg.sailsOn - today + YEAR_DAYS) % YEAR_DAYS }))
+  const next = waits.sort((a, b) => a.days - b.days)[0]
+  if (!next) throw new Error('A timetable with no sailings')
+  return next
+}
+
+/**
+ * A timetabled ship's day: she lies in the port her last sailing took her to,
+ * and on the day of the next one sets out, laden with its cargo if it has one.
+ */
+const scheduledDay = (
+  ship: NpcShip,
+  spec: NpcSpec,
+  schedule: readonly ScheduledLeg[],
+  rng: Rng,
+  day: number,
+): NpcShip => {
+  if (isUnderWay(ship.course)) {
+    const course = sailCourse(ship.course, spec.speed)
+    const at = courseFix(course).at
+    if (!isCourseDone(course)) return { ...ship, course, at }
+    const { course: _arrived, freight: _unloaded, load: _landed, ...rest } = ship
+    return { ...rest, at, restDays: 0 }
+  }
+  const leg = legDue(schedule, day)
+  if (ship.port === leg.to) return ship
+  const path = findSeaPath(ship.at, PORT_POSITIONS[leg.to])
+  if (!path) return ship
+  const course = sailCourse(startCourse(path), spec.speed)
+  const { freight: _old, load: _oldLoad, ...rest } = ship
+  return {
+    ...rest,
+    course,
+    at: courseFix(course).at,
+    port: leg.to,
+    restDays: 0,
+    ...(spec.kind === 'trader' && { load: leg.cargo ? 1 : rollLoad(rng) }),
+    ...(leg.cargo && { freight: leg.cargo }),
+  }
 }
 
 /** Where a ship chooses to go next: another port, or another spot on her station. */
@@ -143,7 +207,7 @@ export const afloat = (fleet: Fleet): Fleet => fleet.filter((ship) => !isGone(sh
 
 /** She is sunk or taken: off the sea until a new ship of hers is fitted out. */
 export const sinkShip = (ship: NpcShip, rng: Rng): NpcShip => {
-  const { course: _sunk, chase: _over, load: _lost, port: _none, ...rest } = ship
+  const { course: _sunk, chase: _over, load: _lost, port: _none, freight: _gone, ...rest } = ship
   const days = REPLACEMENT_DAYS[NPCS[ship.id].kind]
   return { ...rest, gone: true, restDays: randomInt(rng, days.min, days.max) }
 }
@@ -160,17 +224,21 @@ const replacement = (ship: NpcShip, rng: Rng): NpcShip => {
   return { id: ship.id, at, restDays: 1 }
 }
 
-/** True while a merchant lies in harbour, out of sight on the map. */
+/** True while a ship lies in harbour, out of sight on the map: a merchant, or a fleet between sailings. */
 export const isInPort = (ship: NpcShip): boolean =>
-  ship.course === undefined && ship.port !== undefined && NPCS[ship.id].kind === 'trader'
+  ship.course === undefined && ship.port !== undefined
 
 /**
  * The world's ships on the first day, already about their business:
  * merchants partway between ports, cruisers somewhere on their stations.
  */
-export const createFleet = (rng: Rng): Fleet =>
+export const createFleet = (rng: Rng, day = 0): Fleet =>
   NPC_IDS.map((id): NpcShip => {
     const spec: NpcSpec = NPCS[id]
+    if (spec.schedule) {
+      const port = legDue(spec.schedule, day).to
+      return { id, at: PORT_POSITIONS[port], port, restDays: 0 }
+    }
     if (spec.kind === 'trader') {
       const ship: NpcShip = {
         id,
@@ -195,7 +263,7 @@ const isUnderWay = (course: Course | undefined): course is Course =>
  * keeps her finished course while she drifts, so she still faces the way she
  * came instead of swinging round; a hunter never rests, her prey sets her course.
  */
-const shipDay = (ship: NpcShip, rng: Rng): NpcShip => {
+const shipDay = (ship: NpcShip, rng: Rng, day: number): NpcShip => {
   const spec: NpcSpec = NPCS[ship.id]
   if (ship.gone) return ship.restDays > 1 ? { ...ship, restDays: ship.restDays - 1 } : replacement(ship, rng)
   if (ship.chase) {
@@ -203,6 +271,7 @@ const shipDay = (ship: NpcShip, rng: Rng): NpcShip => {
     const course = sailCourse(ship.course, spec.speed)
     return { ...ship, course, at: courseFix(course).at }
   }
+  if (spec.schedule) return scheduledDay(ship, spec, spec.schedule, rng, day)
   if (ship.restDays > 0) return { ...ship, restDays: ship.restDays - 1 }
   const leg = isUnderWay(ship.course) ? { course: ship.course } : nextLeg(spec, ship, rng)
   if (!leg) return { ...ship, restDays: 1 }
@@ -215,9 +284,9 @@ const shipDay = (ship: NpcShip, rng: Rng): NpcShip => {
   return { ...rest, at, restDays }
 }
 
-/** A day passes for every other ship on the map. */
-export const advanceFleet = (fleet: Fleet, rng: Rng): Fleet =>
-  fleet.map((ship) => shipDay(ship, rng))
+/** A day passes for every other ship on the map; `day` is the new day, for the fleets' timetables. */
+export const advanceFleet = (fleet: Fleet, rng: Rng, day = 0): Fleet =>
+  fleet.map((ship) => shipDay(ship, rng, day))
 
 /** Miles a ship sails each day. */
 export const npcSpeed = (ship: NpcShip): number => NPCS[ship.id].speed
@@ -253,6 +322,12 @@ export const headFor = (ship: NpcShip, to: GeoPoint): NpcShip => {
 /** The hunt is over: she turns for a fresh spot on her station. */
 export const giveUpChase = (ship: NpcShip, rng: Rng): NpcShip => {
   const { chase: _over, course: _dropped, ...rest } = ship
-  const leg = nextLeg(NPCS[ship.id], rest, rng)
+  const spec: NpcSpec = NPCS[ship.id]
+  if (spec.schedule) {
+    // A fleet ship turns back to her timetable: tomorrow she sets her course for its port.
+    const { port: _bound, ...free } = rest
+    return { ...free, restDays: 0 }
+  }
+  const leg = nextLeg(spec, rest, rng)
   return leg ? { ...rest, ...leg, restDays: 0 } : { ...rest, restDays: 0 }
 }

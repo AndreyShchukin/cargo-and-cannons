@@ -1,5 +1,5 @@
 import { convoySpeed, convoysOf, type Convoys } from '../../engine/convoys.ts'
-import { NPCS, type NpcId, type NpcKind } from '../../data/fleet.ts'
+import { NPCS, type NpcId, type NpcKind, type NpcSpec } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { isOutOfSight, sailedBy, type Fleet, type NpcShip } from '../../engine/fleet.ts'
 import { fixAlong } from '../../engine/voyage.ts'
@@ -19,6 +19,11 @@ export type NpcSighting = {
   heading: number
 }
 
+const astern = (id: NpcId): number => {
+  const spec: NpcSpec = NPCS[id]
+  return spec.astern ?? 0
+}
+
 /** A ship lying still faces west, like ships in harbour. */
 const RESTING_HEADING = 270
 
@@ -29,7 +34,8 @@ const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
   const { course } = ship
   if (!course) return { id, kind, type, at: project(ship.at), heading: RESTING_HEADING }
   // A ship resting today stays put, even with a course still ahead of her.
-  const sailed = sailedBy(ship, dayFraction)
+  // A fleet sails in line: each ship her own few miles astern of the leader.
+  const sailed = Math.max(0, sailedBy(ship, dayFraction) - (astern(id)))
   const here = project(fixAlong(course.path, sailed).at)
   // Looking back along the course keeps a ship that has stopped facing the way she came.
   const behind = project(fixAlong(course.path, Math.max(0, sailed - 2)).at)
