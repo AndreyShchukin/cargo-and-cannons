@@ -222,6 +222,48 @@ const DRAWINGS = {
       <path d="M18 40 H26 M29 38 H37" fill="none" stroke="#c48a52" strokeWidth="0.8" />
     </>
   ),
+  // A folded bolt of printed cotton.
+  calico: (
+    <>
+      <path d="M6 30 L24 22 L42 30 L24 38 Z" fill="#e8dcc0" />
+      <path d="M6 30 V36 L24 44 V38 Z" fill="#d6c6a0" />
+      <path d="M42 30 V36 L24 44 V38 Z" fill="#c9b78e" />
+      <circle cx="18" cy="29" r="1.6" fill="#8e2a2a" stroke="none" />
+      <circle cx="26" cy="27" r="1.6" fill="#344529" stroke="none" />
+      <circle cx="30" cy="32" r="1.6" fill="#8e2a2a" stroke="none" />
+      <circle cx="22" cy="33" r="1.6" fill="#344529" stroke="none" />
+      <path d="M6 30 L24 14 L42 30" fill="none" strokeWidth="0.8" opacity="0.4" />
+    </>
+  ),
+  // Dark blue dye cakes.
+  indigo: (
+    <>
+      <rect x="7" y="24" width="15" height="13" rx="1.5" fill="#2f3f5e" />
+      <rect x="25" y="20" width="15" height="13" rx="1.5" fill="#3b4d70" />
+      <rect x="16" y="32" width="15" height="11" rx="1.5" fill="#26344e" />
+      <path d="M10 28 H18 M28 24 H36 M19 36 H27" fill="none" stroke="#7a8db0" strokeWidth="0.9" />
+    </>
+  ),
+  // A sack of roasted beans.
+  coffee: (
+    <>
+      <path d="M12 16 Q10 30 12 42 H36 Q38 30 36 16 Z" fill="#c9a877" />
+      <path d="M12 16 Q24 10 36 16 Q24 22 12 16 Z" fill="#5a3418" />
+      <ellipse cx="20" cy="15" rx="2.6" ry="1.8" fill="#3e2210" stroke="none" />
+      <ellipse cx="27" cy="16" rx="2.6" ry="1.8" fill="#3e2210" stroke="none" />
+      <path d="M17 26 H31 M17 31 H31" fill="none" strokeWidth="0.8" opacity="0.6" />
+    </>
+  ),
+  // Cinnamon quills and a clove.
+  fineSpices: (
+    <>
+      <path d="M8 36 L30 10 L35 14 L13 40 Z" fill="#9a5a2a" />
+      <path d="M14 40 L36 16 L40 20 L18 44 Z" fill="#b06c34" />
+      <path d="M11 37 L32 12 M16 41 L38 18" fill="none" stroke="#e0a868" strokeWidth="0.8" />
+      <circle cx="36" cy="36" r="3" fill="#4a2a14" />
+      <path d="M36 39 V45" fill="none" stroke="#4a2a14" strokeWidth="1.6" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

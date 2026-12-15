@@ -86,9 +86,9 @@ describe('shortages', () => {
     const found = PORT_IDS.flatMap((portId) =>
       Array.from({ length: 365 }, (_, day) => shortageOn(portId, day + 1)).filter(Boolean),
     )
-    // about one per town every four months: 14 towns × 3 a year
-    expect(found.length).toBeGreaterThan(20)
-    expect(found.length).toBeLessThan(80)
+    // about one per town every four months: 3 a year in each town
+    expect(found.length).toBeGreaterThan(PORT_IDS.length * 1.5)
+    expect(found.length).toBeLessThan(PORT_IDS.length * 6)
     const first = PORT_IDS.flatMap((portId) => {
       const day = Array.from({ length: 365 }, (_, d) => d + 1).find((d) => shortageOn(portId, d))
       return day ? [{ portId, day, shortage: shortageOn(portId, day) }] : []

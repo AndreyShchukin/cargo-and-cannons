@@ -28,4 +28,11 @@ export const PORT_POSITIONS = {
   cartagena: { lat: 10.42, lon: -75.55 },
   salvador: { lat: -12.97, lon: -38.51 },
   recife: { lat: -8.05, lon: -34.88 },
+  mozambique: { lat: -15.03, lon: 40.73 },
+  mocha: { lat: 13.32, lon: 43.25 },
+  hormuz: { lat: 27.07, lon: 56.46 },
+  surat: { lat: 21.1, lon: 72.7 },
+  goa: { lat: 15.49, lon: 73.82 },
+  cochin: { lat: 9.96, lon: 76.24 },
+  colombo: { lat: 6.94, lon: 79.84 },
 } as const satisfies Record<PortId, GeoPoint>

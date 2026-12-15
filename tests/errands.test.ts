@@ -95,7 +95,7 @@ describe('errands', () => {
     }
     expect(HUNT_BOUNTY.dunkirker.min).toBeGreaterThan(HUNT_BOUNTY['sale-rover'].max)
     // The first sea-path searches between ports are slow on the build server.
-  }, 15_000)
+  }, 60_000)
 
   it('offers one fixed errand a day, richer for a friend', () => {
     const offers = PORT_IDS.flatMap((port) => [1, 2, 3, 4, 5].map((day) => errandIn(port, day)))

@@ -1,4 +1,4 @@
-import { GOOD_IDS, GOODS, type GoodId } from './goods.ts'
+import { GOOD_IDS, GOODS, type Good, type GoodId } from './goods.ts'
 import { farPrice, farStock, regionHops, type RegionId } from './regions.ts'
 
 export const PORT_IDS = [
@@ -25,6 +25,13 @@ export const PORT_IDS = [
   'cartagena',
   'salvador',
   'recife',
+  'mozambique',
+  'mocha',
+  'hormuz',
+  'surat',
+  'goa',
+  'cochin',
+  'colombo',
 ] as const
 
 export type PortId = (typeof PORT_IDS)[number]
@@ -47,7 +54,7 @@ export const PORTS = {
     name: 'Лісабон',
     region: 'europe',
     produces: ['wine'],
-    consumes: ['spices', 'sugar', 'fish', 'ivory'],
+    consumes: ['spices', 'sugar', 'fish', 'ivory', 'fineSpices'],
   },
   antwerp: {
     id: 'antwerp',
@@ -86,7 +93,7 @@ export const PORTS = {
     // Red Sea pepper and the sugar cane of the Nile delta; no timber, and the
     // pashas' households wore Muscovy sable brought round through Istanbul.
     produces: ['spices', 'sugar'],
-    consumes: ['wood', 'cloth', 'furs'],
+    consumes: ['wood', 'cloth', 'furs', 'coffee'],
   },
   // Herring and Leiden cloth; the Baltic grain and Biscay salt come in.
   amsterdam: {
@@ -94,14 +101,14 @@ export const PORTS = {
     name: 'Амстердам',
     region: 'europe',
     produces: ['fish', 'cloth'],
-    consumes: ['grain', 'salt', 'wood', 'tobacco'],
+    consumes: ['grain', 'salt', 'wood', 'tobacco', 'indigo', 'fineSpices'],
   },
   london: {
     id: 'london',
     name: 'Лондон',
     region: 'europe',
     produces: ['cloth'],
-    consumes: ['wine', 'sugar', 'furs', 'tobacco', 'cochineal'],
+    consumes: ['wine', 'sugar', 'furs', 'tobacco', 'cochineal', 'indigo', 'calico'],
   },
   // The Indies fleet's harbour, with the salt pans of Cádiz Bay nearby.
   seville: {
@@ -116,7 +123,7 @@ export const PORTS = {
     name: 'Венеція',
     region: 'europe',
     produces: ['salt', 'cloth'],
-    consumes: ['grain', 'furs', 'fish', 'cochineal'],
+    consumes: ['grain', 'furs', 'fish', 'cochineal', 'indigo', 'coffee', 'fineSpices'],
   },
   marseille: {
     id: 'marseille',
@@ -147,7 +154,7 @@ export const PORTS = {
     name: 'Стамбул',
     region: 'europe',
     produces: ['furs'],
-    consumes: ['grain', 'wood', 'sugar', 'tobacco'],
+    consumes: ['grain', 'wood', 'sugar', 'tobacco', 'coffee'],
   },
   // Terceira in the Azores: where the treasure fleets and the India carracks
   // took on water and bread on the way home.
@@ -172,7 +179,7 @@ export const PORTS = {
     name: 'Ельміна',
     region: 'atlantic',
     produces: ['ivory'],
-    consumes: ['cloth', 'brandy'],
+    consumes: ['cloth', 'brandy', 'calico'],
   },
   // Muscovy's one sea gate since 1584, on the White Sea: sable and timber
   // for English and Dutch cloth, wine and salt. Its goods are European ones.
@@ -224,6 +231,62 @@ export const PORTS = {
     produces: ['sugar'],
     consumes: ['grain', 'cloth', 'salt'],
   },
+  // Ilha de Moçambique: the Carreira's stop for water, food and the coast's ivory.
+  mozambique: {
+    id: 'mozambique',
+    name: 'Мозамбік',
+    region: 'indian',
+    produces: ['ivory'],
+    consumes: ['calico', 'wine', 'grain'],
+  },
+  // Yemen's port under the Ottomans: the only coffee in the world came through it.
+  mocha: {
+    id: 'mocha',
+    name: 'Мокка',
+    region: 'indian',
+    produces: ['coffee'],
+    consumes: ['calico', 'spices'],
+  },
+  // The Portuguese island fortress at the mouth of the Gulf: salt, pearls and Persia's trade.
+  hormuz: {
+    id: 'hormuz',
+    name: 'Ормуз',
+    region: 'indian',
+    produces: ['salt'],
+    consumes: ['spices', 'cloth', 'silver'],
+  },
+  // The Mughals' great port: Gujarat's calico and indigo for silver from everywhere.
+  surat: {
+    id: 'surat',
+    name: 'Сурат',
+    region: 'indian',
+    produces: ['calico', 'indigo'],
+    consumes: ['silver', 'ivory', 'cloth'],
+  },
+  // Golden Goa, capital of Portuguese India: pepper out, silver, wine and ivory in.
+  goa: {
+    id: 'goa',
+    name: 'Гоа',
+    region: 'indian',
+    produces: ['spices'],
+    consumes: ['silver', 'wine', 'ivory'],
+  },
+  // On the Malabar coast, where pepper was cheapest of all.
+  cochin: {
+    id: 'cochin',
+    name: 'Кочин',
+    region: 'indian',
+    produces: ['spices', 'fineSpices'],
+    consumes: ['silver', 'calico'],
+  },
+  // The Portuguese fort on Ceylon, by the cinnamon gardens.
+  colombo: {
+    id: 'colombo',
+    name: 'Коломбо',
+    region: 'indian',
+    produces: ['fineSpices'],
+    consumes: ['calico', 'grain'],
+  },
 } as const satisfies Record<PortId, Port>
 
 /**
@@ -242,6 +305,9 @@ export const BIG_MARKETS: readonly PortId[] = [
   // The treasure fleets loaded and unloaded whole at Havana and at the Veracruz fair.
   'havana',
   'veracruz',
+  // Goa and Surat were the Indian Ocean's great marts: a carrack unloaded there whole.
+  'goa',
+  'surat',
 ]
 
 /** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
@@ -262,9 +328,13 @@ export const goodRole = (portId: PortId, goodId: GoodId): GoodRole => {
   return 'neutral'
 }
 
-/** Hops from the good's home region to the port's (0 = at home). */
-export const hopsFromHome = (portId: PortId, goodId: GoodId): number =>
-  regionHops(GOODS[goodId].home, PORTS[portId].region)
+/** Hops from the good's nearest home region to the port's (0 = at home). */
+export const hopsFromHome = (portId: PortId, goodId: GoodId): number => {
+  const good: Good = GOODS[goodId]
+  const { home, grownIn = [] } = good
+  const region = PORTS[portId].region
+  return Math.min(regionHops(home, region), ...grownIn.map((other) => regionHops(other, region)))
+}
 
 /** How a port prices one good: its market depth and the markup for a good far from home. */
 export type Pricing = { depth: number; markup: number }
@@ -332,6 +402,13 @@ export const PORT_FROM = {
   cartagena: 'з Картахени',
   salvador: 'з Сальвадора',
   recife: 'з Ресіфі',
+  mozambique: 'з Мозамбіку',
+  mocha: 'з Мокки',
+  hormuz: 'з Ормуза',
+  surat: 'із Сурата',
+  goa: 'з Гоа',
+  cochin: 'з Кочина',
+  colombo: 'з Коломбо',
 } as const satisfies Record<PortId, string>
 
 /** «до Генуї»: where travellers are bound. */

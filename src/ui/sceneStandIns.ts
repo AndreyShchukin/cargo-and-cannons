@@ -2,10 +2,18 @@ import type { PortId } from '../data/ports.ts'
 
 /**
  * Ports still waiting for their own painted harbour and tavern borrow a
- * look-alike's pictures: Arkhangelsk, shut by the plague, takes Bergen's.
+ * look-alike's pictures: Arkhangelsk, shut by the plague, takes Bergen's;
+ * Indian Ocean ports borrow Elmina's, Alexandria's, Istanbul's or Lisbon's.
  */
 const STAND_INS = {
   arkhangelsk: 'bergen',
+  mozambique: 'elmina',
+  mocha: 'alexandria',
+  hormuz: 'alexandria',
+  surat: 'istanbul',
+  goa: 'lisbon',
+  cochin: 'elmina',
+  colombo: 'elmina',
 } as const satisfies Partial<Record<PortId, PortId>>
 
 type StandInPort = keyof typeof STAND_INS

@@ -33,6 +33,13 @@ export const HOUSE_PRICES = {
   cartagena: 1200,
   salvador: 1200,
   recife: 1000,
+  mozambique: 600,
+  mocha: 800,
+  hormuz: 1000,
+  surat: 1400,
+  goa: 1600,
+  cochin: 1000,
+  colombo: 1000,
 } as const satisfies Record<PortId, number>
 
 /** Days of rent that pay a house back. */
@@ -74,6 +81,13 @@ export const MANORS = {
   cartagena: { name: 'Гасієнда', good: 'cocoa' },
   salvador: { name: 'Цукровий млин', good: 'sugar' },
   recife: { name: 'Цукровий млин', good: 'sugar' },
+  mozambique: { name: 'Факторія', good: 'ivory' },
+  mocha: { name: 'Кавовий сад', good: 'coffee' },
+  hormuz: { name: 'Соляний промисел', good: 'salt' },
+  surat: { name: 'Індигова плантація', good: 'indigo' },
+  goa: { name: 'Перцевий сад', good: 'spices' },
+  cochin: { name: 'Перцевий сад', good: 'spices' },
+  colombo: { name: 'Коричний гай', good: 'fineSpices' },
 } as const satisfies Record<PortId, Manor>
 
 export const MANOR_PRICE = 8000

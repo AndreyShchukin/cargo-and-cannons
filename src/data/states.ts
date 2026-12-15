@@ -773,4 +773,11 @@ export const PORT_STATE = {
   cartagena: 'spain',
   salvador: 'spain',
   recife: 'spain',
+  mozambique: 'spain',
+  mocha: 'ottoman',
+  hormuz: 'spain',
+  surat: 'mughal',
+  goa: 'spain',
+  cochin: 'spain',
+  colombo: 'spain',
 } as const satisfies Record<PortId, StateId>

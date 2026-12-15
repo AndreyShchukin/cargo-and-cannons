@@ -17,6 +17,10 @@ export const GOOD_IDS = [
   'silver',
   'cochineal',
   'cocoa',
+  'calico',
+  'indigo',
+  'coffee',
+  'fineSpices',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -42,13 +46,22 @@ export type Good = {
   /**
    * Where the good comes from. Markets further from home keep less of it and
    * pay more (see `FAR_STOCK`, `FAR_PRICE`). Ivory comes from the Gold Coast;
-   * tobacco, silver, cochineal and cocoa from the New World.
+   * tobacco, silver, cochineal and cocoa from the New World; calico, indigo,
+   * coffee and the fine spices from the Indian Ocean.
    */
   home: RegionId
+  /**
+   * Other regions where the good also grows and is priced as at home: pepper
+   * on the Malabar coast, salt in the Gulf.
+   */
+  grownIn?: readonly RegionId[]
 }
 
 /** The goods every European and Mediterranean market has dealt in from the start. */
 const EUROPE = ['europe'] as const
+
+/** The goods of the Indian Ocean, from the Red Sea to Ceylon. */
+const INDIAN = ['indian'] as const
 
 /** The colonial goods of Spanish and Portuguese America. */
 const NEW_WORLD = ['newWorld'] as const
@@ -107,6 +120,7 @@ export const GOODS = {
     referenceStock: 240,
     markets: EUROPE,
     home: 'europe',
+    grownIn: INDIAN,
   },
   salt: {
     id: 'salt',
@@ -116,6 +130,7 @@ export const GOODS = {
     referenceStock: 700,
     markets: EUROPE,
     home: 'europe',
+    grownIn: INDIAN,
   },
   fish: {
     id: 'fish',
@@ -205,5 +220,45 @@ export const GOODS = {
     referenceStock: 400,
     markets: NEW_WORLD,
     home: 'newWorld',
+  },
+  // Gujarat's printed cottons: the cloth Africa, Arabia and the Spice Islands bought.
+  calico: {
+    id: 'calico',
+    name: 'Ситець',
+    kind: 'raw',
+    basePrice: 30,
+    referenceStock: 500,
+    markets: INDIAN,
+    home: 'indian',
+  },
+  // Blue dye cakes from Gujarat's fields, pressing hard on Europe's woad.
+  indigo: {
+    id: 'indigo',
+    name: 'Індиго',
+    kind: 'raw',
+    basePrice: 55,
+    referenceStock: 300,
+    markets: INDIAN,
+    home: 'indian',
+  },
+  // Yemen's beans, shipped from Mocha to Cairo and Istanbul's coffee houses.
+  coffee: {
+    id: 'coffee',
+    name: 'Кава',
+    kind: 'raw',
+    basePrice: 45,
+    referenceStock: 400,
+    markets: INDIAN,
+    home: 'indian',
+  },
+  // Cinnamon of Ceylon, cloves and nutmeg of the Moluccas: dearer than pepper by far.
+  fineSpices: {
+    id: 'fineSpices',
+    name: 'Тонкі прянощі',
+    kind: 'raw',
+    basePrice: 150,
+    referenceStock: 140,
+    markets: INDIAN,
+    home: 'indian',
   },
 } as const satisfies Record<GoodId, Good>
