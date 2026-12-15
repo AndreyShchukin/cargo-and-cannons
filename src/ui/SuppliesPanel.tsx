@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { PortId } from '../data/ports.ts'
 import {
   barrelCapacity,
@@ -9,6 +10,7 @@ import {
   MEDICINE_PRICE,
   medicineCapacity,
   PATIENTS_PER_CHEST,
+  RATIONS_PER_BARREL,
 } from '../data/supplies.ts'
 import {
   barrelsAboard,
@@ -17,6 +19,7 @@ import {
   chestsToFill,
   foodDays,
   medicineOf,
+  mouthsOf,
 } from '../engine/supplies.ts'
 import { fillCost, fillOrder, isStoreFull, type GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
@@ -32,18 +35,6 @@ export type SuppliesActions = {
 }
 
 type SuppliesProps = { game: GameState; portId: PortId; supplies: SuppliesActions }
-
-const SMALL_BUTTON = `inline-flex h-9 min-w-9 items-center justify-center gap-1 whitespace-nowrap ${INK_BUTTON}`
-
-/** Days of food as words, brick red when the voyage ahead could run it out. */
-const FoodDays = ({ game }: { game: GameState }) => {
-  const days = foodDays(game.stores, game.crew)
-  return (
-    <span className={days <= FOOD_WARNING_DAYS ? `font-semibold ${LOSS_TEXT}` : 'font-semibold'}>
-      {Number.isFinite(days) ? formatDays(days) : 'скільки завгодно'}
-    </span>
-  )
-}
 
 /** The cost of filling the store room, or of as much as the purse allows. */
 const costToFill = (game: GameState, portId: PortId): number =>
@@ -140,114 +131,153 @@ export const QuayStores = (props: SuppliesProps) => (
   </div>
 )
 
-/** In the yard: the store room, barrel by barrel. */
+/** Barrels that feed the whole crew for this many days, never past the store room. */
+const barrelsForDays = (game: GameState, days: number): number =>
+  Math.min(
+    barrelsToFill(game.stores, game.ship.type),
+    Math.max(1, Math.ceil((mouthsOf(game.crew) * days) / RATIONS_PER_BARREL)),
+  )
+
+/** Days of food a lot of barrels adds to the voyage. */
+const LOT_DAYS = 10
+
+/**
+ * In the yard: the store room as three gauges, food, medicine and charges,
+ * each with one button that adds a lot, and one button that fills it all.
+ */
 export const SuppliesCard = (props: SuppliesProps) => {
   const { game, portId, supplies } = props
+  const { stores, ship, player } = game
   const price = barrelPrice(portId)
-  const missing = barrelsToFill(game.stores, game.ship.type)
-  const canBuy = (barrels: number) => barrels <= missing && game.player.gold >= barrels * price
+  const barrels = barrelsForDays(game, LOT_DAYS)
+  const days = foodDays(stores, game.crew)
+  const medicine = medicineOf(stores)
+  const charges = chargesOf(stores, ship.cannons)
+  const chargeLot = Math.max(
+    0,
+    Math.min(Math.max(10, ship.cannons * 2), chargeCapacity(ship.type) - charges),
+  )
   return (
     <article className="flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 font-sans shadow-sm">
-      <h3 className="font-serif text-lg font-semibold text-stone-900">Припаси</h3>
-      <p className="text-sm text-stone-600">
-        Комора окремо від трюму. Бочка провізії годує 10 людей один день, без їжі щодня гине кожен
-        десятий матрос. Без ліків половина хворих помирає, з ліками лише кожен десятий. Без зарядів
-        гармати мовчать.
-      </p>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <BreadIcon className="h-5 w-5" />
-        <span className="w-20 shrink-0 text-stone-500">Провізія</span>
-        <span className="font-semibold tabular-nums">
-          {formatAmount(barrelsAboard(game.stores))}/{formatAmount(barrelCapacity(game.ship.type))}
-        </span>
-        <span className="text-stone-600">
-          бочок, на <FoodDays game={game} />
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        {[1, 10, 50].map((barrels) => (
-          <button
-            key={barrels}
-            type="button"
-            onClick={() => supplies.buyProvisions(barrels)}
-            disabled={!canBuy(barrels)}
-            className={SMALL_BUTTON}
-          >
-            +{barrels}
-            <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
-              <Coin className="h-3.5 w-3.5" />
-              {formatAmount(barrels * price)}
-            </span>
-          </button>
-        ))}
-        <span className="text-xs text-stone-500">бочка тут {formatAmount(price)} дук.</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <MedicineIcon className="h-5 w-5" />
-        <span className="w-20 shrink-0 text-stone-500">Ліки</span>
-        <span className="font-semibold tabular-nums">
-          {formatAmount(medicineOf(game.stores))}/{formatAmount(medicineCapacity(game.ship.type))}
-        </span>
-        <span className="text-stone-600">скринь</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <button
-          type="button"
-          onClick={() => supplies.buyMedicine(1)}
-          disabled={
-            chestsToFill(game.stores, game.ship.type) === 0 || game.player.gold < MEDICINE_PRICE
-          }
-          className={SMALL_BUTTON}
-        >
-          +1
-          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
-            <Coin className="h-3.5 w-3.5" />
-            {formatAmount(MEDICINE_PRICE)}
+      <header className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-serif text-lg font-semibold text-stone-900">Припаси</h3>
+          <p className="truncate text-xs text-stone-500">Комора окремо від трюму</p>
+        </div>
+        <FillButton {...props} className={`h-11 shrink-0 ${SEAL_BUTTON}`} />
+      </header>
+      <StoreRow
+        icon={<BreadIcon className="h-6 w-6" />}
+        label="Провізія"
+        value={
+          <span className={days <= FOOD_WARNING_DAYS ? `font-semibold ${LOSS_TEXT}` : ''}>
+            {Number.isFinite(days) ? `на ${formatDays(days)}` : 'без ліку'}
           </span>
-        </button>
-        <span className="text-xs text-stone-500">скриня лікує {PATIENTS_PER_CHEST} хворих</span>
-      </div>
-      <ChargesRows {...props} />
-      <FillButton {...props} className={`self-start ${SMALL_BUTTON}`} />
+        }
+        share={barrelsAboard(stores) / Math.max(1, barrelCapacity(ship.type))}
+        isLow={days <= FOOD_WARNING_DAYS}
+        hint={`Бочка ${formatAmount(price)} дук. годує 10 людей день.`}
+        buy={{
+          label: `+${LOT_DAYS} дн.`,
+          cost: barrels * price,
+          aria: `Купити провізії на ${LOT_DAYS} днів`,
+          disabled: barrels <= 0 || player.gold < barrels * price,
+          onClick: () => supplies.buyProvisions(barrels),
+        }}
+      />
+      <StoreRow
+        icon={<MedicineIcon className="h-6 w-6" />}
+        label="Ліки"
+        value={`${formatAmount(medicine)} з ${formatAmount(medicineCapacity(ship.type))}`}
+        share={medicine / Math.max(1, medicineCapacity(ship.type))}
+        isLow={medicine === 0}
+        hint={`Скриня лікує ${PATIENTS_PER_CHEST} хворих.`}
+        buy={{
+          label: '+1',
+          cost: MEDICINE_PRICE,
+          aria: 'Купити скриню ліків',
+          disabled: chestsToFill(stores, ship.type) === 0 || player.gold < MEDICINE_PRICE,
+          onClick: () => supplies.buyMedicine(1),
+        }}
+      />
+      <StoreRow
+        icon={<CannonIcon className="h-6 w-6" />}
+        label="Заряди"
+        value={
+          ship.cannons > 0
+            ? `на ${formatAmount(Math.floor(charges / ship.cannons))} залп.`
+            : 'гармат немає'
+        }
+        share={charges / Math.max(1, chargeCapacity(ship.type))}
+        isLow={ship.cannons > 0 && charges < ship.cannons * LOW_CHARGES_VOLLEYS}
+        hint={`${formatAmount(charges)} з ${formatAmount(chargeCapacity(ship.type))}, гармата витрачає один на залп.`}
+        buy={{
+          label: `+${formatAmount(chargeLot)}`,
+          cost: chargeLot * CHARGE_PRICE,
+          aria: `Купити ${chargeLot} зарядів`,
+          disabled: chargeLot <= 0 || player.gold < chargeLot * CHARGE_PRICE,
+          onClick: () => supplies.buyCharges(chargeLot),
+        }}
+      />
     </article>
   )
 }
 
-/** Charges of powder and shot: how many aboard, and buying them ten at a time. */
-const ChargesRows = ({ game, supplies }: SuppliesProps) => {
-  const { stores, ship, player } = game
-  const aboard = chargesOf(stores, ship.cannons)
-  const capacity = chargeCapacity(ship.type)
-  const lot = Math.min(10, capacity - aboard)
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <CannonIcon className="h-5 w-5" />
-        <span className="w-20 shrink-0 text-stone-500">Заряди</span>
-        <span className="font-semibold tabular-nums">
-          {formatAmount(aboard)}/{formatAmount(capacity)}
-        </span>
-        <span className="text-stone-600">
-          {ship.cannons > 0
-            ? `на ${formatAmount(Math.floor(aboard / ship.cannons))} залп.`
-            : 'гармат немає'}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <button
-          type="button"
-          onClick={() => supplies.buyCharges(lot)}
-          disabled={lot <= 0 || player.gold < lot * CHARGE_PRICE}
-          className={SMALL_BUTTON}
-        >
-          +{formatAmount(Math.max(lot, 0))}
-          <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
-            <Coin className="h-3.5 w-3.5" />
-            {formatAmount(Math.max(lot, 0) * CHARGE_PRICE)}
-          </span>
-        </button>
-        <span className="text-xs text-stone-500">гармата витрачає заряд на залп</span>
-      </div>
-    </>
-  )
+type StoreBuy = {
+  label: string
+  cost: number
+  aria: string
+  disabled: boolean
+  onClick: () => void
 }
+
+type StoreRowProps = {
+  icon: ReactNode
+  label: string
+  value: ReactNode
+  /** How full this part of the store room is, 0 to 1. */
+  share: number
+  isLow: boolean
+  hint: string
+  buy: StoreBuy
+}
+
+/** One kind of supply: name and how much, a gauge, a line of advice, and the button to add a lot. */
+const StoreRow = ({ icon, label, value, share, isLow, hint, buy }: StoreRowProps) => (
+  <div className="flex items-center gap-3 text-sm">
+    {icon}
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-semibold text-stone-800">{label}</span>
+        <span className="truncate text-stone-700 tabular-nums">{value}</span>
+      </div>
+      <Gauge share={share} isLow={isLow} />
+      <p className="text-xs leading-snug text-stone-500">{hint}</p>
+    </div>
+    <button
+      type="button"
+      onClick={buy.onClick}
+      disabled={buy.disabled}
+      aria-label={buy.aria}
+      className={`inline-flex h-11 min-w-[5.5rem] shrink-0 flex-col items-center justify-center leading-tight whitespace-nowrap ${INK_BUTTON}`}
+    >
+      <span className="font-semibold">{buy.label}</span>
+      {buy.cost > 0 && (
+        <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+          <Coin className="h-3.5 w-3.5" />
+          {formatAmount(buy.cost)}
+        </span>
+      )}
+    </button>
+  </div>
+)
+
+/** A thin bar: walnut when there is enough, brick red when it runs low. */
+export const Gauge = ({ share, isLow }: { share: number; isLow: boolean }) => (
+  <span className="block h-2 overflow-hidden rounded-full bg-stone-300/70">
+    <span
+      className={`block h-full rounded-full ${isLow ? 'bg-[#8a3a1e]' : 'bg-[#7a4a22]'}`}
+      style={{ width: `${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` }}
+    />
+  </span>
+)
