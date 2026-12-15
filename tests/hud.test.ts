@@ -95,10 +95,14 @@ describe('purse', () => {
     expect(net.hint.rows.at(-1)?.label).toBe('Разом')
   })
 
-  it('hides the fleet and the hunt when there are none', () => {
-    const purse = purseOf(createGame(1))
-    expect(purse.fleet).toBeUndefined()
-    expect(purse.wanted).toBeUndefined()
+  it('hides the hunt when there is none', () => {
+    expect(purseOf(createGame(1)).wanted).toBeUndefined()
+  })
+
+  it('keeps the fleet on the plate before there is a second ship, so it can be found', () => {
+    const fleet = purseOf(createGame(1)).fleet
+    expect(fleet.value).toBe('0')
+    expect(fleet.tone).toBe('muted')
   })
 })
 

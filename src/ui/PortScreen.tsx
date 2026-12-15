@@ -1,4 +1,6 @@
-import type { ConvoyActions } from './ConvoyPanel.tsx'
+import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
+import { convoysOf } from '../engine/convoys.ts'
+import { FleetIcon } from './map/HudIcons.tsx'
 import { SoundToggle } from './SoundToggle.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
@@ -80,7 +82,7 @@ type PortScreenProps = {
 }
 
 /** Where the player stands: on the quay choosing, or inside one of the open places. */
-type View = 'quay' | 'market' | 'bank' | 'workshops' | 'tavern' | 'shipyard'
+type View = 'quay' | 'market' | 'bank' | 'workshops' | 'tavern' | 'shipyard' | 'fleet'
 
 const VIEW_TITLES = {
   market: 'Ринок',
@@ -88,6 +90,7 @@ const VIEW_TITLES = {
   workshops: 'Господарство',
   tavern: 'Таверна',
   shipyard: 'Верф',
+  fleet: 'Флот',
 } as const satisfies Record<Exclude<View, 'quay'>, string>
 
 const placesIn = (isBankHere: boolean): Places => ({
@@ -178,7 +181,14 @@ export const PortScreen = (props: PortScreenProps) => {
         className="relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
       >
         {isWaiting && <DayPassing />}
-        <PortHeader game={game} portId={portId} hasVignette={view !== 'quay'} onClose={onClose} />
+        <PortHeader
+          game={game}
+          portId={portId}
+          hasVignette={view !== 'quay'}
+          isFleetOpen={view === 'fleet'}
+          onFleet={() => goTo(view === 'fleet' ? 'quay' : 'fleet')}
+          onClose={onClose}
+        />
         {view !== 'quay' && (
           <nav className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5 short:py-1!">
             <button
@@ -231,6 +241,7 @@ export const PortScreen = (props: PortScreenProps) => {
           )}
           {view === 'tavern' && <TavernPanel {...props} corner={corner} onCorner={setCorner} />}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
+          {view === 'fleet' && <FleetList game={game} actions={props.convoyActions} />}
           {view === 'bank' && hasBank(portId) && <BankPanel {...props} portId={portId} />}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5!">
@@ -352,10 +363,20 @@ type PortHeaderProps = {
   portId: PortId
   /** The small harbour engraving; left out on the quay, where the big scene shows. */
   hasVignette: boolean
+  isFleetOpen: boolean
+  /** Opens the whole fleet: orders to every ship, wherever she lies. */
+  onFleet: () => void
   onClose: () => void
 }
 
-const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => {
+const PortHeader = ({
+  game,
+  portId,
+  hasVignette,
+  isFleetOpen,
+  onFleet,
+  onClose,
+}: PortHeaderProps) => {
   const { player } = game
   const stateId = PORT_STATE[portId]
   return (
@@ -396,6 +417,22 @@ const PortHeader = ({ game, portId, hasVignette, onClose }: PortHeaderProps) => 
             <dt className="sr-only">Трюм</dt>
             <dd className="font-bold tabular-nums">
               {formatAmount(cargoLoad(player))}/{formatAmount(player.holdCapacity)}
+            </dd>
+          </div>
+          <div>
+            <dt className="sr-only">Флот</dt>
+            <dd>
+              <button
+                type="button"
+                onClick={onFleet}
+                aria-pressed={isFleetOpen}
+                title="Флот: накази кораблям під капітанами"
+                className={`flex items-center gap-1.5 rounded border px-2.5 py-1 whitespace-nowrap hover:bg-amber-100 ${isFleetOpen ? 'border-amber-900/70 bg-amber-100' : 'border-amber-900/30 bg-[#f4e9cc]/90'}`}
+              >
+                <FleetIcon className="h-5 w-5" />
+                <span className="font-semibold">Флот</span>
+                <span className="font-bold tabular-nums">{convoysOf(game.convoys).length}</span>
+              </button>
             </dd>
           </div>
         </dl>

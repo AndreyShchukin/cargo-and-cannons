@@ -3,6 +3,7 @@
  * figures with their hints, the purse, and which arrangement fits the screen.
  */
 import { PORTS, portTo } from '../../data/ports.ts'
+import { MAX_CONVOYS } from '../../data/convoys.ts'
 import { OFFICER_ROLES, OFFICERS } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { MAX_LEVEL } from '../../data/skills.ts'
@@ -279,7 +280,7 @@ export type Purse = {
   net: PurseFigure
   errands: PurseFigure & { count: number }
   /** Ships under hired captains; absent with none. */
-  fleet?: PurseFigure | undefined
+  fleet: PurseFigure
   /** Days the navy still hunts the player; absent when nobody does. */
   wanted?: PurseFigure | undefined
 }
@@ -357,18 +358,19 @@ export const purseOf = (game: GameState): Purse => {
         note: 'Натисни, щоб побачити список',
       },
     },
-    fleet:
-      convoys > 0
-        ? {
-            value: formatAmount(convoys),
-            tone: 'plain',
-            hint: {
-              title: 'Флот',
-              rows: [{ label: 'Кораблів під капітанами', value: formatAmount(convoys) }],
-              note: 'Натисни, щоб дати наказ, розформувати чи продати',
-            },
-          }
-        : undefined,
+    // Always on the plate, even before a second ship: it is where the fleet is found.
+    fleet: {
+      value: formatAmount(convoys),
+      tone: convoys === 0 ? 'muted' : 'plain',
+      hint: {
+        title: 'Флот',
+        rows: [{ label: 'Кораблів під капітанами', value: `${convoys} з ${MAX_CONVOYS}` }],
+        note:
+          convoys === 0
+            ? 'Натисни, щоб побачити, як завести другий корабель'
+            : 'Натисни, щоб дати наказ, розформувати чи продати',
+      },
+    },
     wanted: isWanted(game)
       ? {
           value: formatAmount(wantedDays),

@@ -567,15 +567,13 @@ const PurseFull = ({ parts }: { parts: Parts }) => {
           hint={hintFor(purse.errands.hint)}
           toggle={{ onClick: parts.onToggleErrands, isOpen: parts.isErrandsOpen }}
         />
-        {purse.fleet && (
-          <AffairChip
-            icon={<FleetIcon />}
-            label="Флот"
-            figure={purse.fleet}
-            hint={hintFor(purse.fleet.hint)}
-            toggle={{ onClick: parts.onToggleConvoys, isOpen: parts.isConvoysOpen }}
-          />
-        )}
+        <AffairChip
+          icon={<FleetIcon />}
+          label="Флот"
+          figure={purse.fleet}
+          hint={hintFor(purse.fleet.hint)}
+          toggle={{ onClick: parts.onToggleConvoys, isOpen: parts.isConvoysOpen }}
+        />
         {purse.wanted && (
           <AffairChip
             icon={<PennantIcon />}
@@ -620,16 +618,12 @@ const PurseCompact = ({ parts }: { parts: Parts }) => {
       figure: purse.errands,
       toggle: { onClick: parts.onToggleErrands, isOpen: parts.isErrandsOpen },
     },
-    ...(purse.fleet
-      ? [
-          {
-            key: 'fleet',
-            icon: <FleetIcon className="h-3.5 w-3.5" />,
-            figure: purse.fleet,
-            toggle: { onClick: parts.onToggleConvoys, isOpen: parts.isConvoysOpen },
-          },
-        ]
-      : []),
+    {
+      key: 'fleet',
+      icon: <FleetIcon className="h-3.5 w-3.5" />,
+      figure: purse.fleet,
+      toggle: { onClick: parts.onToggleConvoys, isOpen: parts.isConvoysOpen },
+    },
     ...(purse.wanted
       ? [
           {
