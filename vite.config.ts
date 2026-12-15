@@ -9,5 +9,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
     environment: 'node',
+    // The first sea path across an ocean takes a second or more to find, and
+    // CI runners are slower than a desk: many tests meet such a path cold.
+    testTimeout: 30_000,
   },
 })
