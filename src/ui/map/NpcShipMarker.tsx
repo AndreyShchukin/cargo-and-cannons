@@ -16,7 +16,15 @@ type NpcShipMarkerProps = {
   onSelect: () => void
   /** Reach of a tap around the ship, in map units. */
   hitRadius: number
+  /** Escorts sailing with her, drawn astern on either quarter. */
+  escorts?: readonly ShipTypeId[] | undefined
 }
+
+/** Where each escort sails relative to her leader, in the leader's own drawing units (bow to the right). */
+const ESCORT_STATIONS = [
+  { x: -30, y: 7 },
+  { x: -24, y: -8 },
+] as const
 
 const INK = '#2f1e0f'
 
@@ -33,6 +41,7 @@ export const NpcShipMarker = ({
   onHover,
   onSelect,
   hitRadius,
+  escorts = [],
 }: NpcShipMarkerProps) => {
   const { facing, tilt } = pose(heading)
   const scale = SCALE * SHIP_SCALE[type]
@@ -57,6 +66,17 @@ export const NpcShipMarker = ({
       <ellipse cx="0" cy="2.4" rx="15" ry="2.2" fill={INK} opacity="0.2" />
       <g className="map-ship-rock">
         <g style={flipStyle(facing)}>
+          {escorts.map((escort, i) => {
+            const station = ESCORT_STATIONS[i % ESCORT_STATIONS.length] ?? ESCORT_STATIONS[0]
+            return (
+              <g
+                key={i}
+                transform={`translate(${station.x} ${station.y}) scale(${(0.8 * SHIP_SCALE[escort]) / SHIP_SCALE[type]})`}
+              >
+                <ShipFigure type={escort} look={NPC_LOOKS[kind]} />
+              </g>
+            )
+          })}
           <ShipFigure type={type} look={NPC_LOOKS[kind]} />
         </g>
       </g>

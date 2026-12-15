@@ -60,7 +60,12 @@ export type NpcShip = {
 /** Whom a ship is hunting: the player, or (for a warship) a pirate. */
 export type ChaseTarget = 'player' | NpcId
 
-export type Chase = { target: ChaseTarget; days: number }
+export type Chase = {
+  target: ChaseTarget
+  days: number
+  /** Set when a squadron hunts the player to detain her for her bad standing with its crown. */
+  arrest?: true
+}
 
 export type Fleet = readonly NpcShip[]
 

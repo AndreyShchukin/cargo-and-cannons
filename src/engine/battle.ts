@@ -1,5 +1,8 @@
 import {
   AIM_FACTOR,
+  ARREST_CHASE_DAYS,
+  ARREST_SIGHT,
+  ARREST_SPOT_CHANCE,
   BATTLE_ROUNDS,
   BOARDING_SURPRISE,
   BREAKING_ORDERS,
@@ -53,6 +56,7 @@ import {
 import {
   MAX_CARGO_KINDS,
   NPCS,
+  navyStateOf,
   type Escort,
   type NpcId,
   type NpcKind,
@@ -60,6 +64,7 @@ import {
 } from '../data/fleet.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
+import type { StateId } from '../data/states.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { chargeCapacity, PRIZE_CHARGES_PER_CANNON } from '../data/supplies.ts'
 import type { Crew } from './crew.ts'
@@ -189,6 +194,8 @@ export type Encounter = {
   inspection?: true
   /** Ships sailing with the foe, who join the fight beside her. */
   escorts?: readonly Escort[]
+  /** Set when a squadron has come to detain the player for her bad standing with its crown. */
+  arrest?: true
   /** Set when the battle is over: how each escort came out of it, in order. */
   escortFates?: readonly EscortFate[]
 }
@@ -213,12 +220,16 @@ export type Quarry = {
   hasContraband?: boolean
   /** Pirates' chance of spotting her against the usual: a dreaded name keeps them off. */
   dread?: number
+  /** Crowns whose squadrons are sent to detain her: she stands in bad odour with them. */
+  hostileTo?: readonly StateId[]
 }
 
 export type PursuitOutcome = {
   fleet: Fleet
   /** The hunter who has come alongside, if one has caught up. */
   caught?: NpcId
+  /** Set when the one who caught her came to detain her. */
+  arrest?: true
 }
 
 const isChasingPlayer = (ship: NpcShip): boolean => ship.chase?.target === 'player'
@@ -235,6 +246,13 @@ const huntsPlayer = (ship: NpcShip, quarry: Quarry): boolean => {
   return quarry.isWanted || (quarry.hasContraband === true && spec.inspects === true)
 }
 
+/** A warship whose crown wants the player detained, and who is at sea to do it. */
+const comesToArrest = (ship: NpcShip, quarry: Quarry): boolean => {
+  if (isGone(ship) || isInPort(ship)) return false
+  const crown = navyStateOf(ship.id)
+  return crown !== undefined && (quarry.hostileTo ?? []).includes(crown)
+}
+
 /** Every ship hunting the player turns for home. */
 export const callOffChases = (fleet: Fleet, rng: Rng): Fleet =>
   fleet.map((ship) => (isChasingPlayer(ship) ? giveUpChase(ship, rng) : ship))
@@ -245,8 +263,17 @@ const hunterDusk = (ship: NpcShip, quarry: Quarry, rng: Rng): NpcShip => {
   const miles = distanceBetween(ship.at, quarry.at)
   if (isChasingPlayer(ship) && ship.chase) {
     const days = ship.chase.days + 1
-    if (!next || days >= CHASE_DAYS || miles > LOST_SIGHT) return giveUpChase(ship, rng)
+    const { arrest } = ship.chase
+    const giveUpAfter = arrest ? ARREST_CHASE_DAYS : CHASE_DAYS
+    const lostAt = arrest ? ARREST_SIGHT + LOST_SIGHT : LOST_SIGHT
+    // A squadron sent to detain her stops once she is no longer wanted there.
+    const called = arrest && !comesToArrest(ship, quarry)
+    if (!next || called || days >= giveUpAfter || miles > lostAt) return giveUpChase(ship, rng)
     return headFor({ ...ship, chase: { ...ship.chase, days } }, next)
+  }
+  if (!ship.chase && next && comesToArrest(ship, quarry) && miles <= ARREST_SIGHT) {
+    if (rng() >= ARREST_SPOT_CHANCE) return ship
+    return headFor({ ...ship, chase: { target: 'player', days: 0, arrest: true } }, next)
   }
   if (ship.chase || !next || !huntsPlayer(ship, quarry) || miles > PIRATE_SIGHT) return ship
   const spot = kindOf(ship.id) === 'pirate' ? SPOT_CHANCE * (quarry.dread ?? 1) : SPOT_CHANCE
@@ -262,11 +289,18 @@ const hunterDusk = (ship: NpcShip, quarry: Quarry, rng: Rng): NpcShip => {
 export const pursuePlayer = (fleet: Fleet, quarry: Quarry, rng: Rng): PursuitOutcome => {
   const caught = fleet
     .flatMap((ship) =>
-      isChasingPlayer(ship) ? [{ id: ship.id, miles: distanceBetween(ship.at, quarry.at) }] : [],
+      isChasingPlayer(ship)
+        ? [{ id: ship.id, miles: distanceBetween(ship.at, quarry.at), arrest: ship.chase?.arrest }]
+        : [],
     )
     .filter(({ miles }) => miles <= CATCH_RANGE)
     .sort((a, b) => a.miles - b.miles)[0]
-  if (caught) return { fleet: callOffChases(fleet, rng), caught: caught.id }
+  if (caught)
+    return {
+      fleet: callOffChases(fleet, rng),
+      caught: caught.id,
+      ...(caught.arrest && { arrest: true as const }),
+    }
   return { fleet: fleet.map((ship) => hunterDusk(ship, quarry, rng)) }
 }
 

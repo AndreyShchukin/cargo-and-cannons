@@ -1,5 +1,5 @@
 import { convoySpeed, convoysOf, type Convoys } from '../../engine/convoys.ts'
-import { NPCS, type NpcId, type NpcKind, type NpcSpec } from '../../data/fleet.ts'
+import { NPCS, escortsOf, type NpcId, type NpcKind, type NpcSpec } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { isOutOfSight, sailedBy, type Fleet, type NpcShip } from '../../engine/fleet.ts'
 import { fixAlong } from '../../engine/voyage.ts'
@@ -17,7 +17,13 @@ export type NpcSighting = {
   type: ShipTypeId
   at: MapPoint
   heading: number
+  /** The escorts sailing with her when a squadron comes to detain the player, drawn astern of her. */
+  escorts?: readonly ShipTypeId[]
 }
+
+/** A squadron on its way to detain the player sails as one: the leader and her escorts. */
+const escortTypes = (ship: NpcShip): { escorts?: readonly ShipTypeId[] } =>
+  ship.chase?.arrest ? { escorts: escortsOf(ship.id).map(({ type }) => type) } : {}
 
 const astern = (id: NpcId): number => {
   const spec: NpcSpec = NPCS[id]
@@ -32,7 +38,8 @@ const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
   const { id } = ship
   const { kind, type } = NPCS[id]
   const { course } = ship
-  if (!course) return { id, kind, type, at: project(ship.at), heading: RESTING_HEADING }
+  if (!course)
+    return { id, kind, type, at: project(ship.at), heading: RESTING_HEADING, ...escortTypes(ship) }
   // A ship resting today stays put, even with a course still ahead of her.
   // A fleet sails in line: each ship her own few miles astern of the leader.
   const sailed = Math.max(0, sailedBy(ship, dayFraction) - (astern(id)))
@@ -41,7 +48,7 @@ const sightingOf = (ship: NpcShip, dayFraction: number): NpcSighting => {
   const behind = project(fixAlong(course.path, Math.max(0, sailed - 2)).at)
   const heading =
     here.x === behind.x && here.y === behind.y ? RESTING_HEADING : mapHeading(behind, here)
-  return { id, kind, type, at: here, heading }
+  return { id, kind, type, at: here, heading, ...escortTypes(ship) }
 }
 
 /**

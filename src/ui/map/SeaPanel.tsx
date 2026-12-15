@@ -53,7 +53,9 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
       )}
       {hunter && (
         <p role="status" className={`font-semibold ${LOSS_TEXT}`}>
-          За нами женеться {NPCS[hunter].name}! Тікай у порт або тримай повний хід.
+          {game.fleet.find(({ id }) => id === hunter)?.chase?.arrest
+            ? `За нами женеться ескадра: ${NPCS[hunter].name} з ескортом. Хочуть нас затримати! Тікай у порт або тримай повний хід.`
+            : `За нами женеться ${NPCS[hunter].name}! Тікай у порт або тримай повний хід.`}
         </p>
       )}
       {voyage && (
