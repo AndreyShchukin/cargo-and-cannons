@@ -268,11 +268,12 @@ export const SeaMap = ({
             />
           ))}
           {/* other ships under the ports, so a tap near a port always reaches the port */}
-          {npcs.map(({ id, kind, type, at, heading }) => (
+          {npcs.map(({ id, kind, type, at, heading, escorts }) => (
             <NpcShipMarker
               key={id}
               kind={kind}
               type={type}
+              escorts={escorts}
               label={npcLabel(id)}
               at={at}
               heading={heading}

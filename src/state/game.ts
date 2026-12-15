@@ -238,6 +238,7 @@ import {
   type Side,
 } from '../engine/battle.ts'
 import {
+  ARREST_FINE_DAYS,
   CATCH_RANGE,
   NEWCOMER_QUIET_DAYS,
   PIRATE_IDS,
@@ -246,7 +247,7 @@ import {
   WANTED_DAYS,
 } from '../data/battle.ts'
 import { NPCS, escortsOf, type Escort, type NpcId } from '../data/fleet.ts'
-import { PORT_STATE } from '../data/states.ts'
+import { PORT_STATE, type StateId } from '../data/states.ts'
 import {
   barrelPrice,
   CHARGE_PRICE,
@@ -340,6 +341,8 @@ export type GameState = {
   quietUntil: number
   /** Until this day the navies hunt the player for attacking a merchant or a warship. */
   wantedUntil: number
+  /** Until this day no squadron comes to detain her for bad standing: she paid its fine. */
+  arrestFreeUntil?: number
   /** The ship the player is chasing to attack; her course is re-aimed at it every dusk. */
   chase?: PlayerChase
   /** Ships ready for sale at each port's yard. */
@@ -1513,14 +1516,18 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       isWanted: isWanted(sailed),
       hasContraband: contrabandAboard(sailed).length > 0,
       dread: dreadOf(state.career),
+      hostileTo: arrestingCrowns(sailed),
     }
     const pursuit = pursuePlayer(sailed.fleet, quarry, rng)
     const caught = pursuit.caught
-    // A warship sent after an outlaw brings one or both of her escorts.
-    const escorts: readonly Escort[] =
-      caught && kindOf(caught) === 'navy' && quarry.isWanted
-        ? escortsOf(caught).slice(0, rng() < 0.5 ? 1 : 2)
-        : []
+    // A squadron sent to detain her comes in full; a warship after an outlaw brings one or both escorts.
+    const escorts: readonly Escort[] = !caught
+      ? []
+      : pursuit.arrest
+        ? escortsOf(caught)
+        : kindOf(caught) === 'navy' && quarry.isWanted
+          ? escortsOf(caught).slice(0, rng() < 0.5 ? 1 : 2)
+          : []
     return { event, after, pursuit, escorts }
   })
   const pirate = pursuit.caught
@@ -1535,7 +1542,9 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ...(pirate && {
         encounter: {
           foe: pirate,
-          ...(kindOf(pirate) === 'navy' && !isWanted(sailed) && { inspection: true as const }),
+          ...(pursuit.arrest
+            ? { arrest: true as const }
+            : kindOf(pirate) === 'navy' && !isWanted(sailed) && { inspection: true as const }),
           ...(escorts.length > 0 && { escorts }),
         },
         quietUntil: sailed.day + QUIET_DAYS,
@@ -1659,6 +1668,14 @@ export const fillStoresHere = (state: GameState): StoresOutcome => {
 
 /** True while the navies hunt the player. */
 export const isWanted = (state: GameState): boolean => state.day < state.wantedUntil
+
+/** Crowns whose squadrons come to detain the player: she stands below the hostile mark there. */
+export const arrestingCrowns = (state: GameState): StateId[] =>
+  state.day < (state.arrestFreeUntil ?? 0)
+    ? []
+    : (Object.keys(state.reputation) as StateId[]).filter((stateId) =>
+        isHostile(state.reputation, stateId),
+      )
 
 /**
  * How often through the day a chasing ship looks again at her quarry and
@@ -1964,6 +1981,8 @@ export const payOffEncounter = (state: GameState): EncounterOutcome => {
       ...withoutEncounter(state),
       player: payTribute(state.player, tributeFactorOf(state.career)),
       ...(isFine && { wantedUntil: state.day }),
+      // A squadron sent to detain her takes the fine and leaves her be for a month; her name is no better for it.
+      ...(encounter.arrest && { arrestFreeUntil: state.day + ARREST_FINE_DAYS }),
     },
   }
 }

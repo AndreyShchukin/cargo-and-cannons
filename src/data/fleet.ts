@@ -3,6 +3,7 @@ import type { GeoPoint } from './map.ts'
 import type { PortId } from './ports.ts'
 import type { RegionId } from './regions.ts'
 import type { ShipTypeId } from './ships.ts'
+import type { StateId } from './states.ts'
 
 /** Who sails the other ships on the map. */
 export type NpcKind = 'trader' | 'pirate' | 'navy'
@@ -527,6 +528,26 @@ export const NAVY_ESCORTS = {
     escort('пінас «Сан-Ігнасіо»', 'pinnace', 8, 40, 95),
   ],
 } as const satisfies Partial<Record<NpcId, readonly Escort[]>>
+
+/**
+ * The crown each warship serves: a captain in bad standing there is hunted by
+ * her squadron. Portugal's squadron serves Philip of Spain (the crowns were
+ * one from 1580). The silver fleet's capitana keeps to her convoy and hunts no one.
+ */
+export const NAVY_STATE = {
+  armada: 'spain',
+  'genoa-galley': 'genoa',
+  'ottoman-squadron': 'ottoman',
+  'royal-navy': 'england',
+  'dutch-squadron': 'dutchRepublic',
+  'venetian-galley': 'venice',
+  'portuguese-squadron': 'spain',
+  'indies-guard': 'spain',
+} as const satisfies Partial<Record<NpcId, StateId>>
+
+/** The crown a warship serves, if she is sent after captains in bad standing. */
+export const navyStateOf = (id: NpcId): StateId | undefined =>
+  (NAVY_STATE as Partial<Record<NpcId, StateId>>)[id]
 
 /** The escorts a warship can call on; none for merchants and pirates. */
 export const escortsOf = (id: NpcId): readonly Escort[] =>

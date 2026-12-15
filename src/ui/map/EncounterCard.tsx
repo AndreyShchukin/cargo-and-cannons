@@ -1,5 +1,7 @@
-import { SHIP_ARMS } from '../../data/battle.ts'
-import { NPCS, type NpcKind } from '../../data/fleet.ts'
+import { ARREST_FINE_DAYS, SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
+import { NPCS, navyStateOf, type NpcKind } from '../../data/fleet.ts'
+import { STATES } from '../../data/states.ts'
+import { standingWith } from '../../engine/reputation.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import {
   fleeChance,
@@ -10,7 +12,6 @@ import {
 } from '../../engine/battle.ts'
 import { prowessOf } from '../../engine/career.ts'
 import { chargesOf } from '../../engine/supplies.ts'
-import { WANTED_DAYS } from '../../data/battle.ts'
 import { GOODS } from '../../data/goods.ts'
 import { RATIONS_PER_BARREL } from '../../data/supplies.ts'
 import { contrabandAboard, tributeFor, type GameState, type LiveOutcome } from '../../state/game.ts'
@@ -129,6 +130,11 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   const inspection = encounter.inspection === true
   const escorts = encounter.escorts ?? []
   const squadron = escorts.length > 0
+  const arrest = encounter.arrest === true
+  const crown = navyStateOf(encounter.foe)
+  const crownName = crown ? STATES[crown].name : ''
+  const standing = crown ? standingWith(game.reputation, crown) : 0
+  const company = squadron ? `, з ним ${escorts.map(({ name }) => name).join(' і ')}` : ''
   const theirGuns = SHIP_ARMS[encounter.foe].cannons + escorts.reduce((sum, { cannons }) => sum + cannons, 0)
   const theirCrew = SHIP_ARMS[encounter.foe].crew + escorts.reduce((sum, { crew }) => sum + crew, 0)
   const smuggledNames = contrabandAboard(game)
@@ -140,7 +146,9 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
         <h2 id="encounter-title" className="text-2xl font-bold text-stone-900">
           {inspection
             ? 'Огляд вантажу!'
-            : squadron
+            : arrest
+              ? 'Тебе прийшли заарештувати!'
+              : squadron
               ? 'Військова ескадра!'
               : isNavy
                 ? 'Військовий корабель!'
@@ -149,8 +157,10 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
         <p className="text-stone-700 italic">
           {inspection
             ? `${capitalized(spec.name)} (${crew}) наказує спустити вітрила: у твоєму трюмі контрабанда (${smuggledNames}).`
-            : isNavy
-              ? `Тебе розшукують за напад на мирні кораблі: ${crew} наказують спустити вітрила. Це ${spec.name}${squadron ? `, з ним ${escorts.map(({ name }) => name).join(' і ')}` : ''}.`
+            : arrest
+              ? `Твоя репутація в країні ${crownName}: ${String(standing).replace('-', '−')}. Ескадра має наказ затримати тебе: ${spec.name}${company}.`
+              : isNavy
+              ? `Тебе розшукують за напад на мирні кораблі: ${crew} наказують спустити вітрила. Це ${spec.name}${company}.`
               : `Чорний прапор на обрії: ${crew} наздоганяють тебе. Це ${spec.name}.`}
         </p>
       </header>
@@ -191,6 +201,8 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
         <p className="text-center text-xs text-stone-500">
           {inspection
             ? 'Варта забере весь куплений у контрабандистів товар. Якщо відкриєш вогонь, тебе оголосять у розшук.'
+            : arrest
+            ? `Сплатиш штраф, і ескадра дасть тобі спокій на ${ARREST_FINE_DAYS} днів. Репутації це не виправить.`
             : isNavy
             ? 'Сплатиш штраф, і військові перестануть на тебе полювати.'
             : due > game.player.gold

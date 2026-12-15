@@ -1,4 +1,4 @@
-import { NPCS, type NpcKind, type NpcSpec } from '../../data/fleet.ts'
+import { NPCS, escortsOf, type NpcKind, type NpcSpec } from '../../data/fleet.ts'
 import { capitalized } from './fleetView.ts'
 import { GOODS } from '../../data/goods.ts'
 import { PORT_FROM } from '../../data/ports.ts'
@@ -13,6 +13,10 @@ const KIND_TITLE = {
 /** «Іде до Генуї», «Полюють на купців у цих водах». */
 const errandOf = (ship: NpcShip): string => {
   const spec: NpcSpec = NPCS[ship.id]
+  if (ship.chase?.arrest)
+    return `Ескадра йде тебе затримати! З ним ${escortsOf(ship.id)
+      .map(({ name }) => name)
+      .join(' і ')}.`
   if (ship.chase) return 'Женеться за тобою!'
   if (spec.kind === 'pirate') return `${capitalized(spec.crew)} полюють на купців у цих водах.`
   const bound = ship.course && ship.port ? PORT_FROM[ship.port].replace(/^з /, 'до ') : undefined

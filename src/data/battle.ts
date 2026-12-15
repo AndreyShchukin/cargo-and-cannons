@@ -219,6 +219,18 @@ export const DEFEAT_GOLD_SHARE = 1 / 3
 /** Gold fished from a sunk ship's wreckage, as a share of her purse. */
 export const SUNK_LOOT_SHARE = 0.35
 
+/** A squadron sent to detain a captain in bad standing hears of her this many miles off. */
+export const ARREST_SIGHT = 120
+
+/** Chance a squadron with the captain in reach sets off after her that day. */
+export const ARREST_SPOT_CHANCE = 0.8
+
+/** Days a squadron keeps after the captain before going back to its station. */
+export const ARREST_CHASE_DAYS = 8
+
+/** Days a squadron leaves the captain alone after she pays its fine. */
+export const ARREST_FINE_DAYS = 30
+
 /** A warship hears of a pirate this many miles off (lookouts, fishermen, signals) and goes after her. */
 export const NAVY_SIGHT = 200
 
