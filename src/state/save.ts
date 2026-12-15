@@ -2,6 +2,7 @@ import { PORT_IDS, marketDepth, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
 import { rationCapacity, type Stores } from '../engine/supplies.ts'
+import { withPlainShipNames } from '../engine/convoys.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
@@ -203,7 +204,9 @@ export const loadGame = (storage: SaveStorage | undefined): GameState | undefine
     if (!isRecord(saved)) return undefined
     const upgraded = upgrade(saved)
     const state = upgraded && withRangedBattle(upgraded)
-    return state && looksLikeGame(state) ? state : undefined
+    if (!state || !looksLikeGame(state)) return undefined
+    const convoys = withPlainShipNames(state.convoys, state.captain.shipName)
+    return convoys && convoys !== state.convoys ? { ...state, convoys } : state
   } catch {
     return undefined
   }

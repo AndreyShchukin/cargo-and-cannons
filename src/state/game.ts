@@ -1,5 +1,6 @@
 import {
   buyConvoyShip,
+  freshShipName,
   hireConvoyCaptain,
   runConvoys,
   setConvoyOrder,
@@ -2111,7 +2112,12 @@ export const buyConvoyShipHere = (
     yard: state.yards[portId],
     portId,
     type,
-    name: cleanName(name) || `${state.captain.shipName} ${(state.convoys?.length ?? 0) + 2}`,
+    name:
+      cleanName(name) ||
+      freshShipName(
+        [state.captain.shipName, ...(state.convoys ?? []).map((convoy) => convoy.name)],
+        state.day,
+      ),
     day: state.day,
   })
   if (!result.ok) return result
