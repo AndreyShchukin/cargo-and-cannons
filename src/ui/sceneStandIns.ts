@@ -2,16 +2,10 @@ import type { PortId } from '../data/ports.ts'
 
 /**
  * Ports still waiting for their own painted harbour and tavern borrow a
- * look-alike's pictures: Arkhangelsk, shut by the plague, takes Bergen's; the
- * Caribbean ports take dry, palm-lined Ribeira Grande's, Brazil green Angra's.
+ * look-alike's pictures: Arkhangelsk, shut by the plague, takes Bergen's.
  */
 const STAND_INS = {
   arkhangelsk: 'bergen',
-  havana: 'ribeiraGrande',
-  veracruz: 'ribeiraGrande',
-  cartagena: 'ribeiraGrande',
-  salvador: 'angra',
-  recife: 'angra',
 } as const satisfies Partial<Record<PortId, PortId>>
 
 type StandInPort = keyof typeof STAND_INS
