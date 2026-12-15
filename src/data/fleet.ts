@@ -59,6 +59,20 @@ export type CruiserSpec = NpcBase & {
 
 export type NpcSpec = TraderSpec | CruiserSpec
 
+/**
+ * A ship sailing in company with a warship or a pirate: she never shows on
+ * the map on her own, only joins the fight beside her leader.
+ */
+export type Escort = {
+  /** «пінас «Ластівка»»: the kind of ship and her name. */
+  name: string
+  type: ShipTypeId
+  cannons: number
+  crew: number
+  /** Nautical miles per day. */
+  speed: number
+}
+
 /** Days in the game's year, for fleets that keep a yearly timetable. */
 export const YEAR_DAYS = 365
 
@@ -460,6 +474,63 @@ export const NPCS = {
     inspects: true,
   },
 } as const satisfies Record<NpcId, NpcSpec>
+
+const escort = (name: string, type: ShipTypeId, cannons: number, crew: number, speed: number): Escort => ({
+  name,
+  type,
+  cannons,
+  crew,
+  speed,
+})
+
+/**
+ * The lighter ships that sail with each warship. A squadron sent after an
+ * outlaw takes one or both: a frigate to hold her, a pinnace or a
+ * galizabra to run her down. Names are of the kind each navy gave its ships
+ * around 1600.
+ */
+export const NAVY_ESCORTS = {
+  armada: [
+    escort('фрегат «Сан-Антоніо»', 'frigate', 16, 90, 100),
+    escort('галізабра «Сан-Хуан»', 'galizabra', 10, 50, 105),
+  ],
+  'genoa-galley': [
+    escort('фрегат «Санта-Марія»', 'frigate', 14, 80, 100),
+    escort('пінас «Сан-Лоренцо»', 'pinnace', 8, 40, 100),
+  ],
+  'ottoman-squadron': [
+    escort('шебека «Шахін»', 'xebec', 12, 80, 110),
+    escort('шебека «Ейлер»', 'xebec', 10, 70, 110),
+  ],
+  'royal-navy': [
+    escort('фрегат «Тигр»', 'frigate', 18, 100, 100),
+    escort('пінас «Мерлін»', 'pinnace', 8, 40, 100),
+  ],
+  'dutch-squadron': [
+    escort('фрегат «Гауден Леув»', 'frigate', 16, 90, 105),
+    escort('пінас «Брак»', 'pinnace', 8, 40, 100),
+  ],
+  'venetian-galley': [
+    escort('фрегат «Фенікс»', 'frigate', 14, 80, 100),
+    escort('пінас «Сан-Марко»', 'pinnace', 8, 40, 100),
+  ],
+  'portuguese-squadron': [
+    escort('галізабра «Сан-Мігел»', 'galizabra', 12, 60, 105),
+    escort('каравела «Сан-Бенту»', 'caravel', 6, 30, 100),
+  ],
+  'indies-guard': [
+    escort('фрегат «Сан-Хосе»', 'frigate', 16, 90, 100),
+    escort('галізабра «Санта-Тереза»', 'galizabra', 10, 50, 105),
+  ],
+  'flota-capitana': [
+    escort('фрегат «Сан-Франсіско»', 'frigate', 16, 90, 95),
+    escort('пінас «Сан-Ігнасіо»', 'pinnace', 8, 40, 95),
+  ],
+} as const satisfies Partial<Record<NpcId, readonly Escort[]>>
+
+/** The escorts a warship can call on; none for merchants and pirates. */
+export const escortsOf = (id: NpcId): readonly Escort[] =>
+  (NAVY_ESCORTS as Partial<Record<NpcId, readonly Escort[]>>)[id] ?? []
 
 /** Days a merchant lies in port between voyages, at least and at most. */
 export const TRADER_REST_DAYS = { min: 1, max: 3 } as const

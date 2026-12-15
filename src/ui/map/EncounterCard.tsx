@@ -1,7 +1,13 @@
 import { SHIP_ARMS } from '../../data/battle.ts'
 import { NPCS, type NpcKind } from '../../data/fleet.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
-import { fleeChance, kindOf, type Battle, type Encounter } from '../../engine/battle.ts'
+import {
+  fleeChance,
+  kindOf,
+  type Battle,
+  type Encounter,
+  type EscortFate,
+} from '../../engine/battle.ts'
 import { prowessOf } from '../../engine/career.ts'
 import { chargesOf } from '../../engine/supplies.ts'
 import { WANTED_DAYS } from '../../data/battle.ts'
@@ -57,6 +63,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
           speed: game.shipSpeed,
           charges: chargesOf(game.stores, game.ship.cannons),
           prowess: prowessOf(game.career),
+          ...(encounter.escorts && { escorts: encounter.escorts }),
           seed: game.rngState,
         }}
         opening={openingOf(encounter)}
@@ -120,6 +127,10 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   const due = tributeFor(game)
   const crew = 'crew' in spec ? spec.crew : FOE_WORDS[spec.kind].they.toLowerCase()
   const inspection = encounter.inspection === true
+  const escorts = encounter.escorts ?? []
+  const squadron = escorts.length > 0
+  const theirGuns = SHIP_ARMS[encounter.foe].cannons + escorts.reduce((sum, { cannons }) => sum + cannons, 0)
+  const theirCrew = SHIP_ARMS[encounter.foe].crew + escorts.reduce((sum, { crew }) => sum + crew, 0)
   const smuggledNames = contrabandAboard(game)
     .map((goodId) => GOODS[goodId].name.toLowerCase())
     .join(', ')
@@ -127,13 +138,19 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
     <>
       <header className="text-center">
         <h2 id="encounter-title" className="text-2xl font-bold text-stone-900">
-          {inspection ? 'Огляд вантажу!' : isNavy ? 'Військовий корабель!' : 'Пірати!'}
+          {inspection
+            ? 'Огляд вантажу!'
+            : squadron
+              ? 'Військова ескадра!'
+              : isNavy
+                ? 'Військовий корабель!'
+                : 'Пірати!'}
         </h2>
         <p className="text-stone-700 italic">
           {inspection
             ? `${capitalized(spec.name)} (${crew}) наказує спустити вітрила: у твоєму трюмі контрабанда (${smuggledNames}).`
             : isNavy
-              ? `Тебе розшукують за напад на мирні кораблі: ${crew} наказують спустити вітрила. Це ${spec.name}.`
+              ? `Тебе розшукують за напад на мирні кораблі: ${crew} наказують спустити вітрила. Це ${spec.name}${squadron ? `, з ним ${escorts.map(({ name }) => name).join(' і ')}` : ''}.`
               : `Чорний прапор на обрії: ${crew} наздоганяють тебе. Це ${spec.name}.`}
         </p>
       </header>
@@ -141,8 +158,9 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
       <Compare
         foe={FOE_WORDS[spec.kind].they}
         rows={[
-          ['Гармати', game.ship.cannons, SHIP_ARMS[encounter.foe].cannons],
-          ['Команда', game.crew.sailors, SHIP_ARMS[encounter.foe].crew],
+          ...(squadron ? [['Кораблі', 1, 1 + escorts.length] as [string, number, number]] : []),
+          ['Гармати', game.ship.cannons, theirGuns],
+          ['Команда', game.crew.sailors, theirCrew],
           ['Корпус', game.ship.hull, SHIP_TYPES[spec.type].hull],
           ['Швидкість', game.shipSpeed, spec.speed],
         ]}
@@ -240,6 +258,13 @@ const DEFEAT_STORY = {
   navy: 'Військові взяли тебе на абордаж і конфіскували частину вантажу й скарбниці. Добре, що не повісили.',
 } as const satisfies Record<NpcKind, string>
 
+const ESCORT_FATES = {
+  sunk: 'потоплено',
+  captured: 'захоплено',
+  fled: 'втік',
+  afloat: 'лишився на плаву',
+} as const satisfies Record<EscortFate, string>
+
 const DEFEAT_LOSS = {
   pirate: 'Пірати забрали половину вантажу і третину золота',
   trader: 'Купці забрали половину вантажу і третину золота як плату за напад',
@@ -285,6 +310,11 @@ const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
         {spoils?.medicine ? <li>Скрині ліків: {formatAmount(spoils.medicine)}</li> : null}
         {spoils?.charges ? <li>Заряди з їхнього погреба: {formatAmount(spoils.charges)}</li> : null}
         {spoils?.cargoTaken && <li>{DEFEAT_LOSS[kind]}</li>}
+        {encounter.escorts?.map(({ name }, index) => (
+          <li key={name} className="font-normal text-stone-700">
+            {capitalized(name)}: {ESCORT_FATES[encounter.escortFates?.[index] ?? 'afloat']}
+          </li>
+        ))}
         {encounter.ourAttack && kind !== 'pirate' && (
           <li className={LOSS_TEXT}>Військові полюватимуть на тебе {WANTED_DAYS} днів</li>
         )}

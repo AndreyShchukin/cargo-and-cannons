@@ -228,6 +228,7 @@ import {
   type Spoils,
   type BattleEnd,
   type Encounter,
+  type EscortFate,
   type Order,
   type RoundResult,
   type Side,
@@ -240,7 +241,7 @@ import {
   QUIET_DAYS,
   WANTED_DAYS,
 } from '../data/battle.ts'
-import { NPCS, type NpcId } from '../data/fleet.ts'
+import { NPCS, escortsOf, type Escort, type NpcId } from '../data/fleet.ts'
 import { PORT_STATE } from '../data/states.ts'
 import {
   barrelPrice,
@@ -1454,7 +1455,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     voyage: { ...voyage, course },
     daysAtSea: passed.state.daysAtSea + 1,
   }
-  const [{ event, after, pursuit }, rngState] = withRng(sailed.rngState, (rng) => {
+  const [{ event, after, pursuit, escorts }, rngState] = withRng(sailed.rngState, (rng) => {
     const event = treated(
       seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng, seaLuckOf(state.career))),
       sailed.stores,
@@ -1472,7 +1473,14 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       hasContraband: contrabandAboard(sailed).length > 0,
       dread: dreadOf(state.career),
     }
-    return { event, after, pursuit: pursuePlayer(sailed.fleet, quarry, rng) }
+    const pursuit = pursuePlayer(sailed.fleet, quarry, rng)
+    const caught = pursuit.caught
+    // A warship sent after an outlaw brings one or both of her escorts.
+    const escorts: readonly Escort[] =
+      caught && kindOf(caught) === 'navy' && quarry.isWanted
+        ? escortsOf(caught).slice(0, rng() < 0.5 ? 1 : 2)
+        : []
+    return { event, after, pursuit, escorts }
   })
   const pirate = pursuit.caught
   return {
@@ -1487,6 +1495,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
         encounter: {
           foe: pirate,
           ...(kindOf(pirate) === 'navy' && !isWanted(sailed) && { inspection: true as const }),
+          ...(escorts.length > 0 && { escorts }),
         },
         quietUntil: sailed.day + QUIET_DAYS,
       }),
@@ -1972,6 +1981,8 @@ export type LiveOutcome = {
   /** What is left of the other ship. */
   enemy: Side
   seconds: number
+  /** How each of her escorts came out of it, in order. */
+  escorts?: readonly EscortFate[]
 }
 
 /** The battle fought at the helm is over: hull, crew and charges as they were left, then the spoils. */
@@ -1984,7 +1995,10 @@ export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): Encoun
   const hull = Math.round(Math.min(maxHull, Math.max(1, outcome.hull)))
   const sailors = Math.max(0, Math.min(state.crew.sailors, Math.round(outcome.sailors)))
   const { intent: _spent, hint: _read, ...settled } = battle
-  return concludeRound(state, encounter, {
+  const fates = outcome.escorts
+  const withFates =
+    fates && fates.length > 0 ? { ...encounter, escortFates: fates } : encounter
+  return concludeRound(state, withFates, {
     battle: {
       ...settled,
       enemy: outcome.enemy,

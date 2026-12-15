@@ -3,13 +3,21 @@ import {
   BROADSIDES,
   aimOf,
   beamOf,
+  foeShip,
+  foeShips,
+  foesAfloat,
   gunsOn,
   inArc,
+  nearestFoe,
+  outAtOf,
+  outOf,
+  targetOf,
   reachOf,
   reloadTime,
   spreadOf,
   turnBetween,
   type Ball,
+  type Broadside,
   type LiveBattle,
   type Vessel,
 } from '../../engine/liveBattle.ts'
@@ -31,6 +39,9 @@ const BRICK = '138, 58, 30'
 const IRON = '#1d1a17'
 const CANVAS = '#efe6d4'
 
+/** Seconds a ship sunk in the middle of the fight takes to go from sight. */
+const SINK_SECONDS = 2
+
 /** The camera this frame: our bow up, the foe in view, eased towards so it never jumps. */
 export const followCamera = (
   battle: LiveBattle,
@@ -38,7 +49,8 @@ export const followCamera = (
   width: number,
   height: number,
 ): Camera => {
-  const { us, them } = battle
+  const { us } = battle
+  const them = foeShip(battle, nearestFoe(battle) ?? 0)
   const d = Math.hypot(them.x - us.x, them.y - us.y)
   const radius = Math.min(520, Math.max(150, d * 0.55 + 60))
   const scale = Math.min(width, height * 0.82) / (2 * radius)
@@ -95,23 +107,41 @@ export const drawBattle = (
   ctx.translate(-camera.x, -camera.y)
 
   drawWaves(ctx, battle, camera, width, height)
-  drawWake(ctx, battle.them)
+  const afloat = foesAfloat(battle)
+  const ships = foeShips(battle)
+  for (const index of afloat) drawWake(ctx, ships[index] ?? battle.them)
   drawWake(ctx, battle.us)
-  drawArcs(ctx, battle.them, battle.us, false, reachOf(battle.theirShot))
-  drawArcs(ctx, battle.us, battle.them, true, reachOf(battle.shot))
+  // The lead's gunners load what the battle says; her escorts are drawn with round shot's reach.
+  for (const index of afloat)
+    drawArcs(ctx, ships[index] ?? battle.them, battle.us, false, reachOf(index === 0 ? battle.theirShot : 'round'))
+  const ourTarget = (side: Broadside) => targetOf(battle, side)
+  drawArcs(ctx, battle.us, ourTarget, true, reachOf(battle.shot))
   const px = 1 / camera.scale
   const guides = battle.end
     ? []
     : [
-        ...aimGuides(battle.them, battle.us, battle.theirShot, false),
-        ...aimGuides(battle.us, battle.them, battle.shot, true),
+        ...afloat.flatMap((index) =>
+          aimGuides(ships[index] ?? battle.them, battle.us, index === 0 ? battle.theirShot : 'round', false),
+        ),
+        ...aimGuides(battle.us, ourTarget, battle.shot, true),
       ]
   for (const guide of guides) drawAimFan(ctx, guide, px)
-  const sinking = battle.end === 'sunk'
-  if (sinking) drawSinking(ctx, battle.them, fade)
-  ctx.globalAlpha = sinking ? fade : 1
-  drawShip(ctx, battle.them, looks.theirs, battle.wind, battle.time, sinking ? 0.7 + 0.3 * fade : 1)
-  ctx.globalAlpha = 1
+  ships.forEach((ship, index) => {
+    const out = outOf(battle, index)
+    // A ship sunk before the end goes down over the same moments as the last one at the end.
+    const sinkFade =
+      out === 'sunk'
+        ? Math.max(0, 1 - (battle.time - (outAtOf(battle, index) ?? battle.time)) / SINK_SECONDS)
+        : 1
+    const sinking = out === 'sunk' || (index === 0 && battle.end === 'sunk')
+    const shown = out === 'sunk' ? Math.min(sinkFade, index === 0 && battle.end === 'sunk' ? fade : 1) : 1
+    if (sinking && shown <= 0) return
+    if (sinking) drawSinking(ctx, ship, shown)
+    // A ship taken or struck sits low and pale, her fight over.
+    ctx.globalAlpha = sinking ? shown : out === 'captured' ? 0.65 : 1
+    drawShip(ctx, ship, looks.theirs, battle.wind, battle.time, sinking ? 0.7 + 0.3 * shown : 1)
+    ctx.globalAlpha = 1
+  })
   drawShip(ctx, battle.us, looks.ours, battle.wind, battle.time)
   if (battle.grapple) drawGrapnels(ctx, battle)
   for (const guide of guides) drawAimLine(ctx, guide, px)
@@ -210,7 +240,7 @@ const drawWake = (ctx: CanvasRenderingContext2D, ship: Vessel): void => {
 const drawArcs = (
   ctx: CanvasRenderingContext2D,
   ship: Vessel,
-  target: Vessel,
+  target: Vessel | ((side: Broadside) => Vessel),
   isOurs: boolean,
   reach: number,
 ): void => {
@@ -226,7 +256,7 @@ const drawArcs = (
     ctx.arc(ship.x, ship.y, reach, from, to)
     ctx.closePath()
     if (isOurs) {
-      const aimed = loaded && inArc(ship, side, target, reach)
+      const aimed = loaded && inArc(ship, side, targetFor(target, side), reach)
       ctx.fillStyle = aimed
         ? 'rgba(214, 170, 72, 0.34)'
         : loaded
@@ -275,9 +305,12 @@ type AimGuide = {
  * gilt for every loaded side; the foe's in brick only when we sit in her arc,
  * as a warning of where her next broadside will land.
  */
+const targetFor = (target: Vessel | ((side: Broadside) => Vessel), side: Broadside): Vessel =>
+  typeof target === 'function' ? target(side) : target
+
 const aimGuides = (
   ship: Vessel,
-  target: Vessel,
+  targets: Vessel | ((side: Broadside) => Vessel),
   shot: ShotKind,
   isOurs: boolean,
 ): AimGuide[] => {
@@ -285,6 +318,7 @@ const aimGuides = (
   const spread = spreadOf(shot) * DEG
   return BROADSIDES.flatMap((side) => {
     if (gunsOn(ship.cannons, side) === 0 || ship.reload[side] > 0) return []
+    const target = targetFor(targets, side)
     const aimed = inArc(ship, side, target, reach)
     if (!isOurs && !aimed) return []
     const { angle, lead } = aimOf(ship, side, target, shot)
@@ -564,7 +598,8 @@ const drawTears = (
 
 /** Grapnel lines between the hulls and the smoke of muskets while the crews fight it out. */
 const drawGrapnels = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void => {
-  const { us, them } = battle
+  const { us } = battle
+  const them = foeShip(battle, battle.grapple?.with ?? 0)
   ctx.strokeStyle = 'rgba(40, 26, 12, 0.85)'
   ctx.lineWidth = 1.2
   ctx.beginPath()
@@ -900,7 +935,18 @@ const drawFoeMarker = (
   width: number,
   height: number,
 ): void => {
-  const at = toScreen(camera, width, height, battle.them.x, battle.them.y)
+  for (const index of foesAfloat(battle)) {
+    const ship = foeShip(battle, index)
+    drawMarkerAt(ctx, toScreen(camera, width, height, ship.x, ship.y), width, height)
+  }
+}
+
+const drawMarkerAt = (
+  ctx: CanvasRenderingContext2D,
+  at: { x: number; y: number },
+  width: number,
+  height: number,
+): void => {
   const margin = 28
   if (at.x > margin && at.x < width - margin && at.y > margin + 60 && at.y < height - margin - 90)
     return

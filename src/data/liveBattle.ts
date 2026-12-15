@@ -147,3 +147,6 @@ export const RIGGING_SOFT = 0.4
 
 /** Seconds a patch-up takes; the guns stand idle meanwhile. */
 export const REPAIR_SECONDS = 8
+
+/** Yards between a foe and each escort sailing abeam of her when the fight begins. */
+export const ESCORT_SPACING = 170
