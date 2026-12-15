@@ -43,6 +43,7 @@ import { SeaEventToast } from './SeaEventToast.tsx'
 import { ErrandsCard } from './ErrandsCard.tsx'
 import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { usePrefetchScenes } from '../sceneArt.ts'
 
 type MapScreenProps = {
   game: GameState
@@ -90,6 +91,8 @@ export const MapScreen = ({
   const [isErrandsOpen, setErrandsOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
+  // The pictures of the port ahead come in while the ship is still at sea.
+  usePrefetchScenes(portOf(voyage?.destination) ?? currentPortId)
 
   const coursePath = voyage?.course.path
   const townClasses = useMemo(() => townClassesOf(game.towns), [game.towns])

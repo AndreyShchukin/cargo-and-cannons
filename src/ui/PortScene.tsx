@@ -1,8 +1,12 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useRef, type CSSProperties } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { QuayPeople } from './QuayPeople.tsx'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
 import { artPortOf } from './sceneStandIns.ts'
+import { useSceneArt } from './sceneArt.ts'
+import { SceneLoader } from './SceneLoader.tsx'
+import { useRevealed } from './useRevealed.ts'
+import { useRibbonShifts } from './ribbonLayout.ts'
 import { SCENE_HEIGHT, SCENE_SPOTS, SCENE_WIDTH, shipOf, type SceneSpot } from './portSceneSpots.ts'
 
 /** The places a captain can walk to from the quay. */
@@ -43,37 +47,23 @@ const SPOT_ORDER = [
   'harbour',
 ] as const satisfies readonly PlaceId[]
 
-const sceneLoaders = import.meta.glob<string>('./portScenes/*.svg', {
-  query: '?raw',
-  import: 'default',
-})
-const loadedScenes = new Map<PortId, string>()
-
-/** Each port's picture is a separate file, fetched the first time the player comes ashore there. */
-const usePortArt = (portId: PortId): string | undefined => {
-  const [fetched, setFetched] = useState<{ portId: PortId; svg: string } | undefined>(undefined)
-  useEffect(() => {
-    if (loadedScenes.has(portId)) return
-    const load = sceneLoaders[`./portScenes/${artPortOf(portId)}.svg`]
-    if (!load) return
-    let isLive = true
-    void load().then((svg) => {
-      loadedScenes.set(portId, svg)
-      if (isLive) setFetched({ portId, svg })
-    })
-    return () => {
-      isLive = false
-    }
-  }, [portId])
-  return loadedScenes.get(portId) ?? (fetched?.portId === portId ? fetched.svg : undefined)
-}
+/** Changes whenever any ribbon's text may have, so the ribbons are measured again. */
+const ribbonsKey = (places: Places): string =>
+  SPOT_ORDER.map((place) => {
+    const { label, isOpen, note } = places[place]
+    return isOpen ? label : `${label}·${note ?? ''}`
+  }).join('|')
 
 /** The harbour as one painted view: the player chooses where to go by clicking a building. */
 export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
-  const art = usePortArt(portId)
+  const art = useSceneArt('port', portId)
+  const isShown = useRevealed(art)
   const { frame, scale } = useStageScale(SCENE_WIDTH)
   const hasRibbons = scale >= MIN_RIBBON_SCALE
   const ribbonZoom = ribbonZoomFor(scale)
+  const stage = useRef<HTMLDivElement>(null)
+  const ribbonLayout = `${portId}|${art ? 'art' : ''}|${ribbonsKey(places)}`
+  const shifts = useRibbonShifts(stage, scale, ribbonLayout)
   const shut = SPOT_ORDER.filter((place) => !places[place].isOpen).map(
     (place) => `port-shut-${ART_NAME[place]}`,
   )
@@ -90,16 +80,16 @@ export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
       style={{ aspectRatio: `${SCENE_WIDTH} / ${SCENE_HEIGHT}` }}
     >
       <div
+        ref={stage}
         role="group"
         aria-label="Порт: куди піти"
+        aria-busy={!isShown}
         className={`port-stage absolute top-0 left-0 origin-top-left select-none ${shut.join(' ')}`}
         style={stageStyle}
       >
-        {art ? (
+        {art && (
           // The picture is our own file from the repository, drawn without scripts or links.
           <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: art }} />
-        ) : (
-          <div className="absolute inset-0 animate-pulse bg-[#e3d4ae]" />
         )}
         {art && <QuayPeople portId={portId} />}
         {art && (
@@ -117,10 +107,12 @@ export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
             spot={SCENE_SPOTS[artPortOf(portId)][place]}
             info={places[place]}
             ribbonZoom={hasRibbons ? ribbonZoom : undefined}
+            ribbonShift={shifts[place] ?? 0}
             onPick={onPick}
           />
         ))}
       </div>
+      <SceneLoader kind="port" isGone={isShown} />
     </div>
   )
 }
@@ -131,10 +123,12 @@ type SpotProps = {
   info: PlaceInfo
   /** Left out when the scene is too small for readable ribbons. */
   ribbonZoom: number | undefined
+  /** How far the ribbon drops, in stage pixels, so that it doesn't cover a neighbour's. */
+  ribbonShift: number
   onPick: (place: PlaceId) => void
 }
 
-const Spot = ({ place, spot, info, ribbonZoom, onPick }: SpotProps) => {
+const Spot = ({ place, spot, info, ribbonZoom, ribbonShift, onPick }: SpotProps) => {
   const note = info.isOpen ? undefined : (info.note ?? 'скоро')
   return (
     <button
@@ -154,6 +148,7 @@ const Spot = ({ place, spot, info, ribbonZoom, onPick }: SpotProps) => {
             left: `${(spot.tag?.x ?? 0.5) * 100}%`,
             top: spot.tag?.y ?? 0,
             ['--tag-zoom' as string]: ribbonZoom,
+            ['--tag-shift' as string]: `${ribbonShift}px`,
           }}
         />
       )}
@@ -181,7 +176,8 @@ export const Ribbon = ({ label, note, style }: RibbonProps) => (
     <span
       className={`border border-[#5a3c20] bg-linear-to-b from-[#f7ecd0] to-[#e8d6a8] px-4 py-1 font-serif text-[19px] leading-6 font-bold shadow-[0_3px_6px_rgba(0,0,0,.35)] ${note ? 'text-[#6b5a44] italic' : 'text-[#2f1e0f]'}`}
     >
-      {note ? `${label} · ${note}` : label}
+      {label}
+      {note && <span className="text-[15px] font-normal"> · {note}</span>}
     </span>
     <svg viewBox="0 0 14 34" aria-hidden="true" className={`${FOLD} -ml-[2px]`}>
       <path d="M0 0H14L8 14L14 28H0Z" fill="#b89c6a" stroke="#5a3c20" strokeWidth="1" />
