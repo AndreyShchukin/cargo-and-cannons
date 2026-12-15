@@ -16,9 +16,10 @@ import {
 } from '../engine/production.ts'
 import { PORTERAGE_SHARE } from '../engine/depot.ts'
 import { cargoLoad, freeHoldSpace } from '../engine/trade.ts'
-import { standingWith } from '../engine/reputation.ts'
+import { amendsPrice, standingWith } from '../engine/reputation.ts'
 import { StandingBadge } from './StandingBadge.tsx'
-import { tradeRightHere, type GameState } from '../state/game.ts'
+import { ChanceryDialog } from './ChanceryDialog.tsx'
+import { isWanted, tradeRightHere, type GameState } from '../state/game.ts'
 import { LICENCE_PRICE, SMUGGLER_CUT } from '../data/licences.ts'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
@@ -59,6 +60,10 @@ type PortScreenProps = {
   onCollectRent: () => void
   /** Buys the governor's licence to trade in Spain's colonies. */
   onBuyLicence: () => void
+  /** Pays the chancery to bring a bad standing with the port's country back to neutral. */
+  onMakeAmends: () => void
+  /** Buys the king's pardon: the navies stop hunting. */
+  onBuyPardon: () => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
@@ -187,6 +192,8 @@ export const PortScreen = (props: PortScreenProps) => {
           hasVignette={view !== 'quay'}
           isFleetOpen={view === 'fleet'}
           onFleet={() => goTo(view === 'fleet' ? 'quay' : 'fleet')}
+          onMakeAmends={props.onMakeAmends}
+          onBuyPardon={props.onBuyPardon}
           onClose={onClose}
         />
         {view !== 'quay' && (
@@ -366,6 +373,8 @@ type PortHeaderProps = {
   isFleetOpen: boolean
   /** Opens the whole fleet: orders to every ship, wherever she lies. */
   onFleet: () => void
+  onMakeAmends: () => void
+  onBuyPardon: () => void
   onClose: () => void
 }
 
@@ -375,10 +384,15 @@ const PortHeader = ({
   hasVignette,
   isFleetOpen,
   onFleet,
+  onMakeAmends,
+  onBuyPardon,
   onClose,
 }: PortHeaderProps) => {
   const { player } = game
   const stateId = PORT_STATE[portId]
+  const [isChanceryOpen, setChanceryOpen] = useState(false)
+  // The chancery has something to sell: amends for a bad standing, or a pardon.
+  const hasBusiness = amendsPrice(game.reputation, stateId) > 0 || isWanted(game)
   return (
     <header className="relative shrink-0 overflow-hidden border-b border-amber-900/40">
       {hasVignette && (
@@ -400,10 +414,28 @@ const PortHeader = ({
           <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl short:text-2xl!">
             {PORTS[portId].name}
           </h1>
-          <p className="flex items-center gap-2 text-sm text-stone-600 italic">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-600 italic">
             {STATES[stateId].name}
             <StandingBadge standing={standingWith(game.reputation, stateId)} />
+            {hasBusiness && (
+              <button
+                type="button"
+                onClick={() => setChanceryOpen(true)}
+                className="relative rounded border border-amber-950 bg-[#5a3a1c] px-2 py-0.5 font-sans text-xs font-semibold text-amber-100 not-italic shadow after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:bg-[#6e4823]"
+              >
+                Викупити
+              </button>
+            )}
           </p>
+          {isChanceryOpen && hasBusiness && (
+            <ChanceryDialog
+              game={game}
+              stateId={stateId}
+              onMakeAmends={onMakeAmends}
+              onBuyPardon={onBuyPardon}
+              onClose={() => setChanceryOpen(false)}
+            />
+          )}
         </div>
         <SoundToggle className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 text-stone-700 hover:bg-amber-100" />
         <dl className="flex gap-2 font-sans text-sm sm:text-base">

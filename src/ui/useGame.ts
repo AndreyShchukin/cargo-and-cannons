@@ -1,4 +1,5 @@
 import { LICENCE_PRICE } from '../data/licences.ts'
+import { PARDON_PRICE } from '../data/pardon.ts'
 import type { LicenceError } from '../engine/licences.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import type { DepotError } from '../engine/depot.ts'
@@ -52,6 +53,9 @@ import {
   buyGoods,
   buyGoodsToStore,
   buyLicenceHere,
+  buyPardonHere,
+  makeAmendsHere,
+  type AmendsError,
   sellGoodsFromStore,
   type DepotOutcome,
   buyWorkshopHere,
@@ -166,6 +170,13 @@ const LICENCE_ERROR_TEXT: Record<LicenceError | AtSeaError, string> = {
   'not-colony': 'Ліцензію видають лише в іспанських колоніях.',
   'not-enough-gold': `Ліцензія коштує ${LICENCE_PRICE} дукатів, а в гаманці менше.`,
   'at-sea': 'Ліцензію купують у порту.',
+}
+
+const AMENDS_ERROR_TEXT: Record<AmendsError | AtSeaError, string> = {
+  'not-in-bad-standing': 'Тут до тебе й так ставляться без зла: викуповувати нічого.',
+  'not-wanted': 'Тебе ніхто не розшукує: помилування не потрібне.',
+  'not-enough-gold': 'Канцелярія в борг не працює: не вистачає грошей.',
+  'at-sea': 'Канцелярія губернатора є лише в порту.',
 }
 
 const TRADE_ERROR_TEXT = {
@@ -790,6 +801,33 @@ export const useGame = (initial: GameState) => {
     })
   }
 
+  const makeAmends = () => {
+    const outcome = makeAmendsHere(game)
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: AMENDS_ERROR_TEXT[outcome.error] })
+      return
+    }
+    const paid = game.player.gold - outcome.state.player.gold
+    setGame(outcome.state, 'Канцелярія: викуп репутації')
+    setNotice({
+      tone: 'info',
+      text: `Канцелярія взяла ${formatDucats(paid)}. Старі гріхи забуто: репутація тут знову нейтральна.`,
+    })
+  }
+
+  const buyPardon = () => {
+    const outcome = buyPardonHere(game)
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: AMENDS_ERROR_TEXT[outcome.error] })
+      return
+    }
+    setGame(outcome.state, 'Канцелярія: помилування')
+    setNotice({
+      tone: 'info',
+      text: `Королівське помилування за ${formatDucats(PARDON_PRICE)}: військові кораблі більше не полюють на тебе.`,
+    })
+  }
+
   const collectRent = () => {
     const outcome = collectRentHere(game)
     if (!outcome.ok) return
@@ -1391,6 +1429,8 @@ export const useGame = (initial: GameState) => {
     buyManor,
     collectRent,
     buyLicence,
+    makeAmends,
+    buyPardon,
     hearRumour: hearRumourAbout,
     boardPassengers,
     takeErrand,
