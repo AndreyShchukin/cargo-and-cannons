@@ -8,6 +8,7 @@ import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
 import { StartScreen } from './StartScreen.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
+import { PrisonCard } from './PrisonCard.tsx'
 import { PortScreen } from './PortScreen.tsx'
 import { randomSeed, useGame } from './useGame.ts'
 import type { SkillId } from '../data/skills.ts'
@@ -75,6 +76,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     dismissErrandReport,
     levelsGained,
     dismissLevelUp,
+    leavePrison,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
   const [skillsFromLevelUp, setSkillsFromLevelUp] = useState<{ skill: SkillId | undefined }>()
@@ -133,10 +135,11 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onClose={sea.closePort}
         />
       )}
-      {errandReport && !sea.event && !game.encounter && (
+      {game.prison && <PrisonCard game={game} prison={game.prison} onLeave={leavePrison} />}
+      {errandReport && !sea.event && !game.encounter && !game.prison && (
         <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
       )}
-      {levelsGained > 0 && !errandReport && !sea.event && !game.encounter && (
+      {levelsGained > 0 && !errandReport && !sea.event && !game.encounter && !game.prison && (
         <LevelUpDialog
           game={game}
           levelsGained={levelsGained}

@@ -83,6 +83,8 @@ import {
   payOffEncounter,
   fightEncounter,
   finishLiveBattle,
+  surrenderEncounter,
+  buyOldHoy,
   closeEncounter,
   buyShipHere,
   buyCannonsHere,
@@ -1400,8 +1402,21 @@ export const useGame = (initial: GameState) => {
       )
     },
     fight: () => applyEncounter(fightEncounter(game)),
+    surrender: () => {
+      const outcome = surrenderEncounter(game)
+      if (outcome.ok) setGame(outcome.state, 'Арешт: конфіскація')
+    },
     finish: (outcome: LiveOutcome) => applyEncounter(finishLiveBattle(game, outcome)),
-    close: () => setGame(closeEncounter(game), 'Бій'),
+    close: () =>
+      setGame(closeEncounter(game), game.encounter?.arrested ? 'Арешт: конфіскація' : 'Бій'),
+  }
+
+  /** Out of gaol: buys the old hoy at the gate. */
+  const leavePrison = () => {
+    const outcome = buyOldHoy(game)
+    if (!outcome.ok) return
+    setGame(outcome.state, 'Старий хой')
+    setNotice({ tone: 'info', text: 'Ти знову капітан, хоч і старого хоя.' })
   }
 
   const openPort = () => {
@@ -1417,6 +1432,7 @@ export const useGame = (initial: GameState) => {
   return {
     game,
     notice,
+    leavePrison,
     buy,
     sell,
     buyToStore,

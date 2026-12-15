@@ -1,4 +1,5 @@
 import { ARREST_FINE_DAYS, SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
+import { ARREST_GOLD_SHARE, PRISON_DAYS } from '../../data/prison.ts'
 import { NPCS, navyStateOf, type NpcKind } from '../../data/fleet.ts'
 import { STATES } from '../../data/states.ts'
 import { standingWith } from '../../engine/reputation.ts'
@@ -42,6 +43,8 @@ const FOE_WORDS = {
 export type PirateActions = {
   flee: () => void
   payOff: () => void
+  /** Strike the colours to a squadron come to arrest her. */
+  surrender: () => void
   fight: () => void
   /** The battle at the helm is over: settle what it came to. */
   finish: (outcome: LiveOutcome) => void
@@ -198,11 +201,16 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
             )}
           </button>
         </div>
+        {arrest && (
+          <button type="button" onClick={actions.surrender} className={`${INK_BUTTON} w-full py-2!`}>
+            Здатися
+          </button>
+        )}
         <p className="text-center text-xs text-stone-500">
           {inspection
             ? 'Варта забере весь куплений у контрабандистів товар. Якщо відкриєш вогонь, тебе оголосять у розшук.'
             : arrest
-            ? `Сплатиш штраф, і ескадра дасть тобі спокій на ${ARREST_FINE_DAYS} днів. Репутації це не виправить.`
+            ? `Штраф дасть спокій на ${ARREST_FINE_DAYS} днів, але репутації не виправить. Здашся або програєш бій: корабель і ${Math.round(ARREST_GOLD_SHARE * 100)}% золота конфіскують, ${PRISON_DAYS} днів тюрми.`
             : isNavy
             ? 'Сплатиш штраф, і військові перестануть на тебе полювати.'
             : due > game.player.gold
@@ -277,6 +285,12 @@ const ESCORT_FATES = {
   afloat: 'лишився на плаву',
 } as const satisfies Record<EscortFate, string>
 
+const ARRESTED_ENDING: Ending = {
+  title: 'Тебе заарештовано',
+  story: 'Солдати ескадри перебралися на борт, і команда склала зброю. Тебе ведуть у кайданах.',
+  won: false,
+}
+
 const DEFEAT_LOSS = {
   pirate: 'Пірати забрали половину вантажу і третину золота',
   trader: 'Купці забрали половину вантажу і третину золота як плату за напад',
@@ -286,7 +300,9 @@ const DEFEAT_LOSS = {
 const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
   const spec = NPCS[battle.foe]
   const kind = kindOf(battle.foe)
-  const ending = endingOf(battle.end, kind, capitalized(spec.name.split(' ')[0] ?? 'Корабель'))
+  const ending = encounter.arrested
+    ? ARRESTED_ENDING
+    : endingOf(battle.end, kind, capitalized(spec.name.split(' ')[0] ?? 'Корабель'))
   const { spoils } = encounter
   return (
     <div className="flex flex-col items-center gap-3 text-center">
@@ -322,6 +338,12 @@ const Aftermath = ({ game, battle, encounter, onClose }: AftermathProps) => {
         {spoils?.medicine ? <li>Скрині ліків: {formatAmount(spoils.medicine)}</li> : null}
         {spoils?.charges ? <li>Заряди з їхнього погреба: {formatAmount(spoils.charges)}</li> : null}
         {spoils?.cargoTaken && <li>{DEFEAT_LOSS[kind]}</li>}
+        {encounter.arrested && (
+          <li className={LOSS_TEXT}>
+            Корабель, вантаж і {Math.round(ARREST_GOLD_SHARE * 100)}% золота конфіскують. Попереду{' '}
+            {PRISON_DAYS} днів у в’язниці.
+          </li>
+        )}
         {encounter.escorts?.map(({ name }, index) => (
           <li key={name} className="font-normal text-stone-700">
             {capitalized(name)}: {ESCORT_FATES[encounter.escortFates?.[index] ?? 'afloat']}
