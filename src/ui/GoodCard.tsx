@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ContrabandMark } from "./Licence.tsx";
+import { standingChange, type MarketOrder } from "./marketTrade.ts";
 import { GOODS, type GoodId } from "../data/goods.ts";
 import { buyCost, pricingAt, sellRevenue } from "../engine/market.ts";
 import {
@@ -32,11 +34,10 @@ type GoodCardProps = {
   goodId: GoodId;
   /** Where bought goods go and sold ones come from: the ship's hold or the warehouse here. */
   via: TradeVia;
-  onBuy: (goodId: GoodId, quantity: number) => void;
-  onSell: (goodId: GoodId, quantity: number) => void;
+  onTrade: (order: MarketOrder) => void;
 };
 
-export type TradeVia = "hold" | "store";
+export type TradeVia = MarketOrder["via"];
 
 const parseQuantity = (text: string): number => {
   const value = Number(text);
@@ -103,8 +104,7 @@ export const GoodCard = ({
   portId,
   goodId,
   via,
-  onBuy,
-  onSell,
+  onTrade,
 }: GoodCardProps) => {
   const [quantityText, setQuantityText] = useState("10");
   const { market, player } = game;
@@ -138,6 +138,11 @@ export const GoodCard = ({
   const place = isStore ? "на складі" : "у трюмі";
   const canBuy = quantity > 0 && quantity <= buyLimit;
   const canSell = quantity > 0 && quantity <= sellLimit;
+  const buyTotal = canBuy ? buyQuote(market, portId, goodId, quantity, terms) : 0;
+  const sellTotal = canSell ? sellQuote(market, portId, goodId, quantity, terms) : 0;
+  const warning = terms.smuggling
+    ? `Контрабанда · репутація з Іспанією ${standingChange(game.reputation).delta}`
+    : "";
   const margin =
     lot.quantity > 0 ? unitSellPrice / lot.averageCost - 1 : undefined;
   const level = stockLevel(goodId, stock);
@@ -189,6 +194,7 @@ export const GoodCard = ({
                 {margin >= 0 ? "▲" : "▼"} {formatPercent(margin)}
               </span>
             </span>
+            <ContrabandMark quantity={lot.smuggled ?? 0} />
           </>
         )}
       </p>
@@ -252,12 +258,15 @@ export const GoodCard = ({
         </button>
       </div>
 
+      {warning && (
+        <p className={`text-center text-xs font-semibold ${LOSS_TEXT}`}>{warning}</p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => onBuy(goodId, quantity)}
+          onClick={() => onTrade({ side: "buy", via, goodId, quantity, total: buyTotal })}
           disabled={!canBuy}
-          aria-label={`Купити ${quantity} од. ${isStore ? "на склад" : "в трюм"}`}
+          aria-label={`Купити ${quantity} од. ${isStore ? "на склад" : "в трюм"}${warning && ", " + warning}`}
           title={
             isStore
               ? `Купити на склад (носіям ${Math.round(PORTERAGE_SHARE * 100)}%)`
@@ -270,16 +279,16 @@ export const GoodCard = ({
             {canBuy && (
               <span className="inline-flex items-center gap-1 text-sm opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
-                {formatPrice(buyQuote(market, portId, goodId, quantity, terms))}
+                {formatPrice(buyTotal)}
               </span>
             )}
           </span>
         </button>
         <button
           type="button"
-          onClick={() => onSell(goodId, quantity)}
+          onClick={() => onTrade({ side: "sell", via, goodId, quantity, total: sellTotal })}
           disabled={!canSell}
-          aria-label={`Продати ${quantity} од. ${isStore ? "зі складу" : "з трюму"}`}
+          aria-label={`Продати ${quantity} од. ${isStore ? "зі складу" : "з трюму"}${warning && ", " + warning}`}
           title={
             isStore
               ? `Продати зі складу (носіям ${Math.round(PORTERAGE_SHARE * 100)}%)`
@@ -292,9 +301,7 @@ export const GoodCard = ({
             {canSell && (
               <span className="inline-flex items-center gap-1 text-sm opacity-90 tabular-nums">
                 <Coin className="h-3.5 w-3.5" />
-                {formatPrice(
-                  sellQuote(market, portId, goodId, quantity, terms),
-                )}
+                {formatPrice(sellTotal)}
               </span>
             )}
           </span>

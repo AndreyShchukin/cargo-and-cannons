@@ -1,4 +1,5 @@
 import { LICENCE_PRICE } from '../data/licences.ts'
+import { smugglingReceipt } from './marketTrade.ts'
 import { PARDON_PRICE } from '../data/pardon.ts'
 import type { LicenceError } from '../engine/licences.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
@@ -49,6 +50,7 @@ import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import type { PortId } from '../data/ports.ts'
 import {
+  tradeRightHere,
   type AtSeaError,
   buyGoods,
   buyGoodsToStore,
@@ -170,7 +172,7 @@ import {
   formatSignedDucats,
 } from './format.ts'
 
-export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string }
+export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string; warning?: string }
 
 const LICENCE_ERROR_TEXT: Record<LicenceError | AtSeaError, string> = {
   'not-colony': 'Ліцензію видають лише в іспанських колоніях.',
@@ -594,11 +596,14 @@ export const placeName = (location: Location): string =>
 /** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
 export const useGame = (initial: GameState) => {
   const [game, setGameRaw] = useState<GameState>(initial)
+  // A visit lasts until departure, including trips back to the map while still docked.
+  const [smugglingConfirmed, setSmugglingConfirmed] = useState(false)
   /**
    * Every change of state goes through here, so the account book never misses
    * a ducat: known parts get their own lines, the rest goes under `label`.
    */
   const setGame = (next: GameState, label = 'Інше', parts: readonly Part[] = []) => {
+    if (dockedPort(game) !== dockedPort(next)) setSmugglingConfirmed(false)
     let ledger = next.ledger ?? []
     let rest = next.player.gold - game.player.gold
     for (const [partLabel, amount] of parts) {
@@ -655,6 +660,17 @@ export const useGame = (initial: GameState) => {
   const [isPortOpen, setPortOpen] = useState(false)
   const passage = useRef<Passage>(NO_PASSAGE)
 
+  const finishTrade = (next: GameState, label: string, receipt: Notice) => {
+    setGame(next, label)
+    const here = dockedPort(game)
+    if (here && tradeRightHere(game, here) === 'smuggling') {
+      setSmugglingConfirmed(true)
+      setNotice({ ...receipt, warning: smugglingReceipt(game.reputation, next.reputation) })
+    } else {
+      setNotice(receipt)
+    }
+  }
+
   const applyTrade = (
     outcome: TradeOutcome,
     describe: (o: { total: number; profit: number }) => Notice,
@@ -664,8 +680,7 @@ export const useGame = (initial: GameState) => {
       setNotice({ tone: 'error', text: TRADE_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state, label)
-    setNotice(describe(outcome))
+    finishTrade(outcome.state, label, describe(outcome))
   }
 
   const buy = (goodId: GoodId, quantity: number) =>
@@ -691,8 +706,7 @@ export const useGame = (initial: GameState) => {
       setNotice({ tone: 'error', text: DEPOT_ERROR_TEXT[outcome.error] })
       return
     }
-    setGame(outcome.state, label)
-    setNotice(describe(outcome))
+    finishTrade(outcome.state, label, describe(outcome))
   }
 
   const buyToStore = (goodId: GoodId, quantity: number) =>
@@ -828,7 +842,7 @@ export const useGame = (initial: GameState) => {
     setGame(outcome.state, 'Ліцензія: купівля')
     setNotice({
       tone: 'info',
-      text: `Ліцензія губернатора за ${formatDucats(LICENCE_PRICE)}: торгуєш в іспанських колоніях до дня ${outcome.state.licenceUntil}.`,
+      text: `Ліцензія губернатора за ${formatDucats(LICENCE_PRICE)} чинна в усіх колоніях корони до ${(outcome.state.licenceUntil ?? 0) - 1}-го дня включно.`,
     })
   }
 
@@ -1489,6 +1503,7 @@ export const useGame = (initial: GameState) => {
     sell,
     buyToStore,
     sellFromStore,
+    smugglingConfirmed,
     buyWorkshop,
     buyWarehouse,
     upgradeWarehouse,

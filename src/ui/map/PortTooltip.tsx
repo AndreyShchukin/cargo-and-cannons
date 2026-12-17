@@ -13,6 +13,7 @@ import {
 } from '../../engine/production.ts'
 import { quoteSellAt } from '../../engine/trade.ts'
 import { dockedPort, planVoyage, termsIn, toPort, type GameState } from '../../state/game.ts'
+import { MapTradeNote } from '../Licence.tsx'
 import { PLAGUE_TEXT } from '../useGame.ts'
 import { formatAmount, formatDays, formatPrice, formatSignedDucats } from '../format.ts'
 import { Coin, GoodIcon } from '../GoodIcon.tsx'
@@ -119,19 +120,22 @@ type RouteLineProps = PortTooltipProps & { isHere: boolean }
 const RouteLine = ({ game, portId, isHere }: RouteLineProps) => {
   const voyage = planVoyage(game, toPort(portId))
   return (
-    <p className="mt-2 flex items-center gap-1.5 text-sm">
-      <SailIcon />
-      {isHere ? (
-        <span className="font-semibold">«{game.captain.shipName}» тут</span>
-      ) : voyage ? (
-        <span>
-          <span className="font-semibold">{formatDays(voyage.days)}</span> у морі ·{' '}
-          {formatAmount(voyage.path.distance)} миль
-        </span>
-      ) : (
-        <span className="text-stone-500">Морем не дістатись</span>
-      )}
-    </p>
+    <>
+      <p className="mt-2 flex items-center gap-1.5 text-sm">
+        <SailIcon />
+        {isHere ? (
+          <span className="font-semibold">«{game.captain.shipName}» тут</span>
+        ) : voyage ? (
+          <span>
+            <span className="font-semibold">{formatDays(voyage.days)}</span> у морі ·{' '}
+            {formatAmount(voyage.path.distance)} миль
+          </span>
+        ) : (
+          <span className="text-stone-500">Морем не дістатись</span>
+        )}
+      </p>
+      <MapTradeNote game={game} portId={portId} days={voyage?.days ?? 0} />
+    </>
   )
 }
 

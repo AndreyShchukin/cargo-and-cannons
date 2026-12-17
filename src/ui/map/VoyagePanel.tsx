@@ -13,6 +13,7 @@ import {
   type VoyagePlan,
 } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import { MapTradeNote } from '../Licence.tsx'
 import { PLAGUE_TEXT, placeName } from '../useGame.ts'
 import { openOceanMiles } from '../../engine/openSea.ts'
 import { COASTAL_SHIP_OCEAN_STORMS } from '../../data/events.ts'
@@ -49,6 +50,9 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
       <h2 className="font-serif text-xl font-bold text-stone-900">
         {target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}
       </h2>
+      {target.kind === 'port' && (
+        <MapTradeNote game={game} portId={target.portId} days={plan?.days ?? 0} />
+      )}
       {plan && isShortHanded(game.crew, game.ship.type) && <ShortHanded game={game} />}
       {plan && !isShortHanded(game.crew, game.ship.type) && (
         <>
