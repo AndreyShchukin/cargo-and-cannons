@@ -221,7 +221,10 @@ const voyage = (s0: GameState, dest: PortId, p: Policy, st: Stats, r: () => numb
     const before = s.player.gold
     const out = sailDay(s)
     s = out.state
-    if (p.noPirates) s = { ...s, quietUntil: 1e9, encounter: undefined }
+    if (p.noPirates) {
+      const { encounter: _ignored, ...safe } = s
+      s = { ...safe, quietUntil: 1e9 }
+    }
     st.seaDays++
     st.wagesAndUpkeep += Math.max(0, before - s.player.gold)
     const ev = out.event?.kind

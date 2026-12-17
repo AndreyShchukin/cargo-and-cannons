@@ -3,6 +3,7 @@ import { PIRATE_IDS } from '../src/data/battle.ts'
 import type { NpcId } from '../src/data/fleet.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
 import { fightRound, ordersAt, startBattle, type Battle, type Order } from '../src/engine/battle.ts'
+import type { OwnedShip } from '../src/engine/shipyard.ts'
 import { createRng } from '../src/engine/rng.ts'
 
 type Policy = (b: Battle, crew: number, rng: () => number) => Order
@@ -72,7 +73,7 @@ it('battles', () => {
         let rounds = 0
         for (let i = 0; i < N; i++) {
           let battle = startBattle(foe, rng)
-          let ship = { type, hull: SHIP_TYPES[type].hull, cannons }
+          let ship: OwnedShip = { type, hull: SHIP_TYPES[type].hull, cannons }
           let crew = { sailors }
           while (!battle.end) {
             const order = policy(battle, crew.sailors, rng)
