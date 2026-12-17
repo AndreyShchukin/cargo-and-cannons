@@ -1,4 +1,3 @@
-import { LICENCE_PRICE } from '../data/licences.ts'
 import { smugglingReceipt } from './marketTrade.ts'
 import { PARDON_PRICE } from '../data/pardon.ts'
 import type { LicenceError } from '../engine/licences.ts'
@@ -176,7 +175,7 @@ export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string;
 
 const LICENCE_ERROR_TEXT: Record<LicenceError | AtSeaError, string> = {
   'not-colony': 'Ліцензію видають лише в іспанських колоніях.',
-  'not-enough-gold': `Ліцензія коштує ${LICENCE_PRICE} дукатів, а в гаманці менше.`,
+  'not-enough-gold': 'Бракує дукатів на ліцензію.',
   'at-sea': 'Ліцензію купують у порту.',
 }
 
@@ -842,7 +841,7 @@ export const useGame = (initial: GameState) => {
     setGame(outcome.state, 'Ліцензія: купівля')
     setNotice({
       tone: 'info',
-      text: `Ліцензія губернатора за ${formatDucats(LICENCE_PRICE)} чинна в усіх колоніях корони до ${(outcome.state.licenceUntil ?? 0) - 1}-го дня включно.`,
+      text: `Ліцензія за ${formatDucats(game.player.gold - outcome.state.player.gold)} чинна до ${(outcome.state.licenceUntil ?? 0) - 1}-го дня включно.`,
     })
   }
 

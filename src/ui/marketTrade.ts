@@ -22,10 +22,10 @@ export const standingChange = (before: Reputation, after = afterSmuggling(before
 }
 
 export const smugglingReceipt = (before: Reputation, after: Reputation) => {
-  const { delta, to } = standingChange(before, after)
+  const { delta, from, to } = standingChange(before, after)
   return delta === '0'
-    ? `Контрабанда · репутація з Іспанією вже на мінімумі (${to}).`
-    : `Репутація з Іспанією ${delta} через контрабанду. Тепер ${to}.`
+    ? `Контрабанда · Іспанія ${to} (мінімум)`
+    : `Контрабанда · Іспанія ${from} → ${to}`
 }
 
 export const needsSmugglingConfirmation = (game: GameState, confirmed: boolean) => {
