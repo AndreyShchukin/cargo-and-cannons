@@ -1,5 +1,6 @@
 import {
   buyConvoyShip,
+  collectOrderForConvoy,
   freshShipName,
   hireConvoyCaptain,
   runConvoys,
@@ -2483,6 +2484,29 @@ export const buyConvoyShipHere = (
       player: result.player,
       yards: { ...state.yards, [portId]: result.yard },
     },
+  }
+}
+
+/** Sends the ship ordered from this yard into the fleet; the player keeps the ship he sails. */
+export const collectOrderForConvoyHere = (state: GameState): ConvoyOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const result = collectOrderForConvoy({
+    convoys: state.convoys,
+    player: state.player,
+    order: state.order,
+    portId,
+    name: freshShipName(
+      [state.captain.shipName, ...(state.convoys ?? []).map((convoy) => convoy.name)],
+      state.day,
+    ),
+    day: state.day,
+  })
+  if (!result.ok) return result
+  const { order: _collected, ...rest } = state
+  return {
+    ok: true,
+    state: { ...rest, convoys: result.convoys, player: result.player },
   }
 }
 

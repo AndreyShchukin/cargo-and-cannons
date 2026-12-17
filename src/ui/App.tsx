@@ -127,6 +127,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onBuyShip={shipyard.buy}
           onOrderShip={shipyard.order}
           onCollectShip={shipyard.collect}
+          onCollectShipForFleet={convoy.collectOrder}
           onBuyCannons={shipyard.buyCannons}
           onSellCannons={shipyard.sellCannons}
           onRepair={shipyard.repair}

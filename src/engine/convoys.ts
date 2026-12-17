@@ -38,6 +38,7 @@ import { NPCS, type NpcId } from '../data/fleet.ts'
 import { isGone, type Fleet } from './fleet.ts'
 import { pirateWeight } from './patrol.ts'
 import { distanceBetween } from './travel.ts'
+import type { ShipOrder } from './shipyard.ts'
 import {
   TRADE_SPREAD,
   addToLot,
@@ -154,6 +155,8 @@ export type ConvoyError =
   | 'cargo-aboard'
   | 'no-gun-ports'
   | 'no-captain'
+  | 'no-order-here'
+  | 'not-ready'
 
 export const convoysOf = (convoys: Convoys | undefined): Convoys => convoys ?? []
 
@@ -201,6 +204,29 @@ export type BuyConvoyShipResult =
   | { ok: true; convoys: Convoys; player: Player; yard: Yard; convoy: Convoy }
   | { ok: false; error: ConvoyError }
 
+/** A ship just off the yard, lying in port without captain, crew or guns. */
+const newConvoy = (
+  convoys: Convoys,
+  type: ShipTypeId,
+  portId: PortId,
+  name: string,
+  day: number,
+): Convoy => ({
+  id: nextId(convoys),
+  name,
+  ship: { ...createShip(type), cannons: 0 },
+  sailors: 0,
+  cargo: {},
+  at: PORT_POSITIONS[portId],
+  port: portId,
+  restDays: 0,
+  next: 0,
+  unpaid: 0,
+  log: [],
+  earned: 0,
+  since: day,
+})
+
 /** Buys a second ship off the yard at full price; she waits in port for a captain. */
 export const buyConvoyShip = (order: BuyConvoyShipOrder): BuyConvoyShipResult => {
   const { player, yard, portId, type, name, day } = order
@@ -210,27 +236,49 @@ export const buyConvoyShip = (order: BuyConvoyShipOrder): BuyConvoyShipResult =>
   if (index < 0) return { ok: false, error: 'not-in-stock' }
   const price = SHIP_TYPES[type].price
   if (player.gold < price) return { ok: false, error: 'not-enough-gold' }
-  const convoy: Convoy = {
-    id: nextId(convoys),
-    name,
-    ship: { ...createShip(type), cannons: 0 },
-    sailors: 0,
-    cargo: {},
-    at: PORT_POSITIONS[portId],
-    port: portId,
-    restDays: 0,
-    next: 0,
-    unpaid: 0,
-    log: [],
-    earned: 0,
-    since: day,
-  }
+  const convoy = newConvoy(convoys, type, portId, name, day)
   return {
     ok: true,
     convoys: [...convoys, convoy],
     player: { ...player, gold: player.gold - price },
     yard: { ...yard, stock: yard.stock.filter((_, i) => i !== index) },
     convoy,
+  }
+}
+
+export type CollectConvoyOrderInput = {
+  convoys: Convoys | undefined
+  player: Player
+  order: ShipOrder | undefined
+  portId: PortId
+  name: string
+  day: number
+}
+
+export type CollectConvoyOrderResult =
+  | { ok: true; convoys: Convoys; player: Player; convoy: Convoy; due: number }
+  | { ok: false; error: ConvoyError }
+
+/**
+ * Takes the ordered ship into the fleet instead of sailing her oneself: the
+ * rest of her price is paid, nothing is traded in, and she waits in port
+ * for a captain like a ship bought off the yard.
+ */
+export const collectOrderForConvoy = (input: CollectConvoyOrderInput): CollectConvoyOrderResult => {
+  const { player, order, portId, name, day } = input
+  const convoys = convoysOf(input.convoys)
+  if (!order || order.portId !== portId) return { ok: false, error: 'no-order-here' }
+  if (day < order.readyDay) return { ok: false, error: 'not-ready' }
+  if (convoys.length >= MAX_CONVOYS) return { ok: false, error: 'too-many' }
+  const due = Math.max(0, SHIP_TYPES[order.type].price - order.paid)
+  if (player.gold < due) return { ok: false, error: 'not-enough-gold' }
+  const convoy = newConvoy(convoys, order.type, portId, name, day)
+  return {
+    ok: true,
+    convoys: [...convoys, convoy],
+    player: { ...player, gold: player.gold - due },
+    convoy,
+    due,
   }
 }
 
