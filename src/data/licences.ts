@@ -10,8 +10,11 @@ import { PORT_STATE, type StateId } from './states.ts'
  */
 export const LICENCE_STATE: StateId = 'spain'
 
-/** Ducats the governor's office asks for a licence to trade in every Spanish colony. */
-export const LICENCE_PRICE = 500
+/** Price of a year of trade across the crown's colonies at neutral standing. */
+export const LICENCE_BASE_PRICE = 8_000
+
+/** Ducats added per lost point or discounted per gained point of Spanish standing. */
+export const LICENCE_PRICE_PER_POINT = 80
 
 /** Days a licence runs. */
 export const LICENCE_DAYS = 365

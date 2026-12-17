@@ -3,7 +3,8 @@ import { BANKS, BILL_OF_EXCHANGE_FEE, FAR_BILL_OF_EXCHANGE_FEE } from '../src/da
 import { GOODS } from '../src/data/goods.ts'
 import {
   LICENCE_DAYS,
-  LICENCE_PRICE,
+  LICENCE_BASE_PRICE,
+  LICENCE_PRICE_PER_POINT,
   SMUGGLER_CUT,
   SMUGGLING_STANDING_LOSS,
   isColonialPort,
@@ -13,7 +14,8 @@ import { PORT_STATE } from '../src/data/states.ts'
 import { withdrawalFee } from '../src/engine/bank.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
-import { standingWith } from '../src/engine/reputation.ts'
+import { licencePrice } from '../src/engine/licences.ts'
+import { amendsPrice, FRIENDLY_FROM, REPUTATION_LIMIT, standingWith } from '../src/engine/reputation.ts'
 import { quoteBuy } from '../src/engine/trade.ts'
 import {
   GAME_STATE_VERSION,
@@ -79,11 +81,61 @@ describe('licences and smuggling', () => {
     )
   })
 
+  it('changes the quote for every point of Spanish standing up to free trade', () => {
+    expect(licencePrice({})).toBe(8_000)
+    expect(licencePrice({ spain: -100 })).toBe(16_000)
+    expect(licencePrice({ spain: -25 })).toBe(10_000)
+    expect(licencePrice({ spain: 24 })).toBe(6_080)
+    for (let n = -REPUTATION_LIMIT; n < FRIENDLY_FROM - 1; n++) {
+      expect(licencePrice({ spain: n }) - licencePrice({ spain: n + 1 })).toBe(80)
+    }
+    // Buying back lost standing first must not be a cheaper route to the same licence.
+    const bad = { spain: -25 }
+    expect(licencePrice(bad)).toBeLessThan(licencePrice({}) + amendsPrice(bad, 'spain'))
+  })
+
+  it('uses the current price in a second colony at renewal, without changing the active term', () => {
+    const state = inPort('salvador', {
+      day: 30, reputation: { spain: -25 }, player: { ...createGame(1).player, gold: 17_200 },
+    })
+    const first = buyLicenceHere(state)
+    if (!first.ok) throw new Error(first.error)
+    expect(first.state.player.gold).toBe(7_200)
+    expect(first.state.reputation).toEqual(state.reputation)
+    const renewal = {
+      ...first.state, day: 50, location: { kind: 'port', portId: 'goa' }, reputation: { spain: 10 },
+    } as const
+    const next = buyLicenceHere(renewal)
+    if (!next.ok) throw new Error(next.error)
+    expect(next.state.player.gold).toBe(0)
+    expect(next.state.licenceUntil).toBe(30 + 2 * LICENCE_DAYS)
+    expect(next.state.reputation).toEqual(renewal.reputation)
+  })
+
+  it('rejects a one-ducat shortfall and reprices an expired licence after smuggling', () => {
+    const game = inPort('salvador', {
+      day: 120, licenceUntil: 120, player: { ...createGame(1).player, gold: 20_000 },
+    })
+    const purchase = buyGoods(game, 'sugar', 1)
+    if (!purchase.ok) throw new Error(purchase.error)
+    const price = LICENCE_BASE_PRICE + LICENCE_PRICE_PER_POINT
+    expect(licencePrice(purchase.state.reputation)).toBe(price)
+    const short = { ...purchase.state, player: { ...purchase.state.player, gold: price - 1 } }
+    expect(buyLicenceHere(short)).toEqual({ ok: false, error: 'not-enough-gold' })
+    expect(short.licenceUntil).toBe(120)
+    const licence = buyLicenceHere(purchase.state)
+    if (!licence.ok) throw new Error(licence.error)
+    expect(licence.state.player.gold).toBe(purchase.state.player.gold - price)
+    expect(licence.state.licenceUntil).toBe(120 + LICENCE_DAYS)
+  })
+
   it('sells a year licence that makes trade lawful, and extends it', () => {
-    const game = inPort('veracruz', { day: 10 })
+    const game = inPort('veracruz', {
+      day: 10, player: { ...createGame(1).player, gold: 2 * LICENCE_BASE_PRICE },
+    })
     const first = buyLicenceHere(game)
     if (!first.ok) throw new Error(first.error)
-    expect(first.state.player.gold).toBe(game.player.gold - LICENCE_PRICE)
+    expect(first.state.player.gold).toBe(game.player.gold - LICENCE_BASE_PRICE)
     expect(first.state.licenceUntil).toBe(10 + LICENCE_DAYS)
     expect(tradeRightHere(first.state, 'veracruz')).toBe('licence')
     const bought = buyGoods(first.state, 'silver', 3)

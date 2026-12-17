@@ -258,9 +258,6 @@ export const GoodCard = ({
         </button>
       </div>
 
-      {warning && (
-        <p className={`text-center text-xs font-semibold ${LOSS_TEXT}`}>{warning}</p>
-      )}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"

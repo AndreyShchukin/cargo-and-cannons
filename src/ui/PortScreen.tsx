@@ -20,7 +20,7 @@ import { amendsPrice, standingWith } from '../engine/reputation.ts'
 import { StandingBadge } from './StandingBadge.tsx'
 import { ChanceryDialog } from './ChanceryDialog.tsx'
 import { isWanted, type GameState } from '../state/game.ts'
-import { LicenceNote, SmugglingDialog, TradeBadge } from './Licence.tsx'
+import { SmugglingDialog, TradeBadge } from './Licence.tsx'
 import { needsSmugglingConfirmation, type MarketOrder } from './marketTrade.ts'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
@@ -236,13 +236,15 @@ export const PortScreen = (props: PortScreenProps) => {
           onClose={onClose}
         />
         {view !== 'quay' && (
-          <nav className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5 short:py-1!">
+          <nav className="flex shrink-0 items-center gap-1.5 border-b sm:gap-3 border-amber-900/30 px-3 py-2 sm:px-5 short:py-1!">
             <button
               type="button"
               onClick={back}
               className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
             >
-              {isAtCorner ? '← До зали' : '← До порту'}
+              {isAtCorner ? '← До зали' : (
+                <>←<span className={view === 'market' ? 'max-[350px]:sr-only' : ''}> До порту</span></>
+              )}
             </button>
             <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
               {view === 'tavern'
@@ -252,7 +254,11 @@ export const PortScreen = (props: PortScreenProps) => {
                 : VIEW_TITLES[view]}
             </h2>
             {view === 'tavern' && <TavernStats game={game} />}
-            {view === 'market' && <TradeBadge game={game} portId={portId} />}
+            {view === 'market' && (
+              <div className="ml-auto">
+                <TradeBadge game={game} portId={portId} onBuyLicence={props.onBuyLicence} />
+              </div>
+            )}
           </nav>
         )}
         <div
@@ -608,17 +614,14 @@ const Market = ({
   const via = warehouse ? chosenVia : 'hold'
   return (
     <>
-      <LicenceNote game={game} portId={portId} onBuyLicence={onBuyLicence} />
       {pending && (
         <SmugglingDialog
           game={game}
+          portId={portId}
           order={pending}
           onCancel={() => setPending(undefined)}
           onConfirm={() => submit(pending)}
-          onBuyLicence={() => {
-            setPending(undefined)
-            onBuyLicence()
-          }}
+          onBuyLicence={onBuyLicence}
         />
       )}
       <TownNeeds game={game} portId={portId} />

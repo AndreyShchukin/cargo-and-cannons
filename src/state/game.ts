@@ -932,7 +932,7 @@ export type LicenceTradeOutcome =
 export const buyLicenceHere = (state: GameState): LicenceTradeOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
-  const result = buyLicence(portId, state.player, state.day, state.licenceUntil)
+  const result = buyLicence(portId, state.player, state)
   if (!result.ok) return result
   return { ok: true, state: { ...state, player: result.player, licenceUntil: result.licenceUntil } }
 }

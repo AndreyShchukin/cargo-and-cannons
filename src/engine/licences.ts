@@ -1,6 +1,7 @@
 import {
+  LICENCE_BASE_PRICE,
   LICENCE_DAYS,
-  LICENCE_PRICE,
+  LICENCE_PRICE_PER_POINT,
   LICENCE_STATE,
   SMUGGLER_CUT,
   SMUGGLING_STANDING_LOSS,
@@ -8,7 +9,7 @@ import {
 } from '../data/licences.ts'
 import type { GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
-import { changeStanding, isFriendly, type Reputation } from './reputation.ts'
+import { FRIENDLY_FROM, changeStanding, isFriendly, standingWith, type Reputation } from './reputation.ts'
 import { removeFromLot, type Player, type TradeTerms } from './trade.ts'
 
 /** How a captain may trade in a port: openly, by friendship, by licence, or only through smugglers. */
@@ -41,18 +42,24 @@ export type LicenceOutcome =
   | { ok: true; player: Player; licenceUntil: number }
   | { ok: false; error: LicenceError }
 
+/** Friends already trade freely. Cap the discount so they cannot bank free years. */
+export const licencePrice = (reputation: Reputation): number => {
+  const standing = Math.min(standingWith(reputation, LICENCE_STATE), FRIENDLY_FROM - 1)
+  return Math.round(LICENCE_BASE_PRICE - standing * LICENCE_PRICE_PER_POINT)
+}
+
 /** Buys a year's licence, or a year more on top of the one held. */
 export const buyLicence = (
   portId: PortId,
   player: Player,
-  day: number,
-  licenceUntil: number | undefined,
+  { day, licenceUntil, reputation }: RightInput,
 ): LicenceOutcome => {
   if (!isColonialPort(portId)) return { ok: false, error: 'not-colony' }
-  if (player.gold < LICENCE_PRICE) return { ok: false, error: 'not-enough-gold' }
+  const price = licencePrice(reputation)
+  if (player.gold < price) return { ok: false, error: 'not-enough-gold' }
   return {
     ok: true,
-    player: { ...player, gold: player.gold - LICENCE_PRICE },
+    player: { ...player, gold: player.gold - price },
     licenceUntil: Math.max(day, licenceUntil ?? 0) + LICENCE_DAYS,
   }
 }
