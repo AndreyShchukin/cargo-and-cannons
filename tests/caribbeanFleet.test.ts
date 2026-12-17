@@ -22,6 +22,10 @@ import { distanceBetween } from '../src/engine/travel.ts'
 import {
   GAME_STATE_VERSION,
   buyGoods,
+  buyGoodsToStore,
+  buyWarehouseHere,
+  storeGoodsHere,
+  takeGoodsHere,
   contrabandAboard,
   createGame,
   fightEncounter,
@@ -177,10 +181,60 @@ describe('searches for contraband', () => {
     expect(contrabandAboard(bought.state)).toEqual(['tobacco'])
     const sold = sellGoods(bought.state, 'tobacco', 10)
     if (!sold.ok) throw new Error(sold.error)
-    expect(sold.state.contraband).toBeUndefined()
+    expect(contrabandAboard(sold.state)).toEqual([])
     const licensed = buyGoods(inPort({ licenceUntil: 1e9 }), 'tobacco', 10)
     if (!licensed.ok) throw new Error(licensed.error)
-    expect(licensed.state.contraband).toBeUndefined()
+    expect(contrabandAboard(licensed.state)).toEqual([])
+  })
+
+  const success = (outcome: { ok: true; state: GameState } | { ok: false; error: string }) => {
+    if (!outcome.ok) throw new Error(outcome.error)
+    return outcome.state
+  }
+
+  it('keeps marks through partial transfers and confiscates only the smuggled units', () => {
+    const port = success(buyWarehouseHere(inPort()))
+    const stored = success(buyGoodsToStore(port, 'tobacco', 5))
+    expect(contrabandAboard(stored)).toEqual([])
+    expect(stored.estate.warehouses.havana?.tobacco.smuggled).toBe(5)
+    const loaded = success(takeGoodsHere(stored, 'tobacco', 3))
+    expect(contrabandAboard(loaded)).toEqual(['tobacco'])
+    expect(loaded.estate.warehouses.havana?.tobacco.smuggled).toBe(2)
+    const mixed = success(buyGoods({ ...loaded, licenceUntil: 10 }, 'tobacco', 4))
+    const searched = success(payOffEncounter({
+      ...mixed,
+      location: { kind: 'sea', at: guardAt },
+      encounter: { foe: 'indies-guard', inspection: true },
+    }))
+    expect(searched.player.cargo.tobacco.quantity).toBe(4)
+    expect(contrabandAboard(searched)).toEqual([])
+    expect(searched.estate.warehouses.havana?.tobacco.smuggled).toBe(2)
+  })
+
+  it('cannot clear a mark by storing everything, trading, then loading it again', () => {
+    const port = success(buyWarehouseHere(inPort()))
+    const bought = success(buyGoods(port, 'tobacco', 5))
+    const stored = success(storeGoodsHere(bought, 'tobacco', 5))
+    expect(contrabandAboard(stored)).toEqual([])
+    const traded = success(buyGoods({ ...stored, licenceUntil: 10 }, 'tobacco', 2))
+    expect(contrabandAboard(traded)).toEqual([])
+    const saved = JSON.stringify(traded)
+    const restored = loadGame({ getItem: () => saved, setItem: () => {}, removeItem: () => {} })
+    if (!restored) throw new Error('save lost')
+    const loaded = success(takeGoodsHere(restored, 'tobacco', 5))
+    expect(loaded.player.cargo.tobacco).toMatchObject({ quantity: 7, smuggled: 5 })
+    const sold = success(sellGoods(loaded, 'tobacco', 4))
+    expect(sold.player.cargo.tobacco.smuggled).toBe(1)
+    expect(contrabandAboard(success(sellGoods(sold, 'tobacco', 1)))).toEqual([])
+  })
+
+  it('migrates the old whole-lot flag without marking empty goods', () => {
+    const base = success(buyGoods(inPort({ licenceUntil: 10 }), 'tobacco', 3))
+    const saved = JSON.stringify({ ...base, version: 26, contraband: ['tobacco', 'wood'] })
+    const restored = loadGame({ getItem: () => saved, setItem: () => {}, removeItem: () => {} })
+    expect(restored?.player.cargo.tobacco.smuggled).toBe(3)
+    expect(restored?.player.cargo.wood.smuggled).toBeUndefined()
+    expect(restored).not.toHaveProperty('contraband')
   })
 
   it('giving up the goods ends the search; firing on the guard makes an outlaw', () => {
@@ -196,7 +250,7 @@ describe('searches for contraband', () => {
     if (!searched.ok) throw new Error(searched.error)
     expect(searched.state.player.cargo.tobacco.quantity).toBe(0)
     expect(searched.state.player.gold).toBe(gold)
-    expect(searched.state.contraband).toBeUndefined()
+    expect(contrabandAboard(searched.state)).toEqual([])
     expect(searched.state.encounter).toBeUndefined()
     expect(isWanted(searched.state)).toBe(false)
     const fought = fightEncounter(stopped)

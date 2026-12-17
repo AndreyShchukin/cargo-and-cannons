@@ -126,7 +126,7 @@ const SightingTable = ({ game, portId, sighting }: SightingTableProps) => {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-stone-500">
-        Ціни з останнього візиту: {daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`} (день{' '}
+        Відомості про ціни отримано {daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`} (день{' '}
         {sighting.day}).
       </p>
       <table className="w-full text-sm">

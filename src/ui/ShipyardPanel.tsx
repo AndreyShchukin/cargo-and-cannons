@@ -14,6 +14,7 @@ import {
 } from '../data/ships.ts'
 import {
   buildDays,
+  holdFor,
   dailyUpkeep,
   orderDeposit,
   repairCost,
@@ -163,7 +164,7 @@ const CatalogDoor = ({
 const buyAction = (game: GameState, type: ShipTypeId, onClick: () => void): Action => {
   const deal = shipDeal(game.ship, type)
   const blocked =
-    cargoLoad(game.player) > SHIP_TYPES[type].hold
+    cargoLoad(game.player) > holdFor(game.career, type)
       ? 'Твій вантаж не влізе в її трюм'
       : game.player.gold < deal.due
         ? 'Не вистачає грошей'
@@ -417,7 +418,7 @@ const OrderCard = ({ game, portId, onCollectShip, onCollectShipForFleet }: Shipy
   const blocked =
     daysLeft > 0
       ? undefined
-      : cargoLoad(game.player) > spec.hold
+      : cargoLoad(game.player) > holdFor(game.career, order.type)
         ? 'Твій вантаж не влізе в її трюм'
         : game.player.gold < deal.due
           ? 'Не вистачає грошей на решту'

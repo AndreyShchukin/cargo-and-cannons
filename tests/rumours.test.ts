@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { PORT_IDS } from '../src/data/ports.ts'
+import { PORT_IDS, tradedGoods } from '../src/data/ports.ts'
 import { RUMOUR_PRICE, SAILOR_TABLES, sailorsIn, tradeTips } from '../src/engine/rumours.ts'
 import { createMarket } from '../src/engine/market.ts'
-import { createGame, hearRumour, toPort, type GameState } from '../src/state/game.ts'
+import { START_PORTS, createGame, hearRumour, toPort, type GameState } from '../src/state/game.ts'
 
 const inPort = (game: GameState, portId: (typeof PORT_IDS)[number]): GameState => ({
   ...game,
@@ -63,6 +63,22 @@ describe('hearRumour', () => {
 })
 
 describe('tradeTips', () => {
+  it('only recommends goods a new captain can actually buy at the source', () => {
+    const market = createMarket()
+    for (const portId of START_PORTS) {
+      for (const about of sailorsIn(portId, 1)) {
+        const tips = tradeTips(
+          { portId, stocks: market[portId] },
+          { portId: about, stocks: market[about] },
+        )
+        for (const tip of tips) expect(tradedGoods(portId)).toContain(tip.goodId)
+      }
+    }
+    const empty = { ...market.lisbon, wine: 0.9 }
+    const tips = tradeTips({ portId: 'lisbon', stocks: empty }, { portId: 'london', stocks: market.london })
+    expect(tips.map((tip) => tip.goodId)).not.toContain('wine')
+  })
+
   it('lists only profitable goods, best first', () => {
     const market = createMarket()
     const tips = tradeTips(

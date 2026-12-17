@@ -17,7 +17,7 @@ import {
   toPort,
   type GameState,
 } from '../src/state/game.ts'
-import { deleteSave, loadGame, SAVE_KEY, saveGame, type SaveStorage } from '../src/state/save.ts'
+import { deleteSave, loadGame, readSave, SAVE_KEY, saveGame, type SaveStorage } from '../src/state/save.ts'
 
 const memoryStorage = (): SaveStorage & { data: Map<string, string> } => {
   const data = new Map<string, string>()
@@ -98,6 +98,69 @@ describe('save', () => {
     expect(loadGame(storage)).toBeUndefined()
   })
 
+  it('reports a failed write and can retry without losing the previous game', () => {
+    const storage = memoryStorage()
+    const first = createGame(1)
+    const next = { ...first, day: 2 }
+    expect(saveGame(storage, first)).toBe(true)
+    const full = { ...storage, setItem: () => { throw new Error('full') } }
+    expect(saveGame(full, next)).toBe(false)
+    expect(loadGame(storage)).toEqual(first)
+    expect(saveGame(storage, next)).toBe(true)
+    expect(loadGame(storage)).toEqual(next)
+  })
+
+  it('rejects incomplete saves before they can reach the log book or map', () => {
+    const storage = memoryStorage()
+    const game = createGame(5)
+    for (const patch of [
+      { ship: {} },
+      { ship: { ...game.ship, type: 'missing' } },
+      { captain: { ...game.captain, name: {} } },
+      { location: { kind: 'port', portId: 'missing' } },
+      { location: { kind: 'sea', at: {} } },
+      { player: { ...game.player, cargo: {} } },
+      { market: { ...game.market, london: {} } },
+      { voyage: { destination: toPort('london'), course: {} } },
+      { crew: null },
+    ]) {
+      storage.setItem(SAVE_KEY, JSON.stringify({ ...game, ...patch }))
+      expect(readSave(storage)).toEqual({ warning: 'damaged' })
+    }
+  })
+
+  it('falls back to the last good snapshot, protects it on retry, and deletes both slots', () => {
+    const storage = memoryStorage()
+    const first = createGame(3)
+    const second = { ...first, day: 2 }
+    saveGame(storage, first)
+    saveGame(storage, second)
+    saveGame(storage, second)
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...second, ship: {} }))
+    expect(readSave(storage)).toEqual({ game: first, warning: 'recovered' })
+    expect(saveGame(storage, first)).toBe(true)
+    storage.setItem(SAVE_KEY, '{')
+    expect(loadGame(storage)).toEqual(first)
+    deleteSave(storage)
+    expect(readSave(storage)).toEqual({})
+  })
+
+  it('keeps the primary save usable when only the backup is over quota', () => {
+    const storage = memoryStorage()
+    const first = createGame(3)
+    const second = { ...first, day: 2 }
+    saveGame(storage, first)
+    const oneSlot = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key !== SAVE_KEY) throw new Error('no space for a second snapshot')
+        storage.setItem(key, value)
+      },
+    }
+    expect(saveGame(oneSlot, second)).toBe(true)
+    expect(loadGame(storage)).toEqual(second)
+  })
+
   it('carries on when the browser refuses to store', () => {
     const refusing: SaveStorage = {
       getItem: () => {
@@ -108,7 +171,9 @@ describe('save', () => {
       },
       removeItem: () => undefined,
     }
-    expect(() => saveGame(refusing, createGame(1))).not.toThrow()
+    expect(saveGame(refusing, createGame(1))).toBe(false)
+    expect(saveGame(undefined, createGame(1))).toBe(false)
+    expect(readSave(refusing).warning).toBe('unavailable')
     expect(loadGame(refusing)).toBeUndefined()
     expect(loadGame(undefined)).toBeUndefined()
   })

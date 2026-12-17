@@ -1,4 +1,5 @@
 import {
+  BANK_PORTS,
   BILL_OF_EXCHANGE_FEE,
   FAR_BILL_OF_EXCHANGE_FEE,
   DEPOSIT_RATE_PER_YEAR,
@@ -15,11 +16,16 @@ import type { Player } from './trade.ts'
 /** A loan: what is owed now, interest included, and the day it falls due. */
 export type Loan = { owed: number; dueDay: number }
 
-/**
- * The player's one account, good in every bank: money on deposit (where it
- * was last put in, for the fee) and at most one loan.
- */
-export type Bank = { deposit: number; depositPort?: BankPortId; loan?: Loan }
+type Shares = Partial<Record<BankPortId, number>>
+
+export type Bank = {
+  deposit: number
+  /** Single origin, including deposits from older saves. */
+  depositPort?: BankPortId
+  /** Relative weights when mixed. Interest, stewards and seizures scale all shares together. */
+  depositShares?: Shares
+  loan?: Loan
+}
 
 export const createBank = (): Bank => ({ deposit: 0 })
 
@@ -60,24 +66,66 @@ export const putIn = (
   if (amount > player.gold) return { ok: false, error: 'not-enough-gold' }
   return {
     ok: true,
-    bank: { ...bank, deposit: bank.deposit + amount, depositPort: portId },
+    bank: credit(bank, portId, amount),
     player: { ...player, gold: player.gold - amount },
   }
 }
 
-/**
- * The share a bill of exchange costs here: nothing in the town the money was
- * put in, more across the ocean than within one region.
- */
-export const withdrawalRate = (bank: Bank, portId: BankPortId): number => {
-  const from = bank.depositPort
-  if (!from || from === portId) return 0
-  return PORTS[from].region === PORTS[portId].region ? BILL_OF_EXCHANGE_FEE : FAR_BILL_OF_EXCHANGE_FEE
+/** Reconstitute each port's share of today's total, including fractional interest. */
+const balances = (bank: Bank): Shares => {
+  if (bank.deposit <= 0) return {}
+  if (bank.depositPort) return { [bank.depositPort]: bank.deposit }
+  const shares = bank.depositShares ?? {}
+  const total = Object.values(shares).reduce((sum, weight) => sum + weight, 0)
+  const amounts: Shares = {}
+  for (const id of BANK_PORTS) {
+    const weight = shares[id]
+    if (weight && total > 0) amounts[id] = bank.deposit * (weight / total)
+  }
+  return amounts
 }
 
-/** The fee for drawing `amount` here. */
+const withBalances = (bank: Bank, deposit: number, amounts: Shares): Bank => {
+  const { depositPort: _port, depositShares: _shares, ...rest } = bank
+  const origins = BANK_PORTS.filter((id) => (amounts[id] ?? 0) > 0)
+  const [only] = origins
+  if (deposit <= 0 || !only) return { ...rest, deposit }
+  return origins.length === 1
+    ? { ...rest, deposit, depositPort: only }
+    : { ...rest, deposit, depositShares: amounts }
+}
+
+const credit = (bank: Bank, portId: BankPortId, amount: number): Bank => {
+  const amounts = balances(bank)
+  amounts[portId] = (amounts[portId] ?? 0) + amount
+  return withBalances(bank, bank.deposit + amount, amounts)
+}
+
+const rate = (from: BankPortId, to: BankPortId): number => {
+  if (from === to) return 0
+  return PORTS[from].region === PORTS[to].region ? BILL_OF_EXCHANGE_FEE : FAR_BILL_OF_EXCHANGE_FEE
+}
+
+/** Draw locally first, then regionally, then overseas. Round the combined bill only once. */
+const draw = (bank: Bank, portId: BankPortId, amount: number) => {
+  const amounts = balances(bank)
+  let remaining = amount
+  let fee = 0
+  const origins = BANK_PORTS.filter((id) => amounts[id]).sort((a, b) => rate(a, portId) - rate(b, portId))
+  for (const from of origins) {
+    const balance = amounts[from] ?? 0
+    const used = Math.min(remaining, balance)
+    fee += used * rate(from, portId)
+    remaining -= used
+    if (balance - used < 1e-9) delete amounts[from]
+    else amounts[from] = balance - used
+    if (remaining < 1e-9) break
+  }
+  return { amounts, fee: Math.ceil(fee - 1e-9) || 0 }
+}
+
 export const withdrawalFee = (bank: Bank, portId: BankPortId, amount: number): number =>
-  Math.ceil(amount * withdrawalRate(bank, portId))
+  draw(bank, portId, amount).fee
 
 /** Draws `amount` from the deposit; in another town the fee comes out of what is handed over. */
 export const takeOut = (
@@ -89,11 +137,11 @@ export const takeOut = (
   if (!isAmount(amount)) return { ok: false, error: 'invalid-amount' }
   if (amount > drawable(bank)) return { ok: false, error: 'not-enough-deposit' }
   const left = Math.max(0, bank.deposit - amount)
-  const { depositPort: _gone, ...rest } = bank
+  const { amounts, fee } = draw(bank, portId, amount)
   return {
     ok: true,
-    bank: left >= 1 ? { ...bank, deposit: left } : { ...rest, deposit: 0 },
-    player: { ...player, gold: player.gold - withdrawalFee(bank, portId, amount) + amount },
+    bank: withBalances(bank, left >= 1 ? left : 0, amounts),
+    player: { ...player, gold: player.gold - fee + amount },
   }
 }
 

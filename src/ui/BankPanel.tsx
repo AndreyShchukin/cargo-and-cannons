@@ -9,8 +9,7 @@ import {
   OVERDUE_RATE_PER_MONTH,
   type BankPortId,
 } from '../data/bank.ts'
-import { PORTS } from '../data/ports.ts'
-import { daysToDue, drawable, loanDue, withdrawalFee, withdrawalRate } from '../engine/bank.ts'
+import { daysToDue, drawable, loanDue, withdrawalFee } from '../engine/bank.ts'
 import { loanLimitOf, type GameState } from '../state/game.ts'
 import { formatDays, formatDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
@@ -94,11 +93,10 @@ const DepositCard = ({ game, portId, actions }: CardProps & { portId: BankPortId
           Зняти
         </button>
       </div>
-      {bank.depositPort && bank.depositPort !== portId && onDeposit > 0 && (
+      {onDeposit > 0 && amount <= onDeposit && (bank.depositShares || fee > 0) && (
         <p className="text-xs text-stone-600">
-          Вклад покладено в {PORTS[bank.depositPort].name}. Зняти тут можна векселем, збір{' '}
-          {formatPercent(withdrawalRate(bank, portId))}
-          {fee > 0 && amount > 0 ? ` (${formatDucats(fee)})` : ''}.
+          Спершу знімаються місцеві внески, далі кошти з найменшим збором.
+          Збір за зняття {formatDucats(amount || onDeposit)} становить {formatDucats(fee)}.
         </p>
       )}
     </article>

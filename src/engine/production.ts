@@ -23,6 +23,7 @@ import {
   freeHoldSpace,
   isValidQuantity,
   removeFromLot,
+  transferLot,
   totalUnits,
   type Cargo,
   type Player,
@@ -303,11 +304,11 @@ export const storeGoods = (order: StorageOrder): EstateResult<StorageError> => {
   if (quantity > freeWarehouseSpace(warehouse, warehouseCapacityIn(estate, portId))) {
     return { ok: false, error: 'not-enough-warehouse-space' }
   }
-  const stored = addToLot(warehouse[goodId], quantity, lot.averageCost * quantity)
+  const { left, received } = transferLot(lot, warehouse[goodId], quantity)
   return {
     ok: true,
-    estate: withWarehouse(estate, portId, { ...warehouse, [goodId]: stored }),
-    player: { ...player, cargo: { ...player.cargo, [goodId]: removeFromLot(lot, quantity) } },
+    estate: withWarehouse(estate, portId, { ...warehouse, [goodId]: received }),
+    player: { ...player, cargo: { ...player.cargo, [goodId]: left } },
   }
 }
 
@@ -320,11 +321,11 @@ export const takeGoods = (order: StorageOrder): EstateResult<StorageError> => {
   const lot = warehouse[goodId]
   if (quantity > lot.quantity) return { ok: false, error: 'not-enough-stored' }
   if (quantity > freeHoldSpace(player)) return { ok: false, error: 'not-enough-hold-space' }
-  const loaded = addToLot(player.cargo[goodId], quantity, lot.averageCost * quantity)
+  const { left, received } = transferLot(lot, player.cargo[goodId], quantity)
   return {
     ok: true,
-    estate: withWarehouse(estate, portId, { ...warehouse, [goodId]: removeFromLot(lot, quantity) }),
-    player: { ...player, cargo: { ...player.cargo, [goodId]: loaded } },
+    estate: withWarehouse(estate, portId, { ...warehouse, [goodId]: left }),
+    player: { ...player, cargo: { ...player.cargo, [goodId]: received } },
   }
 }
 

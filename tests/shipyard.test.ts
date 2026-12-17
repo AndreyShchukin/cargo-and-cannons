@@ -32,6 +32,32 @@ import {
 
 const rich = (gold = 1_000_000): Player => ({ ...createPlayer(), gold })
 
+describe('stowage at the yard', () => {
+  it.each([140, 145, 154, 155])('checks %i units against the skilled hold for stock and orders', (quantity) => {
+    const base = createGame(7)
+    const captain = {
+      ...base,
+      ship: createShip('flyboat'),
+      career: { xp: 100_000, skills: ['selfTaught', 'recruiter', 'cleanHold', 'roomyHold'] as const },
+      player: { ...rich(), holdCapacity: 242 },
+      yards: { ...base.yards, lisbon: { ...base.yards.lisbon, stock: ['caravel'] as const } },
+    }
+    const loaded = buyGoods(captain, 'wine', quantity)
+    if (!loaded.ok) throw new Error(loaded.error)
+    const ordered = orderShipHere(loaded.state, 'caravel')
+    if (!ordered.ok || !ordered.state.order) throw new Error('missing order')
+    const ready = { ...ordered.state, day: ordered.state.order.readyDay }
+    for (const result of [buyShipHere(loaded.state, 'caravel'), collectShipHere(ready)]) {
+      if (quantity > 154) expect(result).toEqual({ ok: false, error: 'cargo-does-not-fit' })
+      else {
+        if (!result.ok) throw new Error(result.error)
+        expect(result.state.player.holdCapacity).toBe(154)
+        expect(result.state.player.cargo.wine.quantity).toBe(quantity)
+      }
+    }
+  })
+})
+
 describe('the ship catalogue', () => {
   it('sells every ship somewhere and keeps the period proportions', () => {
     const sold = new Set(Object.values(SHIPYARD_TYPES).flat())

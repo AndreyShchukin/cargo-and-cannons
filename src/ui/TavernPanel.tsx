@@ -17,7 +17,7 @@ import { PORT_STATE } from '../data/states.ts'
 import { passengersIn } from '../engine/passengers.ts'
 import { CONTRACT_MIN_HOLD, MAX_ERRANDS, wasTaken, type Errand } from '../engine/errands.ts'
 import { isHostile } from '../engine/reputation.ts'
-import { contractHere, errandHere, sailorPriceFor } from '../state/game.ts'
+import { contractHere, errandHere, sailorPriceFor, termsIn } from '../state/game.ts'
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
 import { freeHoldSpace } from '../engine/trade.ts'
 import { RUMOUR_PRICE, sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
@@ -265,12 +265,12 @@ const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
         <Tips
           about={about}
           toThere={tradeTips(
-            { portId, stocks: game.market[portId] },
-            { portId: about, stocks: sighting.stocks },
+            { portId, stocks: game.market[portId], terms: termsIn(game, portId) },
+            { portId: about, stocks: sighting.stocks, terms: termsIn(game, about) },
           )}
           fromThere={tradeTips(
-            { portId: about, stocks: sighting.stocks },
-            { portId, stocks: game.market[portId] },
+            { portId: about, stocks: sighting.stocks, terms: termsIn(game, about) },
+            { portId, stocks: game.market[portId], terms: termsIn(game, portId) },
             2,
           )}
         />

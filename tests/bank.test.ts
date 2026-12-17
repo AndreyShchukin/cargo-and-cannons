@@ -11,6 +11,7 @@ import {
   putIn,
   repay,
   takeOut,
+  withdrawalFee,
   type Bank,
   type BankResult,
 } from '../src/engine/bank.ts'
@@ -41,6 +42,38 @@ describe('deposit', () => {
     const put = ok(putIn(createBank(), rich, 'genoa', 1000))
     const back = ok(takeOut(put.bank, put.player, 'antwerp', 1000))
     expect(back.player.gold).toBe(4990)
+  })
+
+  it('keeps the overseas fee after a one-ducat local deposit, including after reload', () => {
+    const original = ok(putIn(createBank(), rich, 'lisbon', 900))
+    const mixed = ok(putIn(original.bank, original.player, 'havana', 1))
+    const bank = JSON.parse(JSON.stringify(mixed.bank)) as Bank
+    expect(withdrawalFee(bank, 'havana', 901)).toBe(27)
+    expect(withdrawalFee(bank, 'havana', 1)).toBe(0)
+    const all = ok(takeOut(bank, mixed.player, 'havana', 901))
+    expect(all.player.gold).toBe(rich.gold - 27)
+    expect(all.bank).toEqual(createBank())
+  })
+
+  it('draws local, regional and overseas deposits in order without moving the remainder', () => {
+    const overseas = ok(putIn(createBank(), rich, 'goa', 1000))
+    const regional = ok(putIn(overseas.bank, overseas.player, 'genoa', 500))
+    const local = ok(putIn(regional.bank, regional.player, 'lisbon', 200))
+    expect(withdrawalFee(local.bank, 'lisbon', 800)).toBe(8)
+    const part = ok(takeOut(local.bank, local.player, 'lisbon', 800))
+    expect(part.player.gold).toBe(local.player.gold + 792)
+    expect(part.bank).toEqual({ deposit: 900, depositPort: 'goa' })
+    expect(withdrawalFee(part.bank, 'goa', 900)).toBe(0)
+    expect(withdrawalFee(local.bank, 'lisbon', 800)).toBe(8)
+  })
+
+  it('keeps mixed balances proportional as interest accrues', () => {
+    const mixed = ok(putIn({ deposit: 900, depositPort: 'lisbon' }, rich, 'havana', 900))
+    let bank = mixed.bank
+    for (let day = 1; day <= 365; day++) bank = accrueInterest(bank, day)
+    expect(withdrawalFee(bank, 'lisbon', 950)).toBe(0)
+    expect(withdrawalFee(bank, 'havana', 950)).toBe(0)
+    expect(withdrawalFee(bank, 'havana', drawable(bank))).toBe(29)
   })
 
   it('grows about 6% in a year at sea', () => {

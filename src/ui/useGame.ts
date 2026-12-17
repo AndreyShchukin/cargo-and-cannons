@@ -627,7 +627,20 @@ export const useGame = (initial: GameState) => {
   const [speed, setSpeed] = useState<SailSpeed>(1)
   /** A game loaded mid-voyage waits paused, so the player can look around before the days run. */
   const [isPaused, setPaused] = useState(initial.voyage !== undefined)
-  useEffect(() => saveGame(browserStorage(), game), [game])
+  const [saveFailed, setSaveFailed] = useState(false)
+  const retrySave = useCallback(() => {
+    setSaveFailed(!saveGame(browserStorage(), game))
+  }, [game])
+  useEffect(() => {
+    // Only persist the latest committed state if React replaces it in the same turn.
+    let current = true
+    queueMicrotask(() => {
+      if (current) retrySave()
+    })
+    return () => {
+      current = false
+    }
+  }, [retrySave])
   /** Something that just happened at sea; the clock waits until the player has read it. */
   const [seaEvent, setSeaEvent] = useState<SeaEvent | undefined>(undefined)
   /** Good luck shown in passing; the clock keeps running under it. */
@@ -1469,6 +1482,8 @@ export const useGame = (initial: GameState) => {
   return {
     game,
     notice,
+    saveFailed,
+    retrySave,
     leavePrison,
     buy,
     sell,
