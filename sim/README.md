@@ -6,6 +6,7 @@ Bots that play the real game engine (`src/state/game.ts`) headless, to check the
 npx vitest run --config sim/vitest.config.ts sim/run.sim.ts --silent=false     # whole games, several bot strategies
 npx vitest run --config sim/vitest.config.ts sim/extra.sim.ts --silent=false   # ducats a day per ship type; idle workshops
 npx vitest run --config sim/vitest.config.ts sim/battle.sim.ts --silent=false  # battle odds: ship x pirate x tactic
+npx vitest run --config sim/vitest.config.ts sim/firstVoyage.sim.ts --silent=false  # first table, 100 seeds per starting port
 npx vitest run --config sim/vitest.config.ts sim/legs.sim.ts --silent=false    # best cargo for every pair of ports
 npx vitest run --config sim/vitest.config.ts sim/convoy.sim.ts --silent=false  # convoy income per route (TYPES=hoy,fluyt GUNS=0)
 npx vitest run --config sim/vitest.config.ts sim/towns.sim.ts --silent=false   # how fast towns grow with deliveries
