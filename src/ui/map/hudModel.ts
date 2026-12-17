@@ -75,6 +75,7 @@ export const shipVitals = (game: GameState): Vital[] => {
   const shipType = SHIP_TYPES[ship.type]
 
   const load = cargoLoad(player)
+  const smuggled = Object.values(player.cargo).reduce((n, lot) => n + (lot.smuggled ?? 0), 0)
   const people = (player.passengers ?? []).reduce((sum, { count }) => sum + count, 0)
   const hold: Vital = {
     id: 'hold',
@@ -82,11 +83,15 @@ export const shipVitals = (game: GameState): Vital[] => {
     value: formatAmount(load),
     detail: `/ ${formatAmount(player.holdCapacity)}`,
     share: load / Math.max(1, player.holdCapacity),
+    alert: smuggled ? 'контрабанда' : undefined,
     hint: {
       title: 'Трюм',
       rows: [
         { label: 'Зайнято', value: `${formatAmount(load)} з ${formatAmount(player.holdCapacity)}` },
         { label: 'Вільно', value: formatAmount(Math.max(0, player.holdCapacity - load)) },
+        ...(smuggled > 0
+          ? [{ label: 'Контрабанда', value: formatAmount(smuggled), tone: 'loss' as const }]
+          : []),
         ...(people > 0 ? [{ label: 'Пасажирів', value: formatAmount(people) }] : []),
       ],
       note: 'Натисни, щоб побачити вантаж',

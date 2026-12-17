@@ -19,8 +19,9 @@ import { cargoLoad, freeHoldSpace } from '../engine/trade.ts'
 import { amendsPrice, standingWith } from '../engine/reputation.ts'
 import { StandingBadge } from './StandingBadge.tsx'
 import { ChanceryDialog } from './ChanceryDialog.tsx'
-import { isWanted, tradeRightHere, type GameState } from '../state/game.ts'
-import { LICENCE_PRICE, SMUGGLER_CUT } from '../data/licences.ts'
+import { isWanted, type GameState } from '../state/game.ts'
+import { LicenceNote, SmugglingDialog, TradeBadge } from './Licence.tsx'
+import { needsSmugglingConfirmation, type MarketOrder } from './marketTrade.ts'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
 import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
@@ -47,6 +48,7 @@ type PortScreenProps = {
   /** The port the ship lies in. */
   portId: PortId
   notice: Notice | undefined
+  smugglingConfirmed: boolean
   onBuy: (goodId: GoodId, quantity: number) => void
   onSell: (goodId: GoodId, quantity: number) => void
   onBuyToStore: (goodId: GoodId, quantity: number) => void
@@ -126,6 +128,42 @@ const NOTICE_STYLE = {
   loss: 'border-[#8a3a1e]/40 bg-[#8a3a1e]/10 text-[#7a3218]',
   error: 'border-[#8a3a1e]/40 bg-[#8a3a1e]/10 text-[#7a3218]',
 } as const satisfies Record<Notice['tone'], string>
+
+/** A receipt stays visible briefly even when the player traded far down the market. */
+const PortNotice = ({ notice, market }: { notice: Notice | undefined; market: boolean }) => {
+  const [unpinned, setUnpinned] = useState<Notice>()
+  useEffect(() => {
+    if (!notice?.warning) return
+    const timer = window.setTimeout(() => setUnpinned(notice), 6000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+  if (!notice) return null
+  const pinned = market && notice.warning && unpinned !== notice
+  return (
+    <div
+      className={`flex items-center rounded border font-sans ${
+        pinned ? 'sticky top-0 z-10 border-[#8a3a1e]/50 bg-[#fbf3dd] text-sm shadow-md' : NOTICE_STYLE[notice.tone]
+      }`}
+    >
+      <p role="status" className="flex-1 px-3 py-2">
+        {notice.text}
+        {notice.warning && (
+          <span className="block text-sm font-semibold text-[#8a3a1e]">{notice.warning}</span>
+        )}
+      </p>
+      {pinned && (
+        <button
+          type="button"
+          aria-label="Відкріпити повідомлення про угоду"
+          className="min-h-11 min-w-11 text-xl"
+          onClick={() => setUnpinned(notice)}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** The port, opened over the map: first the harbour scene, then the place the player picks. */
 export const PortScreen = (props: PortScreenProps) => {
@@ -214,18 +252,14 @@ export const PortScreen = (props: PortScreenProps) => {
                 : VIEW_TITLES[view]}
             </h2>
             {view === 'tavern' && <TavernStats game={game} />}
+            {view === 'market' && <TradeBadge game={game} portId={portId} />}
           </nav>
         )}
         <div
           ref={ledger}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!"
         >
-          <p
-            role="status"
-            className={`rounded border px-3 py-2 font-sans empty:hidden ${notice ? NOTICE_STYLE[notice.tone] : 'border-transparent'}`}
-          >
-            {notice?.text}
-          </p>
+          <PortNotice notice={notice} market={view === 'market'} />
           {view === 'quay' && (
             <>
               <QuayStores game={game} portId={portId} supplies={props.supplies} />
@@ -411,7 +445,7 @@ const PortHeader = ({
         >
           <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
         </svg>
-        <div className="mr-auto rounded bg-[#f4e9cc]/80 px-2 py-0.5 sm:bg-transparent sm:p-0">
+        <div className="mr-auto min-w-0 rounded bg-[#f4e9cc]/80 px-2 py-0.5 max-sm:max-w-[calc(100%-3.5rem)] sm:bg-transparent sm:p-0">
           <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl short:text-2xl!">
             {PORTS[portId].name}
           </h1>
@@ -547,44 +581,6 @@ const shownGoods = (game: GameState, portId: PortId): GoodId[] => {
   )
 }
 
-/** In the crown's colonies (Spanish America, Portuguese India): whether the player trades openly, and the licence that makes it so. */
-const LicenceNote = ({
-  game,
-  portId,
-  onBuyLicence,
-}: {
-  game: GameState
-  portId: PortId
-  onBuyLicence: () => void
-}) => {
-  const right = tradeRightHere(game, portId)
-  if (right === 'open') return null
-  const indies = PORTS[portId].region === 'indian'
-  const colony = indies ? 'Португальська Індія, під спільною з Іспанією короною' : 'Іспанська колонія'
-  const cut = Math.round(SMUGGLER_CUT * 100)
-  const guard = indies ? '' : ', а куплене іспанська варта може відібрати в морі'
-  const text = {
-    friend: `${colony}. Ти друг Іспанії, тож торгуєш вільно.`,
-    licence: `${colony}. Ліцензія губернатора чинна до дня ${game.licenceUntil ?? 0}.`,
-    smuggling: `${colony}: чужинцям торгувати заборонено. Без ліцензії угоди йдуть через контрабандистів: купуєш на ${cut}% дорожче, продаєш на ${cut}% дешевше, кожна угода псує стосунки з Іспанією${guard}.`,
-  }[right]
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded border border-amber-900/30 bg-[#fbf3dd] px-3 py-2 font-sans text-sm text-stone-800">
-      <p className="min-w-0 flex-1">{text}</p>
-      {right !== 'friend' && (
-        <button
-          type="button"
-          onClick={onBuyLicence}
-          disabled={game.player.gold < LICENCE_PRICE}
-          className={`whitespace-nowrap ${SEAL_BUTTON}`}
-        >
-          {right === 'licence' ? 'Продовжити' : 'Ліцензія'} · {formatAmount(LICENCE_PRICE)}
-        </button>
-      )}
-    </div>
-  )
-}
-
 const Market = ({
   game,
   portId,
@@ -593,13 +589,38 @@ const Market = ({
   onBuyToStore,
   onSellFromStore,
   onBuyLicence,
+  smugglingConfirmed,
 }: PortScreenProps) => {
   const [chosenVia, setVia] = useState<TradeVia>('hold')
+  const [pending, setPending] = useState<MarketOrder>()
+  const submit = (order: MarketOrder) => {
+    setPending(undefined)
+    const buy = order.via === 'store' ? onBuyToStore : onBuy
+    const sell = order.via === 'store' ? onSellFromStore : onSell
+    const trade = order.side === 'buy' ? buy : sell
+    trade(order.goodId, order.quantity)
+  }
+  const requestTrade = (order: MarketOrder) => {
+    if (needsSmugglingConfirmation(game, smugglingConfirmed)) setPending(order)
+    else submit(order)
+  }
   const warehouse = warehouseIn(game.estate, portId)
   const via = warehouse ? chosenVia : 'hold'
   return (
     <>
       <LicenceNote game={game} portId={portId} onBuyLicence={onBuyLicence} />
+      {pending && (
+        <SmugglingDialog
+          game={game}
+          order={pending}
+          onCancel={() => setPending(undefined)}
+          onConfirm={() => submit(pending)}
+          onBuyLicence={() => {
+            setPending(undefined)
+            onBuyLicence()
+          }}
+        />
+      )}
       <TownNeeds game={game} portId={portId} />
       {warehouse && (
         <ViaSwitch
@@ -617,8 +638,7 @@ const Market = ({
             portId={portId}
             goodId={goodId}
             via={via}
-            onBuy={via === 'store' ? onBuyToStore : onBuy}
-            onSell={via === 'store' ? onSellFromStore : onSell}
+            onTrade={requestTrade}
           />
         ))}
       </div>

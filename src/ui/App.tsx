@@ -83,6 +83,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     sea,
     buy,
     sell,
+    smugglingConfirmed,
     buyToStore,
     sellFromStore,
     buyWorkshop,
@@ -137,6 +138,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           game={game}
           portId={portId}
           notice={notice}
+          smugglingConfirmed={smugglingConfirmed}
           onBuy={buy}
           onSell={sell}
           onBuyToStore={buyToStore}
