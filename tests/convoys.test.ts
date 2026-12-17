@@ -357,6 +357,22 @@ describe('warehouses on the route', () => {
     }
   }
 
+  it('carries marked units between warehouses without changing their count', () => {
+    let game = stocked()
+    const convoy = game.convoys?.[0]
+    const goods = game.estate.warehouses.gdansk
+    if (!convoy || !goods) throw new Error('missing convoy or warehouse')
+    game.estate.warehouses.gdansk = { ...goods, wood: { ...goods.wood, smuggled: 12 } }
+    game = setConvoyRouteFor(game, convoy.id, {
+      stops: [{ port: 'gdansk', load: 'wood' }, { port: 'amsterdam', unload: 'wood' }],
+      sellMargin: 0.1,
+    })
+    for (let i = 0; i < 40 && !game.estate.warehouses.amsterdam?.wood.quantity; i++)
+      game = passDay(game).state
+    expect(game.estate.warehouses.amsterdam?.wood.smuggled).toBe(12)
+    expect(game.estate.warehouses.gdansk?.wood.smuggled).toBeUndefined()
+  })
+
   it('takes a good from the warehouse and leaves another in one', () => {
     let game = stocked()
     const convoy = game.convoys?.[0]

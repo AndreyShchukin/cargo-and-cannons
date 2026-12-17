@@ -11,6 +11,7 @@ import {
   ownsWorkshop,
   warehouseIn,
 } from '../../engine/production.ts'
+import { quoteSellAt } from '../../engine/trade.ts'
 import { dockedPort, planVoyage, termsIn, toPort, type GameState } from '../../state/game.ts'
 import { PLAGUE_TEXT } from '../useGame.ts'
 import { formatAmount, formatDays, formatPrice, formatSignedDucats } from '../format.ts'
@@ -56,7 +57,7 @@ export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
         <Divider />
         <GoodsLine label="Купити дешево" goods={port.produces} price={prices?.buy} />
         <GoodsLine label="Продати дорого" goods={port.consumes} price={prices?.sell} />
-        <HoldLine game={game} sell={prices?.sell} />
+        <HoldLine game={game} proceeds={prices?.proceeds} />
         <WorkshopLines game={game} portId={portId} />
         <OrderLine game={game} portId={portId} />
         <Divider />
@@ -81,7 +82,12 @@ const ClosedPortTooltip = ({ name }: { name: string }) => (
   </div>
 )
 
-type Prices = { buy: (goodId: GoodId) => number; sell: (goodId: GoodId) => number; note: string }
+type Prices = {
+  buy: (goodId: GoodId) => number
+  sell: (goodId: GoodId) => number
+  proceeds: (goodId: GoodId, quantity: number) => number
+  note: string
+}
 
 /** Prices today when docked here, else as seen on the last visit, else none. */
 const knownPrices = (game: GameState, portId: PortId, isHere: boolean): Prices | undefined => {
@@ -93,9 +99,10 @@ const knownPrices = (game: GameState, portId: PortId, isHere: boolean): Prices |
   return {
     buy: (goodId) => buyCost(goodId, stocks[goodId], 1, pricingAt(portId, goodId)) * (1 - terms.buyDiscount),
     sell: (goodId) => sellRevenue(goodId, stocks[goodId], 1, pricingAt(portId, goodId)) * (1 - terms.spread),
+    proceeds: (goodId, quantity) => quoteSellAt(stocks, portId, goodId, quantity, terms),
     note: isHere
       ? 'Ціни сьогоднішні'
-      : `Ціни з останнього візиту: ${daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`}`,
+      : `Відомості про ціни отримано ${daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`}`,
   }
 }
 
@@ -157,17 +164,17 @@ const GoodsLine = ({ label, goods, price }: GoodsLineProps) => (
   </div>
 )
 
-type HoldLineProps = { game: GameState; sell: ((goodId: GoodId) => number) | undefined }
+type HoldLineProps = { game: GameState; proceeds: Prices['proceeds'] | undefined }
 
 /** What the cargo in the hold would fetch here, set against what it cost. */
-const HoldLine = ({ game, sell }: HoldLineProps) => {
+const HoldLine = ({ game, proceeds }: HoldLineProps) => {
   const carried = GOOD_IDS.filter((goodId) => game.player.cargo[goodId].quantity > 0)
-  if (carried.length === 0 || !sell) return null
+  if (carried.length === 0 || !proceeds) return null
   return (
     <Section title="Твій вантаж, якщо продати тут">
       {carried.map((goodId) => {
         const lot = game.player.cargo[goodId]
-        const profit = (sell(goodId) - lot.averageCost) * lot.quantity
+        const profit = proceeds(goodId, lot.quantity) - lot.averageCost * lot.quantity
         return (
           <IconRow key={goodId} icon={<GoodIcon goodId={goodId} className="h-6 w-6" />}>
             {GOODS[goodId].name} ×{formatAmount(lot.quantity)}

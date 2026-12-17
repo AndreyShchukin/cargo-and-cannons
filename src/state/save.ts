@@ -1,3 +1,8 @@
+import { BANKS } from '../data/bank.ts'
+import { NPCS } from '../data/fleet.ts'
+import { SKILLS } from '../data/skills.ts'
+import { WORKSHOPS } from '../data/workshops.ts'
+import { GOOD_IDS } from '../data/goods.ts'
 import { PORT_IDS, marketDepth, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
@@ -7,6 +12,7 @@ import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
 export const SAVE_KEY = 'cargo-and-cannons/save'
+const BACKUP_KEY = SAVE_KEY + '/previous'
 
 /** The part of the browser's storage the save needs; tests hand in a plain object. */
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -42,6 +48,18 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   24: (old) => withNewShips(old),
   /** Version 26 opened the Indian Ocean (Mozambique to Colombo) and its four goods. */
   25: (old) => withNewPortsAndGoods(old, { deepened: true }),
+  /** Version 26 marked whole goods in the hold. Preserve those marks on the lots. */
+  26: ({ contraband, ...old }) => {
+    if (!Array.isArray(contraband)) return old
+    const player = tableOf(old.player)
+    const cargo = { ...tableOf(player.cargo) }
+    for (const id of GOOD_IDS) {
+      const lot = tableOf(cargo[id])
+      if (contraband.includes(id) && typeof lot.quantity === 'number' && lot.quantity > 0)
+        cargo[id] = { ...lot, smuggled: lot.quantity }
+    }
+    return { ...old, player: { ...player, cargo } }
+  },
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */
@@ -166,14 +184,84 @@ const upgrade = (saved: Record<string, unknown>): Record<string, unknown> | unde
   return state
 }
 
-/** The few fields every screen reads first: a save without them is not a game. */
-const looksLikeGame = (state: Record<string, unknown>): state is GameState =>
-  typeof state.day === 'number' &&
-  isRecord(state.captain) &&
-  isRecord(state.bank) &&
-  isRecord(state.player) &&
-  isRecord(state.location) &&
-  isRecord(state.ship)
+const known = (table: object, id: unknown): boolean =>
+  typeof id === 'string' && Object.hasOwn(table, id)
+
+const isPoint = (at: unknown): boolean =>
+  isRecord(at) && Number.isFinite(at.lat) && Number.isFinite(at.lon)
+
+const isLocation = (location: unknown): boolean =>
+  isRecord(location) &&
+  (location.kind === 'port'
+    ? typeof location.portId === 'string' && isPortId(location.portId)
+    : location.kind === 'sea' && isPoint(location.at))
+
+const isCourse = (course: unknown): boolean =>
+  isRecord(course) && Number.isFinite(course.sailed) &&
+  isRecord(course.path) && Number.isFinite(course.path.distance) &&
+  Array.isArray(course.path.points) && course.path.points.length > 0 && course.path.points.every(isPoint)
+
+const isShip = (ship: unknown): boolean =>
+  isRecord(ship) && isShipType(ship.type) && Number.isFinite(ship.hull) && Number.isInteger(ship.cannons)
+
+const isLot = (lot: unknown): boolean =>
+  isRecord(lot) && typeof lot.quantity === 'number' && Number.isInteger(lot.quantity) &&
+  lot.quantity >= 0 && Number.isFinite(lot.averageCost) &&
+  (lot.smuggled === undefined ||
+    (typeof lot.smuggled === 'number' && Number.isInteger(lot.smuggled) &&
+      lot.smuggled >= 0 && lot.smuggled <= lot.quantity))
+
+const isCargo = (cargo: unknown): boolean =>
+  isRecord(cargo) && GOOD_IDS.every((good) => isLot(cargo[good]))
+
+const isStocks = (stocks: unknown): boolean =>
+  isRecord(stocks) && GOOD_IDS.every((good) => Number.isFinite(stocks[good]))
+
+const isBank = (bank: unknown): boolean =>
+  isRecord(bank) && Number.isFinite(bank.deposit) &&
+  (bank.depositPort === undefined || known(BANKS, bank.depositPort)) &&
+  (bank.depositShares === undefined || (isRecord(bank.depositShares) &&
+    Object.entries(bank.depositShares).every(([port, share]) =>
+      known(BANKS, port) && typeof share === 'number' && Number.isFinite(share) && share > 0))) &&
+  (bank.loan === undefined || (isRecord(bank.loan) && Number.isFinite(bank.loan.owed) &&
+    Number.isInteger(bank.loan.dueDay)))
+
+/** Check the structures used by the log book, map and first day after loading. */
+const looksLikeGame = (state: Table): state is GameState => {
+  const { captain, player, career, estate, market, yards, voyage, convoys } = state
+  if (!isRecord(market) || !isRecord(yards)) return false
+  for (const id of PORT_IDS) {
+    const yard = yards[id]
+    if (!isStocks(market[id]) || !isRecord(yard) || !Number.isFinite(yard.restockDay) ||
+      !Array.isArray(yard.stock) || !yard.stock.every(isShipType)) return false
+  }
+  return (
+    Number.isInteger(state.day) && Number.isFinite(state.rngState) &&
+    isRecord(captain) && typeof captain.name === 'string' && typeof captain.shipName === 'string' &&
+    isShip(state.ship) && Number.isFinite(state.shipSpeed) && isLocation(state.location) &&
+    (voyage === undefined || (isRecord(voyage) && isLocation(voyage.destination) && isCourse(voyage.course))) &&
+    isRecord(state.crew) && Number.isInteger(state.crew.sailors) &&
+    isRecord(state.stores) && Number.isFinite(state.stores.provisions) &&
+    isRecord(career) && Number.isFinite(career.xp) && Array.isArray(career.skills) &&
+    career.skills.every((skill) => known(SKILLS, skill)) &&
+    isBank(state.bank) && isRecord(state.reputation) &&
+    isRecord(player) && Number.isFinite(player.gold) && Number.isFinite(player.holdCapacity) &&
+    isCargo(player.cargo) && isRecord(estate) && Array.isArray(estate.workshops) &&
+    estate.workshops.every((id) => known(WORKSHOPS, id)) && isRecord(estate.warehouses) &&
+    Object.entries(estate.warehouses).every(([id, cargo]) => isPortId(id) && isCargo(cargo)) &&
+    isRecord(state.seenMarkets) && Object.entries(state.seenMarkets).every(([id, sighting]) =>
+      isPortId(id) && isRecord(sighting) && Number.isInteger(sighting.day) && isStocks(sighting.stocks)) &&
+    typeof state.explored === 'string' && atob(state.explored).length > 0 &&
+    Array.isArray(state.seaBattles) && Array.isArray(state.wrecks) &&
+    Array.isArray(state.fleet) && state.fleet.every((npc) =>
+      isRecord(npc) && known(NPCS, npc.id) && isPoint(npc.at) &&
+      (npc.course === undefined || isCourse(npc.course))) &&
+    (convoys === undefined || (Array.isArray(convoys) && convoys.every((convoy) =>
+      isRecord(convoy) && isShip(convoy.ship) && typeof convoy.name === 'string' &&
+      isPoint(convoy.at) && isRecord(convoy.cargo) && Object.values(convoy.cargo).every(isLot) &&
+      (convoy.course === undefined || isCourse(convoy.course)))))
+  )
+}
 
 /**
  * A battle saved mid-fight before ranges and rigging came in: it carries on at
@@ -195,11 +283,9 @@ const withRangedBattle = (state: Record<string, unknown>): Record<string, unknow
   }
 }
 
-/** The saved game, brought up to date, or undefined when there is none or it cannot be read. */
-export const loadGame = (storage: SaveStorage | undefined): GameState | undefined => {
+const decode = (text: string | null): GameState | undefined => {
+  if (!text) return undefined
   try {
-    const text = storage?.getItem(SAVE_KEY)
-    if (!text) return undefined
     const saved: unknown = JSON.parse(text)
     if (!isRecord(saved)) return undefined
     const upgraded = upgrade(saved)
@@ -212,17 +298,49 @@ export const loadGame = (storage: SaveStorage | undefined): GameState | undefine
   }
 }
 
-/** Writes the game over the old save; a full or blocked storage just leaves the old one. */
-export const saveGame = (storage: SaveStorage | undefined, state: GameState): void => {
+type SaveRead = { game?: GameState; warning?: 'recovered' | 'damaged' | 'unavailable' }
+
+export const readSave = (storage: SaveStorage | undefined): SaveRead => {
+  if (!storage) return { warning: 'unavailable' }
   try {
-    storage?.setItem(SAVE_KEY, JSON.stringify(state))
+    const text = storage.getItem(SAVE_KEY)
+    const game = decode(text)
+    if (game) return { game }
+    const previous = storage.getItem(BACKUP_KEY)
+    const backup = decode(previous)
+    if (backup) return { game: backup, warning: 'recovered' }
+    return text || previous ? { warning: 'damaged' } : {}
   } catch {
-    // Private windows and full disks refuse to store; the game goes on unsaved.
+    return { warning: 'unavailable' }
   }
+}
+
+export const loadGame = (storage: SaveStorage | undefined): GameState | undefined =>
+  readSave(storage).game
+
+/** A failed write leaves the previous primary intact. Only rotate a readable save. */
+export const saveGame = (storage: SaveStorage | undefined, state: GameState): boolean => {
+  if (!storage) return false
+  let previous: string | null
+  try {
+    previous = storage.getItem(SAVE_KEY)
+    const next = JSON.stringify(state)
+    if (next === previous) return true
+    storage.setItem(SAVE_KEY, next)
+  } catch {
+    return false
+  }
+  try {
+    if (previous && decode(previous)) storage.setItem(BACKUP_KEY, previous)
+  } catch {
+    // The primary succeeded even if there was no room for a second snapshot.
+  }
+  return true
 }
 
 export const deleteSave = (storage: SaveStorage | undefined): void => {
   try {
+    storage?.removeItem(BACKUP_KEY)
     storage?.removeItem(SAVE_KEY)
   } catch {
     // Nothing to do: the save could not be reached either way.

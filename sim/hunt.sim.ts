@@ -3,7 +3,7 @@ import { PIRATE_IDS, SHIP_ARMS, SUNK_LOOT_SHARE } from '../src/data/battle.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
 import { fightRound, startBattle } from '../src/engine/battle.ts'
 import { createRng } from '../src/engine/rng.ts'
-import { repairCostPerPoint } from '../src/engine/shipyard.ts'
+import { repairCostPerPoint, type OwnedShip } from '../src/engine/shipyard.ts'
 import { HUNT_BOUNTY } from '../src/engine/errands.ts'
 
 /** Ducats a hunt nets per fight: bounty and spoils, less repairs, new hands and a beaten captain's losses. */
@@ -30,7 +30,7 @@ it('hunts', () => {
       let repair = 0
       for (let i = 0; i < N; i++) {
         let battle = startBattle(foe, rng)
-        let ship = { type, hull: SHIP_TYPES[type].hull, cannons }
+        let ship: OwnedShip = { type, hull: SHIP_TYPES[type].hull, cannons }
         let crew = { sailors }
         while (!battle.end) {
           const order = battle.range === 'alongside' ? 'open' : 'round'

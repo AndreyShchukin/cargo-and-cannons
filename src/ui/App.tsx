@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { music } from '../audio/music.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
-import { browserStorage, loadGame } from '../state/save.ts'
+import { browserStorage, readSave } from '../state/save.ts'
 import { ErrandReportCard } from './ErrandReportCard.tsx'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
 import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
@@ -21,7 +21,7 @@ const CURSORS = {
 
 /** First the start screen, then the game it began or carried on. */
 export const App = () => {
-  const [saved] = useState(() => loadGame(browserStorage()))
+  const [{ game: saved, warning }] = useState(() => readSave(browserStorage()))
   const [game, setGame] = useState<GameState | undefined>(undefined)
   // The start screen gets a harbour tune; it begins with the first tap.
   useEffect(() => {
@@ -29,19 +29,56 @@ export const App = () => {
   }, [game])
   if (!game)
     return (
-      <StartScreen
-        saved={saved}
-        onContinue={() => setGame(saved)}
-        onStart={(setup: GameSetup) => setGame(createGame(randomSeed(), setup))}
-      />
+      <>
+        <StartScreen
+          saved={saved}
+          onContinue={() => setGame(saved)}
+          onStart={(setup: GameSetup) => setGame(createGame(randomSeed(), setup))}
+        />
+        {warning && <SaveWarning text={LOAD_WARNING[warning]} />}
+      </>
     )
   return <GameView initial={game} />
+}
+
+const LOAD_WARNING = {
+  recovered: 'Останній запис пошкоджено. Можна продовжити з попереднього збереження.',
+  damaged: 'Збереження не вдалося прочитати. Нова гра замінить його.',
+  unavailable: 'Сховище браузера недоступне. Прогрес може не зберегтися.',
+}
+
+const SaveWarning = ({ text, retry }: { text: string; retry?: () => void }) => {
+  const [collapsed, setCollapsed] = useState(false)
+  return (
+    <div
+      role="alert"
+      className="fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-1/2 z-[100] flex w-max max-w-[96vw] -translate-x-1/2 items-center gap-2 rounded border border-amber-500 bg-stone-900 px-3 text-sm text-amber-50 shadow-lg"
+    >
+      {!collapsed && <span>{text}</span>}
+      {retry && !collapsed && (
+        <button type="button" className="min-h-11 shrink-0 font-bold text-amber-200 underline" onClick={retry}>
+          Спробувати знову
+        </button>
+      )}
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? 'Показати попередження' : 'Згорнути попередження'}
+        className="min-h-11 min-w-11 text-lg"
+        onClick={() => setCollapsed(!collapsed)}
+      >
+        {collapsed ? '⚠' : '×'}
+      </button>
+    </div>
+  )
 }
 
 /** The whole game on one sea map; the port opens over it. */
 const GameView = ({ initial }: { initial: GameState }) => {
   const {
     game,
+    saveFailed,
+    retrySave,
     notice,
     sea,
     buy,
@@ -85,6 +122,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
 
   return (
     <main className="themed-cursors fixed inset-0 overflow-hidden bg-stone-900" style={CURSORS}>
+      {saveFailed && <SaveWarning text="Прогрес не збережено. Не закривай гру." retry={retrySave} />}
       <MapScreen
         game={game}
         sea={sea}

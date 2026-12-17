@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { PORTS, type PortId } from '../data/ports.ts'
 import { ROLE_NAME, SHIP_TYPES, type ShipType, type ShipTypeId } from '../data/ships.ts'
 import { upkeepFactorOf } from '../engine/career.ts'
-import { buildDays, dailyUpkeep } from '../engine/shipyard.ts'
+import { buildDays, dailyUpkeep, holdFor } from '../engine/shipyard.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
@@ -219,8 +219,8 @@ const ShipCard = ({ offer, game }: { offer: CatalogOffer; game: GameState }) => 
           </p>
         </div>
         <Stats
-          type={spec}
-          compare={SHIP_TYPES[game.ship.type]}
+          type={{ ...spec, hold: holdFor(game.career, spec.id) }}
+          compare={{ ...SHIP_TYPES[game.ship.type], hold: game.player.holdCapacity }}
           upkeep={(type) => dailyUpkeep(type, upkeepFactorOf(game.career))}
         />
       </div>

@@ -3,7 +3,7 @@ import { STARTING_GOLD, STARTING_HOLD_CAPACITY } from '../data/player.ts'
 import type { PortId } from '../data/ports.ts'
 import type { Errand } from './errands.ts'
 import type { Passage } from './passengers.ts'
-import { buyCost, pricingAt, sellRevenue, setStock, type MarketState } from './market.ts'
+import { buyCost, pricingAt, sellRevenue, setStock, type MarketState, type PortStocks } from './market.ts'
 
 /**
  * Share a port keeps when it buys from the player: it pays this much less than
@@ -17,6 +17,8 @@ export type TradeTerms = {
   buyDiscount: number
   /** Share the port keeps when it buys from the player. */
   spread: number
+  /** Purchases under these terms are subject to confiscation. */
+  smuggling?: true
 }
 
 export const STANDARD_TERMS: TradeTerms = { buyDiscount: 0, spread: TRADE_SPREAD }
@@ -51,6 +53,8 @@ export type CargoLot = {
   quantity: number
   /** Weighted average price paid per unit; 0 when the lot is empty. */
   averageCost: number
+  /** Number bought from smugglers, including any brought from a warehouse. */
+  smuggled?: number
 }
 
 export type Cargo = Record<GoodId, CargoLot>
@@ -98,20 +102,35 @@ export type TradeResult =
 export const EMPTY_LOT: CargoLot = { quantity: 0, averageCost: 0 }
 
 /** Adds units bought (or made) for `totalCost` in all, keeping the average cost per unit. */
-export const addToLot = (lot: CargoLot, quantity: number, totalCost: number): CargoLot => {
+export const addToLot = (
+  lot: CargoLot,
+  quantity: number,
+  totalCost: number,
+  marked = 0,
+): CargoLot => {
+  const smuggled = (lot.smuggled ?? 0) + marked
   const newQuantity = lot.quantity + quantity
   if (newQuantity === 0) return EMPTY_LOT
   return {
     quantity: newQuantity,
+    ...(smuggled > 0 && { smuggled }),
     averageCost: (lot.averageCost * lot.quantity + totalCost) / newQuantity,
   }
 }
 
-/** Takes units out of a lot; the rest keeps its average cost. */
+/** Marked units leave first, whether sold, transferred, seized or lost. */
 export const removeFromLot = (lot: CargoLot, quantity: number): CargoLot => {
   const remaining = lot.quantity - quantity
-  return remaining === 0 ? EMPTY_LOT : { ...lot, quantity: remaining }
+  if (remaining === 0) return EMPTY_LOT
+  const smuggled = (lot.smuggled ?? 0) - quantity
+  return { quantity: remaining, averageCost: lot.averageCost, ...(smuggled > 0 && { smuggled }) }
 }
+
+/** Transfer the cost and provenance of exactly the units removed from the source. */
+export const transferLot = (from: CargoLot, to: CargoLot, quantity: number) => ({
+  left: removeFromLot(from, quantity),
+  received: addToLot(to, quantity, from.averageCost * quantity, Math.min(quantity, from.smuggled ?? 0)),
+})
 
 export const emptyCargo = (): Cargo => {
   const entries = GOOD_IDS.map((goodId) => [goodId, EMPTY_LOT] as const)
@@ -166,10 +185,17 @@ export const quoteSell = (
   goodId: GoodId,
   quantity: number,
   terms: TradeTerms = STANDARD_TERMS,
-): number => Math.floor(
-    sellRevenue(goodId, market[portId][goodId], quantity, pricingAt(portId, goodId)) *
-      (1 - terms.spread),
-  )
+): number => quoteSellAt(market[portId], portId, goodId, quantity, terms)
+
+/** Quote a whole lot against either live stocks or the captain's last sighting. */
+export const quoteSellAt = (
+  stocks: PortStocks,
+  portId: PortId,
+  goodId: GoodId,
+  quantity: number,
+  terms: TradeTerms,
+): number =>
+  Math.floor(sellRevenue(goodId, stocks[goodId], quantity, pricingAt(portId, goodId)) * (1 - terms.spread))
 
 export const isValidQuantity = (quantity: number): boolean =>
   Number.isInteger(quantity) && quantity > 0
@@ -210,7 +236,7 @@ export const buy = (order: TradeOrder): TradeResult => {
   const error = buyError(order, total)
   if (error) return { ok: false, error }
 
-  const newLot = addToLot(player.cargo[goodId], quantity, total)
+  const newLot = addToLot(player.cargo[goodId], quantity, total, terms?.smuggling ? quantity : 0)
   return {
     ok: true,
     total,

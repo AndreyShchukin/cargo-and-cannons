@@ -13,7 +13,7 @@ const DAYS = Number(process.env.DAYS ?? 200)
 const ONLY = process.env.PORTS?.split(',') as PortId[] | undefined
 const base: Policy = {
   name: 'x',
-  ports: ONLY,
+  ...(ONLY && { ports: ONLY }),
   pirates: 'flee',
   tactic: 'gunner',
   upgrade: false,

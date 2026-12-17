@@ -46,7 +46,6 @@ import {
   speedFactor,
   TRUSTED_LOAN_SHARE,
   estatePerksOf,
-  holdFactorOf,
   huntBonusOf,
   seaLuckOf,
   standingFactorOf,
@@ -90,7 +89,6 @@ import {
   afterSmuggling,
   buyLicence,
   confiscate,
-  contrabandAfter,
   smugglersTerms,
   tradeRightIn,
   type LicenceError,
@@ -173,6 +171,7 @@ import {
   advanceYards,
   buyCannons,
   buyReadyShip,
+  holdFor,
   payUpkeep,
   repairShip,
   sellCannons,
@@ -309,7 +308,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 26
+export const GAME_STATE_VERSION = 27
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -323,8 +322,6 @@ export type GameState = {
   reputation: Reputation
   /** Day the player's licence to trade in Spain's colonies runs out; absent until one is bought. */
   licenceUntil?: number
-  /** Goods bought from smugglers still in the hold: Spain's guard ships seize them at sea. */
-  contraband?: readonly GoodId[]
   /** The captain's experience and skills. */
   career: Career
   /** The purse's account book, newest last; absent in saves from before it was kept. */
@@ -603,13 +600,9 @@ const trade =
     if (!result.ok) return result
     const career = execute === sell ? gainXp(state.career, profitXp(result.profit)) : state.career
     const reputation = reputationAfterDeal(state, portId)
-    const smuggled = execute === buy && isSmuggling(state, portId) ? goodId : undefined
     return {
       ok: true,
-      state: withContraband(
-        { ...state, market: result.market, player: result.player, career, reputation },
-        contrabandAfter(state.contraband, result.player.cargo, smuggled),
-      ),
+      state: { ...state, market: result.market, player: result.player, career, reputation },
       total: result.total,
       profit: result.profit,
     }
@@ -618,14 +611,9 @@ const trade =
 /** Buy in the port the player is in now. */
 export const buyGoods = trade(buy)
 
-const withContraband = (state: GameState, contraband: readonly GoodId[]): GameState => {
-  const { contraband: _old, ...rest } = state
-  return contraband.length > 0 ? { ...rest, contraband } : rest
-}
-
 /** Goods bought from smugglers that are still aboard. */
 export const contrabandAboard = (state: GameState): GoodId[] =>
-  contrabandAfter(state.contraband, state.player.cargo)
+  GOOD_IDS.filter((id) => (state.player.cargo[id].smuggled ?? 0) > 0)
 
 /** Sell in the port the player is in now. */
 export const sellGoods = trade(sell)
@@ -1057,10 +1045,6 @@ export const learnSkillHere = (state: GameState, skill: SkillId): LearnOutcome =
 const boosted = (state: GameState, reputation: Reputation): Reputation =>
   boostGains(state.reputation, reputation, standingFactorOf(state.career))
 
-/** The ship's hold for this captain: roomy stowage fits a little more. */
-const holdFor = (career: Career, type: ShipTypeId): number =>
-  Math.round(SHIP_TYPES[type].hold * holdFactorOf(career))
-
 /** True when the ship is sunk or taken and no other has replaced her yet. */
 const isGoneFrom = (fleet: Fleet, id: NpcId): boolean => {
   const ship = fleet.find((each) => each.id === id)
@@ -1237,7 +1221,7 @@ export const buyShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const { player, ship } = state
-  const result = buyReadyShip({ player, ship, yard: state.yards[portId], portId, type })
+  const result = buyReadyShip({ player, ship, career: state.career, yard: state.yards[portId], portId, type })
   if (!result.ok) return result
   const yards = { ...state.yards, [portId]: result.yard }
   return {
@@ -1300,7 +1284,7 @@ export const collectShipHere = (state: GameState): ShipyardOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const { player, ship, order, day } = state
-  const result = collectOrder({ player, ship, order, portId, day })
+  const result = collectOrder({ player, ship, career: state.career, order, portId, day })
   if (!result.ok) return result
   const { order: _collected, ...rest } = withShip(state, result.player, result.ship)
   return { ok: true, state: rest, deal: result.deal }
@@ -2004,10 +1988,7 @@ export const payOffEncounter = (state: GameState): EncounterOutcome => {
     // The guard takes the smuggled goods and lets her sail on.
     return {
       ok: true,
-      state: withContraband(
-        { ...withoutEncounter(state), player: confiscate(state.player, contrabandAboard(state)) },
-        [],
-      ),
+      state: { ...withoutEncounter(state), player: confiscate(state.player, contrabandAboard(state)) },
     }
   }
   // A fine paid to a warship settles the account: the navies stop hunting.

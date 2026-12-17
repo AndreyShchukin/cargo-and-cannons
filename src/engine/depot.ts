@@ -132,7 +132,10 @@ export const buyToDepot = (order: DepotOrder): DepotResult => {
     market: result.market,
     player: { ...player, gold: player.gold - total },
     // The porters' pay is part of what the goods cost.
-    warehouse: { ...warehouse, [goodId]: addToLot(warehouse[goodId], quantity, total) },
+    warehouse: {
+      ...warehouse,
+      [goodId]: addToLot(warehouse[goodId], quantity, total, terms.smuggling ? quantity : 0),
+    },
     total,
     fee,
     profit: 0,

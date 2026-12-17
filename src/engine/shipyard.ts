@@ -13,6 +13,7 @@ import {
   YARD_STOCK,
   type ShipTypeId,
 } from '../data/ships.ts'
+import { holdFactorOf, type Career } from './career.ts'
 import { randomInt, type Rng } from './rng.ts'
 import { cargoLoad, type Player } from './trade.ts'
 
@@ -105,6 +106,10 @@ export type ShipyardError =
   | 'no-order-here'
   | 'not-ready'
 
+/** The same effective limit for the yard's preview, exchange and fitted ship. */
+export const holdFor = (career: Career | undefined, type: ShipTypeId): number =>
+  Math.round(SHIP_TYPES[type].hold * (career ? holdFactorOf(career) : 1))
+
 type Swap = { player: Player; ship: OwnedShip }
 
 type SwapResult = { ok: true; deal: ShipDeal } & Swap
@@ -114,30 +119,32 @@ const swapShip = (
   ship: OwnedShip,
   type: ShipTypeId,
   alreadyPaid: number,
+  career: Career | undefined,
 ): SwapResult | { ok: false; error: ShipyardError } => {
   const spec = SHIP_TYPES[type]
-  if (cargoLoad(player) > spec.hold) return { ok: false, error: 'cargo-does-not-fit' }
+  const holdCapacity = holdFor(career, type)
+  if (cargoLoad(player) > holdCapacity) return { ok: false, error: 'cargo-does-not-fit' }
   const deal = shipDeal(ship, type, alreadyPaid)
   if (player.gold < deal.due) return { ok: false, error: 'not-enough-gold' }
   return {
     ok: true,
     deal,
-    player: { ...player, gold: player.gold - deal.due, holdCapacity: spec.hold },
+    player: { ...player, gold: player.gold - deal.due, holdCapacity },
     ship: { type, hull: spec.hull, cannons: deal.cannonsKept },
   }
 }
 
-export type BuyShipOrder = Swap & { yard: Yard; portId: PortId; type: ShipTypeId }
+export type BuyShipOrder = Swap & { career?: Career; yard: Yard; portId: PortId; type: ShipTypeId }
 
 export type BuyShipResult =
   | ({ ok: true; yard: Yard; deal: ShipDeal } & Swap)
   | { ok: false; error: ShipyardError }
 
 /** Buys a ship the yard has ready, trading in the old one. */
-export const buyReadyShip = ({ player, ship, yard, type }: BuyShipOrder): BuyShipResult => {
+export const buyReadyShip = ({ player, ship, yard, type, career }: BuyShipOrder): BuyShipResult => {
   const index = yard.stock.indexOf(type)
   if (index < 0) return { ok: false, error: 'not-in-stock' }
-  const swapped = swapShip(player, ship, type, 0)
+  const swapped = swapShip(player, ship, type, 0, career)
   if (!swapped.ok) return swapped
   return { ...swapped, yard: { ...yard, stock: yard.stock.filter((_, i) => i !== index) } }
 }
@@ -174,7 +181,7 @@ export const placeOrder = ({
   }
 }
 
-export type CollectOrderInput = Swap & { order: ShipOrder | undefined; portId: PortId; day: number }
+export type CollectOrderInput = Swap & { career?: Career; order: ShipOrder | undefined; portId: PortId; day: number }
 
 export type CollectOrderResult =
   | ({ ok: true; deal: ShipDeal } & Swap)
@@ -184,13 +191,14 @@ export type CollectOrderResult =
 export const collectOrder = ({
   player,
   ship,
+  career,
   order,
   portId,
   day,
 }: CollectOrderInput): CollectOrderResult => {
   if (!order || order.portId !== portId) return { ok: false, error: 'no-order-here' }
   if (day < order.readyDay) return { ok: false, error: 'not-ready' }
-  return swapShip(player, ship, order.type, order.paid)
+  return swapShip(player, ship, order.type, order.paid, career)
 }
 
 export type CannonError =

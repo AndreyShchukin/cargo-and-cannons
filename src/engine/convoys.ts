@@ -45,6 +45,7 @@ import {
   quoteBuy,
   quoteSell,
   removeFromLot,
+  transferLot,
   type CargoLot,
   type Player,
 } from './trade.ts'
@@ -494,13 +495,14 @@ const unloadAt = (
   const units = Math.min(room, lot.quantity)
   if (units === 0) return undefined
   const cost = units * lot.averageCost
+  const { left, received } = transferLot(lot, warehouse[goodId], units)
   return {
-    cargo: { ...cargo, [goodId]: removeFromLot(lot, units) },
+    cargo: { ...cargo, [goodId]: left },
     estate: {
       ...estate,
       warehouses: {
         ...estate.warehouses,
-        [portId]: { ...warehouse, [goodId]: addToLot(warehouse[goodId], units, cost) },
+        [portId]: { ...warehouse, [goodId]: received },
       },
     },
     deal: { goodId, units, ducats: Math.round(cost) },
@@ -522,13 +524,14 @@ const loadAt = (
   if (units <= 0) return undefined
   const cost = units * stored.averageCost
   const lot = cargo[goodId] ?? { quantity: 0, averageCost: 0 }
+  const { left, received } = transferLot(stored, lot, units)
   return {
-    cargo: { ...cargo, [goodId]: addToLot(lot, units, cost) },
+    cargo: { ...cargo, [goodId]: received },
     estate: {
       ...estate,
       warehouses: {
         ...estate.warehouses,
-        [portId]: { ...warehouse, [goodId]: removeFromLot(stored, units) },
+        [portId]: { ...warehouse, [goodId]: left },
       },
     },
     deal: { goodId, units, ducats: Math.round(cost) },
@@ -576,8 +579,7 @@ const tradeAt = (
     gold += revenue - share
     profit += gain - share
     nextMarket = setStock(nextMarket, portId, goodId, nextMarket[portId][goodId] + units)
-    const left = lot.quantity - units
-    cargo = { ...cargo, [goodId]: { quantity: left, averageCost: left > 0 ? lot.averageCost : 0 } }
+    cargo = { ...cargo, [goodId]: removeFromLot(lot, units) }
     sold.push({ goodId, units, ducats: revenue - share })
   }
   const loadedDeals: ConvoyDeal[] = []
@@ -602,11 +604,7 @@ const tradeAt = (
       gold -= cost
       nextMarket = setStock(nextMarket, portId, good, nextMarket[portId][good] - units)
       const lot = cargo[good] ?? { quantity: 0, averageCost: 0 }
-      const quantity = lot.quantity + units
-      cargo = {
-        ...cargo,
-        [good]: { quantity, averageCost: (lot.quantity * lot.averageCost + cost) / quantity },
-      }
+      cargo = { ...cargo, [good]: addToLot(lot, units, cost) }
       bought.push({ goodId: good, units, ducats: cost })
     }
   }
