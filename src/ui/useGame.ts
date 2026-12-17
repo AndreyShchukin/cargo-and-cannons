@@ -136,6 +136,7 @@ import {
 import {
   armConvoyHere,
   buyConvoyShipHere,
+  collectOrderForConvoyHere,
   hireConvoyCaptainHere,
   settleConvoyShipHere,
   setConvoyOrderFor,
@@ -332,6 +333,8 @@ const CONVOY_ERROR_TEXT = {
   'cargo-aboard': 'Спершу хай капітан продасть вантаж.',
   'no-gun-ports': 'Усі гарматні порти вже зайняті.',
   'no-captain': 'У корабля немає капітана.',
+  'no-order-here': 'Замовлений корабель стоїть на іншій верфі.',
+  'not-ready': 'Корабель ще не добудували.',
   'at-sea': 'Це можна лише в порту.',
 } as const satisfies Record<ConvoyError | 'at-sea', string>
 
@@ -1104,6 +1107,12 @@ export const useGame = (initial: GameState) => {
         buyConvoyShipHere(game, type, ''),
         `${SHIP_TYPES[type].name} чекає в гавані. Найми їй капітана в таверні.`,
         'Верф: корабель для конвою',
+      ),
+    collectOrder: () =>
+      applyConvoy(
+        collectOrderForConvoyHere(game),
+        'Замовлений корабель став у твій флот і чекає в гавані. Найми їй капітана в таверні.',
+        'Верф: доплата за корабель у флот',
       ),
     hire: () =>
       applyConvoy(

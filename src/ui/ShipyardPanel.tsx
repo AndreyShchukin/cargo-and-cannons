@@ -51,6 +51,7 @@ type ShipyardPanelProps = {
   onBuyConvoyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
   onCollectShip: () => void
+  onCollectShipForFleet: () => void
   onBuyCannons: (quantity: number) => void
   onSellCannons: (quantity: number) => void
   onRepair: () => void
@@ -406,7 +407,7 @@ const Officers = ({ game }: { game: GameState }) => {
   )
 }
 
-const OrderCard = ({ game, portId, onCollectShip }: ShipyardPanelProps) => {
+const OrderCard = ({ game, portId, onCollectShip, onCollectShipForFleet }: ShipyardPanelProps) => {
   const { order } = game
   if (!order) return null
   const spec = SHIP_TYPES[order.type]
@@ -422,10 +423,10 @@ const OrderCard = ({ game, portId, onCollectShip }: ShipyardPanelProps) => {
           ? 'Не вистачає грошей на решту'
           : undefined
   return (
-    <article className={`${CARD} flex-row items-start border-amber-900/50 sm:items-center`}>
-      <ShipPicture type={order.type} className="h-16 w-20 shrink-0 sm:h-20 sm:w-28" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div>
+    <article className={`${CARD} border-amber-900/50`}>
+      <div className="flex items-start gap-3 sm:items-center">
+        <ShipPicture type={order.type} className="h-16 w-20 shrink-0 sm:h-20 sm:w-28" />
+        <div className="min-w-0 flex-1">
           <p className="text-xs tracking-wide text-stone-500 uppercase">Твоє замовлення</p>
           <h3 className="font-serif text-lg font-bold text-stone-900">
             {spec.name}, верф {PORTS[order.portId].name}
@@ -437,7 +438,9 @@ const OrderCard = ({ game, portId, onCollectShip }: ShipyardPanelProps) => {
             Сплачено {formatAmount(order.paid)} з {formatAmount(spec.price)}.
           </p>
         </div>
-        {isHere && daysLeft <= 0 && (
+      </div>
+      {isHere && daysLeft <= 0 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ActionButton
             action={{
               label: 'Забрати',
@@ -447,9 +450,29 @@ const OrderCard = ({ game, portId, onCollectShip }: ShipyardPanelProps) => {
               onClick: onCollectShip,
             }}
           />
-        )}
-        {!isHere && <p className="text-xs text-stone-500">Забрати можна лише там, де будують.</p>}
-      </div>
+          <ActionButton isSecondary action={fleetAction(game, onCollectShipForFleet)} />
+        </div>
+      )}
+      {!isHere && <p className="text-xs text-stone-500">Забрати можна лише там, де будують.</p>}
     </article>
   )
+}
+
+/** Sending the ordered ship to the fleet: the rest of her price, no trade-in, a captain hired later. */
+const fleetAction = (game: GameState, onClick: () => void): Action => {
+  const { order } = game
+  const due = order ? Math.max(0, SHIP_TYPES[order.type].price - order.paid) : 0
+  const blocked =
+    convoysOf(game.convoys).length >= MAX_CONVOYS
+      ? `У флоті вже ${MAX_CONVOYS} кораблі, більше не втримати`
+      : game.player.gold < due
+        ? 'Не вистачає грошей на решту'
+        : undefined
+  return {
+    label: 'У флот',
+    ducats: due,
+    ...(blocked && { blocked }),
+    note: 'Свій корабель лишаєш. Нова чекатиме в гавані: найми їй капітана в таверні.',
+    onClick,
+  }
 }

@@ -24,6 +24,7 @@ import { emptyCargo } from '../src/engine/trade.ts'
 import {
   armConvoyHere,
   buyConvoyShipHere,
+  collectOrderForConvoyHere,
   createGame,
   hireConvoyCaptainHere,
   passDay,
@@ -86,6 +87,71 @@ describe('buying a convoy ship', () => {
     expect(third.ok).toBe(false)
   })
 })
+
+describe('sending an ordered ship to the fleet', () => {
+  const ordered = (readyDay: number): GameState => {
+    const game = rich(createGame(3, { startPort: 'gdansk' }), 50_000)
+    return {
+      ...game,
+      order: { portId: 'gdansk', type: 'hulk', readyDay, paid: 1000 },
+    }
+  }
+
+  it('pays the rest, keeps the own ship and leaves the new one waiting for a captain', () => {
+    const game = ordered(0)
+    const result = collectOrderForConvoyHere(game)
+    if (!result.ok) throw new Error(result.error)
+    const { state } = result
+    expect(state.order).toBeUndefined()
+    expect(state.ship).toEqual(game.ship)
+    expect(state.player.gold).toBe(game.player.gold - (SHIP_TYPES.hulk.price - 1000))
+    const waiting = idleConvoyIn(state.convoys, 'gdansk')
+    expect(waiting?.ship.type).toBe('hulk')
+    expect(waiting?.ship.cannons).toBe(0)
+    expect(waiting?.name).not.toBe(game.captain.shipName)
+  })
+
+  it('waits until she is built, in the yard that builds her', () => {
+    const game = ordered(game0Day() + 5)
+    expect(collectOrderForConvoyHere(game)).toEqual({
+      ok: false,
+      error: 'not-ready',
+    })
+    const elsewhere = {
+      ...ordered(0),
+      order: {
+        portId: 'lubeck' as const,
+        type: 'hulk' as const,
+        readyDay: 0,
+        paid: 1000,
+      },
+    }
+    expect(collectOrderForConvoyHere(elsewhere)).toEqual({
+      ok: false,
+      error: 'no-order-here',
+    })
+  })
+
+  it('refuses when the fleet is full or the purse is short', () => {
+    let full = ordered(0)
+    for (let i = 0; i < MAX_CONVOYS; i++) {
+      const bought = buyConvoyShipHere(full, 'flyboat', '')
+      if (!bought.ok) throw new Error(bought.error)
+      full = bought.state
+    }
+    expect(collectOrderForConvoyHere(full)).toEqual({
+      ok: false,
+      error: 'too-many',
+    })
+    const poor = { ...ordered(0), player: { ...ordered(0).player, gold: 10 } }
+    expect(collectOrderForConvoyHere(poor)).toEqual({
+      ok: false,
+      error: 'not-enough-gold',
+    })
+  })
+})
+
+const game0Day = (): number => createGame(3, { startPort: 'gdansk' }).day
 
 describe('captains', () => {
   it('the same tavern seats the same captain on the same day', () => {
