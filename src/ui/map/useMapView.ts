@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import {
   FULL_VIEW,
   fitView,
   fullView,
   openingView,
+  moveCamera,
+  sheetStyle,
   zoomOf,
   panBy,
   pinchBy,
@@ -22,19 +24,16 @@ type Pixel = { x: number; y: number }
 
 type Press = { start: Pixel; last: Pixel }
 
-const aspectOfBox = (element: Element): number | undefined => {
-  const { width, height } = element.getBoundingClientRect()
-  return width > 0 && height > 0 ? width / height : undefined
-}
-
 /**
  * Wheel and button zoom, drag to pan, pinch with two fingers, and a way to
  * tell a drag from a tap. The view keeps the shape of the map's box on
  * screen, and first opens centred on `focus`. Moves are gathered and drawn
  * once per frame, however many touch events a phone sends.
  */
-export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPoint) => {
-  const [view, setView] = useState<MapView>(FULL_VIEW)
+export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus: MapPoint) => {
+  const [camera, setCamera] = useState({ view: FULL_VIEW, sheet: FULL_VIEW })
+  const { view, sheet } = camera
+  const box = useRef({ left: 0, top: 0, width: 1, height: 1 })
   /** The newest view, ahead of React while a frame is pending. */
   const latest = useRef<MapView>(FULL_VIEW)
   const frame = useRef(0)
@@ -46,67 +45,75 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
   const hasOpened = useRef(false)
   const [boxWidth, setBoxWidth] = useState(1)
 
-  const change = (update: (current: MapView) => MapView) => {
+  const change = useCallback((update: (current: MapView) => MapView) => {
     latest.current = update(latest.current)
     if (frame.current) return
     frame.current = requestAnimationFrame(() => {
       frame.current = 0
-      setView(latest.current)
+      const next = latest.current
+      const width = box.current.width
+      setCamera((current) => moveCamera(current, next, width))
     })
-  }
+  }, [])
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   // Fit the view to the box: centred on the focus at first, then on every resize.
   useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
+    const viewport = viewportRef.current
+    if (!viewport) return
     const fit = () => {
-      const aspect = aspectOfBox(svg)
-      if (aspect === undefined) return
-      const width = svg.getBoundingClientRect().width
+      const rect = viewport.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      box.current = rect
+      const { width, height } = rect
+      const aspect = width / height
       setBoxWidth(width)
       const next = hasOpened.current
         ? fitView(latest.current, aspect)
         : openingView(aspect, focusRef.current, width)
       hasOpened.current = true
       latest.current = next
-      setView(next)
+      setCamera({ view: next, sheet: next })
     }
     fit()
     const observer = new ResizeObserver(fit)
-    observer.observe(svg)
+    observer.observe(viewport)
     return () => observer.disconnect()
-  }, [svgRef])
-
-  const boxOf = () => svgRef.current?.getBoundingClientRect()
+  }, [viewportRef])
 
   /** A pointer's spot inside the map's box, in pixels. */
-  const pixelOf = (event: { clientX: number; clientY: number }): Pixel => {
-    const box = boxOf()
-    return { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) }
+  const pixelOf = (event: PointerEvent<SVGSVGElement>): Pixel => {
+    const { left, top } = box.current
+    return { x: event.clientX - left, y: event.clientY - top }
   }
 
   // React's onWheel is passive, so the page would scroll; listen natively instead.
   useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
+    const viewport = viewportRef.current
+    if (!viewport) return
     const onWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest('.chart-controls')) return
       event.preventDefault()
-      const box = svg.getBoundingClientRect()
-      latest.current = zoomAt(latest.current, WHEEL_STEP ** -event.deltaY, {
-        x: latest.current.x + ((event.clientX - box.left) / box.width) * latest.current.width,
-        y: latest.current.y + ((event.clientY - box.top) / box.height) * latest.current.height,
-      })
-      setView(latest.current)
+      const { left, top, width, height } = viewport.getBoundingClientRect()
+      if (!width || !height) return
+      change((v) => zoomAt(v, WHEEL_STEP ** -event.deltaY, {
+        x: v.x + ((event.clientX - left) / width) * v.width,
+        y: v.y + ((event.clientY - top) / height) * v.height,
+      }))
     }
-    svg.addEventListener('wheel', onWheel, { passive: false })
-    return () => svg.removeEventListener('wheel', onWheel)
-  }, [svgRef])
+    viewport.addEventListener('wheel', onWheel, { passive: false })
+    return () => viewport.removeEventListener('wheel', onWheel)
+  }, [viewportRef, change])
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
-    if (presses.current.size === 0) moved.current = false
+    if (presses.current.size === 0) {
+      moved.current = false
+      justDragged.current = false
+      // The viewport stays fixed while the two SVG layers move underneath the gesture.
+      if (viewportRef.current) box.current = viewportRef.current.getBoundingClientRect()
+    }
     const at = pixelOf(event)
     presses.current.set(event.pointerId, { start: at, last: at })
     // A second finger makes it a pinch: never a tap on what lies under them.
@@ -120,14 +127,14 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
     const press = presses.current.get(event.pointerId)
     if (!press) return
     const at = pixelOf(event)
-    const others = [...presses.current.entries()].filter(([id]) => id !== event.pointerId)
-    const partner = others[0]?.[1]
+    const partner =
+      presses.current.size > 1
+        ? [...presses.current.values()].find((other) => other !== press)
+        : undefined
     if (partner) {
-      const box = boxOf()
       const before = press.last
       press.last = at
-      if (!box) return
-      change((v) => pinchBy(v, [before, partner.last], [at, partner.last], box))
+      change((v) => pinchBy(v, [before, partner.last], [at, partner.last], box.current))
       return
     }
     const threshold = event.pointerType === 'mouse' ? DRAG_THRESHOLD.mouse : DRAG_THRESHOLD.touch
@@ -135,7 +142,7 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
     if (!moved.current && travelled < threshold) return
     if (!moved.current) captureSafely(event.currentTarget, event.pointerId)
     moved.current = true
-    const width = boxOf()?.width ?? 1
+    const { width } = box.current
     const dx = at.x - press.last.x
     const dy = at.y - press.last.y
     press.last = at
@@ -158,6 +165,8 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
 
   return {
     view,
+    sheet,
+    layerStyle: sheetStyle(camera),
     isZoomed: zoomOf(view) > 1.001,
     /** Map units per screen pixel, so touch targets can keep a finger's size at any zoom. */
     unitsPerPixel: view.width / Math.max(1, boxWidth),

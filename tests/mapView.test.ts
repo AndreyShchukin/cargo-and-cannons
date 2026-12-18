@@ -6,6 +6,8 @@ import {
   fullView,
   type MapView,
   maxZoom,
+  moveCamera,
+  sheetStyle,
   openingView,
   panBy,
   screenFraction,
@@ -99,6 +101,81 @@ describe('map view on screens of any shape', () => {
       expect(onSheet(out)).toBe(true)
       expect(onSheet(panBy(out, -9999, 9999))).toBe(true)
       expect(out.width / out.height).toBeCloseTo(aspect)
+    }
+  })
+})
+
+describe('painted map window', () => {
+  const start = { x: 1700, y: 620, width: 390, height: 844 }
+  const initial = { view: start, sheet: start }
+
+  it('moves both layers across the existing sheet on short pans', () => {
+    const first = moveCamera(initial, panBy(start, 12, 4), 390)
+    const next = moveCamera(first, panBy(first.view, -25, 61), 390)
+    expect(next.sheet).toBe(first.sheet)
+    expect(next.view).toEqual(panBy(start, -13, 65))
+    expect(moveCamera(next, { ...next.view }, 390)).toBe(next)
+  })
+
+  it('keeps a port over the same tap point as a direct SVG viewBox', () => {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]] as const) {
+      const view = openingView(width / height, { x: 2400, y: 700 }, width)
+      const panned = moveCamera({ view, sheet: view }, panBy(view, 40, -35), width)
+      const camera = moveCamera(panned, panBy(panned.view, -17, 20), width)
+      const { sheet } = camera
+      const style = sheetStyle(camera)
+      const w = (parseFloat(style.width) * width) / 100
+      const h = (parseFloat(style.height) * height) / 100
+      const [, x, y] = /translate3d\(([^%]+)%, ([^%]+)%/.exec(style.transform) ?? []
+      const port = { x: 2390, y: 696 }
+      const expected = screenFraction(camera.view, port)
+      const onSheet = screenFraction(sheet, port)
+      expect(w * (onSheet.x + Number(x) / 100)).toBeCloseTo(width * expected.x)
+      expect(h * (onSheet.y + Number(y) / 100)).toBeCloseTo(height * expected.y)
+      expect(w).toBeLessThanOrEqual(width + 256.001)
+      expect(h).toBeLessThanOrEqual(height + 256.001)
+    }
+  })
+
+  it('keeps long drags covered without rebuilding the sheet for every step', () => {
+    let camera = initial
+    let redraws = 0
+    for (let step = 0; step < 100; step++) {
+      const next = moveCamera(camera, panBy(camera.view, -6, 3), 390)
+      if (next.sheet !== camera.sheet) redraws++
+      const { sheet, view } = next
+      expect(sheet.x).toBeLessThanOrEqual(view.x)
+      expect(sheet.y).toBeLessThanOrEqual(view.y)
+      expect(sheet.x + sheet.width).toBeGreaterThanOrEqual(view.x + view.width)
+      expect(sheet.y + sheet.height).toBeGreaterThanOrEqual(view.y + view.height)
+      camera = next
+    }
+    expect(redraws).toBeGreaterThan(1)
+    expect(redraws).toBeLessThan(12)
+  })
+
+  it('clamps the painted sheet at the corners of the world', () => {
+    for (const dx of [-MAP_WIDTH, MAP_WIDTH]) {
+      for (const dy of [-MAP_HEIGHT, MAP_HEIGHT]) {
+        const view = panBy(start, dx, dy)
+        const { sheet } = moveCamera(initial, view, 390)
+        expect(sheet.x).toBeGreaterThanOrEqual(0)
+        expect(sheet.y).toBeGreaterThanOrEqual(0)
+        expect(sheet.x + sheet.width).toBeLessThanOrEqual(MAP_WIDTH)
+        expect(sheet.y + sheet.height).toBeLessThanOrEqual(MAP_HEIGHT)
+        expect(sheet.x <= view.x && sheet.y <= view.y).toBe(true)
+        expect(sheet.x + sheet.width >= view.x + view.width).toBe(true)
+        expect(sheet.y + sheet.height >= view.y + view.height).toBe(true)
+      }
+    }
+  })
+
+  it('discards the margin immediately on zoom or rotation', () => {
+    const moved = moveCamera(initial, panBy(start, 20, -10), 390)
+    for (const view of [zoomAt(moved.view, 1.5, { x: 1800, y: 800 }), fitView(moved.view, 2)]) {
+      const next = moveCamera(moved, view, 390)
+      expect(next.sheet).toBe(view)
+      expect(sheetStyle(next)).toMatchObject({ width: '100%', height: '100%' })
     }
   })
 })
