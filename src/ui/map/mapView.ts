@@ -53,8 +53,12 @@ const viewAround = (centre: MapPoint, width: number, aspect: number): MapView =>
 }
 
 /** The view the map opens with: the sailing waters around `centre`. */
-export const openingView = (aspect: number, centre: MapPoint): MapView =>
-  viewAround(centre, openingWidth(aspect), aspect)
+export const openingView = (aspect: number, centre: MapPoint, screenWidth?: number): MapView => {
+  const width = openingWidth(aspect)
+  // Short screens still need the local chart with legible port names, not the world overview.
+  const readable = screenWidth ? Math.max(width / CLOSEST, screenWidth / 0.88) : width
+  return viewAround(centre, Math.min(width, readable), aspect)
+}
 
 /**
  * The farthest-out view for a screen of `aspect` (width / height),

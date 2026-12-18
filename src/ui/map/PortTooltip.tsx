@@ -33,9 +33,8 @@ export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
   if (!isPortOpen(portId)) return <ClosedPortTooltip name={port.name} />
   const stateId = PORT_STATE[portId]
   const isHere = dockedPort(game) === portId
-  const prices = knownPrices(game, portId, isHere)
   return (
-    <div className="rounded-md bg-[#f4e9cc] p-1 font-serif text-stone-800 shadow-xl shadow-black/40 ring-1 ring-amber-950/60">
+    <div className="chart-note rounded-md bg-[#f4e9cc] p-1 font-serif text-stone-800 shadow-xl shadow-black/40 ring-1 ring-amber-950/60">
       <div className="rounded-sm border border-amber-900/50 px-3 pt-2 pb-2.5">
         <header className="flex items-center gap-2.5">
           <svg
@@ -47,24 +46,11 @@ export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
           </svg>
           <div className="min-w-0">
             <p className="truncate text-lg leading-tight font-bold text-stone-900">{port.name}</p>
-            <p className="text-xs text-stone-600 italic">
-              <TownBadge game={game} portId={portId} />
-              {STATES[stateId].name !== port.name && ` · ${STATES[stateId].name}`}
-            </p>
+            <PortAffiliation game={game} portId={portId} />
           </div>
         </header>
         <RouteLine game={game} portId={portId} isHere={isHere} />
-        <ShortageNote game={game} portId={portId} />
-        <Divider />
-        <GoodsLine label="Купити дешево" goods={port.produces} price={prices?.buy} />
-        <GoodsLine label="Продати дорого" goods={port.consumes} price={prices?.sell} />
-        <HoldLine game={game} proceeds={prices?.proceeds} />
-        <WorkshopLines game={game} portId={portId} />
-        <OrderLine game={game} portId={portId} />
-        <Divider />
-        <p className="text-xs text-stone-500 italic">
-          {prices ? prices.note : 'Ще не був тут: ціни відомі лише з чуток'}
-        </p>
+        <PortIntelligence game={game} portId={portId} />
         <p className="mt-0.5 text-xs font-semibold text-amber-900">
           {isHere ? 'Клацни, щоб зайти в порт' : 'Клацни, щоб прокласти курс'}
         </p>
@@ -73,9 +59,40 @@ export const PortTooltip = ({ game, portId }: PortTooltipProps) => {
   )
 }
 
+export const PortAffiliation = ({ game, portId }: PortTooltipProps) => {
+  const state = STATES[PORT_STATE[portId]].name
+  return (
+    <p className="text-xs text-stone-600 italic">
+      <TownBadge game={game} portId={portId} />
+      {state !== PORTS[portId].name && ` · ${state}`}
+    </p>
+  )
+}
+
+/** The same known cargo and workshop information on hover and in the route sheet. */
+export const PortIntelligence = ({ game, portId }: PortTooltipProps) => {
+  const port = PORTS[portId]
+  const prices = knownPrices(game, portId, dockedPort(game) === portId)
+  return (
+    <>
+      <ShortageNote game={game} portId={portId} />
+      <Divider />
+      <GoodsLine label="Купити дешево" goods={port.produces} price={prices?.buy} />
+      <GoodsLine label="Продати дорого" goods={port.consumes} price={prices?.sell} />
+      <HoldLine game={game} proceeds={prices?.proceeds} />
+      <WorkshopLines game={game} portId={portId} />
+      <OrderLine game={game} portId={portId} />
+      <Divider />
+      <p className="text-xs text-stone-500 italic">
+        {prices ? prices.note : 'Ще не був тут: ціни відомі лише з чуток'}
+      </p>
+    </>
+  )
+}
+
 /** A port under the plague: its name and the warning, nothing to trade. */
 const ClosedPortTooltip = ({ name }: { name: string }) => (
-  <div className="rounded-md bg-[#f4e9cc] p-1 font-serif text-stone-800 shadow-xl shadow-black/40 ring-1 ring-amber-950/60">
+  <div className="chart-note rounded-md bg-[#f4e9cc] p-1 font-serif text-stone-800 shadow-xl shadow-black/40 ring-1 ring-amber-950/60">
     <div className="rounded-sm border border-amber-900/50 px-3 pt-2 pb-2.5">
       <p className="text-lg leading-tight font-bold text-stone-900">{name}</p>
       <p className={`mt-1 max-w-56 text-sm ${LOSS_TEXT}`}>{PLAGUE_TEXT}</p>

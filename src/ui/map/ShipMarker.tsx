@@ -1,3 +1,4 @@
+import { chartArt } from './chartArt.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { MapPoint } from './projection.ts'
 import { PICK_CURSOR } from './cursors.ts'
@@ -12,6 +13,7 @@ type ShipMarkerProps = {
   heading: number
   /** Gently sways on the swell; on by default. */
   rocking?: boolean
+  docked?: boolean
   /** Drawn this much bigger, so she still shows on the whole world. */
   scale?: number
   onClick?: (() => void) | undefined
@@ -19,7 +21,7 @@ type ShipMarkerProps = {
   hitRadius?: number
 }
 
-const SCALE = 0.65
+const SCALE = 0.93
 const INK = '#2f1e0f'
 
 /**
@@ -32,15 +34,20 @@ export const ShipMarker = ({
   at,
   heading,
   rocking = true,
+  docked = false,
   scale: enlarge = 1,
   onClick,
   hitRadius = 0,
 }: ShipMarkerProps) => {
   const { facing, tilt } = pose(heading)
-  const scale = SCALE * SHIP_SCALE[type] * enlarge
+  // A moored ship is a brass badge beside the port, not a vessel sailing across land.
+  // Only the badge is offset. At sea the hull follows the navigation point exactly.
+  const scale = docked ? enlarge : SCALE * SHIP_SCALE[type] * enlarge
+  const offsetX = docked ? facing * 16 * scale : 0
+  const offsetY = docked ? -4 * scale : 0
   return (
     <g
-      transform={`translate(${at.x} ${at.y}) rotate(${tilt}) scale(${scale})`}
+      transform={`translate(${at.x + offsetX} ${at.y + offsetY}) rotate(${tilt}) scale(${scale})`}
       pointerEvents={onClick ? undefined : 'none'}
       style={onClick ? { cursor: PICK_CURSOR } : undefined}
       onClick={(event) => {
@@ -48,14 +55,35 @@ export const ShipMarker = ({
         event.stopPropagation()
         onClick()
       }}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={(event) => {
+        if (onClick && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          onClick()
+        }
+      }}
       role={onClick ? 'button' : undefined}
       aria-label={onClick ? 'Мій корабель' : undefined}
     >
       {onClick && hitRadius > 0 && <circle cy="-10" r={hitRadius / scale} fill="transparent" />}
-      <ellipse cx="0" cy="2.6" rx="18" ry="2.6" fill={INK} opacity="0.22" stroke="none" />
-      <g className={rocking ? 'map-ship-rock' : undefined}>
-        <g style={flipStyle(facing)}>
-          <ShipFigure type={type} look={PLAYER_LOOK} />
+      {docked ? (
+        <>
+          <circle cy="1" r="17.5" fill="#43230d" />
+          <circle r="16.5" fill="#0d393e" stroke="#ffdf87" strokeWidth="1.7" />
+          <circle r="14.6" fill="none" stroke="#c59447" strokeWidth="0.6" />
+        </>
+      ) : (
+        <ellipse cy="2.6" rx="18" ry="2.6" fill={INK} opacity="0.22" />
+      )}
+      <g transform={docked ? 'translate(0 9) scale(0.62)' : undefined}>
+        <g className={rocking ? 'map-ship-rock' : undefined}>
+          <g style={flipStyle(facing)}>
+            {type === 'hoy' ? (
+              <image href={chartArt.hoy} x="-23" y="-36" width="46" height="42" />
+            ) : (
+              <ShipFigure type={type} look={PLAYER_LOOK} />
+            )}
+          </g>
         </g>
       </g>
     </g>

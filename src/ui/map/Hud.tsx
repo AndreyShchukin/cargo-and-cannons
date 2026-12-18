@@ -1,9 +1,11 @@
+import portrait from '../captainArt/captain.webp'
+import { chartArt } from './chartArt.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { OFFICER_ROLES, type OfficerRole } from '../../data/crew.ts'
 import type { GameState } from '../../state/game.ts'
 import { OCEAN_SPEED, type SailSpeed } from '../useGame.ts'
-import { LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { SEAL_BUTTON } from '../theme.ts'
 import { DayClock } from './DayClock.tsx'
 import {
   captainOf,
@@ -16,27 +18,17 @@ import {
   type HudLayout,
   type Purse,
   type PurseFigure,
+  type Tone,
   type Vital,
   type VitalId,
 } from './hudModel.ts'
 import { HudTooltip } from './HudTooltip.tsx'
-import { toneText } from './tone.ts'
 import { useHudHints, type HintFor, type HintProps } from './useHudHints.ts'
 import {
   AnchorIcon,
-  BreadIcon,
-  CannonIcon,
-  CaskIcon,
-  ChestIcon,
-  CoinIcon,
   DividersIcon,
-  FleetIcon,
-  HullIcon,
-  MedicineIcon,
   PennantIcon,
-  SailorIcon,
   ScalesIcon,
-  ScrollIcon,
 } from './HudIcons.tsx'
 
 type HudProps = {
@@ -85,7 +77,13 @@ type Parts = HudProps & {
   vitalToggle: Partial<Record<VitalId, Toggle>>
 }
 
-const PLATE = `${PARCHMENT_CARD} font-serif`
+const PLATE = 'chart-plate font-serif'
+const TONE = {
+  plain: 'text-inherit',
+  gain: 'chart-gain',
+  loss: 'chart-loss',
+  muted: 'chart-muted',
+} as const satisfies Record<Tone, string>
 
 /**
  * The plates over the map, grouped by what they are about: the ship (her name, the captain's
@@ -111,7 +109,7 @@ export const Hud = (props: HudProps) => {
   }
 
   return (
-    <header ref={rootRef} className="contents">
+    <header ref={rootRef} className="contents" data-layout={layout}>
       {layout === 'wide' && <WideHud parts={parts} />}
       {layout === 'split' && <SplitHud parts={parts} />}
       {layout === 'stacked' && <StackedHud parts={parts} />}
@@ -128,7 +126,7 @@ const WideHud = ({ parts }: { parts: Parts }) => (
     <section
       data-hud-side="right"
       aria-label="Час і місце"
-      className={`${PLATE} absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-3 px-3 py-1.5`}
+      className={`${PLATE} chart-clock absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-3 px-3 py-1.5`}
     >
       <TimeGroup parts={parts} />
       <PlaceGroup parts={parts} />
@@ -136,7 +134,7 @@ const WideHud = ({ parts }: { parts: Parts }) => (
     <section
       data-hud-side="right"
       aria-label="Казна"
-      className={`${PLATE} absolute top-3 right-3 flex w-60 flex-col gap-1.5 px-3 py-2`}
+      className={`${PLATE} chart-treasury absolute top-3 right-3 flex w-64 flex-col gap-1.5 px-3 py-2`}
     >
       <PurseFull parts={parts} />
     </section>
@@ -167,7 +165,7 @@ const ShipPlate = ({ parts }: { parts: Parts }) => (
   <section
     data-hud-side="left"
     aria-label="Корабель"
-    className={`${PLATE} absolute top-3 left-3 flex w-76 flex-col gap-1.5 px-2 py-2`}
+    className={`${PLATE} chart-ship absolute top-3 left-3 flex w-76 flex-col gap-1.5 px-2 py-2`}
   >
     <Identity parts={parts} isFull />
     <Rule />
@@ -200,7 +198,7 @@ const StackedHud = ({ parts }: { parts: Parts }) => (
         <PlaceGroup parts={parts} isCompact />
       </span>
     </div>
-    <ul className="-mx-0.5 grid grid-cols-6 border-t border-amber-900/20">
+    <ul className="-mx-0.5 grid grid-cols-6 border-t border-amber-100/25">
       {parts.vitals.map((vital) => (
         <li key={vital.id}>
           <VitalChip vital={vital} parts={parts} isColumn />
@@ -247,11 +245,12 @@ const Identity = ({ parts, isFull = false }: { parts: Parts; isFull?: boolean })
       onClick={onToggleCaptain}
       aria-expanded={isCaptainOpen}
       {...hintFor(captain.hint)}
-      className={`flex min-w-0 flex-col items-stretch rounded px-1 text-left select-none hover:bg-amber-900/10 ${isCaptainOpen ? 'bg-amber-900/10' : ''} ${isFull ? 'py-0.5' : 'min-h-8 justify-center'}`}
+      className={`chart-captain flex min-w-0 flex-col items-stretch rounded px-1 text-left select-none hover:bg-amber-900/10 ${isCaptainOpen ? 'bg-amber-900/10' : ''} ${isFull ? 'py-0.5' : 'min-h-8 justify-center'}`}
     >
+      <img className="chart-portrait" src={portrait} alt="" />
       <span className="flex min-w-0 items-center gap-1.5">
         <span
-          className={`truncate font-semibold text-[#5a3a1c] italic ${isFull ? 'text-lg' : 'text-base'}`}
+          className={`chart-name truncate font-semibold italic ${isFull ? 'text-lg' : 'text-base'}`}
         >
           «{captain.shipName}»
         </span>
@@ -259,7 +258,7 @@ const Identity = ({ parts, isFull = false }: { parts: Parts; isFull?: boolean })
       </span>
       {isFull && (
         <>
-          <span className="truncate font-sans text-xs text-stone-600">{captain.subtitle}</span>
+          <span className="truncate font-sans text-xs chart-caption">{captain.subtitle}</span>
           <Bar share={captain.xpShare} className="mt-1" tone="gold" />
         </>
       )}
@@ -269,21 +268,17 @@ const Identity = ({ parts, isFull = false }: { parts: Parts; isFull?: boolean })
 
 const LevelBadge = ({ captain }: { captain: Captain }) => (
   <span
-    className={`shrink-0 rounded border px-1 font-sans text-xs font-semibold tabular-nums ${captain.hasFreePoints ? 'border-amber-900 bg-amber-800 text-amber-50' : 'border-amber-900/30 bg-[#efe1bd] text-[#5a3a1c]'}`}
+    data-available={captain.hasFreePoints}
+    className="chart-level shrink-0 border px-1 font-sans text-xs font-semibold tabular-nums"
   >
     {captain.level}
     {captain.hasFreePoints ? '+' : ''}
   </span>
 )
 
-const VITAL_ICON = {
-  hold: CaskIcon,
-  hull: HullIcon,
-  guns: CannonIcon,
-  food: BreadIcon,
-  medicine: MedicineIcon,
-  crew: SailorIcon,
-} as const satisfies Record<VitalId, (props: { className?: string }) => ReactNode>
+const Illustration = ({ name }: { name: keyof typeof chartArt }) => (
+  <img className="chart-icon" src={chartArt[name]} alt="" draggable={false} />
+)
 
 /** Figures with no card of their own show their hint on a plain tap. */
 const vitalHint = (vital: Vital, parts: Parts): HintProps =>
@@ -291,7 +286,6 @@ const vitalHint = (vital: Vital, parts: Parts): HintProps =>
 
 /** A labelled figure on the ship's plate: name, number, what follows it, and a bar. */
 const VitalFull = ({ vital, parts }: { vital: Vital; parts: Parts }) => {
-  const Icon = VITAL_ICON[vital.id]
   const toggle = parts.vitalToggle[vital.id]
   return (
     <button
@@ -299,19 +293,19 @@ const VitalFull = ({ vital, parts }: { vital: Vital; parts: Parts }) => {
       onClick={toggle?.onClick}
       aria-expanded={toggle?.isOpen}
       {...vitalHint(vital, parts)}
-      className={`flex w-full flex-col gap-0.5 rounded px-1.5 py-1 text-left select-none [-webkit-touch-callout:none] hover:bg-amber-900/10 ${toggle?.isOpen ? 'bg-amber-900/10' : ''}`}
+      className={`chart-vital flex w-full flex-col gap-0.5 rounded px-1.5 py-1 text-left select-none [-webkit-touch-callout:none] hover:bg-amber-900/10 ${toggle?.isOpen ? 'bg-amber-900/10' : ''}`}
     >
+      <Illustration name={vital.id} />
       <span className="flex items-center gap-1.5">
-        <Icon className="h-4 w-4" />
-        <span className="font-sans text-[11px] font-semibold tracking-wide text-stone-600 uppercase">
+        <span className="font-sans text-[11px] font-semibold tracking-wide chart-caption uppercase">
           {vital.label}
         </span>
       </span>
       <span className="flex min-w-0 items-baseline gap-1 font-sans whitespace-nowrap tabular-nums">
-        <span className={`text-base font-bold ${vital.alert ? LOSS_TEXT : 'text-stone-900'}`}>
+        <span className={`text-base font-bold ${vital.alert ? 'chart-loss' : 'text-inherit'}`}>
           {vital.value}
         </span>
-        <span className={`truncate text-xs ${vital.alert ? LOSS_TEXT : 'text-stone-500'}`}>
+        <span className={`truncate text-xs ${vital.alert ? 'chart-loss' : 'chart-muted'}`}>
           {vital.alert ?? vital.detail}
         </span>
         {vital.id === 'crew' && <OfficerMarks game={parts.game} />}
@@ -333,7 +327,6 @@ const VitalChip = ({
   parts: Parts
   isColumn?: boolean
 }) => {
-  const Icon = VITAL_ICON[vital.id]
   const toggle = parts.vitalToggle[vital.id]
   return (
     <button
@@ -344,9 +337,9 @@ const VitalChip = ({
       className={`flex flex-col items-center justify-center gap-0.5 rounded font-sans select-none [-webkit-touch-callout:none] hover:bg-amber-900/10 ${toggle?.isOpen ? 'bg-amber-900/10' : ''} ${isColumn ? 'h-11 w-full' : 'h-9 px-0.5'}`}
     >
       <span className="flex items-center gap-0.5">
-        <Icon className="h-3.5 w-3.5" />
+        <Illustration name={vital.id} />
         <span
-          className={`text-[13px] font-bold whitespace-nowrap tabular-nums ${vital.alert ? LOSS_TEXT : 'text-stone-800'}`}
+          className={`text-[13px] font-bold whitespace-nowrap tabular-nums ${vital.alert ? 'chart-loss' : 'text-inherit'}`}
         >
           {vital.value}
           {vital.alert && <span aria-hidden="true">!</span>}
@@ -388,7 +381,7 @@ const TimeGroup = ({ parts, isCompact = false }: { parts: Parts; isCompact?: boo
       <span
         key={game.day}
         tabIndex={0}
-        className="hud-day-turn rounded font-sans text-sm font-bold whitespace-nowrap text-stone-900 tabular-nums"
+        className="hud-day-turn rounded font-sans text-sm font-bold whitespace-nowrap text-inherit tabular-nums"
         {...hintFor(
           {
             title: `День ${game.day}`,
@@ -400,8 +393,8 @@ const TimeGroup = ({ parts, isCompact = false }: { parts: Parts; isCompact?: boo
           { tapShows: true },
         )}
       >
-        {!isCompact && <span className="font-serif text-xs font-normal text-stone-500">День </span>}
-        {isCompact && <span className="font-serif text-xs font-normal text-stone-500">Д. </span>}
+        {!isCompact && <span className="font-serif text-xs font-normal chart-muted">День </span>}
+        {isCompact && <span className="font-serif text-xs font-normal chart-muted">Д. </span>}
         {game.day}
       </span>
       <DayClock hour={hour} />
@@ -410,7 +403,7 @@ const TimeGroup = ({ parts, isCompact = false }: { parts: Parts; isCompact?: boo
       ) : (
         <button
           type="button"
-          className="flex h-8 w-6 items-center justify-center text-stone-500"
+          className="flex h-8 w-6 items-center justify-center chart-muted"
           {...hintFor(
             {
               title: 'Час стоїть',
@@ -442,7 +435,7 @@ const HourglassIcon = () => (
 )
 
 const TIME_BUTTON =
-  'flex h-8 min-w-8 items-center justify-center rounded border border-amber-900/40 px-1.5 text-sm leading-none text-stone-800 hover:bg-amber-900/10'
+  'flex h-8 min-w-8 items-center justify-center rounded border border-amber-100/50 px-1.5 text-sm leading-none text-inherit hover:bg-amber-900/10'
 
 const nextSpeed = (speed: SailSpeed, speeds: readonly SailSpeed[]): SailSpeed =>
   speeds[(speeds.indexOf(speed) + 1) % speeds.length] ?? 1
@@ -498,10 +491,12 @@ const PlaceGroup = ({
         type="button"
         onClick={onOpenPort}
         {...hintFor(portHint(portId))}
-        className={`${SEAL_BUTTON} flex shrink-0 items-center justify-center gap-1.5 px-3! py-1! text-sm whitespace-nowrap min-h-8 ${isFullWidth ? 'w-full' : ''}`}
+        className={`chart-landfall ${SEAL_BUTTON} flex shrink-0 items-center justify-center gap-1.5 px-3! py-1! text-sm whitespace-nowrap min-h-8 ${isFullWidth ? 'w-full' : ''}`}
       >
         <AnchorIcon className="h-3.5 w-3.5" />
-        {isCompact ? PORTS[portId].name : `Зайти в ${PORTS[portId].name}`}
+        <span className="truncate">
+          {isCompact ? PORTS[portId].name : `До порту ${PORTS[portId].name}`}
+        </span>
       </button>
     )
   const text = game.voyage ? `⛵\uFE0E ${destinationText(game.voyage.destination)}` : '⚓\uFE0E На якорі'
@@ -516,7 +511,7 @@ const PlaceGroup = ({
         },
         { tapShows: true },
       )}
-      className={`flex min-h-8 items-center truncate rounded px-1.5 text-sm text-stone-700 italic ${isCompact ? 'max-w-32' : ''}`}
+      className={`flex min-h-8 items-center truncate rounded px-1.5 text-sm text-inherit italic ${isCompact ? 'max-w-32' : ''}`}
     >
       {text}
     </span>
@@ -534,12 +529,12 @@ const PurseFull = ({ parts }: { parts: Parts }) => {
           toggle={{ onClick: parts.onToggleLedger, isOpen: parts.isLedgerOpen }}
           className="flex-1"
         >
-          <CoinIcon className="h-5 w-5" />
+          <Illustration name="coin" />
           <span className="flex flex-col items-start leading-tight">
-            <span className="font-sans text-[11px] font-semibold tracking-wide text-stone-600 uppercase">
+            <span className="font-sans text-[11px] font-semibold tracking-wide chart-caption uppercase">
               Гаманець
             </span>
-            <span className="font-sans text-lg font-bold text-amber-900 tabular-nums">
+            <span className="font-sans text-lg font-bold chart-gold tabular-nums">
               {purse.gold.value}
             </span>
           </span>
@@ -548,12 +543,12 @@ const PurseFull = ({ parts }: { parts: Parts }) => {
           hint={hintFor(purse.net.hint)}
           toggle={{ onClick: parts.onToggleHoldings, isOpen: parts.isHoldingsOpen && !parts.isCrewOpen }}
         >
-          <ChestIcon className="h-4 w-4" />
+          <Illustration name="net" />
           <span className="flex flex-col items-start leading-tight">
-            <span className="font-sans text-[11px] font-semibold tracking-wide text-stone-600 uppercase">
+            <span className="font-sans text-[11px] font-semibold tracking-wide chart-caption uppercase">
               За день
             </span>
-            <span className={`font-sans text-sm font-bold tabular-nums ${toneText(purse.net.tone)}`}>
+            <span className={`font-sans text-sm font-bold tabular-nums ${TONE[purse.net.tone]}`}>
               {purse.net.value}
             </span>
           </span>
@@ -561,14 +556,14 @@ const PurseFull = ({ parts }: { parts: Parts }) => {
       </div>
       <div className="flex flex-wrap items-center gap-1">
         <AffairChip
-          icon={<ScrollIcon />}
+          icon={<Illustration name="errands" />}
           label="Доручення"
           figure={purse.errands}
           hint={hintFor(purse.errands.hint)}
           toggle={{ onClick: parts.onToggleErrands, isOpen: parts.isErrandsOpen }}
         />
         <AffairChip
-          icon={<FleetIcon />}
+          icon={<Illustration name="hoy" />}
           label="Флот"
           figure={purse.fleet}
           hint={hintFor(purse.fleet.hint)}
@@ -599,13 +594,13 @@ const PurseCompact = ({ parts }: { parts: Parts }) => {
   }[] = [
     {
       key: 'gold',
-      icon: <CoinIcon className="h-4 w-4" />,
+      icon: <Illustration name="coin" />,
       figure: purse.gold,
       toggle: { onClick: parts.onToggleLedger, isOpen: parts.isLedgerOpen },
     },
     {
       key: 'net',
-      icon: <ChestIcon className="h-3.5 w-3.5" />,
+      icon: <Illustration name="net" />,
       figure: purse.net,
       toggle: {
         onClick: parts.onToggleHoldings,
@@ -614,13 +609,13 @@ const PurseCompact = ({ parts }: { parts: Parts }) => {
     },
     {
       key: 'errands',
-      icon: <ScrollIcon className="h-3.5 w-3.5" />,
+      icon: <Illustration name="errands" />,
       figure: purse.errands,
       toggle: { onClick: parts.onToggleErrands, isOpen: parts.isErrandsOpen },
     },
     {
       key: 'fleet',
-      icon: <FleetIcon className="h-3.5 w-3.5" />,
+      icon: <Illustration name="hoy" />,
       figure: purse.fleet,
       toggle: { onClick: parts.onToggleConvoys, isOpen: parts.isConvoysOpen },
     },
@@ -636,7 +631,7 @@ const PurseCompact = ({ parts }: { parts: Parts }) => {
       : []),
   ]
   return (
-    <span className="flex min-w-0 items-center">
+    <span className="chart-wallet flex min-w-0 items-center">
       {items.map(({ key, icon, figure, toggle, tapShows }) => (
         <PurseButton
           key={key}
@@ -646,7 +641,7 @@ const PurseCompact = ({ parts }: { parts: Parts }) => {
         >
           {icon}
           <span
-            className={`font-sans text-[13px] font-bold tabular-nums ${key === 'gold' ? 'text-amber-900' : toneText(figure.tone)}`}
+            className={`font-sans text-[13px] font-bold tabular-nums ${key === 'gold' ? 'chart-gold' : TONE[figure.tone]}`}
           >
             {figure.value}
           </span>
@@ -672,7 +667,7 @@ const PurseButton = ({
     onClick={toggle?.onClick}
     aria-expanded={toggle?.isOpen}
     {...hint}
-    className={`flex items-center gap-1 rounded px-1 whitespace-nowrap select-none [-webkit-touch-callout:none] hover:bg-amber-900/10 ${toggle?.isOpen ? 'bg-amber-900/10' : ''} ${className}`}
+    className={`chart-money flex items-center gap-1 rounded px-1 whitespace-nowrap select-none [-webkit-touch-callout:none] hover:bg-amber-900/10 ${toggle?.isOpen ? 'bg-amber-900/10' : ''} ${className}`}
   >
     {children}
   </button>
@@ -697,20 +692,20 @@ const AffairChip = ({
     onClick={toggle?.onClick}
     aria-expanded={toggle?.isOpen}
     {...hint}
-    className={`flex h-7 items-center gap-1 rounded border border-amber-900/25 bg-[#fbf5e4]/60 px-1.5 font-sans text-xs select-none [-webkit-touch-callout:none] hover:bg-amber-900/10 ${toggle?.isOpen ? 'bg-amber-900/15' : ''}`}
+    className={`chart-affair flex h-8 items-center gap-1 rounded border px-1.5 font-sans text-xs select-none [-webkit-touch-callout:none] hover:bg-amber-900/10 ${toggle?.isOpen ? 'bg-amber-900/15' : ''}`}
   >
     {icon}
-    <span className="text-stone-600">{label}</span>
-    <span className={`font-bold tabular-nums ${toneText(figure.tone)}`}>{figure.value}</span>
+    <span className="chart-caption">{label}</span>
+    <span className={`font-bold tabular-nums ${TONE[figure.tone]}`}>{figure.value}</span>
   </button>
 )
 
 type BarTone = 'ink' | 'loss' | 'gold'
 
 const BAR_FILL = {
-  ink: 'bg-[#7a5a32]',
-  loss: 'bg-[#8a3a1e]',
-  gold: 'bg-[#b7791f]',
+  ink: 'chart-bar-fill',
+  loss: 'bg-[#ff795b]',
+  gold: 'bg-[#ffcf61]',
 } as const satisfies Record<BarTone, string>
 
 /** A thin line showing how full something is. */
@@ -723,7 +718,7 @@ const Bar = ({
   tone?: BarTone
   className?: string
 }) => (
-  <span className={`block h-[3px] overflow-hidden rounded-full bg-amber-900/15 ${className}`}>
+  <span className={`chart-bar block h-[3px] overflow-hidden rounded-full ${className}`}>
     <span
       className={`block h-full rounded-full ${BAR_FILL[tone]}`}
       style={{ width: `${Math.min(100, Math.max(0, Math.round(share * 100)))}%` }}
@@ -731,10 +726,10 @@ const Bar = ({
   </span>
 )
 
-const Rule = () => <span aria-hidden="true" className="block h-px bg-amber-900/20" />
+const Rule = () => <span aria-hidden="true" className="chart-rule block h-px" />
 
 const Divider = () => (
-  <span aria-hidden="true" className="h-5 w-px shrink-0 bg-amber-900/25" />
+  <span aria-hidden="true" className="h-5 w-px shrink-0 bg-amber-100/30" />
 )
 
 /** Which arrangement fits the window now; turning the phone re-lays the plates, nothing else. */

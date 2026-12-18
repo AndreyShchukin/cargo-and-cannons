@@ -1,3 +1,4 @@
+import { chartArt } from './chartArt.ts'
 import type { ConvoySighting } from './fleetView.ts'
 import { SoundToggle } from '../SoundToggle.tsx'
 import { flipStyle, pose } from './shipPose.ts'
@@ -25,6 +26,7 @@ import { useMapView } from './useMapView.ts'
 import { MapAmbience } from './MapAmbience.tsx'
 import {
   Cartouche,
+  ChartVignettes,
   CompassRoses,
   Graticule,
   RhumbLines,
@@ -82,7 +84,7 @@ type SeaMapProps = {
   onShipClick?: () => void
   /** Ports where the player owns a workshop; their markers get a small house. */
   workshopPortIds?: readonly PortId[]
-  /** How big each town has grown: great cities get a bigger dot, small towns a smaller one. */
+  /** The settlement illustration and the size of its mark follow the town’s growth. */
   townClasses?: Partial<Record<PortId, TownClass>>
   /** Other ships in sight. */
   npcs?: readonly NpcSighting[]
@@ -146,7 +148,7 @@ export const SeaMap = ({
   const shownWreck =
     hoveredPortId || shownNpc ? undefined : wrecks.find(({ id }) => id === shownWreckId)
   const svgRef = useRef<SVGSVGElement>(null)
-  const { view, isZoomed, zoomIn, zoomOut, reset, handlers, unitsPerPixel } = useMapView(
+  const { view, isZoomed, zoomIn, zoomOut, reset, recenter, handlers, unitsPerPixel } = useMapView(
     svgRef,
     ship.at,
   )
@@ -154,6 +156,7 @@ export const SeaMap = ({
   const pixelsPerUnit = 1 / unitsPerPixel
   const tier = tierOf(pixelsPerUnit)
   const markScale = markScaleFor(pixelsPerUnit)
+  const route = path && pathPoints(path)
   /** How far around a port or ship a tap still hits it: a fingertip's size at any zoom. */
   const hitRadius = Math.max(MIN_HIT_UNITS, TOUCH_RADIUS * unitsPerPixel)
   const tooltipAt = hoveredPortId && screenFraction(view, project(PORT_POSITIONS[hoveredPortId]))
@@ -191,7 +194,7 @@ export const SeaMap = ({
 
   return (
     <div
-      className={`relative h-full w-full overflow-hidden bg-[#3a2a1c] ${isStill ? 'map-still' : ''}`}
+      className={`chart-canvas relative h-full w-full overflow-hidden bg-[#3a2a1c] ${isStill ? 'map-still' : ''}`}
       onPointerMove={notePointer}
       onPointerDown={notePointer}
       onPointerLeave={() => (pointer.current = undefined)}
@@ -221,17 +224,17 @@ export const SeaMap = ({
         </defs>
         <g clipPath={`url(#${LIVE_CLIP})`}>
           {tier === 'near' && <MapAmbience waves={WAVE_SPOTS} view={view} />}
-          {path && (
-            <polyline
-              points={pathPoints(path)}
-              fill="none"
-              stroke={MAP_INK.red}
-              strokeWidth="1.6"
-              strokeDasharray="5 4"
-              className="map-route-flow"
-              strokeLinejoin="round"
-              pointerEvents="none"
-            />
+          {route && (
+            <g pointerEvents="none" fill="none" strokeLinejoin="round">
+              <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
+              <polyline
+                points={route}
+                stroke={MAP_INK.red}
+                strokeWidth="2.3"
+                strokeDasharray="5 4"
+                className="map-route-flow"
+              />
+            </g>
           )}
           {mark && <DestinationMark at={mark} />}
           {lastSeen.map((seen) => (
@@ -299,6 +302,7 @@ export const SeaMap = ({
               markScale={markScale}
               onSelect={onSelectPort}
               onHover={onHoverPort}
+              showTouchNote={!currentPortId}
               hitRadius={hitRadius}
             />
           ))}
@@ -306,6 +310,7 @@ export const SeaMap = ({
             <BattleSmoke key={`${at.x},${at.y}`} at={at} />
           ))}
           <ShipMarker
+            docked={!!currentPortId}
             type={ship.type}
             at={ship.at}
             heading={ship.heading}
@@ -316,7 +321,13 @@ export const SeaMap = ({
           <MapFrame />
         </g>
       </svg>
-      <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} canReset={isZoomed} />
+      <ZoomControls
+        onZoomIn={zoomIn}
+        onZoomOut={zoomOut}
+        onReset={reset}
+        onCenter={recenter}
+        canReset={isZoomed}
+      />
       {hoveredPortId && tooltipAt && renderTooltip && (
         <MapTooltip key={hoveredPortId} at={tooltipAt} pointer={pointer}>
           {renderTooltip(hoveredPortId)}
@@ -361,6 +372,30 @@ const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: St
     fontFamily={MAP_FONT}
   >
     <defs>
+      <pattern id="chart-water" width="1200" height="1200" patternUnits="userSpaceOnUse">
+        <image id="sea-paint" href={chartArt.ocean} width="600" height="600" />
+        <use href="#sea-paint" transform="translate(1200 0) scale(-1 1)" />
+        <use href="#sea-paint" transform="translate(0 1200) scale(1 -1)" />
+        <use href="#sea-paint" transform="translate(1200 1200) scale(-1 -1)" />
+      </pattern>
+      {/* The base tiles use cool grey-green water and warm relief. Use the
+          difference between red and green for alpha to retain the original
+          coasts and shallows above the painted sea. Limit work to the view. */}
+      <filter
+        id="chart-land"
+        filterUnits="userSpaceOnUse"
+        x={view.x}
+        y={view.y}
+        width={view.width}
+        height={view.height}
+        colorInterpolationFilters="sRGB"
+      >
+        <feColorMatrix type="matrix" values="
+          1.25 0 0 0 -0.18
+          0 1.32 0 0 -0.26
+          0 0 1.3 0 -0.29
+          13 -13 0 0 0.26" />
+      </filter>
       <clipPath id={SHEET_CLIP}>
         <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
       </clipPath>
@@ -368,20 +403,24 @@ const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: St
     {/* the sheet: nothing drawn on it spills onto the table around it */}
     <g clipPath={`url(#${SHEET_CLIP})`}>
       <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
-      <image
-        href={OVERVIEW_HREF}
-        width={MAP_WIDTH}
-        height={MAP_HEIGHT}
-        preserveAspectRatio="none"
-      />
-      {tilesFor(view, devicePixelsPerUnit).map(({ key, href, ...box }) => (
-        <image key={key} href={href} {...box} preserveAspectRatio="none" />
-      ))}
+      <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill="url(#chart-water)" opacity="0.57" />
+      <g filter="url(#chart-land)">
+        <image
+          href={OVERVIEW_HREF}
+          width={MAP_WIDTH}
+          height={MAP_HEIGHT}
+          preserveAspectRatio="none"
+        />
+        {tilesFor(view, devicePixelsPerUnit).map(({ key, href, ...box }) => (
+          <image key={key} href={href} {...box} preserveAspectRatio="none" />
+        ))}
+      </g>
       <Graticule />
       <SphereLines />
       <RhumbLines />
       <StatesLayer view={view} tier={tier} />
       {tier === 'near' && <CoastLines view={view} />}
+      <ChartVignettes />
       {/* from far out the lookout's circle is a speck: no haze over the whole world */}
       {tier === 'near' && sight && radius !== undefined && (
         <SightLayer sight={sight} radius={radius} />
@@ -419,14 +458,12 @@ const CoastLines = ({ view }: { view: MapView }) => {
     [left, top, right, bottom],
   )
   return (
-    <path
-      d={d}
-      fill="none"
-      stroke={MAP_INK.brown}
-      strokeWidth="0.7"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-    />
+    <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+      <defs><path id="chart-coast" d={d} /></defs>
+      <use href="#chart-coast" stroke="#abeed7" strokeWidth="9" strokeOpacity="0.22" />
+      <use href="#chart-coast" stroke="#ffedbb" strokeWidth="4" strokeOpacity="0.45" />
+      <use href="#chart-coast" stroke={MAP_INK.brown} strokeWidth="0.85" />
+    </g>
   )
 }
 
@@ -448,14 +485,21 @@ type ZoomControlsProps = {
   onZoomIn: () => void
   onZoomOut: () => void
   onReset: () => void
+  onCenter: () => void
   canReset: boolean
 }
 
-const CONTROL_STYLE =
-  'flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded border border-amber-900/50 bg-amber-50/90 text-lg leading-none text-stone-800 shadow hover:bg-amber-100 disabled:opacity-40'
+const CONTROL_STYLE = 'chart-control'
 
-const ZoomControls = ({ onZoomIn, onZoomOut, onReset, canReset }: ZoomControlsProps) => (
-  <div className="absolute top-1/2 right-3 flex -translate-y-1/2 flex-col gap-1">
+const ZoomControls = ({ onZoomIn, onZoomOut, onReset, onCenter, canReset }: ZoomControlsProps) => (
+  <div className="chart-controls">
+    <button type="button" onClick={onCenter} className={CONTROL_STYLE} aria-label="До корабля" title="До корабля">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 1v5m0 12v5M1 12h5m12 0h5" />
+        <circle cx="12" cy="12" r="2" fill="currentColor" />
+      </svg>
+    </button>
     <button type="button" onClick={onZoomIn} className={CONTROL_STYLE} aria-label="Наблизити">
       +
     </button>
@@ -484,6 +528,7 @@ type PortMarkerProps = {
   townClass: TownClass
   /** Far out the name is hidden: it would be too small to read. */
   showName: boolean
+  showTouchNote: boolean
   /** How much bigger than up close the mark is drawn, so it still shows from far out. */
   markScale: number
   onSelect: (portId: PortId) => void
@@ -497,6 +542,8 @@ const PortMarker = (props: PortMarkerProps) => {
     props
   const { showName, markScale } = props
   const dot = DOT_RADIUS[townClass] * markScale
+  const size = dot * 3 + 9
+  const isIllustrated = showName && !isCurrent
   const isTouch = useRef(false)
   const { x, y } = project(PORT_POSITIONS[portId])
   return (
@@ -505,14 +552,14 @@ const PortMarker = (props: PortMarkerProps) => {
       tabIndex={0}
       aria-label={PORTS[portId].name}
       aria-pressed={isSelected}
-      className="outline-none"
+      className="chart-town outline-none"
       style={{ cursor: PICK_CURSOR }}
       onPointerDown={(event) => (isTouch.current = event.pointerType !== 'mouse')}
       onClick={(event) => {
         event.stopPropagation()
         onSelect(portId)
-        // no hover on a touch screen: the tap itself opens the port's note
-        if (isTouch.current) onHover?.(portId)
+        // A docked captain already has this information in the route sheet.
+        if (isTouch.current) onHover?.(props.showTouchNote ? portId : undefined)
       }}
       onPointerEnter={(event) => event.pointerType === 'mouse' && onHover?.(portId)}
       onPointerLeave={(event) => event.pointerType === 'mouse' && onHover?.(undefined)}
@@ -523,7 +570,6 @@ const PortMarker = (props: PortMarkerProps) => {
       }}
     >
       <circle cx={x} cy={y} r={hitRadius} fill="transparent" />
-      {hasWorkshop && <WorkshopHouse x={x} y={y} />}
       {isCurrent && (
         <circle
           className="map-port-pulse"
@@ -535,12 +581,22 @@ const PortMarker = (props: PortMarkerProps) => {
           strokeWidth={1.5 * markScale}
         />
       )}
+      {isIllustrated && (
+        <image
+          href={chartArt[townClass]}
+          x={x - size / 2}
+          y={y - size + 3}
+          width={size}
+          height={size}
+        />
+      )}
+      {hasWorkshop && <WorkshopHouse x={x} y={y} />}
       <circle
         cx={x}
         cy={y}
-        r={isSelected ? dot + 1.5 * markScale : dot}
-        fill={isCurrent ? MAP_INK.gold : MAP_INK.paper}
-        stroke={isSelected ? MAP_INK.red : MAP_INK.brown}
+        r={isIllustrated ? (isSelected ? 4 : 2.6) : dot}
+        fill={isCurrent ? MAP_INK.gold : isSelected ? MAP_INK.red : MAP_INK.paper}
+        stroke={isSelected ? MAP_INK.paper : MAP_INK.brown}
         strokeWidth={(isSelected ? 2.5 : 1.5) * markScale}
       />
       {showName && <MapText label={portLabel(portId)} bold={isSelected || isCurrent} clickable />}

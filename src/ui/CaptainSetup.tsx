@@ -1,3 +1,4 @@
+import { portArt } from './portArt.ts'
 import { useRef, useState } from 'react'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
 import { GOODS } from '../data/goods.ts'
@@ -156,11 +157,6 @@ const NameField = ({ label, value, onChange, onRoll, rollLabel }: NameFieldProps
     </button>
   </div>
 )
-
-const panoramas = import.meta.glob<string>('./captainArt/ports/*.webp', {
-  eager: true, import: 'default',
-})
-const portArt = (id: PortId) => panoramas[`./captainArt/ports/${id}.webp`]
 
 const Crest = ({ portId }: { portId: PortId }) => (
   <svg className="setup-crest" viewBox="-12 -13 24 26" aria-hidden="true">

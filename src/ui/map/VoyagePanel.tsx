@@ -1,3 +1,6 @@
+import { PortAffiliation, PortIntelligence } from './PortTooltip.tsx'
+import { portArt } from '../portArt.ts'
+import { chartArt } from './chartArt.ts'
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
 import { buyCost, pricingAt, sellRevenue } from '../../engine/market.ts'
 import { isShortHanded } from '../../engine/crew.ts'
@@ -24,32 +27,46 @@ type VoyagePanelProps = {
   /** A port or a point at sea picked on the map. */
   target: Location | undefined
   plan: VoyagePlan | undefined
+  onClear?: () => void
   onSail: (destination: Location) => void
 }
 
 /** In port: the way to the picked place, and the prices last seen there. */
-export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) => {
+export const VoyagePanel = ({ game, target, plan, onSail, onClear }: VoyagePanelProps) => {
   if (!target) {
     return (
-      <p className="text-stone-500">
-        Обери порт або будь-яку точку моря на карті, щоб побачити шлях і ціни.
-      </p>
+      <div className="chart-prompt">
+        <img src={chartArt.compass} alt="" />
+        <div>
+          <h2>Прокласти курс</h2>
+          <p>Обери порт або точку в морі</p>
+        </div>
+      </div>
     )
   }
+  const sighting = target.kind === 'port' && game.seenMarkets[target.portId]
+  const panorama = target.kind === 'port' && portArt(target.portId)
+  const heading = (
+    <div className="chart-destination">
+      {panorama && <img src={panorama} alt="" />}
+      <h2>{target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}</h2>
+      {onClear && (
+        <button type="button" aria-label="Скасувати вибір" onClick={onClear}>×</button>
+      )}
+    </div>
+  )
   const isHere = target.kind === 'port' && dockedPort(game) === target.portId
   if (target.kind === 'port' && !isPortOpen(target.portId)) {
     return (
       <div className="flex flex-col gap-3">
-        <h2 className="font-serif text-xl font-bold text-stone-900">{placeName(target)}</h2>
+        {heading}
         <p className={LOSS_TEXT}>{PLAGUE_TEXT}</p>
       </div>
     )
   }
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="font-serif text-xl font-bold text-stone-900">
-        {target.kind === 'sea' && !plan ? 'Суходіл' : placeName(target)}
-      </h2>
+      {heading}
       {target.kind === 'port' && (
         <TradeBadge key={target.portId} game={game} portId={target.portId} days={plan?.days ?? 0} />
       )}
@@ -61,7 +78,7 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
           </p>
           <FoodWarning game={game} days={plan.days} />
           <OceanWarning game={game} plan={plan} />
-          <button type="button" onClick={() => onSail(target)} className={SEAL_BUTTON}>
+          <button type="button" onClick={() => onSail(target)} className={`chart-sail ${SEAL_BUTTON}`}>
             Відплисти
           </button>
         </>
@@ -69,11 +86,21 @@ export const VoyagePanel = ({ game, target, plan, onSail }: VoyagePanelProps) =>
       {!plan && isHere && <p className="text-amber-800">Ти тут.</p>}
       {!plan && !isHere && <p className={LOSS_TEXT}>Туди морем не дістатись.</p>}
       {plan && target.kind === 'port' && (
-        <SightingTable
-          game={game}
-          portId={target.portId}
-          sighting={game.seenMarkets[target.portId]}
-        />
+        <>
+          <details key={target.portId} className="chart-intel">
+            <summary>Відомості про порт</summary>
+            <PortAffiliation game={game} portId={target.portId} />
+            <PortIntelligence game={game} portId={target.portId} />
+          </details>
+          {sighting ? (
+            <details key={`prices-${target.portId}`} className="chart-intel">
+              <summary>Відомі ціни</summary>
+              <SightingTable game={game} portId={target.portId} sighting={sighting} />
+            </details>
+          ) : (
+            <p className="text-sm text-stone-500">Ти ще не був тут, ціни невідомі.</p>
+          )}
+        </>
       )}
     </div>
   )
@@ -119,13 +146,10 @@ const ShortHanded = ({ game }: { game: GameState }) => {
 type SightingTableProps = {
   game: GameState
   portId: PortId
-  sighting: MarketSighting | undefined
+  sighting: MarketSighting
 }
 
 const SightingTable = ({ game, portId, sighting }: SightingTableProps) => {
-  if (!sighting) {
-    return <p className="text-sm text-stone-500">Ти ще не був тут, ціни невідомі.</p>
-  }
   const daysAgo = game.day - sighting.day
   return (
     <div className="flex flex-col gap-2">
