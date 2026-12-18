@@ -1,3 +1,6 @@
+import './quay.css'
+import { HarbourScene } from './HarbourScene.tsx'
+import { chartArt } from './map/chartArt.ts'
 import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
@@ -25,7 +28,7 @@ import { needsSmugglingConfirmation, type MarketOrder } from './marketTrade.ts'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
 import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
-import { PortScene, type PlaceId, type Places } from './PortScene.tsx'
+import type { PlaceId } from './PortScene.tsx'
 import { PortVignette } from './PortVignette.tsx'
 import { GoodCard, StoreIcon, type TradeVia } from './GoodCard.tsx'
 import { TownNeeds } from './TownNeeds.tsx'
@@ -101,27 +104,6 @@ const VIEW_TITLES = {
   fleet: 'Флот',
 } as const satisfies Record<Exclude<View, 'quay'>, string>
 
-const placesIn = (isBankHere: boolean): Places => ({
-  tavern: { label: 'Таверна', isOpen: true },
-  market: { label: 'Ринок', isOpen: true },
-  bank: isBankHere
-    ? { label: 'Банк', isOpen: true }
-    : { label: 'Банк', isOpen: false, note: 'тут немає' },
-  // Every port sells a warehouse and houses; some have workshops besides.
-  workshops: { label: 'Господарство', isOpen: true },
-  shipyard: { label: 'Верф', isOpen: true },
-  harbour: { label: 'Вийти в море', isOpen: true },
-})
-
-/** The phone list leaves out the ship: the footer's "На мапу" already puts to sea. */
-const PLACE_LIST = [
-  'market',
-  'tavern',
-  'bank',
-  'workshops',
-  'shipyard',
-] as const satisfies readonly PlaceId[]
-
 const NOTICE_STYLE = {
   info: 'border-amber-900/30 bg-amber-900/5 text-stone-800',
   profit: 'border-[#4f6b2a]/50 bg-[#4f6b2a]/10 text-[#3b5220] text-lg font-semibold',
@@ -183,7 +165,6 @@ export const PortScreen = (props: PortScreenProps) => {
   }, [view, corner])
   const back = () => (isAtCorner ? setCorner(undefined) : goTo('quay'))
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
-  const places = placesIn(hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
   const ownsWorkshopHere = workshopsIn(portId).some(({ id }) => ownsWorkshop(game.estate, id))
   // Watching your own workshop, the day runs on in real time as it does at sea.
@@ -213,6 +194,7 @@ export const PortScreen = (props: PortScreenProps) => {
 
   return (
     <div
+      data-quay={view === 'quay'}
       className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 sm:p-3 backdrop-blur-[1px]"
       onClick={onClose}
     >
@@ -222,7 +204,7 @@ export const PortScreen = (props: PortScreenProps) => {
         aria-label={`Порт ${PORTS[portId].name}`}
         aria-busy={isWaiting}
         onClick={(event) => event.stopPropagation()}
-        className="relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
+        className={view === 'quay' ? 'quay-screen' : 'relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60'}
       >
         {isWaiting && <DayPassing />}
         <PortHeader
@@ -263,14 +245,19 @@ export const PortScreen = (props: PortScreenProps) => {
         )}
         <div
           ref={ledger}
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!"
+          className={view === 'quay' ? 'quay-view' : 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!'}
         >
-          <PortNotice notice={notice} market={view === 'market'} />
-          {view === 'quay' && (
+          {view === 'quay' ? (
             <>
-              <QuayStores game={game} portId={portId} supplies={props.supplies} />
-              <Quay portId={portId} places={places} onPick={pick} />
+              <HarbourScene key={portId} portId={portId} onPick={pick} />
+              {notice && (
+                <div className="quay-notice">
+                  <PortNotice notice={notice} market={false} />
+                </div>
+              )}
             </>
+          ) : (
+            <PortNotice notice={notice} market={view === 'market'} />
           )}
           {view === 'market' && <Market {...props} />}
           {view === 'workshops' && (
@@ -293,11 +280,12 @@ export const PortScreen = (props: PortScreenProps) => {
           {view === 'bank' && hasBank(portId) && <BankPanel {...props} portId={portId} />}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5!">
+          {view === 'quay' && <QuayStores game={game} portId={portId} supplies={props.supplies} />}
           <button
             type="button"
             onClick={waitDay}
             disabled={isWaiting}
-            className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
+            className={view === 'quay' ? 'quay-action quay-wait' : `inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
           >
             <Hourglass />
             <span>
@@ -307,7 +295,7 @@ export const PortScreen = (props: PortScreenProps) => {
           <button
             type="button"
             onClick={onClose}
-            className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${SEAL_BUTTON}`}
+            className={view === 'quay' ? 'quay-action quay-map' : `inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${SEAL_BUTTON}`}
           >
             <PlaceIcon place="harbour" className="h-5 w-5" ink="#fef3c7" />
             На мапу
@@ -359,53 +347,6 @@ const DayPassing = () => (
   </div>
 )
 
-type QuayProps = {
-  portId: PortId
-  places: Places
-  onPick: (place: PlaceId) => void
-}
-
-/** The harbour scene; on narrow screens the same places also come as a plain list below it. */
-const Quay = ({ portId, places, onPick }: QuayProps) => (
-  <>
-    {/* On a phone held sideways the picture is kept short enough to be seen whole. */}
-    <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
-      <PortScene portId={portId} places={places} onPick={onPick} />
-    </div>
-    <p className="hidden text-center text-sm text-stone-600 italic sm:block">
-      Обери, куди піти: клацни на будівлю.
-    </p>
-    <ul className="flex flex-col gap-1.5 font-sans sm:hidden">
-      {PLACE_LIST.map((place) => {
-        const { label, isOpen, note } = places[place]
-        return (
-          <li key={place}>
-            <button
-              type="button"
-              disabled={!isOpen}
-              onClick={() => onPick(place)}
-              className="flex min-h-12 w-full items-center gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98] disabled:border-amber-900/20 disabled:bg-transparent disabled:shadow-none"
-            >
-              <PlaceIcon
-                place={place}
-                className={`h-8 w-8 shrink-0 ${isOpen ? '' : 'opacity-40 grayscale'}`}
-              />
-              <span
-                className={`truncate font-semibold ${isOpen ? 'text-stone-900' : 'text-stone-500'}`}
-              >
-                {label}
-              </span>
-              <span className="ml-auto shrink-0 text-xs text-stone-500 italic">
-                {isOpen ? '›' : note}
-              </span>
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  </>
-)
-
 type PortHeaderProps = {
   game: GameState
   portId: PortId
@@ -446,12 +387,12 @@ const PortHeader = ({
       >
         <svg
           viewBox="-14 -14 28 28"
-          className="h-11 w-11 shrink-0 drop-shadow sm:h-14 sm:w-14 short:h-9! short:w-9!"
+          className="quay-crest h-11 w-11 shrink-0 drop-shadow sm:h-14 sm:w-14 short:h-9! short:w-9!"
           aria-hidden="true"
         >
           <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
         </svg>
-        <div className="mr-auto min-w-0 rounded bg-[#f4e9cc]/80 px-2 py-0.5 max-sm:max-w-[calc(100%-3.5rem)] sm:bg-transparent sm:p-0">
+        <div className="quay-title mr-auto min-w-0 rounded bg-[#f4e9cc]/80 px-2 py-0.5 max-sm:max-w-[calc(100%-3.5rem)] sm:bg-transparent sm:p-0">
           <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl short:text-2xl!">
             {PORTS[portId].name}
           </h1>
@@ -478,15 +419,16 @@ const PortHeader = ({
             />
           )}
         </div>
-        <SoundToggle className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 text-stone-700 hover:bg-amber-100" />
+        {!hasVignette && <span className="quay-date">День {game.day}</span>}
+        <SoundToggle className="quay-audio flex h-9 w-9 shrink-0 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 text-stone-700 hover:bg-amber-100" />
         <dl className="flex gap-2 font-sans text-sm sm:text-base">
           <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
-            <Coin className="h-5 w-5" />
+            {hasVignette ? <Coin className="h-5 w-5" /> : <img src={chartArt.coin} alt="" />}
             <dt className="sr-only">Гаманець</dt>
             <dd className="font-bold text-amber-900 tabular-nums">{formatAmount(player.gold)}</dd>
           </div>
           <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
-            <Barrel className="h-5 w-5" />
+            {hasVignette ? <Barrel className="h-5 w-5" /> : <img src={chartArt.hold} alt="" />}
             <dt className="sr-only">Трюм</dt>
             <dd className="font-bold tabular-nums">
               {formatAmount(cargoLoad(player))}/{formatAmount(player.holdCapacity)}
@@ -502,7 +444,7 @@ const PortHeader = ({
                 title="Флот: накази кораблям під капітанами"
                 className={`flex items-center gap-1.5 rounded border px-2.5 py-1 whitespace-nowrap hover:bg-amber-100 ${isFleetOpen ? 'border-amber-900/70 bg-amber-100' : 'border-amber-900/30 bg-[#f4e9cc]/90'}`}
               >
-                <FleetIcon className="h-5 w-5" />
+                {hasVignette ? <FleetIcon className="h-5 w-5" /> : <img src={chartArt.hoy} alt="" />}
                 <span className="font-semibold">Флот</span>
                 <span className="font-bold tabular-nums">{convoysOf(game.convoys).length}</span>
               </button>
@@ -514,7 +456,7 @@ const PortHeader = ({
         type="button"
         onClick={onClose}
         aria-label="Закрити порт"
-        className="absolute top-1.5 right-2 rounded bg-[#f4e9cc]/80 px-2 text-2xl leading-none text-stone-600 hover:text-stone-900"
+        className="quay-close absolute top-1.5 right-2 rounded bg-[#f4e9cc]/80 px-2 text-2xl leading-none text-stone-600 hover:text-stone-900"
       >
         ×
       </button>
