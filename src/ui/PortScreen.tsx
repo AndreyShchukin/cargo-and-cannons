@@ -37,7 +37,7 @@ import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import { MS_PER_DAY, type Notice } from './useGame.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import { TavernPanel, TavernStats } from './TavernPanel.tsx'
-import { cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
+import { TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { QuayStores, type SuppliesActions } from './SuppliesPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
@@ -157,7 +157,9 @@ export const PortScreen = (props: PortScreenProps) => {
     setCorner(undefined)
     setView(next)
   }
-  const isAtCorner = view === 'tavern' && corner !== undefined
+  const inTavern = view === 'tavern'
+  const isAtCorner = inTavern && corner !== undefined
+  const illustrated = view === 'quay' || inTavern
   // Each place opens at its top, not where the last one was scrolled to.
   const ledger = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -194,7 +196,7 @@ export const PortScreen = (props: PortScreenProps) => {
 
   return (
     <div
-      data-quay={view === 'quay'}
+      data-quay={illustrated}
       className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 sm:p-3 backdrop-blur-[1px]"
       onClick={onClose}
     >
@@ -204,38 +206,32 @@ export const PortScreen = (props: PortScreenProps) => {
         aria-label={`Порт ${PORTS[portId].name}`}
         aria-busy={isWaiting}
         onClick={(event) => event.stopPropagation()}
-        className={view === 'quay' ? 'quay-screen' : 'relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60'}
+        className={illustrated ? (inTavern ? 'quay-screen inn-screen' : 'quay-screen') : 'relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60'}
       >
         {isWaiting && <DayPassing />}
         <PortHeader
           game={game}
           portId={portId}
-          hasVignette={view !== 'quay'}
+          hasVignette={!illustrated}
+          inTavern={inTavern}
           isFleetOpen={view === 'fleet'}
           onFleet={() => goTo(view === 'fleet' ? 'quay' : 'fleet')}
           onMakeAmends={props.onMakeAmends}
           onBuyPardon={props.onBuyPardon}
           onClose={onClose}
         />
-        {view !== 'quay' && (
+        {!illustrated && (
           <nav className="flex shrink-0 items-center gap-1.5 border-b sm:gap-3 border-amber-900/30 px-3 py-2 sm:px-5 short:py-1!">
             <button
               type="button"
               onClick={back}
               className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
             >
-              {isAtCorner ? '← До зали' : (
-                <>←<span className={view === 'market' ? 'max-[350px]:sr-only' : ''}> До порту</span></>
-              )}
+              ←<span className={view === 'market' ? 'max-[350px]:sr-only' : ''}> До порту</span>
             </button>
             <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
-              {view === 'tavern'
-                ? corner
-                  ? cornerLabels(portId)[corner]
-                  : TAVERN_LOOKS[portId].name
-                : VIEW_TITLES[view]}
+              {VIEW_TITLES[view]}
             </h2>
-            {view === 'tavern' && <TavernStats game={game} />}
             {view === 'market' && (
               <div className="ml-auto">
                 <TradeBadge game={game} portId={portId} onBuyLicence={props.onBuyLicence} />
@@ -245,9 +241,17 @@ export const PortScreen = (props: PortScreenProps) => {
         )}
         <div
           ref={ledger}
-          className={view === 'quay' ? 'quay-view' : 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!'}
+          className={illustrated ? 'quay-view' : 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!'}
         >
-          {view === 'quay' ? (
+          {inTavern ? (
+            <TavernPanel
+              {...props}
+              corner={corner}
+              onCorner={setCorner}
+              onBack={back}
+              receipt={notice && <PortNotice notice={notice} market={false} />}
+            />
+          ) : view === 'quay' ? (
             <>
               <HarbourScene key={portId} portId={portId} onPick={pick} />
               {notice && (
@@ -274,18 +278,25 @@ export const PortScreen = (props: PortScreenProps) => {
               }
             />
           )}
-          {view === 'tavern' && <TavernPanel {...props} corner={corner} onCorner={setCorner} />}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
           {view === 'fleet' && <FleetList game={game} actions={props.convoyActions} />}
           {view === 'bank' && hasBank(portId) && <BankPanel {...props} portId={portId} />}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5!">
+          {inTavern && (
+            <>
+              <button type="button" className="quay-action quay-fill inn-back" onClick={back}>
+                {isAtCorner ? '← До зали' : '← До порту'}
+              </button>
+              <TavernStats game={game} />
+            </>
+          )}
           {view === 'quay' && <QuayStores game={game} portId={portId} supplies={props.supplies} />}
           <button
             type="button"
             onClick={waitDay}
             disabled={isWaiting}
-            className={view === 'quay' ? 'quay-action quay-wait' : `inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
+            className={illustrated ? 'quay-action quay-wait' : `inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
           >
             <Hourglass />
             <span>
@@ -295,7 +306,7 @@ export const PortScreen = (props: PortScreenProps) => {
           <button
             type="button"
             onClick={onClose}
-            className={view === 'quay' ? 'quay-action quay-map' : `inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${SEAL_BUTTON}`}
+            className={illustrated ? 'quay-action quay-map' : `inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${SEAL_BUTTON}`}
           >
             <PlaceIcon place="harbour" className="h-5 w-5" ink="#fef3c7" />
             На мапу
@@ -352,6 +363,7 @@ type PortHeaderProps = {
   portId: PortId
   /** The small harbour engraving; left out on the quay, where the big scene shows. */
   hasVignette: boolean
+  inTavern: boolean
   isFleetOpen: boolean
   /** Opens the whole fleet: orders to every ship, wherever she lies. */
   onFleet: () => void
@@ -364,6 +376,7 @@ const PortHeader = ({
   game,
   portId,
   hasVignette,
+  inTavern,
   isFleetOpen,
   onFleet,
   onMakeAmends,
@@ -383,7 +396,7 @@ const PortHeader = ({
         </div>
       )}
       <div
-        className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-10 pl-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''} short:py-1.5! short:pr-12!`}
+        className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-10 pl-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''} ${inTavern ? '' : 'short:py-1.5! short:pr-12!'}`}
       >
         <svg
           viewBox="-14 -14 28 28"
@@ -393,11 +406,11 @@ const PortHeader = ({
           <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
         </svg>
         <div className="quay-title mr-auto min-w-0 rounded bg-[#f4e9cc]/80 px-2 py-0.5 max-sm:max-w-[calc(100%-3.5rem)] sm:bg-transparent sm:p-0">
-          <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl short:text-2xl!">
-            {PORTS[portId].name}
+          <h1 className={inTavern ? 'font-bold' : 'text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl short:text-2xl!'}>
+            {inTavern ? TAVERN_LOOKS[portId].name : PORTS[portId].name}
           </h1>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-600 italic">
-            {STATES[stateId].name}
+            {inTavern ? PORTS[portId].name : STATES[stateId].name}
             <StandingBadge standing={standingWith(game.reputation, stateId)} />
             {hasBusiness && (
               <button

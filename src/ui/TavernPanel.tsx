@@ -1,6 +1,6 @@
 import { TavernConvoyCaptain, type ConvoyActions } from './ConvoyPanel.tsx'
 import { SHORTAGE_NAMES, shortagesNow } from '../engine/towns.ts'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import { GOODS } from '../data/goods.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
@@ -34,8 +34,9 @@ import {
 import { Coin, GoodIcon } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { TavernSteward, type StewardActions } from './StewardSection.tsx'
-import { TavernScene } from './TavernScene.tsx'
-import { CORNER_IDS, cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
+import { TavernHall } from './TavernHall.tsx'
+import type { CornerId } from './tavernLooks.ts'
+import { chartArt } from './map/chartArt.ts'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
 /** What the player can do about the crew in a tavern. */
@@ -52,6 +53,8 @@ type TavernPanelProps = {
   /** The corner of the hall the player stands at; left out while looking over the whole hall. */
   corner: CornerId | undefined
   onCorner: (corner: CornerId) => void
+  onBack: () => void
+  receipt: ReactNode
   onHearRumour: (about: PortId) => void
   onBoardPassengers: (id: string) => void
   onTakeErrand: (id: string) => void
@@ -64,9 +67,15 @@ type TavernPanelProps = {
 /** The tavern: first the painted hall, then the corner the player walks up to. */
 export const TavernPanel = (props: TavernPanelProps) => {
   const { game, portId, corner } = props
-  if (!corner) return <Hall game={game} portId={portId} onPick={props.onCorner} />
   return (
-    <section className="flex flex-col gap-3 font-sans">
+    <TavernHall
+      portId={portId}
+      corner={corner}
+      sailorPrice={sailorPriceFor(game)}
+      onPick={props.onCorner}
+      onBack={props.onBack}
+      receipt={props.receipt}
+    >
       {corner === 'tables' && (
         <SailorsCard game={game} portId={portId} actions={props.crewActions} />
       )}
@@ -88,110 +97,35 @@ export const TavernPanel = (props: TavernPanelProps) => {
           <TavernConvoyCaptain game={game} portId={portId} onHire={props.convoyActions.hire} />
           <TavernSteward game={game} portId={portId} onHire={props.stewardActions.hire} />
           <p className="text-xs text-stone-500">
-            Усіх найнятих видно у верхньому меню: натисни на фігурку матроса.
+            Найнятих фахівців можна переглянути на мапі в меню команди.
           </p>
         </>
       )}
-    </section>
+    </TavernHall>
   )
 }
 
-/** Crew, officers and errands at a glance, for the tavern's title bar. */
+/** Use the current ship and active errands throughout the visit. */
 export const TavernStats = ({ game }: { game: GameState }) => {
   const { crew, ship } = game
   const officers = OFFICER_ROLES.filter((role) => crew[role]).map((role) => OFFICERS[role].title)
   return (
-    <p className="ml-auto hidden shrink-0 items-center gap-4 font-sans text-sm whitespace-nowrap text-stone-600 tabular-nums md:flex">
-      <span>
-        Команда{' '}
-        <b className="text-stone-900">
-          {crew.sailors} / {SHIP_TYPES[ship.type].crew.max}
-        </b>
-      </span>
-      <span>
-        Офіцери <b className="text-stone-900">{officers.length ? officers.join(', ') : 'немає'}</b>
-      </span>
-      <span>
-        Доручення{' '}
-        <b className="text-stone-900">
-          {(game.player.errands ?? []).length} / {MAX_ERRANDS}
-        </b>
-      </span>
-    </p>
+    <dl className="inn-stats">
+      <div>
+        <dt><img src={chartArt.crew} alt="" /><span>Команда</span></dt>
+        <dd>{crew.sailors}/{SHIP_TYPES[ship.type].crew.max}</dd>
+      </div>
+      <div title={officers.join(', ') || 'Офіцерів немає'}>
+        <dt><img src={chartArt.compass} alt="" /><span>Офіцери</span></dt>
+        <dd>{officers.length}<span className="sr-only"> {officers.join(', ')}</span></dd>
+      </div>
+      <div>
+        <dt><img src={chartArt.errands} alt="" /><span>Доручення</span></dt>
+        <dd>{(game.player.errands ?? []).length}/{MAX_ERRANDS}</dd>
+      </div>
+    </dl>
   )
 }
-
-const hintFor = (corner: CornerId, portId: PortId, sailorPrice: number): string => {
-  const look = TAVERN_LOOKS[portId]
-  switch (corner) {
-    case 'tables':
-      return `Моряки п’ють і грають. Хто без корабля, піде до тебе в команду: ${sailorPrice} дукатів за матроса.`
-    case 'board':
-      return 'Посланець магістрату приносить доручення: що привезти, куди й за яку плату. Тут же шукають корабель пасажири.'
-    case 'bar':
-      return `Біля ${look.bar === 'Шинквас' ? 'шинквасу' : 'очагу'} говорять, де чого бракує. Пригости моряків з інших портів ${look.treat}, і вони розкажуть ціни.`
-    case 'hire':
-      return 'Штурмани, купці, управителі й капітани для конвою шукають роботу.'
-  }
-}
-
-type HallProps = {
-  game: GameState
-  portId: PortId
-  onPick: (corner: CornerId) => void
-}
-
-/** The painted hall; on narrow screens the same corners also come as a plain list below it. */
-const Hall = ({ game, portId, onPick }: HallProps) => {
-  const [pointed, setPointed] = useState<CornerId | undefined>(undefined)
-  const labels = cornerLabels(portId)
-  const sailorPrice = sailorPriceFor(game)
-  return (
-    <section className="flex flex-col gap-2">
-      {/* On a phone held sideways the whole hall stays in view, with its corners listed beside it. */}
-      <div className="flex flex-col gap-2 short:flex-row short:items-start">
-        <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner short:mx-0 short:max-w-[calc((100dvh-13rem)*2)]">
-          <TavernScene portId={portId} labels={labels} onPick={onPick} onPoint={setPointed} />
-        </div>
-        <CornerList labels={labels} onPick={onPick} />
-      </div>
-      <div className="hidden items-baseline justify-between gap-4 sm:flex short:hidden!">
-        <p className="min-h-5 text-sm text-stone-700 italic">
-          {pointed
-            ? hintFor(pointed, portId, sailorPrice)
-            : 'Обери, куди підійти: клацни на місце в залі.'}
-        </p>
-        <p className="shrink-0 font-sans text-xs whitespace-nowrap text-stone-500">
-          Матрос — {sailorPrice} дукатів · пригостити моряків — {RUMOUR_PRICE} дукатів
-        </p>
-      </div>
-      <p className="rounded border border-amber-900/25 bg-[#e8d9b4] px-3 py-2 text-[15px] leading-snug text-stone-700 italic">
-        У задимленій залі гамір, пахне {TAVERN_LOOKS[portId].smell}. За столами моряки з інших
-        портів, біля дошки чекає посланець магістрату.
-      </p>
-    </section>
-  )
-}
-
-type CornerListProps = { labels: Record<CornerId, string>; onPick: (corner: CornerId) => void }
-
-/** The corners as plain buttons, for screens where the picture is too small to read its ribbons. */
-const CornerList = ({ labels, onPick }: CornerListProps) => (
-  <ul className="flex min-w-0 flex-1 flex-col gap-1.5 font-sans sm:hidden short:flex! short:gap-1">
-    {CORNER_IDS.map((corner) => (
-      <li key={corner}>
-        <button
-          type="button"
-          onClick={() => onPick(corner)}
-          className="flex min-h-12 short:min-h-8 short:py-0.5 short:text-sm w-full items-center gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98]"
-        >
-          <span className="truncate font-semibold text-stone-900">{labels[corner]}</span>
-          <span className="ml-auto shrink-0 text-xs text-stone-500 italic">›</span>
-        </button>
-      </li>
-    ))}
-  </ul>
-)
 
 type BarProps = {
   game: GameState

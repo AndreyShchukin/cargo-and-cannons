@@ -14,12 +14,10 @@ type TavernSceneProps = {
   portId: PortId
   labels: Record<CornerId, string>
   onPick: (corner: CornerId) => void
-  /** The corner under the pointer or keyboard focus, for the hint under the picture. */
-  onPoint: (corner: CornerId | undefined) => void
 }
 
 /** The tavern hall as one painted view: the player walks up to a corner by clicking it. */
-export const TavernScene = ({ portId, labels, onPick, onPoint }: TavernSceneProps) => {
+export const TavernScene = ({ portId, labels, onPick }: TavernSceneProps) => {
   const art = useSceneArt('tavern', portId)
   const isShown = useRevealed(art)
   const { frame, scale } = useStageScale(TAVERN_WIDTH)
@@ -55,10 +53,6 @@ export const TavernScene = ({ portId, labels, onPick, onPoint }: TavernSceneProp
               aria-label={labels[corner]}
               data-corner={corner}
               onClick={() => onPick(corner)}
-              onPointerEnter={() => onPoint(corner)}
-              onPointerLeave={() => onPoint(undefined)}
-              onFocus={() => onPoint(corner)}
-              onBlur={() => onPoint(undefined)}
               className={`tavern-spot tavern-spot-${corner} absolute outline-none`}
               style={{
                 left: spot.x,

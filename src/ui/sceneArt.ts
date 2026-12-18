@@ -59,16 +59,12 @@ const whenIdle = (work: () => void): (() => void) => {
 }
 
 /**
- * Starts fetching a port's harbour and tavern while the player is still on the map,
- * so they are there by the time the ship docks.
+ * Start fetching the harbour on approach. The tavern can wait until the player docks.
  */
 export const usePrefetchScenes = (portId: PortId | undefined): void => {
   useEffect(() => {
     if (!portId) return
-    return whenIdle(() => {
-      preloadQuay(portId)
-      void loadSceneArt('tavern', portId)
-    })
+    return whenIdle(() => preloadQuay(portId))
   }, [portId])
 }
 
