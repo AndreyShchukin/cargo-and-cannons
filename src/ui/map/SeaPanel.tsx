@@ -1,3 +1,4 @@
+import { chartArt } from './chartArt.ts'
 import { NPCS } from '../../data/fleet.ts'
 import { huntersOf } from '../../engine/battle.ts'
 import { portTo } from '../../data/ports.ts'
@@ -7,7 +8,8 @@ import { prizeValue, towFactor } from '../../engine/prizes.ts'
 import { daysToGo, isWanted, type GameState } from '../../state/game.ts'
 import { formatDays, formatDucats } from '../format.ts'
 import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
-import { placeName, type Notice, type useGame } from '../useGame.ts'
+import type { Notice, useGame } from '../useGame.ts'
+import { destinationText } from './hudModel.ts'
 
 type SeaPanelProps = {
   game: GameState
@@ -23,7 +25,10 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
   const quarry = game.chase?.target
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="font-serif text-xl font-bold text-stone-900">У відкритому морі</h2>
+      <h2 className="chart-offshore">
+        <img src={chartArt.compass} alt="" />
+        У відкритому морі
+      </h2>
       {voyage?.drifting ? (
         <p className={LOSS_TEXT}>
           Дрейф: бракує матросів, на борту {game.crew.sailors} з потрібних{' '}
@@ -41,8 +46,9 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
         </p>
       ) : voyage ? (
         <p className="text-stone-700">
-          Курс на{' '}
-          <span className="font-semibold text-stone-900">{placeName(voyage.destination)}</span>, ще{' '}
+          Прямуємо{' '}
+          <span className="font-semibold text-stone-900">{destinationText(voyage.destination)}</span>,
+          ще{' '}
           {formatDays(daysToGo(game))}.
         </p>
       ) : (
@@ -77,7 +83,7 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
       )}
       {!voyage?.drifting && (
         <p className="text-sm text-stone-500">
-          Клікни на будь-яке місце в морі або на порт, щоб {voyage ? 'змінити курс' : 'плисти далі'}
+          Обери порт або точку в морі, щоб {voyage ? 'змінити курс' : 'плисти далі'}
           .
         </p>
       )}

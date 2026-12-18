@@ -1,3 +1,4 @@
+import { chartArt } from './chartArt.ts'
 import { CARTOUCHE, COMPASS, COMPASSES, GRATICULE_STEP, SCALE_BAR, SPHERE_LINES } from './decor.ts'
 import { MAP_INK } from './palette.ts'
 import { MAP_BOUNDS, MAP_HEIGHT, MAP_WIDTH, project } from './projection.ts'
@@ -9,7 +10,7 @@ const range = (from: number, to: number, step: number): number[] => {
 
 /** Faint lines of latitude and longitude every five degrees. */
 export const Graticule = () => (
-  <g stroke={MAP_INK.brown} strokeWidth="0.35" opacity="0.28" pointerEvents="none">
+  <g stroke={MAP_INK.brown} strokeWidth="0.4" opacity="0.35" pointerEvents="none">
     {range(MAP_BOUNDS.south, MAP_BOUNDS.north, GRATICULE_STEP).map((lat) => {
       const { y } = project({ lat, lon: 0 })
       return <line key={`lat-${lat}`} x1="0" x2={MAP_WIDTH} y1={y} y2={y} />
@@ -46,7 +47,7 @@ export const RhumbLines = () => {
   const { x, y } = COMPASS.centre
   const reach = MAP_WIDTH * 1.5
   return (
-    <g stroke={MAP_INK.brown} strokeWidth="0.4" opacity="0.16" pointerEvents="none">
+    <g stroke={MAP_INK.brown} strokeWidth="0.5" opacity="0.34" pointerEvents="none">
       {Array.from({ length: 16 }, (_, i) => {
         const angle = (i * Math.PI) / 8
         return (
@@ -64,81 +65,62 @@ export const RhumbLines = () => {
   )
 }
 
-const POINT_NAMES = ['П', 'С', 'Пд', 'З'] as const
-
-/** Every compass rose on the sheet. */
 export const CompassRoses = () => (
-  <>
+  <g pointerEvents="none">
     {COMPASSES.map(({ centre, radius }) => (
-      <CompassRose key={`${centre.x}-${centre.y}`} centre={centre} r={radius} />
+      <image
+        key={centre.x}
+        href={chartArt.compass}
+        x={centre.x - radius * 1.27}
+        y={centre.y - radius * 1.34}
+        width={radius * 2.54}
+        height={radius * 2.62}
+      />
     ))}
-  </>
+  </g>
 )
 
-type CompassRoseProps = { centre: { x: number; y: number }; r: number }
+// Illuminations are painted beneath labels, ports and moving ships.
+const VIGNETTES = [
+  ['serpent', 49.1, -26.2, 85],
+  ['whale', 31.4, -33.8, 109],
+  ['whale', -19, -5, 137],
+  ['serpent', -24, 64, 124],
+  ['whale', 26, -139, 150],
+  ['serpent', -30, -103, 166],
+  ['forest', 47.2, -0.1, 32],
+  ['forest', 49.3, 13.4, 38],
+  ['forest', 57, 33, 72],
+  ['forest', 51, -82, 72],
+  ['forest', -5, -63, 80],
+  ['forest', 58, 103, 84],
+  ['peaks', 46.6, 8.4, 56],
+  ['peaks', 42.9, 0.8, 38],
+  ['peaks', 32.1, -1.9, 69],
+  ['peaks', 28.9, 85, 100],
+  ['peaks', -19, -66.8, 54],
+  ['peaks', 44, -112, 82],
+] as const
 
-/** A sixteen-point compass rose with a fleur-de-lis north, as on sea charts. */
-const CompassRose = ({ centre, r }: CompassRoseProps) => {
-  const ink = r / 26
-  const star = (count: number, outer: number, inner: number, offset: number): string =>
-    Array.from({ length: count * 2 }, (_, i) => {
-      const angle = offset + (i * Math.PI) / count
-      const length = i % 2 === 0 ? outer : inner
-      return `${(Math.sin(angle) * length).toFixed(2)},${(-Math.cos(angle) * length).toFixed(2)}`
-    }).join(' ')
-  return (
-    <g
-      transform={`translate(${centre.x} ${centre.y})`}
-      stroke={MAP_INK.brown}
-      strokeWidth={0.5 * ink}
-      strokeLinejoin="round"
-      pointerEvents="none"
-      aria-hidden="true"
-    >
-      <circle r={r * 0.72} fill={MAP_INK.paper} fillOpacity="0.55" />
-      <circle r={r * 0.72} fill="none" strokeWidth={0.8 * ink} />
-      <circle r={r * 0.64} fill="none" strokeWidth={0.3 * ink} />
-      <polygon points={star(8, r * 0.62, r * 0.14, Math.PI / 8)} fill="#c9b48a" />
-      <polygon points={star(4, r * 0.9, r * 0.18, Math.PI / 4)} fill="#8a6a3e" />
-      <polygon points={star(4, r, r * 0.2, 0)} fill={MAP_INK.paper} />
-      {/* shade one half of each main point for the engraved look */}
-      {[0, 1, 2, 3].map((i) => (
-        <polygon
-          key={i}
-          transform={`rotate(${i * 90})`}
-          points={`0,${-r} 0,0 ${(r * 0.2 * Math.SQRT1_2).toFixed(2)},${(-r * 0.2 * Math.SQRT1_2).toFixed(2)}`}
-          fill={MAP_INK.brown}
+export const ChartVignettes = () => (
+  <g pointerEvents="none">
+    {VIGNETTES.map(([art, lat, lon, width]) => {
+      const { x, y } = project({ lat, lon })
+      const marine = art === 'serpent' || art === 'whale'
+      return (
+        <image
+          key={lon}
+          href={chartArt[art]}
+          x={x - width / 2}
+          y={y - width / 2}
+          width={width}
+          height={width}
+          opacity={marine ? 0.76 : 0.64}
         />
-      ))}
-      <circle r={1.6 * ink} fill={MAP_INK.red} />
-      {/* fleur-de-lis marking north */}
-      <path
-        transform={`translate(0 ${-r - 5 * ink}) scale(${0.9 * ink})`}
-        d="M0 -4 C1.4 -2.2 1.4 -0.8 0 0.8 C-1.4 -0.8 -1.4 -2.2 0 -4 Z M-0.5 0.4 C-2.2 -1.6 -3.8 -0.4 -2.6 1.2 M0.5 0.4 C2.2 -1.6 3.8 -0.4 2.6 1.2 M-2.6 1.5 H2.6"
-        fill={MAP_INK.red}
-        stroke={MAP_INK.red}
-        strokeWidth="0.5"
-      />
-      {POINT_NAMES.slice(1).map((name, i) => {
-        const angle = ((i + 1) * Math.PI) / 2
-        const d = r + 6 * ink
-        return (
-          <text
-            key={name}
-            x={Math.sin(angle) * d}
-            y={-Math.cos(angle) * d + 2.5 * ink}
-            textAnchor="middle"
-            fontSize={7 * ink}
-            fill={MAP_INK.brown}
-            stroke="none"
-          >
-            {name}
-          </text>
-        )
-      })}
-    </g>
-  )
-}
+      )
+    })}
+  </g>
+)
 
 /** Alternating black and white bar in nautical miles. */
 export const ScaleBar = () => {
@@ -147,8 +129,8 @@ export const ScaleBar = () => {
   return (
     <g
       transform={`translate(${origin.x} ${origin.y})`}
-      fontSize="6"
-      fill={MAP_INK.brown}
+      fontSize="7"
+      fill={MAP_INK.paper}
       pointerEvents="none"
       aria-hidden="true"
     >

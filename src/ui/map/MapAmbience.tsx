@@ -89,7 +89,7 @@ const Ambience = memo(({ waves }: { waves: readonly MapPoint[] }) => (
         className="map-wave"
         style={waveStyle(group)}
         fill="none"
-        stroke={MAP_INK.brown}
+        stroke="#fff4cb" strokeOpacity="0.5"
         strokeWidth="0.8"
         strokeLinecap="round"
       >

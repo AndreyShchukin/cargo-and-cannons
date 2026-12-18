@@ -1,3 +1,4 @@
+import './chart.css'
 import { ConvoysCard, type ConvoyActions } from '../ConvoyPanel.tsx'
 import { convoySightings } from './fleetView.ts'
 import type { SkillId } from '../../data/skills.ts'
@@ -156,7 +157,7 @@ export const MapScreen = ({
   }
 
   return (
-    <section className="relative h-full w-full">
+    <section className="chart-screen relative h-full w-full">
       <SeaMap
         isStill={sea.isPortShown}
         currentPortId={currentPortId}
@@ -227,12 +228,12 @@ export const MapScreen = ({
         <SkillTreeDialog game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
       )}
       {isLedgerOpen && (
-        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-80">
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-80">
           <LedgerCard ledger={game.ledger ?? []} onClose={() => setLedgerOpen(false)} />
         </div>
       )}
       {holdingsTab && (
-        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
           <HoldingsCard
             game={game}
             tab={holdingsTab}
@@ -244,23 +245,23 @@ export const MapScreen = ({
         </div>
       )}
       {isConvoysOpen && (
-        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
           <ConvoysCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
         </div>
       )}
       {isErrandsOpen && (
-        <div className="absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
           <ErrandsCard game={game} onClose={() => setErrandsOpen(false)} />
         </div>
       )}
       {isHoldOpen && (
-        <div className="absolute top-[calc(var(--hud-left-bottom,4.5rem)+0.5rem)] left-2 z-10 w-64 max-w-[calc(100%-1rem)] sm:left-3">
+        <div className="chart-popup chart-popup-left absolute top-[calc(var(--hud-left-bottom,4.5rem)+0.5rem)] left-2 z-10 w-64 max-w-[calc(100%-1rem)] sm:left-3">
           <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />
         </div>
       )}
-      <aside className="pointer-events-none absolute bottom-3 left-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-3">
+      <aside className="chart-voyage pointer-events-none absolute bottom-3 left-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-3">
         {sea.justArrived && currentPortId && notice && (
-          <div className={`${PARCHMENT_CARD} pointer-events-auto flex flex-col gap-3 px-4 py-3`}>
+          <div className={`chart-note ${PARCHMENT_CARD} pointer-events-auto flex flex-col gap-3 px-4 py-3`}>
             <p className="font-serif">{notice.text}</p>
             <button type="button" onClick={onEnterPort} className={SEAL_BUTTON}>
               Зайти в порт
@@ -268,12 +269,16 @@ export const MapScreen = ({
           </div>
         )}
         <div
-          className={`${PARCHMENT_CARD} pointer-events-auto max-h-[55vh] overflow-y-auto px-4 py-3`}
+          className={`chart-paper ${PARCHMENT_CARD} ${currentPortId && !selected ? 'chart-guide' : 'pointer-events-auto'} overflow-y-auto px-4 py-3`}
         >
           {currentPortId ? (
             <VoyagePanel
               game={game}
               target={selected}
+              onClear={() => {
+                setSelected(undefined)
+                setHoveredPortId(undefined)
+              }}
               plan={plan}
               onSail={(destination) => {
                 setSelected(undefined)

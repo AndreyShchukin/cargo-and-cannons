@@ -3,10 +3,10 @@ export const MAP_INK = {
   /** Coastlines, frame, most text. */
   brown: '#5a3c20',
   /** Routes and the selected port. */
-  red: '#9a3412',
+  red: '#be301c',
   /** The port the ship is in. */
-  gold: '#b7791f',
+  gold: '#ffd574',
   /** Halo behind text so it stays readable over relief. */
   paper: '#f1e4c3',
-  sea: '#bfc3ab',
+  sea: '#276371',
 } as const

@@ -64,10 +64,11 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
     const fit = () => {
       const aspect = aspectOfBox(svg)
       if (aspect === undefined) return
-      setBoxWidth(svg.getBoundingClientRect().width)
+      const width = svg.getBoundingClientRect().width
+      setBoxWidth(width)
       const next = hasOpened.current
         ? fitView(latest.current, aspect)
-        : openingView(aspect, focusRef.current)
+        : openingView(aspect, focusRef.current, width)
       hasOpened.current = true
       latest.current = next
       setView(next)
@@ -162,6 +163,7 @@ export const useMapView = (svgRef: RefObject<SVGSVGElement | null>, focus: MapPo
     unitsPerPixel: view.width / Math.max(1, boxWidth),
     zoomIn: () => zoomBy(BUTTON_STEP),
     zoomOut: () => zoomBy(1 / BUTTON_STEP),
+    recenter: () => change((current) => openingView(current.width / current.height, focus, boxWidth)),
     reset: () => change((current) => fullView(current.width / current.height)),
     handlers: {
       onPointerDown,

@@ -2,10 +2,10 @@ import { lineOffset, type LabelKind, type MapLabel } from './labels.ts'
 import { MAP_INK } from './palette.ts'
 
 const KIND_STYLE = {
-  port: { fill: MAP_INK.brown, halo: MAP_INK.paper, haloWidth: 3 },
+  port: { fill: '#3f2214', halo: '#ffebbd', haloWidth: 3.4 },
   capital: { fill: MAP_INK.brown, halo: MAP_INK.paper, haloWidth: 2.2 },
   state: { fill: MAP_INK.brown, halo: MAP_INK.paper, haloWidth: 2.5 },
-  sea: { fill: '#3e5d66', halo: MAP_INK.sea, haloWidth: 2.5 },
+  sea: { fill: '#ffedc2', halo: '#235762', haloWidth: 2.5 },
   mountain: { fill: '#6b4524', halo: MAP_INK.paper, haloWidth: 2.2 },
   people: { fill: '#6b4524', halo: MAP_INK.paper, haloWidth: 2 },
 } as const satisfies Record<LabelKind, { fill: string; halo: string; haloWidth: number }>

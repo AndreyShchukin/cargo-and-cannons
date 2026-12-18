@@ -9,7 +9,7 @@ export const HudTooltip = ({ shown }: { shown: Shown | undefined }) => {
     <div
       role="tooltip"
       style={{ left, top }}
-      className="pointer-events-none fixed z-30 w-max max-w-72 rounded border border-amber-900/40 bg-[#f4e9cc] px-3 py-2 text-stone-800 shadow-md shadow-black/20"
+      className="chart-note pointer-events-none fixed z-30 w-max max-w-72 rounded border border-amber-900/40 bg-[#f4e9cc] px-3 py-2 text-stone-800 shadow-md shadow-black/20"
     >
       <p className="font-serif text-sm font-semibold text-stone-900">{hint.title}</p>
       {hint.rows.length > 0 && (
