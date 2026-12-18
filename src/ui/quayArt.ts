@@ -8,7 +8,7 @@ const illustrations = import.meta.glob<string>('./quayArt/**/*.webp', {
   import: 'default',
 })
 
-const styleOf = (port: PortId) => {
+export const architectureOf = (port: PortId) => {
   switch (port) {
     case 'amsterdam':
     case 'antwerp':
@@ -25,11 +25,14 @@ const styleOf = (port: PortId) => {
   }
 }
 
+export const isTropical = (city: PortId) =>
+  ['havana', 'cartagena', 'salvador', 'recife', 'veracruz', 'elmina', 'ribeiraGrande'].includes(city)
+
 const picture = (key: string) => illustrations[`./quayArt/${key}.webp`]
 
 export const quayArt = (port: PortId) => {
   const city = artPortOf(port)
-  const style = styleOf(city)
+  const style = architectureOf(city)
   const buildings = {
     tavern: picture(`${style}-tavern`),
     market: picture(`${style}-market`),
@@ -38,11 +41,10 @@ export const quayArt = (port: PortId) => {
     shipyard: picture(`${style}-shipyard`),
     harbour: picture('harbour'),
   } satisfies Record<PlaceId, string | undefined>
-  const tropical = ['havana', 'cartagena', 'salvador', 'recife', 'veracruz', 'elmina', 'ribeiraGrande'].includes(city)
   return {
     skyline: portArt(city) ?? picture(`ports/${city}`),
     buildings,
-    palms: tropical || style === 'eastern' ? picture('palms') : undefined,
+    palms: isTropical(city) || style === 'eastern' ? picture('palms') : undefined,
     water: picture('quay'),
     boat: picture('boat'),
   }

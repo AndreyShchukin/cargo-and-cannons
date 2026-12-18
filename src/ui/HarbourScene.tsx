@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { hasBank } from '../data/bank.ts'
 import type { PortId } from '../data/ports.ts'
 import { PortScene, type PlaceId, type Places } from './PortScene.tsx'
+import { preloadTavern } from './tavernArt.ts'
 import { LANE_FEET } from './quayCrowd.ts'
 import { QuayPeople } from './QuayPeople.tsx'
 import { quayArt } from './quayArt.ts'
@@ -40,6 +41,7 @@ const Promenade = ({ portId }: { portId: PortId }) => {
 }
 
 export const HarbourScene = ({ portId, onPick }: HarbourProps) => {
+  useEffect(() => preloadTavern(portId), [portId])
   const places = placesIn(hasBank(portId))
   const { skyline, buildings, palms, boat, water } = quayArt(portId)
   const [failed, setFailed] = useState(false)
