@@ -147,11 +147,10 @@ export const SeaMap = ({
   const [shownWreckId, setShownWreckId] = useState<string | undefined>(undefined)
   const shownWreck =
     hoveredPortId || shownNpc ? undefined : wrecks.find(({ id }) => id === shownWreckId)
-  const svgRef = useRef<SVGSVGElement>(null)
-  const { view, isZoomed, zoomIn, zoomOut, reset, recenter, handlers, unitsPerPixel } = useMapView(
-    svgRef,
-    ship.at,
-  )
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const {
+    view, sheet, layerStyle, isZoomed, zoomIn, zoomOut, reset, recenter, handlers, unitsPerPixel,
+  } = useMapView(viewportRef, ship.at)
   /** Screen pixels per map unit: far out, small names hide and marks grow. */
   const pixelsPerUnit = 1 / unitsPerPixel
   const tier = tierOf(pixelsPerUnit)
@@ -169,15 +168,16 @@ export const SeaMap = ({
   const pointer = useRef<Spot | undefined>(undefined)
 
   const notePointer = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'mouse') {
+      pointer.current = undefined
+      return
+    }
     const box = event.currentTarget.getBoundingClientRect()
-    pointer.current =
-      event.pointerType === 'mouse'
-        ? { x: event.clientX - box.left, y: event.clientY - box.top }
-        : undefined
+    pointer.current = { x: event.clientX - box.left, y: event.clientY - box.top }
   }
 
   const clickOnMap = (event: MouseEvent<SVGSVGElement>) => {
-    const box = svgRef.current?.getBoundingClientRect()
+    const box = viewportRef.current?.getBoundingClientRect()
     if (shownNpcId) setShownNpcId(undefined)
     if (shownWreckId) setShownWreckId(undefined)
     // On a touch screen a tapped port keeps its note open; the next tap elsewhere only closes it.
@@ -194,23 +194,25 @@ export const SeaMap = ({
 
   return (
     <div
-      className={`chart-canvas relative h-full w-full overflow-hidden bg-[#3a2a1c] ${isStill ? 'map-still' : ''}`}
+      ref={viewportRef}
+      className={`chart-canvas relative h-full w-full overflow-clip bg-[#3a2a1c] ${isStill ? 'map-still' : ''}`}
       onPointerMove={notePointer}
       onPointerDown={notePointer}
       onPointerLeave={() => (pointer.current = undefined)}
     >
-      <StaticChart
-        view={view}
-        devicePixelsPerUnit={pixelsPerUnit * Math.min(2, window.devicePixelRatio || 1)}
-        tier={tier}
-        sight={sightRadius ? sight : undefined}
-        radius={sightRadius && Math.round(sightRadius / SIGHT_STEP) * SIGHT_STEP}
-      />
+      <div className="pointer-events-none absolute left-0 top-0" style={layerStyle}>
+        <StaticChart
+          view={sheet}
+          devicePixelsPerUnit={pixelsPerUnit * Math.min(2, window.devicePixelRatio || 1)}
+          tier={tier}
+          sight={sightRadius ? sight : undefined}
+          radius={sightRadius && Math.round(sightRadius / SIGHT_STEP) * SIGHT_STEP}
+        />
+      </div>
       <svg
-        ref={svgRef}
-        viewBox={viewBoxOf(view)}
+        viewBox={viewBoxOf(sheet)}
         className="absolute inset-0 block h-full w-full touch-none select-none"
-        style={{ cursor: MAP_CURSOR, willChange: 'transform' }}
+        style={{ ...layerStyle, cursor: MAP_CURSOR }}
         role="img"
         aria-label="Карта світу"
         fontFamily={MAP_FONT}
@@ -223,7 +225,7 @@ export const SeaMap = ({
           </clipPath>
         </defs>
         <g clipPath={`url(#${LIVE_CLIP})`}>
-          {tier === 'near' && <MapAmbience waves={WAVE_SPOTS} view={view} />}
+          {tier === 'near' && <MapAmbience waves={WAVE_SPOTS} view={sheet} />}
           {route && (
             <g pointerEvents="none" fill="none" strokeLinejoin="round">
               <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
@@ -425,20 +427,27 @@ const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: St
       {tier === 'near' && sight && radius !== undefined && (
         <SightLayer sight={sight} radius={radius} />
       )}
-      {tier === 'near' ? (
-        <>
-          <NatureLabels />
-          <StateLabels />
-          <CapitalMarkers />
-        </>
-      ) : (
-        <WorldLabels />
-      )}
-      <CompassRoses />
-      <ScaleBar />
-      <Cartouche />
+      <ChartLabels tier={tier} />
     </g>
   </svg>
+))
+
+/** Labels and coats of arms only change when switching between local and world views. */
+const ChartLabels = memo(({ tier }: { tier: MapTier }) => (
+  <>
+    {tier === 'near' ? (
+      <>
+        <NatureLabels />
+        <StateLabels />
+        <CapitalMarkers />
+      </>
+    ) : (
+      <WorldLabels />
+    )}
+    <CompassRoses />
+    <ScaleBar />
+    <Cartouche />
+  </>
 ))
 
 /** The inked coast, only the cells on screen: the whole world's would be too much for a phone. */
@@ -537,7 +546,7 @@ type PortMarkerProps = {
   hitRadius: number
 }
 
-const PortMarker = (props: PortMarkerProps) => {
+const PortMarker = memo((props: PortMarkerProps) => {
   const { portId, isCurrent, isSelected, hasWorkshop, townClass, onSelect, onHover, hitRadius } =
     props
   const { showName, markScale } = props
@@ -602,7 +611,7 @@ const PortMarker = (props: PortMarkerProps) => {
       {showName && <MapText label={portLabel(portId)} bold={isSelected || isCurrent} clickable />}
     </g>
   )
-}
+})
 
 /** One of the player's convoy ships: the player's colours, small, and only a picture. */
 const ConvoyShipMarker = ({ name, type, at, heading }: ConvoySighting) => {

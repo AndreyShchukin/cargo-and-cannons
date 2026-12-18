@@ -93,6 +93,52 @@ export const zoomCentre = (view: MapView, factor: number): MapView =>
 export const panBy = (view: MapView, dx: number, dy: number): MapView =>
   clampToMap({ ...view, x: view.x - dx, y: view.y - dy })
 
+/** The visible rectangle and the slightly larger SVG already painted at its scale. */
+export type MapCamera = { view: MapView; sheet: MapView }
+
+/**
+ * Reuse the painted chart while dragging within its margin. Zoom needs a fresh raster at
+ * the new scale, so keep it viewport-sized until a pan actually starts. Bound extra work
+ * to 20% per side and at most 128 CSS pixels, even on a large screen.
+ */
+export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): MapCamera => {
+  const { sheet, view: previous } = camera
+  if (previous.width !== view.width || previous.height !== view.height) return { view, sheet: view }
+  if (previous.x === view.x && previous.y === view.y) return camera
+  if (
+    view.x >= sheet.x &&
+    view.x + view.width <= sheet.x + sheet.width &&
+    view.y >= sheet.y &&
+    view.y + view.height <= sheet.y + sheet.height
+  ) {
+    return { view, sheet }
+  }
+
+  const limit = (128 * view.width) / Math.max(1, boxWidth)
+  const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * 0.2, limit))
+  const height = Math.min(MAP_HEIGHT, view.height + 2 * Math.min(view.height * 0.2, limit))
+  return {
+    view,
+    sheet: clampToMap({
+      x: view.x - (width - view.width) / 2,
+      y: view.y - (height - view.height) / 2,
+      width,
+      height,
+    }),
+  }
+}
+
+/** Offsets are fractions of the painted sheet. Both SVG layers share the same transform. */
+export const sheetStyle = ({ view, sheet }: MapCamera) => {
+  const dx = (100 * (sheet.x - view.x)) / sheet.width
+  const dy = (100 * (sheet.y - view.y)) / sheet.height
+  return {
+    width: `${(100 * sheet.width) / view.width}%`,
+    height: `${(100 * sheet.height) / view.height}%`,
+    transform: `translate3d(${dx}%, ${dy}%, 0)`,
+  }
+}
+
 export const viewBoxOf = ({ x, y, width, height }: MapView): string =>
   `${x} ${y} ${width} ${height}`
 
