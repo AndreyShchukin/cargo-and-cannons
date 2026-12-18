@@ -1,3 +1,4 @@
+import { preloadQuay } from './quayArt.ts'
 import { useEffect, useState } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { artPortOf } from './sceneStandIns.ts'
@@ -65,7 +66,8 @@ export const usePrefetchScenes = (portId: PortId | undefined): void => {
   useEffect(() => {
     if (!portId) return
     return whenIdle(() => {
-      void loadSceneArt('port', portId).then(() => loadSceneArt('tavern', portId))
+      preloadQuay(portId)
+      void loadSceneArt('tavern', portId)
     })
   }, [portId])
 }
