@@ -109,7 +109,7 @@ const Tag = ({ children }: { children: string }) => (
 export const CabinScene = ({ saved, onContinue, onNewGame, isSettingUp }: CabinProps) => {
   const startingShip = SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()
   return (
-    <div className="cabin">
+    <div className="cabin" hidden={isSettingUp}>
       <div className="cabin-stage">
         <Scenery />
         {!isSettingUp && (
