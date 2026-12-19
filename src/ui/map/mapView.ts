@@ -74,6 +74,15 @@ export const fitView = (view: MapView, aspect: number): MapView => {
   return viewAround(centre, coverWidth(aspect) / zoom, aspect)
 }
 
+/** A browser toolbar can change just the available height. Keep the same chart
+ * scale and top edge in that case. A rotation still fits the whole new shape. */
+export const resizeView = (view: MapView, previousWidth: number, box: Box): MapView => {
+  const aspect = box.width / box.height
+  if (box.width !== previousWidth) return fitView(view, aspect)
+  const width = Math.max(openingWidth(aspect) / CLOSEST, Math.min(view.width, coverWidth(aspect)))
+  return clampToMap({ x: view.x, y: view.y, width, height: width / aspect })
+}
+
 /** Zoom by `factor` (>1 closer) keeping `focus` (map units) under the same screen spot. */
 export const zoomAt = (view: MapView, factor: number, focus: MapPoint): MapView => {
   const aspect = aspectOf(view)
@@ -96,24 +105,23 @@ export const panBy = (view: MapView, dx: number, dy: number): MapView =>
 /** The visible rectangle and the slightly larger SVG already painted at its scale. */
 export type MapCamera = { view: MapView; sheet: MapView }
 
-/**
- * Reuse the painted chart while dragging within its margin. Zoom needs a fresh raster at
- * the new scale, so keep it viewport-sized until a pan actually starts. Bound extra work
- * to 20% per side and at most 128 CSS pixels, even on a large screen.
- */
+const covers = (sheet: MapView, view: MapView) =>
+  view.x >= sheet.x &&
+  view.x + view.width <= sheet.x + sheet.width &&
+  view.y >= sheet.y &&
+  view.y + view.height <= sheet.y + sheet.height
+
+/** A settled zoom has fresh labels, hit targets and tiles at its exact scale. */
 export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): MapCamera => {
   const { sheet, view: previous } = camera
   if (previous.width !== view.width || previous.height !== view.height) return { view, sheet: view }
   if (previous.x === view.x && previous.y === view.y) return camera
-  if (
-    view.x >= sheet.x &&
-    view.x + view.width <= sheet.x + sheet.width &&
-    view.y >= sheet.y &&
-    view.y + view.height <= sheet.y + sheet.height
-  ) {
-    return { view, sheet }
-  }
+  if (covers(sheet, view)) return { view, sheet }
+  return bufferedCamera(view, boxWidth)
+}
 
+/** At most 20% on each side and 128 CSS pixels of extra chart, including during a pinch. */
+export const bufferedCamera = (view: MapView, boxWidth: number): MapCamera => {
   const limit = (128 * view.width) / Math.max(1, boxWidth)
   const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * 0.2, limit))
   const height = Math.min(MAP_HEIGHT, view.height + 2 * Math.min(view.height * 0.2, limit))
@@ -128,14 +136,34 @@ export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): 
   }
 }
 
-/** Offsets are fractions of the painted sheet. Both SVG layers share the same transform. */
-export const sheetStyle = ({ view, sheet }: MapCamera) => {
-  const dx = (100 * (sheet.x - view.x)) / sheet.width
-  const dy = (100 * (sheet.y - view.y)) / sheet.height
+/** As browser bars slide, expose the existing margin without stretching the SVG. */
+export const resizeCamera = (camera: MapCamera, view: MapView, previousWidth: number, box: Box) => {
+  const next = resizeView(view, previousWidth, box)
+  if (box.width === previousWidth && camera.view.width === next.width && covers(camera.sheet, next)) {
+    return { view: next, sheet: camera.sheet }
+  }
+  return bufferedCamera(next, box.width)
+}
+
+/** Keep the current raster through a gesture while it covers the view. Limit magnification
+ * so a long pinch does not keep stretching low-resolution tiles or distant labels. */
+export const canReuseSheet = (camera: MapCamera, next: MapView): boolean =>
+  camera.view.width <= next.width * 1.8 && covers(camera.sheet, next)
+
+/** The layer's CSS size stays fixed. Offsets are fractions of its unscaled dimensions. */
+export const sheetTransform = ({ view, sheet }: MapCamera, next: MapView): string => {
+  const dx = (100 * (sheet.x - next.x)) / sheet.width
+  const dy = (100 * (sheet.y - next.y)) / sheet.height
+  const offset = `translate3d(${dx}%, ${dy}%, 0)`
+  return view.width === next.width ? offset : `scale(${view.width / next.width}) ${offset}`
+}
+
+export const sheetStyle = (camera: MapCamera) => {
+  const { view, sheet } = camera
   return {
     width: `${(100 * sheet.width) / view.width}%`,
-    height: `${(100 * sheet.height) / view.height}%`,
-    transform: `translate3d(${dx}%, ${dy}%, 0)`,
+    aspectRatio: sheet.width / sheet.height,
+    transform: sheetTransform(camera, view),
   }
 }
 

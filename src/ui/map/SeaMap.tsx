@@ -10,6 +10,8 @@ import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import {
   memo,
+  useCallback,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -147,9 +149,17 @@ export const SeaMap = ({
   const [shownWreckId, setShownWreckId] = useState<string | undefined>(undefined)
   const shownWreck =
     hoveredPortId || shownNpc ? undefined : wrecks.find(({ id }) => id === shownWreckId)
+  // The course callback follows the ship every frame. Keep the port markers stable
+  // while dispatching taps to the latest committed position.
+  const selectPort = useRef(onSelectPort)
+  useLayoutEffect(() => {
+    selectPort.current = onSelectPort
+  }, [onSelectPort])
+  const pickPort = useCallback((id: PortId) => selectPort.current(id), [])
   const viewportRef = useRef<HTMLDivElement>(null)
   const {
-    view, sheet, layerStyle, isZoomed, zoomIn, zoomOut, reset, recenter, handlers, unitsPerPixel,
+    view, sheet, layerStyle, layerRef, currentView, isZoomed,
+    zoomIn, zoomOut, reset, recenter, handlers, unitsPerPixel,
   } = useMapView(viewportRef, ship.at)
   /** Screen pixels per map unit: far out, small names hide and marks grow. */
   const pixelsPerUnit = 1 / unitsPerPixel
@@ -186,9 +196,10 @@ export const SeaMap = ({
       return
     }
     if (!onSeaClick || !box) return
+    const visible = currentView()
     onSeaClick({
-      x: view.x + ((event.clientX - box.left) / box.width) * view.width,
-      y: view.y + ((event.clientY - box.top) / box.height) * view.height,
+      x: visible.x + ((event.clientX - box.left) / box.width) * visible.width,
+      y: visible.y + ((event.clientY - box.top) / box.height) * visible.height,
     })
   }
 
@@ -200,7 +211,7 @@ export const SeaMap = ({
       onPointerDown={notePointer}
       onPointerLeave={() => (pointer.current = undefined)}
     >
-      <div className="pointer-events-none absolute left-0 top-0" style={layerStyle}>
+      <div ref={layerRef} className="chart-layer absolute left-0 top-0" style={layerStyle}>
         <StaticChart
           view={sheet}
           devicePixelsPerUnit={pixelsPerUnit * Math.min(2, window.devicePixelRatio || 1)}
@@ -208,121 +219,121 @@ export const SeaMap = ({
           sight={sightRadius ? sight : undefined}
           radius={sightRadius && Math.round(sightRadius / SIGHT_STEP) * SIGHT_STEP}
         />
-      </div>
-      <svg
-        viewBox={viewBoxOf(sheet)}
-        className="absolute inset-0 block h-full w-full touch-none select-none"
-        style={{ ...layerStyle, cursor: MAP_CURSOR }}
-        role="img"
-        aria-label="Карта світу"
-        fontFamily={MAP_FONT}
-        {...handlers}
-        onClick={clickOnMap}
-      >
-        <defs>
-          <clipPath id={LIVE_CLIP}>
-            <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
-          </clipPath>
-        </defs>
-        <g clipPath={`url(#${LIVE_CLIP})`}>
-          {tier === 'near' && <MapAmbience waves={WAVE_SPOTS} view={sheet} />}
-          {route && (
-            <g pointerEvents="none" fill="none" strokeLinejoin="round">
-              <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
-              <polyline
-                points={route}
-                stroke={MAP_INK.red}
-                strokeWidth="2.3"
-                strokeDasharray="5 4"
-                className="map-route-flow"
+        <svg
+          viewBox={viewBoxOf(sheet)}
+          className="absolute inset-0 block h-full w-full touch-none select-none"
+          style={{ cursor: MAP_CURSOR }}
+          role="img"
+          aria-label="Карта світу"
+          fontFamily={MAP_FONT}
+          {...handlers}
+          onClick={clickOnMap}
+        >
+          <defs>
+            <clipPath id={LIVE_CLIP}>
+              <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${LIVE_CLIP})`}>
+            {tier === 'near' && <MapAmbience waves={WAVE_SPOTS} view={sheet} />}
+            {route && (
+              <g pointerEvents="none" fill="none" strokeLinejoin="round">
+                <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
+                <polyline
+                  points={route}
+                  stroke={MAP_INK.red}
+                  strokeWidth="2.3"
+                  strokeDasharray="5 4"
+                  className="map-route-flow"
+                />
+              </g>
+            )}
+            {mark && <DestinationMark at={mark} />}
+            {lastSeen.map((seen) => (
+              <LastSeenMark
+                key={seen.id}
+                {...seen}
+                unitsPerPixel={unitsPerPixel}
+                hitRadius={hitRadius}
+                onSelect={() => onPickLastSeen?.(seen.id)}
               />
-            </g>
-          )}
-          {mark && <DestinationMark at={mark} />}
-          {lastSeen.map((seen) => (
-            <LastSeenMark
-              key={seen.id}
-              {...seen}
-              unitsPerPixel={unitsPerPixel}
-              hitRadius={hitRadius}
-              onSelect={() => onPickLastSeen?.(seen.id)}
-            />
-          ))}
-          {convoys.map((convoy) => (
-            <ConvoyShipMarker key={convoy.id} {...convoy} />
-          ))}
-          {wrecks.map(({ id, size, at }) => (
-            <WreckMarker
-              key={id}
-              size={size}
-              label={wreckLabel(size)}
-              at={at}
-              hitRadius={hitRadius}
-              onHover={(isOver) =>
-                setShownWreckId((shown) => (isOver ? id : shown === id ? undefined : shown))
-              }
-              onSelect={(byTouch) => {
-                // On a touch screen the first tap shows what the wreck may hold; the next one sails.
-                if (byTouch && shownWreckId !== id) {
-                  setShownWreckId(id)
-                  return
+            ))}
+            {convoys.map((convoy) => (
+              <ConvoyShipMarker key={convoy.id} {...convoy} />
+            ))}
+            {wrecks.map(({ id, size, at }) => (
+              <WreckMarker
+                key={id}
+                size={size}
+                label={wreckLabel(size)}
+                at={at}
+                hitRadius={hitRadius}
+                onHover={(isOver) =>
+                  setShownWreckId((shown) => (isOver ? id : shown === id ? undefined : shown))
                 }
-                setShownWreckId(undefined)
-                onPickWreck?.(id)
-              }}
+                onSelect={(byTouch) => {
+                  // On a touch screen the first tap shows what the wreck may hold; the next one sails.
+                  if (byTouch && shownWreckId !== id) {
+                    setShownWreckId(id)
+                    return
+                  }
+                  setShownWreckId(undefined)
+                  onPickWreck?.(id)
+                }}
+              />
+            ))}
+            {/* other ships under the ports, so a tap near a port always reaches the port */}
+            {npcs.map(({ id, kind, type, at, heading, escorts }) => (
+              <NpcShipMarker
+                key={id}
+                kind={kind}
+                type={type}
+                escorts={escorts}
+                label={npcLabel(id)}
+                at={at}
+                heading={heading}
+                hitRadius={hitRadius}
+                onHover={(isOver) =>
+                  setShownNpcId((shown) => (isOver ? id : shown === id ? undefined : shown))
+                }
+                onSelect={() => {
+                  setShownNpcId(undefined)
+                  onPickNpc?.(id)
+                }}
+              />
+            ))}
+            {PORT_IDS.map((portId) => (
+              <PortMarker
+                key={portId}
+                portId={portId}
+                isCurrent={portId === currentPortId}
+                isSelected={portId === selectedPortId}
+                hasWorkshop={workshopPortIds.includes(portId)}
+                townClass={townClasses[portId] ?? 'town'}
+                showName={tier === 'near'}
+                markScale={markScale}
+                onSelect={pickPort}
+                onHover={onHoverPort}
+                showTouchNote={!currentPortId}
+                hitRadius={hitRadius}
+              />
+            ))}
+            {battles.map((at) => (
+              <BattleSmoke key={`${at.x},${at.y}`} at={at} />
+            ))}
+            <ShipMarker
+              docked={!!currentPortId}
+              type={ship.type}
+              at={ship.at}
+              heading={ship.heading}
+              scale={markScale}
+              onClick={onShipClick}
+              hitRadius={currentPortId ? 0 : hitRadius}
             />
-          ))}
-          {/* other ships under the ports, so a tap near a port always reaches the port */}
-          {npcs.map(({ id, kind, type, at, heading, escorts }) => (
-            <NpcShipMarker
-              key={id}
-              kind={kind}
-              type={type}
-              escorts={escorts}
-              label={npcLabel(id)}
-              at={at}
-              heading={heading}
-              hitRadius={hitRadius}
-              onHover={(isOver) =>
-                setShownNpcId((shown) => (isOver ? id : shown === id ? undefined : shown))
-              }
-              onSelect={() => {
-                setShownNpcId(undefined)
-                onPickNpc?.(id)
-              }}
-            />
-          ))}
-          {PORT_IDS.map((portId) => (
-            <PortMarker
-              key={portId}
-              portId={portId}
-              isCurrent={portId === currentPortId}
-              isSelected={portId === selectedPortId}
-              hasWorkshop={workshopPortIds.includes(portId)}
-              townClass={townClasses[portId] ?? 'town'}
-              showName={tier === 'near'}
-              markScale={markScale}
-              onSelect={onSelectPort}
-              onHover={onHoverPort}
-              showTouchNote={!currentPortId}
-              hitRadius={hitRadius}
-            />
-          ))}
-          {battles.map((at) => (
-            <BattleSmoke key={`${at.x},${at.y}`} at={at} />
-          ))}
-          <ShipMarker
-            docked={!!currentPortId}
-            type={ship.type}
-            at={ship.at}
-            heading={ship.heading}
-            scale={markScale}
-            onClick={onShipClick}
-            hitRadius={currentPortId ? 0 : hitRadius}
-          />
-          <MapFrame />
-        </g>
-      </svg>
+            <MapFrame />
+          </g>
+        </svg>
+      </div>
       <ZoomControls
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
