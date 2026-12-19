@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import {
   FULL_VIEW,
-  fitView,
+  bufferedCamera,
+  canReuseSheet,
+  resizeCamera,
+  sheetTransform,
   fullView,
   openingView,
   moveCamera,
@@ -33,7 +37,9 @@ type Press = { start: Pixel; last: Pixel }
 export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus: MapPoint) => {
   const [camera, setCamera] = useState({ view: FULL_VIEW, sheet: FULL_VIEW })
   const { view, sheet } = camera
-  const box = useRef({ left: 0, top: 0, width: 1, height: 1 })
+  const layerRef = useRef<HTMLDivElement>(null)
+  const painted = useRef(camera)
+  const box = useRef({ left: 0, top: 0, width: 0, height: 0 })
   /** The newest view, ahead of React while a frame is pending. */
   const latest = useRef<MapView>(FULL_VIEW)
   const frame = useRef(0)
@@ -42,44 +48,70 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
   const moved = useRef(false)
   const justDragged = useRef(false)
   const focusRef = useRef(focus)
-  const hasOpened = useRef(false)
+  const pinch = useRef<{ view: MapView; start: [Pixel, Pixel] } | undefined>(undefined)
   const [boxWidth, setBoxWidth] = useState(1)
+
+  // A gesture only moves the shared layer. React owns the raster, labels and hit targets
+  // and updates them at sheet boundaries and on release, including after a cancelled touch.
+  const draw = useCallback(() => {
+    frame.current = 0
+    const layer = layerRef.current
+    if (!layer) return
+    const next = latest.current
+    const current = painted.current
+    const moving = presses.current.size > 0 && moved.current
+    layer.toggleAttribute('data-moving', moving)
+    if (moving && canReuseSheet(current, next)) {
+      layer.style.transform = sheetTransform(current, next)
+      return
+    }
+    const fresh = moving
+      ? bufferedCamera(next, box.current.width)
+      : moveCamera(current, next, box.current.width)
+    // A round trip can end on the original view, with the last temporary transform still set.
+    layer.style.transform = sheetTransform(fresh, next)
+    if (fresh !== current) {
+      painted.current = fresh
+      // Swap both viewBoxes and the offset before the browser paints their new edges.
+      flushSync(() => setCamera(fresh))
+    }
+  }, [])
 
   const change = useCallback((update: (current: MapView) => MapView) => {
     latest.current = update(latest.current)
-    if (frame.current) return
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0
-      const next = latest.current
-      const width = box.current.width
-      setCamera((current) => moveCamera(current, next, width))
-    })
-  }, [])
+    if (!frame.current) frame.current = requestAnimationFrame(draw)
+  }, [draw])
 
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
-
-  // Fit the view to the box: centred on the focus at first, then on every resize.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = viewportRef.current
     if (!viewport) return
     const fit = () => {
       const rect = viewport.getBoundingClientRect()
       if (!rect.width || !rect.height) return
-      box.current = rect
-      const { width, height } = rect
-      const aspect = width / height
+      const previous = box.current
+      const { width, height, left, top } = rect
+      box.current = { width, height, left, top }
+      if (previous.width === width && previous.height === height) return
       setBoxWidth(width)
-      const next = hasOpened.current
-        ? fitView(latest.current, aspect)
-        : openingView(aspect, focusRef.current, width)
-      hasOpened.current = true
-      latest.current = next
-      setCamera({ view: next, sheet: next })
+      const fresh = previous.width
+        ? resizeCamera(painted.current, latest.current, previous.width, rect)
+        : bufferedCamera(openingView(width / height, focusRef.current, width), width)
+      latest.current = fresh.view
+      painted.current = fresh
+      setCamera(fresh)
+      if (pinch.current) {
+        const [a, b] = presses.current.values()
+        if (a && b) pinch.current = { view: fresh.view, start: [a.last, b.last] }
+      }
     }
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(viewport)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame.current)
+      frame.current = 0
+    }
   }, [viewportRef])
 
   /** A pointer's spot inside the map's box, in pixels. */
@@ -108,16 +140,20 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (presses.current.size >= 2) return
     if (presses.current.size === 0) {
       moved.current = false
       justDragged.current = false
       // The viewport stays fixed while the two SVG layers move underneath the gesture.
-      if (viewportRef.current) box.current = viewportRef.current.getBoundingClientRect()
+      const rect = viewportRef.current?.getBoundingClientRect()
+      if (rect) box.current = { ...box.current, left: rect.left, top: rect.top }
     }
     const at = pixelOf(event)
     presses.current.set(event.pointerId, { start: at, last: at })
     // A second finger makes it a pinch: never a tap on what lies under them.
-    if (presses.current.size > 1) {
+    const [a, b] = presses.current.values()
+    if (a && b) {
+      pinch.current = { view: latest.current, start: [a.last, b.last] }
       moved.current = true
       for (const [id] of presses.current) captureSafely(event.currentTarget, id)
     }
@@ -127,14 +163,12 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     const press = presses.current.get(event.pointerId)
     if (!press) return
     const at = pixelOf(event)
-    const partner =
-      presses.current.size > 1
-        ? [...presses.current.values()].find((other) => other !== press)
-        : undefined
-    if (partner) {
-      const before = press.last
+    const gesture = pinch.current
+    if (gesture) {
       press.last = at
-      change((v) => pinchBy(v, [before, partner.last], [at, partner.last], box.current))
+      const [a, b] = presses.current.values()
+      // Both fingers use the same starting camera, even if the browser sends one first.
+      if (a && b) change(() => pinchBy(gesture.view, gesture.start, [a.last, b.last], box.current))
       return
     }
     const threshold = event.pointerType === 'mouse' ? DRAG_THRESHOLD.mouse : DRAG_THRESHOLD.touch
@@ -150,8 +184,12 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
   }
 
   const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
-    presses.current.delete(event.pointerId)
-    if (presses.current.size === 0) justDragged.current = moved.current
+    if (!presses.current.delete(event.pointerId)) return
+    pinch.current = undefined
+    if (presses.current.size === 0) {
+      justDragged.current = moved.current
+      if (moved.current) change((v) => v)
+    }
   }
 
   /** Swallows the click that ends a drag or pinch, so moving the map never picks a port. */
@@ -166,7 +204,9 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
   return {
     view,
     sheet,
+    layerRef,
     layerStyle: sheetStyle(camera),
+    currentView: () => latest.current,
     isZoomed: zoomOf(view) > 1.001,
     /** Map units per screen pixel, so touch targets can keep a finger's size at any zoom. */
     unitsPerPixel: view.width / Math.max(1, boxWidth),

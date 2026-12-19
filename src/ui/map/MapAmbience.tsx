@@ -4,7 +4,7 @@ import { MAP_HEIGHT, MAP_WIDTH, type MapPoint } from './projection.ts'
 import { MAP_INK } from './palette.ts'
 
 /** A wave mark: two small ink crests, as engravers drew the sea. */
-const WAVE_PATH = 'M-7 0 q1.75 -3 3.5 0 t3.5 0 M0.5 0 q1.75 -3 3.5 0 t3.5 0'
+const WAVE_PATH = 'q1.75 -3 3.5 0 t3.5 0 m0.5 0 q1.75 -3 3.5 0 t3.5 0'
 
 /** Wave cycle in seconds; groups start at different moments so a few show at a time. */
 const WAVE_CYCLE = 7
@@ -59,21 +59,21 @@ export const MapAmbience = ({ waves, view }: MapAmbienceProps) => {
   const top = Math.floor(view.y / WAVE_BLOCK)
   const right = Math.ceil((view.x + view.width) / WAVE_BLOCK)
   const bottom = Math.ceil((view.y + view.height) / WAVE_BLOCK)
-  const shown = useMemo(
-    () =>
-      waves.filter(
-        ({ x, y }) =>
-          x >= left * WAVE_BLOCK &&
-          x <= right * WAVE_BLOCK &&
-          y >= top * WAVE_BLOCK &&
-          y <= bottom * WAVE_BLOCK,
-      ),
-    [waves, left, top, right, bottom],
-  )
-  return <Ambience waves={shown} />
+  // Keep each wave in the same animation phase as the view crosses a block.
+  // A single path per phase avoids replacing hundreds of SVG nodes on a drag.
+  const paths = useMemo(() => {
+    const groups: string[][] = Array.from({ length: WAVE_GROUPS }, () => [])
+    waves.forEach(({ x, y }, index) => {
+      if (x < left * WAVE_BLOCK || x > right * WAVE_BLOCK ||
+          y < top * WAVE_BLOCK || y > bottom * WAVE_BLOCK) return
+      groups[index % WAVE_GROUPS]?.push(`M${x - 7} ${y}${WAVE_PATH}`)
+    })
+    return groups.map((group) => group.join(''))
+  }, [waves, left, top, right, bottom])
+  return <Ambience paths={paths} />
 }
 
-const Ambience = memo(({ waves }: { waves: readonly MapPoint[] }) => (
+const Ambience = memo(({ paths }: { paths: readonly string[] }) => (
   <g pointerEvents="none" aria-hidden="true">
     <defs>
       {/* a soft-edged shadow drawn with a gradient: a blur filter would be redrawn every frame */}
@@ -83,22 +83,17 @@ const Ambience = memo(({ waves }: { waves: readonly MapPoint[] }) => (
         <stop offset="1" stopColor={MAP_INK.brown} stopOpacity="0" />
       </radialGradient>
     </defs>
-    {Array.from({ length: WAVE_GROUPS }, (_, group) => (
-      <g
+    {paths.map((d, group) => (
+      <path
         key={group}
+        d={d}
         className="map-wave"
         style={waveStyle(group)}
         fill="none"
         stroke="#fff4cb" strokeOpacity="0.5"
         strokeWidth="0.8"
         strokeLinecap="round"
-      >
-        {waves
-          .filter((_, index) => index % WAVE_GROUPS === group)
-          .map(({ x, y }) => (
-            <path key={`${x}-${y}`} transform={`translate(${x} ${y})`} d={WAVE_PATH} />
-          ))}
-      </g>
+      />
     ))}
     {CLOUDS.map(([y, size, seconds, offset]) => (
       <g

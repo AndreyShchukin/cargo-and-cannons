@@ -8,6 +8,7 @@ import { formatAmount, formatDays } from '../src/ui/format.ts'
 import { PLAGUE_TEXT } from '../src/ui/useGame.ts'
 import { openingView } from '../src/ui/map/mapView.ts'
 import { tierOf } from '../src/ui/map/mapTier.ts'
+import { MapAmbience } from '../src/ui/map/MapAmbience.tsx'
 import { ShipMarker } from '../src/ui/map/ShipMarker.tsx'
 import { VoyagePanel } from '../src/ui/map/VoyagePanel.tsx'
 
@@ -99,3 +100,27 @@ it.each([[320, 568], [568, 320], [844, 390]])(
     expect(view.y + view.height / 2).toBeCloseTo(ship.y)
   },
 )
+
+describe('chart waves during a drag', () => {
+  const waves = [{ x: 110, y: 91 }, ...Array.from({ length: 180 }, (_, i) => ({ x: 300 + i, y: 90 }))]
+  const phases = (x: number) => {
+    const view = { x, y: 0, width: 300, height: 200 }
+    const svg = renderToStaticMarkup(createElement('svg', null, createElement(MapAmbience, { waves, view })))
+    return [...svg.matchAll(/<path d="([^"]*)" class="map-wave"/g)].map((match) => match[1] ?? '')
+  }
+
+  it('batches visible crests into six animated paths', () => {
+    const paths = phases(0)
+    expect(paths).toHaveLength(6)
+    expect(paths.join('').match(/M/g)).toHaveLength(waves.length)
+  })
+
+  it('preserves the phase of every remaining wave when one leaves the painted area', () => {
+    const before = phases(0)
+    const after = phases(260)
+    expect(before[0]).toContain('M103 91')
+    expect(after.join('')).not.toContain('M103 91')
+    expect(after.slice(1)).toEqual(before.slice(1))
+    expect(before[0]?.endsWith(after[0] ?? '')).toBe(true)
+  })
+})

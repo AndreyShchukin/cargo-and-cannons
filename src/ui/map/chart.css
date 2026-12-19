@@ -9,6 +9,19 @@
   --chart-paper: radial-gradient(ellipse at center, #fff4d4 15%, #f9e6b8 73%, #efc782);
 }
 
+/* Both SVGs travel on the same surface. Keep the moving ships off the painted land. */
+.chart-layer {
+  transform-origin: 0 0;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.chart-layer > svg[aria-hidden] { transform: translateZ(0); }
+.chart-layer[data-moving] { will-change: transform; }
+.chart-layer[data-moving] :is(.map-cloud,.map-wave,.map-port-pulse,.map-ship-rock,.map-route-flow) {
+  animation-play-state: paused;
+}
+.chart-layer[data-moving] ~ .chart-tooltip { display: none; }
+
 .chart-canvas::after {
   content: '';
   position: absolute;
@@ -30,6 +43,7 @@
 }
 
 .chart-controls {
+  touch-action: manipulation;
   position: absolute;
   right: max(19px, env(safe-area-inset-right));
   top: 50%;

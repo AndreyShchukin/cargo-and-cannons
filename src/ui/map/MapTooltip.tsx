@@ -23,6 +23,7 @@ export const MapTooltip = ({ at, pointer, children }: MapTooltipProps) => {
     const map = tooltip?.offsetParent
     if (!tooltip || !(map instanceof HTMLElement)) return
     const place = (event?: PointerEvent) => {
+      if (event && event.pointerType !== 'mouse') return
       const mapSize = { width: map.clientWidth, height: map.clientHeight }
       const box = map.getBoundingClientRect()
       const mouse =
@@ -41,7 +42,7 @@ export const MapTooltip = ({ at, pointer, children }: MapTooltipProps) => {
   return (
     <div
       ref={ref}
-      className="pointer-events-none absolute top-0 left-0 z-10 w-64 max-w-[calc(100%-1rem)]"
+      className="chart-tooltip pointer-events-none absolute top-0 left-0 z-10 w-64 max-w-[calc(100%-1rem)]"
       style={{
         transform: spot && `translate(${spot.x}px, ${spot.y}px)`,
         visibility: spot ? 'visible' : 'hidden',

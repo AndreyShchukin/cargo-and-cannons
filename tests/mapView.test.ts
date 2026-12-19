@@ -3,6 +3,10 @@ import {
   FULL_VIEW,
   MAP_ASPECT,
   fitView,
+  bufferedCamera,
+  canReuseSheet,
+  resizeCamera,
+  sheetTransform,
   fullView,
   type MapView,
   maxZoom,
@@ -125,7 +129,7 @@ describe('painted map window', () => {
       const { sheet } = camera
       const style = sheetStyle(camera)
       const w = (parseFloat(style.width) * width) / 100
-      const h = (parseFloat(style.height) * height) / 100
+      const h = w / style.aspectRatio
       const [, x, y] = /translate3d\(([^%]+)%, ([^%]+)%/.exec(style.transform) ?? []
       const port = { x: 2390, y: 696 }
       const expected = screenFraction(camera.view, port)
@@ -175,7 +179,56 @@ describe('painted map window', () => {
     for (const view of [zoomAt(moved.view, 1.5, { x: 1800, y: 800 }), fitView(moved.view, 2)]) {
       const next = moveCamera(moved, view, 390)
       expect(next.sheet).toBe(view)
-      expect(sheetStyle(next)).toMatchObject({ width: '100%', height: '100%' })
+      expect(sheetStyle(next)).toMatchObject({ width: '100%', aspectRatio: view.width / view.height })
     }
+  })
+})
+
+describe('touch gestures on a mobile chart', () => {
+  const box = { width: 430, height: 800 }
+  const centre = { x: 2300, y: 750 }
+  const view = openingView(box.width / box.height, centre, box.width)
+  const camera = bufferedCamera(view, box.width)
+
+  it('keeps a moving focus over the same pixel when a pinch settles', () => {
+    const point = { x: centre.x - 34, y: centre.y + 21 }
+    const next = panBy(zoomAt(view, 1.5, point), 16, -30)
+    expect(canReuseSheet(camera, next)).toBe(true)
+    const transform = sheetTransform(camera, next)
+    const [, scale, x, y] = /scale\(([^)]+)\) translate3d\(([^%]+)%, ([^%]+)%/.exec(transform) ?? []
+    const fraction = screenFraction(camera.sheet, point)
+    const width = parseFloat(sheetStyle(camera).width) * box.width / 100
+    const height = width / sheetStyle(camera).aspectRatio
+    const settled = screenFraction(moveCamera(camera, next, box.width).view, point)
+    expect(Number(scale) * (fraction.x + Number(x) / 100) * width).toBeCloseTo(settled.x * box.width)
+    expect(Number(scale) * (fraction.y + Number(y) / 100) * height).toBeCloseTo(settled.y * box.height)
+  })
+
+  it('redraws at the sheet edge and before temporary magnification gets excessive', () => {
+    expect(canReuseSheet(camera, panBy(view, 20, 20))).toBe(true)
+    expect(canReuseSheet(camera, panBy(view, view.width, 0))).toBe(false)
+    expect(canReuseSheet(camera, zoomAt(view, 0.6, centre))).toBe(false)
+    expect(canReuseSheet(camera, zoomAt(view, 2, centre))).toBe(false)
+  })
+
+  it('keeps labels and the sheet fixed as browser bars retract and return', () => {
+    let current = camera
+    for (const height of [810, 845, 900, 852, 800]) {
+      current = resizeCamera(current, current.view, box.width, { ...box, height })
+      expect(current.sheet).toBe(camera.sheet)
+      expect(sheetStyle(current)).toEqual(sheetStyle(camera))
+      expect(current.view.height / current.view.width).toBeCloseTo(height / box.width)
+      expect(screenFraction(current.view, centre).y * height).toBeCloseTo(box.height / 2)
+    }
+  })
+
+  it('refits on rotation and stays inside the world even when the browser grows', () => {
+    const rotated = resizeCamera(camera, view, box.width, { width: 932, height: 370 })
+    expect(rotated.sheet).not.toBe(camera.sheet)
+    expect(rotated.view).toEqual(fitView(view, 932 / 370))
+    const world = fullView(box.width / box.height)
+    const expanded = resizeCamera({ view: world, sheet: world }, world, box.width, { ...box, height: 932 })
+    expect(expanded.view.height).toBeCloseTo(MAP_HEIGHT)
+    expect(expanded.view.y).toBeCloseTo(0)
   })
 })

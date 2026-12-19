@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { BUILDS, type Build, type Mast } from './shipBuilds.ts'
 import type { ShipLook } from './shipLooks.ts'
@@ -82,7 +83,7 @@ type ShipFigureProps = {
   halfMast?: boolean
 }
 
-export const ShipFigure = ({ type, look, halfMast = false }: ShipFigureProps) => {
+export const ShipFigure = memo(({ type, look, halfMast = false }: ShipFigureProps) => {
   const b: Build = BUILDS[type]
   const tallest = b.masts.reduce((top, mast) => (mast.height > top.height ? mast : top))
   const pennantAt = halfMast ? -(b.deck + tallest.height) / 2 - 2 : -tallest.height
@@ -142,4 +143,4 @@ export const ShipFigure = ({ type, look, halfMast = false }: ShipFigureProps) =>
       )}
     </g>
   )
-}
+})

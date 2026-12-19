@@ -104,8 +104,8 @@ export const MapScreen = ({
   const preview = currentPortId
     ? (selected ?? (hoveredPortId ? toPort(hoveredPortId) : undefined))
     : undefined
-  const plan = selected && currentPortId ? planVoyage(game, selected) : undefined
   const previewPlan = preview && planVoyage(game, preview)
+  const plan = selected ? previewPlan : undefined
 
   let ship: Ship
   let path: MapPoint[] | undefined
