@@ -26,7 +26,8 @@ export type BasemapTile = {
   height: number
 }
 
-const BASE = `${import.meta.env.BASE_URL}map/`
+/** Baked from public/map by scripts/bake-chart.py. */
+const BASE = `${import.meta.env.BASE_URL}chart/`
 
 export const OVERVIEW_HREF = `${BASE}overview.webp`
 
