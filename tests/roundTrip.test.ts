@@ -69,7 +69,7 @@ describe('buying and selling straight back in the same port', () => {
         for (const stock of [game.market[portId][goodId], 3 * reference, reference * 40]) {
           const stocked = { ...game, market: setStock(game.market, portId, goodId, stock) }
           for (const quantity of [1, 5, 50, Math.floor(stock / 2)]) {
-            if (quantity < 1) continue
+            if (quantity < 1 || quantity >= stock) continue
             expect(roundTrip(stocked, goodId, quantity), `${goodId} ×${quantity}`).toBeLessThan(0)
           }
         }

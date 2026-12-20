@@ -1,3 +1,4 @@
+import { portDues } from '../engine/dues.ts'
 import {
   buyConvoyShip,
   collectOrderForConvoy,
@@ -308,7 +309,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 30
+export const GAME_STATE_VERSION = 31
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -443,6 +444,8 @@ export type SailDayOutcome = {
   fares?: FarePaid[]
   /** Errands handed over on arrival. */
   delivered?: ErrandResult[]
+  /** Port dues paid on arrival. */
+  dues?: number
   /** Errands given up that day for being late. */
   lapsed?: ErrandResult[]
   /** What the convoys brought into the purse that day, less their wages and upkeep. */
@@ -939,7 +942,9 @@ export const buyLicenceHere = (state: GameState): LicenceTradeOutcome => {
 
 export type AmendsError = 'not-in-bad-standing' | 'not-wanted' | 'not-enough-gold'
 
-export type AmendsOutcome = { ok: true; state: GameState } | { ok: false; error: AmendsError | AtSeaError }
+export type AmendsOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: AmendsError | AtSeaError }
 
 /** Pays the chancery of the port's country to bring a bad standing back to neutral. */
 export const makeAmendsHere = (state: GameState): AmendsOutcome => {
@@ -1088,7 +1093,9 @@ export const takeErrandHere = (state: GameState, id: string): ErrandOutcome => {
 /** Pirates the player has been asked to hunt. */
 const huntedPirates = (state: GameState): PirateId[] => [
   ...new Set(
-    (state.player.errands ?? []).flatMap((errand) => (errand.kind === 'hunt' ? [errand.target] : [])),
+    (state.player.errands ?? []).flatMap((errand) =>
+      errand.kind === 'hunt' ? [errand.target] : [],
+    ),
   ),
 ]
 
@@ -1221,7 +1228,14 @@ export const buyShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const { player, ship } = state
-  const result = buyReadyShip({ player, ship, career: state.career, yard: state.yards[portId], portId, type })
+  const result = buyReadyShip({
+    player,
+    ship,
+    career: state.career,
+    yard: state.yards[portId],
+    portId,
+    type,
+  })
   if (!result.ok) return result
   const yards = { ...state.yards, [portId]: result.yard }
   return {
@@ -1447,12 +1461,21 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
             voyage.destination.portId,
           )
         : { player: landed.player, reputation: rest.reputation, results: [] }
+    // The harbour master takes his dues before anyone goes ashore.
+    const dues =
+      voyage.destination.kind === 'port'
+        ? Math.min(
+            Math.max(0, handed.player.gold),
+            portDues(rest.ship.type, voyage.destination.portId, handed.reputation),
+          )
+        : 0
+    const docked = { ...handed.player, gold: handed.player.gold - dues }
     // Ashore the sick are nursed back to health at once.
     const nursed = isHome ? recoverAll(rest.crew) : rest.crew
-    const rescued = isHome ? rescueBroke(handed.player, nursed, rest.ship.type) : rest
+    const rescued = isHome ? rescueBroke(docked, nursed, rest.ship.type) : rest
     // A broke captain is given food enough to sail on, as he is given hands.
     const stores =
-      isHome && handed.player.gold < RESCUE_GOLD_BELOW
+      isHome && docked.gold < RESCUE_GOLD_BELOW
         ? atLeastFood(rest.stores, rescued.crew, rest.ship.type, RESCUE_FOOD_DAYS)
         : rest.stores
     // Safe in harbour, no pirate can follow her in.
@@ -1499,6 +1522,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ...(sale.sold.length > 0 && { prizesSold: sale.sold }),
       ...(landed.paid.length > 0 && { fares: landed.paid }),
       ...(handed.results.length > 0 && { delivered: handed.results }),
+      ...(dues > 0 && { dues }),
       ...(passed.lapsed && { lapsed: passed.lapsed }),
       ...(passed.convoyIncome && { convoyIncome: passed.convoyIncome }),
       ...(passed.convoyRaids && { convoyRaids: passed.convoyRaids }),
@@ -1988,7 +2012,10 @@ export const payOffEncounter = (state: GameState): EncounterOutcome => {
     // The guard takes the smuggled goods and lets her sail on.
     return {
       ok: true,
-      state: { ...withoutEncounter(state), player: confiscate(state.player, contrabandAboard(state)) },
+      state: {
+        ...withoutEncounter(state),
+        player: confiscate(state.player, contrabandAboard(state)),
+      },
     }
   }
   // A fine paid to a warship settles the account: the navies stop hunting.
@@ -2206,8 +2233,7 @@ export const closeEncounter = (state: GameState, towed: readonly number[] = []):
 }
 
 /** Sailing speed today: her own, slowed by the prizes in tow. */
-export const sailingSpeed = (state: GameState): number =>
-  state.shipSpeed * towFactor(state.prizes)
+export const sailingSpeed = (state: GameState): number => state.shipSpeed * towFactor(state.prizes)
 
 /** How many hull points the carpenters could patch from the trophies of the battle just won. */
 export const trophyRepair = (state: GameState): number => {
@@ -2227,7 +2253,8 @@ export const repairWithTrophies = (
   state: GameState,
 ): { ok: true; state: GameState; repaired: number } | { ok: false; error: TrophyRepairError } => {
   const { encounter } = state
-  if (!encounter?.trophies || encounter.trophies.length === 0) return { ok: false, error: 'no-trophies' }
+  if (!encounter?.trophies || encounter.trophies.length === 0)
+    return { ok: false, error: 'no-trophies' }
   if (encounter.repaired) return { ok: false, error: 'done' }
   const repaired = trophyRepair(state)
   if (repaired <= 0) return { ok: false, error: 'sound' }
@@ -2263,9 +2290,7 @@ export const cutTow = (state: GameState): GameState => {
 export type PrizeSale = { prize: Prize; gold: number }
 
 /** The prize court in port buys every prize in tow; what each fetched. */
-const sellPrizes = (
-  state: GameState,
-): { state: GameState; sold: readonly PrizeSale[] } => {
+const sellPrizes = (state: GameState): { state: GameState; sold: readonly PrizeSale[] } => {
   if (!state.prizes || state.prizes.length === 0) return { state, sold: [] }
   const sold = state.prizes.map((prize) => ({ prize, gold: prizeValue(prize) }))
   const gold = sold.reduce((sum, sale) => sum + sale.gold, 0)
@@ -2305,9 +2330,11 @@ export const surrenderEncounter = (
 const gaolPort = (crown: StateId, at: GeoPoint): PortId => {
   const ports = OPEN_PORT_IDS.filter((portId) => PORT_STATE[portId] === crown)
   const candidates = ports.length > 0 ? ports : OPEN_PORT_IDS
-  return [...candidates].sort(
-    (a, b) => distanceBetween(PORT_POSITIONS[a], at) - distanceBetween(PORT_POSITIONS[b], at),
-  )[0] ?? STARTING_PORT
+  return (
+    [...candidates].sort(
+      (a, b) => distanceBetween(PORT_POSITIONS[a], at) - distanceBetween(PORT_POSITIONS[b], at),
+    )[0] ?? STARTING_PORT
+  )
 }
 
 /**

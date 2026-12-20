@@ -12,7 +12,7 @@ export const RESCUE_GOLD_BELOW = 100
 export const RESCUE_STAKE = 150
 
 /** Ducats a day per sailor. */
-export const SAILOR_WAGE = 1
+export const SAILOR_WAGE = 2
 
 /**
  * Nautical miles a day a ship short of hands drifts: too few to work the

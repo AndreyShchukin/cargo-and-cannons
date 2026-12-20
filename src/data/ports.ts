@@ -376,9 +376,16 @@ export const BIG_MARKETS: readonly PortId[] = [
   'manila',
 ]
 
+/**
+ * Every market keeps this share of the goods' reference stocks. Thinner
+ * markets keep the same resting prices but move further for each unit bought
+ * or sold, so a full hold of one good into one port eats its own margin.
+ */
+export const MARKET_SCALE = 0.6
+
 /** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
 export const marketDepth = (portId: PortId): number =>
-  BIG_MARKETS.includes(portId) ? BIG_MARKET_DEPTH : 1
+  (BIG_MARKETS.includes(portId) ? BIG_MARKET_DEPTH : 1) * MARKET_SCALE
 
 /** Target stock as a multiple of the good's reference stock, by role. */
 export const TARGET_STOCK_FACTOR = {

@@ -14,8 +14,8 @@ export const PRICE_SENSITIVITY = 0.65
 export const MIN_PRICE_FACTOR = 0.3
 export const MAX_PRICE_FACTOR = 3
 /** Share of the gap to the target stock that closes each day, drawn per good per day. */
-export const MIN_DAILY_RECOVERY = 0.075
-export const MAX_DAILY_RECOVERY = 0.15
+export const MIN_DAILY_RECOVERY = 0.04
+export const MAX_DAILY_RECOVERY = 0.08
 
 export type PortStocks = Record<GoodId, number>
 export type MarketState = Record<PortId, PortStocks>
@@ -80,7 +80,7 @@ export const createMarket = (): MarketState => {
 /** Where each stock drifts to today; towns that grew or starve move it. */
 export type TargetOf = (portId: PortId, goodId: GoodId) => number
 
-/** One day passes: every stock moves 7.5–15% of the way back to its target. */
+/** One day passes: every stock moves 4–8% of the way back to its target. */
 export const advanceMarketDay = (
   market: MarketState,
   rng: Rng,

@@ -351,5 +351,12 @@ export const CANNON_BUYBACK_SHARE = 0.5
 /** A full repair, from a wrecked hull to new, costs this share of the ship's price. */
 export const FULL_REPAIR_SHARE = 0.25
 
-/** Each day a ship costs this share of her price in upkeep: tar, rigging, anchors, harbour dues. */
-export const DAILY_UPKEEP_SHARE = 0.001
+/** Each day a ship costs this share of her price in upkeep: tar, rigging, sails, anchors. */
+export const DAILY_UPKEEP_SHARE = 0.0025
+
+/**
+ * Anchorage and tonnage dues for each call at a port: a fee for any ship
+ * plus a share of her price, so a galleon pays some ten times a hoy.
+ * A friend of the port's country pays less, an enemy more.
+ */
+export const PORT_DUES = { base: 5, priceShare: 0.003, friend: 0.5, enemy: 1.5 } as const

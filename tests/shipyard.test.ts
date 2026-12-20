@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CANNON_PRICE, SHIP_TYPE_IDS, SHIP_TYPES, SHIPYARD_TYPES } from '../src/data/ships.ts'
+import { SAILOR_WAGE } from '../src/data/crew.ts'
 import { PORT_IDS } from '../src/data/ports.ts'
 import { createRng } from '../src/engine/rng.ts'
 import {
@@ -236,7 +237,7 @@ describe('cannons, repairs and upkeep', () => {
     const broke = payUpkeep(rich(0), ship)
     expect(broke.ship.hull).toBe(SHIP_TYPES.galleon.hull - 1)
     const game = createGame(3)
-    const wages = game.crew.sailors
+    const wages = game.crew.sailors * SAILOR_WAGE
     expect(passDay(game).state.player.gold).toBe(game.player.gold - dailyUpkeep('hoy') - wages)
   })
 })
