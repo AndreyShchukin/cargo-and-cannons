@@ -22,7 +22,7 @@ import {
 import { screenFraction, viewBoxOf, type MapView } from './mapView.ts'
 import { OVERVIEW_HREF, tilesFor } from './basemap.ts'
 import { BasemapTiles } from './BasemapTiles.tsx'
-import { markScaleFor, tierOf, type MapTier } from './mapTier.ts'
+import { markScaleFor, shipScaleFor, tierOf, type MapTier } from './mapTier.ts'
 import { chartCopies, MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { WAVE_SPOTS } from './seaDecor.ts'
 import { useMapView } from './useMapView.ts'
@@ -347,7 +347,7 @@ export const SeaMap = ({
               type={ship.type}
               at={ship.at}
               heading={ship.heading}
-              scale={markScale}
+              scale={shipScaleFor(pixelsPerUnit)}
               onClick={onShipClick}
               hitRadius={currentPortId ? 0 : hitRadius}
             />
