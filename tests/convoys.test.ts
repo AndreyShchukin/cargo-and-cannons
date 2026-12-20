@@ -18,7 +18,9 @@ import {
   type Convoys,
   freshShipName,
   withPlainShipNames,
+  withStrandedShipsInPort,
 } from '../src/engine/convoys.ts'
+import { PORT_POSITIONS } from '../src/data/map.ts'
 import { createMarket } from '../src/engine/market.ts'
 import { emptyCargo } from '../src/engine/trade.ts'
 import {
@@ -187,6 +189,49 @@ describe('captains', () => {
     }
     expect(quit).toHaveLength(1)
     expect(convoys?.[0]?.captain).toBeUndefined()
+  })
+
+  it('unpaid at sea, sails on and walks off only in port, where a new one can be hired', () => {
+    let game = withConvoy()
+    for (let day = 0; day < 20 && !game.convoys?.[0]?.course; day++) game = passDay(game).state
+    expect(game.convoys?.[0]?.course).toBeDefined()
+    let convoys: Convoys | undefined = game.convoys
+    let player = { ...game.player, gold: 0 }
+    let left = false
+    for (let day = 0; day < 40 && !left; day++) {
+      const result = runConvoys(convoys, game.market, player, game.estate, game.day + day)
+      convoys = result.convoys
+      player = result.player
+      const ship = convoys?.[0]
+      if (!ship?.captain) {
+        left = true
+        expect(ship?.port).toBeDefined()
+        expect(ship?.course).toBeUndefined()
+      }
+    }
+    expect(left).toBe(true)
+    const port = convoys?.[0]?.port
+    if (!port) throw new Error('no port')
+    expect(idleConvoyIn(convoys, port)).toBeDefined()
+  })
+
+  it('a ship an old save left adrift without a captain is brought into port', () => {
+    const game = withConvoy()
+    const ship = game.convoys?.[0]
+    if (!ship) throw new Error('no convoy')
+    const { captain: _c, port: _p, ...rest } = ship
+    const adrift: Convoy = { ...rest, at: { lat: 50, lon: 0 }, sailors: 0 }
+    const [fixed] = withStrandedShipsInPort([adrift]) ?? []
+    expect(fixed?.port).toBeDefined()
+    expect(fixed?.course).toBeUndefined()
+    if (!fixed?.port) throw new Error('no port')
+    expect(fixed.at).toEqual(PORT_POSITIONS[fixed.port])
+    expect(idleConvoyIn([fixed], fixed.port)).toBeDefined()
+  })
+
+  it('leaves ships under a captain and idle ships in port alone', () => {
+    const game = withConvoy()
+    expect(withStrandedShipsInPort(game.convoys)).toBe(game.convoys)
   })
 })
 
