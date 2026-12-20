@@ -40,7 +40,7 @@ const IRON = '#1d1a17'
 const CANVAS = '#efe6d4'
 
 /** Seconds a ship sunk in the middle of the fight takes to go from sight. */
-const SINK_SECONDS = 2
+export const SINK_SECONDS = 2
 
 /** The camera this frame: our bow up, the foe in view, eased towards so it never jumps. */
 export const followCamera = (
@@ -111,21 +111,9 @@ export const drawBattle = (
   const ships = foeShips(battle)
   for (const index of afloat) drawWake(ctx, ships[index] ?? battle.them)
   drawWake(ctx, battle.us)
-  // The lead's gunners load what the battle says; her escorts are drawn with round shot's reach.
-  for (const index of afloat)
-    drawArcs(ctx, ships[index] ?? battle.them, battle.us, false, reachOf(index === 0 ? battle.theirShot : 'round'))
-  const ourTarget = (side: Broadside) => targetOf(battle, side)
-  drawArcs(ctx, battle.us, ourTarget, true, reachOf(battle.shot))
   const px = 1 / camera.scale
-  const guides = battle.end
-    ? []
-    : [
-        ...afloat.flatMap((index) =>
-          aimGuides(ships[index] ?? battle.them, battle.us, index === 0 ? battle.theirShot : 'round', false),
-        ),
-        ...aimGuides(battle.us, ourTarget, battle.shot, true),
-      ]
-  for (const guide of guides) drawAimFan(ctx, guide, px)
+  const guides = gunneryGuides(battle)
+  drawGunneryUnder(ctx, battle, guides, px)
   ships.forEach((ship, index) => {
     const out = outOf(battle, index)
     // A ship sunk before the end goes down over the same moments as the last one at the end.
@@ -144,7 +132,8 @@ export const drawBattle = (
   })
   drawShip(ctx, battle.us, looks.ours, battle.wind, battle.time)
   if (battle.grapple) drawGrapnels(ctx, battle)
-  for (const guide of guides) drawAimLine(ctx, guide, px)
+  drawGunneryOver(ctx, guides, px)
+  drawBallCourses(ctx, battle, px)
   drawBalls(ctx, battle, px)
   drawFlashes(ctx, battle)
   ctx.restore()
@@ -162,7 +151,44 @@ export const drawBattle = (
   glow.addColorStop(1, 'rgba(40, 30, 18, 0.45)')
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, width, height)
-  drawFoeMarker(ctx, battle, camera, width, height)
+  drawFoeMarkers(ctx, battle, (x, y) => toScreen(camera, width, height, x, y), width, height)
+}
+
+/** Every aim guide on the sea this moment: the foes' warnings and our own. */
+export const gunneryGuides = (battle: LiveBattle): AimGuide[] => {
+  if (battle.end) return []
+  const ships = foeShips(battle)
+  const ourTarget = (side: Broadside) => targetOf(battle, side)
+  return [
+    ...foesAfloat(battle).flatMap((index) =>
+      aimGuides(ships[index] ?? battle.them, battle.us, index === 0 ? battle.theirShot : 'round', false),
+    ),
+    ...aimGuides(battle.us, ourTarget, battle.shot, true),
+  ]
+}
+
+/** Drawn on the water under the ships: the arcs the guns cover and the fans where shot would fall. */
+export const drawGunneryUnder = (
+  ctx: CanvasRenderingContext2D,
+  battle: LiveBattle,
+  guides: readonly AimGuide[],
+  px: number,
+): void => {
+  const ships = foeShips(battle)
+  // The lead's gunners load what the battle says; her escorts are drawn with round shot's reach.
+  for (const index of foesAfloat(battle))
+    drawArcs(ctx, ships[index] ?? battle.them, battle.us, false, reachOf(index === 0 ? battle.theirShot : 'round'))
+  drawArcs(ctx, battle.us, (side: Broadside) => targetOf(battle, side), true, reachOf(battle.shot))
+  for (const guide of guides) drawAimFan(ctx, guide, px)
+}
+
+/** Drawn over the ships: the lines the guns are trained on. */
+export const drawGunneryOver = (
+  ctx: CanvasRenderingContext2D,
+  guides: readonly AimGuide[],
+  px: number,
+): void => {
+  for (const guide of guides) drawAimLine(ctx, guide, px)
 }
 
 /** Little crests drifting downwind over the patch of sea in view. */
@@ -287,7 +313,7 @@ const drawArcs = (
   }
 }
 
-type AimGuide = {
+export type AimGuide = {
   /** The middle of the side the guns fire from. */
   ox: number
   oy: number
@@ -597,7 +623,7 @@ const drawTears = (
 }
 
 /** Grapnel lines between the hulls and the smoke of muskets while the crews fight it out. */
-const drawGrapnels = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void => {
+export const drawGrapnels = (ctx: CanvasRenderingContext2D, battle: LiveBattle): void => {
   const { us } = battle
   const them = foeShip(battle, battle.grapple?.with ?? 0)
   ctx.strokeStyle = 'rgba(40, 26, 12, 0.85)'
@@ -656,16 +682,15 @@ const drawSinking = (ctx: CanvasRenderingContext2D, ship: Vessel, fade: number):
  * streak behind shows where it comes from and a faint dotted course, with a
  * tick where it will drop, shows where it goes; gilt for ours, brick for theirs.
  */
-const drawBalls = (ctx: CanvasRenderingContext2D, battle: LiveBattle, px: number): void => {
+/** Where each ball in flight will drop: a faint dotted course and a tick. */
+export const drawBallCourses = (ctx: CanvasRenderingContext2D, battle: LiveBattle, px: number): void => {
   for (const ball of battle.balls) {
     if (ball.wait > 0) continue
     const speed = Math.hypot(ball.vx, ball.vy) || 1
     const ux = ball.vx / speed
     const uy = ball.vy / speed
     const ink = ball.by === 'us' ? GILT : BRICK
-    const flown = Math.max(0, ball.range - ball.left)
 
-    // Where she will drop.
     const lx = ball.x + ux * ball.left
     const ly = ball.y + uy * ball.left
     ctx.setLineDash([1.5 * px, 4 * px])
@@ -685,6 +710,17 @@ const drawBalls = (ctx: CanvasRenderingContext2D, battle: LiveBattle, px: number
     ctx.strokeStyle = `rgba(${ink}, 0.7)`
     ctx.lineWidth = 1.2 * px
     ctx.stroke()
+  }
+}
+
+const drawBalls = (ctx: CanvasRenderingContext2D, battle: LiveBattle, px: number): void => {
+  for (const ball of battle.balls) {
+    if (ball.wait > 0) continue
+    const speed = Math.hypot(ball.vx, ball.vy) || 1
+    const ux = ball.vx / speed
+    const uy = ball.vy / speed
+    const ink = ball.by === 'us' ? GILT : BRICK
+    const flown = Math.max(0, ball.range - ball.left)
 
     // The streak behind.
     const tail = Math.min(flown, 28)
@@ -928,16 +964,16 @@ const drawGrapeSpray = (
 }
 
 /** When the foe is off the screen, a mark at the edge shows where she lies. */
-const drawFoeMarker = (
+export const drawFoeMarkers = (
   ctx: CanvasRenderingContext2D,
   battle: LiveBattle,
-  camera: Camera,
+  project: (x: number, y: number) => { x: number; y: number },
   width: number,
   height: number,
 ): void => {
   for (const index of foesAfloat(battle)) {
     const ship = foeShip(battle, index)
-    drawMarkerAt(ctx, toScreen(camera, width, height, ship.x, ship.y), width, height)
+    drawMarkerAt(ctx, project(ship.x, ship.y), width, height)
   }
 }
 

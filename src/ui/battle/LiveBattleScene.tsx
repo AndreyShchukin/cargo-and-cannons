@@ -30,12 +30,38 @@ import { formatAmount } from '../format.ts'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { drawBattle, followCamera, type Camera } from './drawBattle.ts'
+import type { Battle3D } from './sea3d/battle3d.ts'
 
 type LiveBattleSceneProps = {
   setup: LiveSetup
   /** What the card says as the battle opens: why it came to this. */
   opening: string
   onFinish: (outcome: LiveOutcome) => void
+  /** Which way to show the sea before the player picks: the preview page opens in 3D. */
+  view?: SeaView
+}
+
+/** The sea drawn flat, as on the chart, or in 3D with the ships standing up off the water. */
+export type SeaView = '2d' | '3d'
+
+/** The player's pick of how the battle is drawn, kept between battles. */
+const VIEW_KEY = 'cargo-and-cannons.battle-view'
+
+const savedView = (): SeaView | undefined => {
+  try {
+    const value = window.localStorage.getItem(VIEW_KEY)
+    return value === '3d' || value === '2d' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const saveView = (view: SeaView): void => {
+  try {
+    window.localStorage.setItem(VIEW_KEY, view)
+  } catch {
+    // Private windows may refuse; the pick then lasts this battle only.
+  }
 }
 
 /** Physics runs in steady steps whatever the screen's frame rate. */
@@ -216,8 +242,14 @@ const KEYS_SHOT: Record<string, ShotKind> = { '1': 'round', '2': 'chain', '3': '
  * steered with the helm buttons or the arrow keys, broadsides fired off
  * either beam. Our bow always points up the screen, so port is on the left.
  */
-export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleSceneProps) => {
+export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }: LiveBattleSceneProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const glRef = useRef<HTMLCanvasElement>(null)
+  const overlayRef = useRef<HTMLCanvasElement>(null)
+  const [view, setView] = useState<SeaView>(() => savedView() ?? initialView ?? '2d')
+  /** The 3D view once its code has loaded and WebGL started; undefined draws the flat sea. */
+  const sea3dRef = useRef<Battle3D | undefined>(undefined)
+  const [sea3dReady, setSea3dReady] = useState(false)
   const [first] = useState(() => startLive(setup))
   const battleRef = useRef<LiveBattle>(first)
   const cameraRef = useRef<Camera | undefined>(undefined)
@@ -290,7 +322,22 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
         }
       }
       battleRef.current = battle
-      if (canvas) {
+      const sea3d = sea3dRef.current
+      const fade =
+        endedAt === undefined ? 1 : Math.max(0, 1 - (battle.time - endedAt) / FINALE_SECONDS)
+      if (sea3d && glRef.current) {
+        const { clientWidth: width, clientHeight: height } = glRef.current
+        cameraRef.current = followCamera(battle, cameraRef.current, width, height)
+        sea3d.render({
+          battle,
+          camera: cameraRef.current,
+          width,
+          height,
+          ratio: Math.min(1.75, window.devicePixelRatio || 1),
+          looks,
+          fade,
+        })
+      } else if (canvas) {
         const ctx = canvas.getContext('2d')
         const { clientWidth: width, clientHeight: height } = canvas
         const ratio = Math.min(2, window.devicePixelRatio || 1)
@@ -299,8 +346,6 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
         if (ctx) {
           ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
           cameraRef.current = followCamera(battle, cameraRef.current, width, height)
-          const fade =
-            endedAt === undefined ? 1 : Math.max(0, 1 - (battle.time - endedAt) / FINALE_SECONDS)
           drawBattle(ctx, battle, cameraRef.current, width, height, looks, fade)
         }
       }
@@ -323,6 +368,39 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
     return () => cancelAnimationFrame(frame)
     // The loop reads everything else through refs; it starts once.
   }, [foeKind])
+
+  // The 3D view's code loads only when it is picked, and falls back to the flat sea without WebGL.
+  useEffect(() => {
+    if (view !== '3d') return
+    let cancelled = false
+    let made: Battle3D | undefined
+    import('./sea3d/battle3d.ts')
+      .then(({ createBattle3D }) => {
+        const gl = glRef.current
+        const overlay = overlayRef.current
+        if (cancelled || !gl || !overlay) return
+        made = createBattle3D(gl, overlay)
+        sea3dRef.current = made
+        setSea3dReady(true)
+      })
+      .catch(() => {
+        if (!cancelled) setView('2d')
+      })
+    return () => {
+      cancelled = true
+      sea3dRef.current = undefined
+      setSea3dReady(false)
+      made?.dispose()
+    }
+  }, [view])
+
+  const toggleView = useCallback(() => {
+    setView((now) => {
+      const next = now === '3d' ? '2d' : '3d'
+      saveView(next)
+      return next
+    })
+  }, [])
 
   const changeSails = useCallback((by: number) => {
     sailsRef.current = Math.max(0, Math.min(SAIL_LEVELS.length - 1, sailsRef.current + by))
@@ -401,7 +479,24 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
       aria-modal="true"
       aria-label={`Бій з ${foeName}`}
     >
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      <canvas
+        ref={canvasRef}
+        className={`absolute inset-0 h-full w-full ${sea3dReady ? 'invisible' : ''}`}
+      />
+      {view === '3d' && (
+        <>
+          <canvas
+            ref={glRef}
+            className={`absolute inset-0 h-full w-full ${sea3dReady ? '' : 'invisible'}`}
+          />
+          <canvas
+            ref={overlayRef}
+            className={`pointer-events-none absolute inset-0 h-full w-full ${sea3dReady ? '' : 'invisible'}`}
+          />
+          {/* A soft vignette, like the edge of an old chart. */}
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(40,30,18,0.4))]" />
+        </>
+      )}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <ShipPanel
@@ -425,6 +520,15 @@ export const LiveBattleScene = ({ setup, opening, onFinish }: LiveBattleScenePro
             aria-label={paused ? 'Продовжити бій' : 'Пауза'}
           >
             {paused ? <PlayIcon /> : <PauseIcon />}
+          </button>
+          <button
+            type="button"
+            onClick={toggleView}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-amber-900/50 bg-[#f4e9cc]/90 font-sans text-xs font-bold text-stone-800 shadow"
+            aria-label={view === '3d' ? 'Пласка карта бою' : 'Бій у 3D'}
+            title={view === '3d' ? 'Пласка карта бою' : 'Бій у 3D'}
+          >
+            {view === '3d' ? '2D' : '3D'}
           </button>
         </div>
         <div className="flex flex-col items-end gap-1">
