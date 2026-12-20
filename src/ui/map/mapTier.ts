@@ -21,3 +21,14 @@ const MAX_MARK_SCALE = 3
  */
 export const markScaleFor = (pixelsPerUnit: number): number =>
   Math.min(MAX_MARK_SCALE, Math.max(1, NEAR_FROM / pixelsPerUnit))
+
+/** The least screen pixels per map unit the player's ship is drawn at, before her own scale. */
+const SHIP_MIN_PIXELS = 1.3
+
+/**
+ * How much bigger the player's ship (or her badge in port) is drawn than up close. Close in
+ * she is no bigger than a port; further out she keeps one size on screen,
+ * so she is still easy to find on the whole world.
+ */
+export const shipScaleFor = (pixelsPerUnit: number): number =>
+  Math.max(1, SHIP_MIN_PIXELS / pixelsPerUnit)
