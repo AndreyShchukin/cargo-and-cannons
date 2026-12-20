@@ -22,6 +22,10 @@ import type { MapPoint } from './projection.ts'
 /** Pixels the pointer must travel before a press counts as a drag, not a click. */
 const DRAG_THRESHOLD = { mouse: 4, touch: 10 }
 const WHEEL_STEP = 1.0015
+/** Quiet time after the last wheel step before the chart is redrawn at its new scale. */
+const WHEEL_SETTLE_MS = 180
+/** How far a wheel turn may magnify the painted chart before it must be redrawn. */
+const WHEEL_MAX_STRETCH = 3
 const BUTTON_STEP = 1.5
 
 type Pixel = { x: number; y: number }
@@ -49,6 +53,9 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
   const justDragged = useRef(false)
   const focusRef = useRef(focus)
   const pinch = useRef<{ view: MapView; start: [Pixel, Pixel] } | undefined>(undefined)
+  /** Set while wheel steps keep coming: the chart is stretched, not redrawn, until they stop. */
+  const wheeling = useRef(false)
+  const wheelTimer = useRef(0)
   const [boxWidth, setBoxWidth] = useState(1)
 
   // A gesture only moves the shared layer. React owns the raster, labels and hit targets
@@ -59,9 +66,10 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     if (!layer) return
     const next = latest.current
     const current = painted.current
-    const moving = presses.current.size > 0 && moved.current
+    const moving = (presses.current.size > 0 && moved.current) || wheeling.current
     layer.toggleAttribute('data-moving', moving)
-    if (moving && canReuseSheet(current, next)) {
+    // A wheel turn is short and redrawn as soon as it rests, so it may stretch the picture further.
+    if (moving && canReuseSheet(current, next, wheeling.current ? WHEEL_MAX_STRETCH : undefined)) {
       layer.style.transform = sheetTransform(current, next)
       return
     }
@@ -129,13 +137,24 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
       event.preventDefault()
       const { left, top, width, height } = viewport.getBoundingClientRect()
       if (!width || !height) return
+      // A wheel turn sends many small steps. Treat them as one gesture and draw the
+      // chart afresh once, when the wheel rests, instead of at every step.
+      wheeling.current = true
+      window.clearTimeout(wheelTimer.current)
+      wheelTimer.current = window.setTimeout(() => {
+        wheeling.current = false
+        change((v) => v)
+      }, WHEEL_SETTLE_MS)
       change((v) => zoomAt(v, WHEEL_STEP ** -event.deltaY, {
         x: v.x + ((event.clientX - left) / width) * v.width,
         y: v.y + ((event.clientY - top) / height) * v.height,
       }))
     }
     viewport.addEventListener('wheel', onWheel, { passive: false })
-    return () => viewport.removeEventListener('wheel', onWheel)
+    return () => {
+      viewport.removeEventListener('wheel', onWheel)
+      window.clearTimeout(wheelTimer.current)
+    }
   }, [viewportRef, change])
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {

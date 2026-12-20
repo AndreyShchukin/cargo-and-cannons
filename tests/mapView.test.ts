@@ -174,12 +174,12 @@ describe('painted map window', () => {
     }
   })
 
-  it('discards the margin immediately on zoom or rotation', () => {
+  it('draws a fresh margin around the new view on zoom or rotation', () => {
     const moved = moveCamera(initial, panBy(start, 20, -10), 390)
     for (const view of [zoomAt(moved.view, 1.5, { x: 1800, y: 800 }), fitView(moved.view, 2)]) {
       const next = moveCamera(moved, view, 390)
-      expect(next.sheet).toBe(view)
-      expect(sheetStyle(next)).toMatchObject({ width: '100%', aspectRatio: view.width / view.height })
+      expect(next).toEqual(bufferedCamera(view, 390))
+      expect(next.view).toBe(view)
     }
   })
 })
