@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { errandReport, type ErrandReport } from './errandReport.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
+import { addSpoiled, hasSpoiled, type Spoiled } from '../engine/spoilage.ts'
 import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
 import { WAREHOUSE_LEVELS, WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type {
@@ -583,9 +584,18 @@ const driftNotice = (state: GameState): Notice => {
 }
 
 /** Days and workshop output since the ship last left a port or changed course. */
-type Passage = { days: number; made: ProductionReport }
+type Passage = { days: number; made: ProductionReport; spoiled: Spoiled }
 
-const NO_PASSAGE: Passage = { days: 0, made: {} }
+const NO_PASSAGE: Passage = { days: 0, made: {}, spoiled: {} }
+
+/** "зерно 12 од., риба 5 од." — what went bad in the hold. */
+const listSpoiled = (spoiled: Spoiled): string =>
+  (Object.entries(spoiled) as [GoodId, number][])
+    .map(([goodId, units]) => `${GOODS[goodId].name.toLowerCase()} ${formatAmount(units)} од.`)
+    .join(', ')
+
+const describeSpoiled = (spoiled: Spoiled | undefined): string =>
+  hasSpoiled(spoiled) ? ` У дорозі зіпсувалося: ${listSpoiled(spoiled)}.` : ''
 
 /** The world's clock never starts a day afresh: setting sail mid-day counts the hours gone. */
 const NO_RESET = 'world'
@@ -1228,6 +1238,7 @@ export const useGame = (initial: GameState) => {
       lapsed?: ErrandResult[]
       prizesSold?: readonly PrizeSale[]
       dues?: number
+      spoiled?: Spoiled
     } = {},
   ) => {
     const production = describeProduction(made)
@@ -1243,7 +1254,7 @@ export const useGame = (initial: GameState) => {
     } else {
       setNotice({
         tone: errands.lapsed ? 'loss' : 'info',
-        text: `${reached} ${formatDays(days)} у морі.${errands.dues ? ` Портовий збір: ${formatDucats(errands.dues)}.` : ''}${describePrizeSales(errands.prizesSold)}${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
+        text: `${reached} ${formatDays(days)} у морі.${errands.dues ? ` Портовий збір: ${formatDucats(errands.dues)}.` : ''}${describeSpoiled(errands.spoiled)}${describePrizeSales(errands.prizesSold)}${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
           production ? ` Поки ти плавав: ${production}.` : ''
         }${loanReminder(state)}`,
       })
@@ -1281,10 +1292,14 @@ export const useGame = (initial: GameState) => {
       convoysDismissed,
       prizesSold,
       dues,
+      spoiled,
     } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
     if (convoyRaids) setNotice(raidNotice(state, convoyRaids))
+    // The first rot in the hold is worth a word: the captain may still make for a nearer port.
+    if (spoiled && !arrived && !hasSpoiled(passage.current.spoiled))
+      setNotice({ tone: 'loss', text: `Вантаж у трюмі почав псуватися: ${listSpoiled(spoiled)}.` })
     const found = salvaged?.[0]
     if (event && !isLuckyEvent(event)) setSeaEvent(event)
     const lucky: SeaEvent | undefined = found ? { kind: 'wreck', spoils: found } : event
@@ -1306,7 +1321,11 @@ export const useGame = (initial: GameState) => {
       })
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current
-    passage.current = { days: sofar.days + 1, made: addReports(sofar.made, made) }
+    passage.current = {
+      days: sofar.days + 1,
+      made: addReports(sofar.made, made),
+      spoiled: spoiled ? addSpoiled(sofar.spoiled, spoiled) : sofar.spoiled,
+    }
     setGame(
       state,
       DAY_COSTS,
@@ -1315,6 +1334,7 @@ export const useGame = (initial: GameState) => {
     if (!arrived) return
     reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
       ...(dues && { dues }),
+      ...(hasSpoiled(passage.current.spoiled) && { spoiled: passage.current.spoiled }),
       ...(delivered && { delivered }),
       ...(lapsed && { lapsed }),
       ...(prizesSold && { prizesSold }),
@@ -1408,14 +1428,23 @@ export const useGame = (initial: GameState) => {
     if (!outcome.ok) return
     const total = addReports(passage.current.made, outcome.made)
     const days = passage.current.days + outcome.state.day - game.day
+    const spoiled = outcome.spoiled
+      ? addSpoiled(passage.current.spoiled, outcome.spoiled)
+      : passage.current.spoiled
     setGame(outcome.state, DAY_COSTS, dayParts(outcome))
     const found = outcome.salvaged?.[0]
-    if (found) setLuckyEvent((last) => ({ event: { kind: 'wreck', spoils: found }, seq: (last?.seq ?? 0) + 1 }))
+    if (found)
+      setLuckyEvent((last) => ({
+        event: { kind: 'wreck', spoils: found },
+        seq: (last?.seq ?? 0) + 1,
+      }))
     if (outcome.state.encounter) {
-      passage.current = { days, made: total }
+      passage.current = { days, made: total, spoiled }
       return
     }
     reportArrival(destination, total, days, outcome.state, outcome.seized, outcome.fares, {
+      ...(outcome.dues && { dues: outcome.dues }),
+      ...(hasSpoiled(spoiled) && { spoiled }),
       ...(outcome.delivered && { delivered: outcome.delivered }),
       ...(outcome.lapsed && { lapsed: outcome.lapsed }),
       ...(outcome.prizesSold && { prizesSold: outcome.prizesSold }),
@@ -1448,7 +1477,11 @@ export const useGame = (initial: GameState) => {
         const seized = contrabandAboard(game)
           .map((goodId) => GOODS[goodId].name.toLowerCase())
           .join(', ')
-        applyEncounter(payOffEncounter(game), `Варта забрала контрабанду: ${seized}.`, 'Конфіскація')
+        applyEncounter(
+          payOffEncounter(game),
+          `Варта забрала контрабанду: ${seized}.`,
+          'Конфіскація',
+        )
         return
       }
       const due = tributeFor(game)
@@ -1556,7 +1589,10 @@ export const useGame = (initial: GameState) => {
       skip,
       cutTow: () => {
         setGame(cutTow(game))
-        setNotice({ tone: 'info', text: 'Буксир кинуто: трофеї лишилися дрейфувати, ми йдемо своїм ходом.' })
+        setNotice({
+          tone: 'info',
+          text: 'Буксир кинуто: трофеї лишилися дрейфувати, ми йдемо своїм ходом.',
+        })
       },
       isPortShown,
       openPort,

@@ -2,6 +2,8 @@ import { GOODS } from '../data/goods.ts'
 import { PORTS, type PortId } from '../data/ports.ts'
 import {
   SHORTAGE_NAMES,
+  eventEffect,
+  isGlut,
   TOWN_CLASS_NAMES,
   supplyLevel,
   supplyRatio,
@@ -59,9 +61,9 @@ export const ShortageNote = ({ game, portId }: TownProps) => {
   const shortage = game.towns?.[portId]?.shortage
   if (!shortage || game.day >= shortage.until) return null
   return (
-    <p className={`text-xs ${LOSS_TEXT}`}>
-      {capitalize(SHORTAGE_NAMES[shortage.cause])}: бракує {GOODS[shortage.good].name.toLowerCase()}{' '}
-      ще {formatDays(shortage.until - game.day)}
+    <p className={`text-xs ${isGlut(shortage) ? '' : LOSS_TEXT}`}>
+      {capitalize(SHORTAGE_NAMES[shortage.cause])}:{' '}
+      {eventEffect(shortage, GOODS[shortage.good].name)} ще {formatDays(shortage.until - game.day)}
     </p>
   )
 }

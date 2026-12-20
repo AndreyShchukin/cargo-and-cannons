@@ -34,10 +34,22 @@ export const SHORTAGE_DAYS = 20
 /** While a shortage lasts, the good's stock drifts towards only this share of its target. */
 export const SHORTAGE_FACTOR = 0.3
 
-/** One of the goods a town eats has stopped coming in: a bad harvest, a war, a blockade. */
-export type Shortage = { good: GoodId; until: number; cause: ShortageCause }
+/** Chance per town per day that a glut starts: about one every four months. */
+export const GLUT_CHANCE = 1 / 120
+/** While a glut lasts, the good's stock drifts towards this many times its target. */
+export const GLUT_FACTOR = 2.5
 
-export type ShortageCause = 'harvest' | 'war' | 'blockade'
+/**
+ * Something that moves one good's market for a few weeks. A shortage: one of
+ * the goods a town eats has stopped coming in (a bad harvest, a war, a
+ * blockade). A glut (`kind: 'glut'`): a bumper harvest, a convoy come in or a
+ * fair floods the market with one good the town makes, and it sells cheap.
+ */
+export type Shortage = { good: GoodId; until: number; cause: ShortageCause; kind?: 'glut' }
+
+export type ShortageCause = 'harvest' | 'war' | 'blockade' | 'bumper' | 'convoy' | 'fair'
+
+export const isGlut = (event: Shortage): boolean => event.kind === 'glut'
 
 export type Town = {
   size: number
@@ -78,7 +90,7 @@ export const marketTarget = (
   const target = townTarget(portId, goodId, town?.size)
   const shortage = town?.shortage
   if (shortage && shortage.good === goodId && day < shortage.until) {
-    return Math.round(target * SHORTAGE_FACTOR)
+    return Math.round(target * (isGlut(shortage) ? GLUT_FACTOR : SHORTAGE_FACTOR))
   }
   return target
 }
@@ -116,16 +128,39 @@ export const sizeChange = (size: number, supply: number): number => {
 const clampSize = (size: number): number => Math.min(MAX_TOWN_SIZE, Math.max(MIN_TOWN_SIZE, size))
 
 const CAUSES: readonly ShortageCause[] = ['harvest', 'war', 'blockade']
+const GLUT_CAUSES: readonly ShortageCause[] = ['bumper', 'convoy', 'fair']
 
-/** Whether a shortage starts in this town on this day; the same day always rolls the same. */
+/** Days a glut lasts: a fair or a fleet's cargo takes three weeks to a month to sell off. */
+export const GLUT_DAYS = 25
+
+/**
+ * Whether a shortage or a glut starts in this town on this day; the same day
+ * always rolls the same.
+ */
 export const shortageOn = (portId: PortId, day: number): Shortage | undefined => {
   const random = createRng(day * 3301 + PORT_IDS.indexOf(portId) * 65_537 + 23)
-  if (random() >= SHORTAGE_CHANCE) return undefined
+  const roll = random()
+  if (roll >= SHORTAGE_CHANCE) return glutOn(portId, day, roll - SHORTAGE_CHANCE, random)
   const eats = PORTS[portId].consumes
   const good = eats[Math.floor(random() * eats.length)] ?? eats[0]
   const cause = CAUSES[Math.floor(random() * CAUSES.length)] ?? 'harvest'
   if (!good) return undefined
   return { good, until: day + SHORTAGE_DAYS, cause }
+}
+
+/** A glut of one good the town makes, if the day's roll falls in its chance. */
+const glutOn = (
+  portId: PortId,
+  day: number,
+  roll: number,
+  random: () => number,
+): Shortage | undefined => {
+  if (roll >= GLUT_CHANCE) return undefined
+  const makes = PORTS[portId].produces
+  const good = makes[Math.floor(random() * makes.length)] ?? makes[0]
+  const cause = GLUT_CAUSES[Math.floor(random() * GLUT_CAUSES.length)] ?? 'fair'
+  if (!good) return undefined
+  return { good, until: day + GLUT_DAYS, cause, kind: 'glut' }
 }
 
 /** Towns whose size crossed into another class today, for the day's news. */
@@ -173,7 +208,14 @@ export const SHORTAGE_NAMES = {
   harvest: 'неврожай',
   war: 'війна',
   blockade: 'блокада',
+  bumper: 'щедрий урожай',
+  convoy: 'прийшов великий конвой',
+  fair: 'ярмарок',
 } as const satisfies Record<ShortageCause, string>
+
+/** What the event does to the good, for a line of news: "дефіцит: зерно" or "надлишок: вино". */
+export const eventEffect = (event: Shortage, goodName: string): string =>
+  `${isGlut(event) ? 'надлишок' : 'дефіцит'}: ${goodName.toLowerCase()}`
 
 /** Whether the town has been growing or shrinking: size against its supply right now. */
 export type TownTrend = 'up' | 'down' | 'steady'

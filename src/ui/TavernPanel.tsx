@@ -1,5 +1,5 @@
 import { TavernConvoyCaptain, type ConvoyActions } from './ConvoyPanel.tsx'
-import { SHORTAGE_NAMES, shortagesNow } from '../engine/towns.ts'
+import { SHORTAGE_NAMES, eventEffect, shortagesNow } from '../engine/towns.ts'
 import { useState, type ReactNode } from 'react'
 import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
 import { GOODS } from '../data/goods.ts'
@@ -221,13 +221,13 @@ export const TavernBar = ({ game, portId, onHear }: BarProps) => (
   </>
 )
 
-/** Free talk at the bar: where a shortage is on, so goods fetch a high price there. */
+/** Free talk at the bar: where a shortage or a glut is on, so a good fetches a high or low price there. */
 const TownGossip = ({ game }: { game: GameState }) => {
   const now = shortagesNow(game.towns, game.day)
   if (now.length === 0)
     return (
       <p className="font-serif text-stone-600 italic">
-        Сьогодні ніхто не чув, щоб у якомусь місті чогось бракувало.
+        Сьогодні ніхто не чув, щоб у якомусь місті чогось бракувало чи було задосить.
       </p>
     )
   return (
@@ -236,8 +236,9 @@ const TownGossip = ({ game }: { game: GameState }) => {
       <ul className="mt-0.5 list-disc pl-5">
         {now.map(({ portId, shortage }) => (
           <li key={portId}>
-            {PORTS[portId].name}: {SHORTAGE_NAMES[shortage.cause]}, бракує{' '}
-            {GOODS[shortage.good].name.toLowerCase()} ще {formatDays(shortage.until - game.day)}
+            {PORTS[portId].name}: {SHORTAGE_NAMES[shortage.cause]},{' '}
+            {eventEffect(shortage, GOODS[shortage.good].name)} ще{' '}
+            {formatDays(shortage.until - game.day)}
           </li>
         ))}
       </ul>
@@ -314,7 +315,8 @@ const OpeningPassage = ({ voyage, heard }: PassageProps) => {
       </p>
       {Number.isFinite(food) && (
         <p className={food < days ? LOSS_TEXT : ''}>
-          Провіанту на {formatDays(food)}{food < days && ' · не вистачить'}
+          Провіанту на {formatDays(food)}
+          {food < days && ' · не вистачить'}
         </p>
       )}
       <p className={spareHands < 0 ? LOSS_TEXT : ''}>
@@ -331,7 +333,9 @@ const OpeningPassage = ({ voyage, heard }: PassageProps) => {
                 <GoodIcon goodId={tip.goodId} className="h-6 w-6" />
                 {GOODS[tip.goodId].name} × {formatAmount(tip.quantity)}
               </p>
-              <p>Купівля {formatAmount(tip.cost)} → продаж {formatDucats(tip.revenue)}</p>
+              <p>
+                Купівля {formatAmount(tip.cost)} → продаж {formatDucats(tip.revenue)}
+              </p>
               <p className={`font-bold ${GAIN_TEXT}`}>
                 Прогноз після витрат · {formatSignedDucats(tip.net)}
               </p>
