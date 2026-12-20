@@ -62,6 +62,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   },
   /** Version 28 put the Indian Ocean's merchants, Malabar corsairs, the armada of Goa and the India carracks to sea. */
   27: (old) => withNewShips(old),
+  /** Version 29 opened the Far East (Malacca to Nagasaki, Manila, Acapulco), its silk and porcelain. */
+  28: (old) => withNewPortsAndGoods(old, { deepened: true }),
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */

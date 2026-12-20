@@ -32,6 +32,13 @@ export const PORT_IDS = [
   'goa',
   'cochin',
   'colombo',
+  'malacca',
+  'bantam',
+  'ambon',
+  'macao',
+  'nagasaki',
+  'manila',
+  'acapulco',
 ] as const
 
 export type PortId = (typeof PORT_IDS)[number]
@@ -54,7 +61,7 @@ export const PORTS = {
     name: 'Лісабон',
     region: 'europe',
     produces: ['wine'],
-    consumes: ['spices', 'sugar', 'fish', 'ivory', 'fineSpices'],
+    consumes: ['spices', 'sugar', 'fish', 'ivory', 'fineSpices', 'porcelain'],
   },
   antwerp: {
     id: 'antwerp',
@@ -101,7 +108,7 @@ export const PORTS = {
     name: 'Амстердам',
     region: 'europe',
     produces: ['fish', 'cloth'],
-    consumes: ['grain', 'salt', 'wood', 'tobacco', 'indigo', 'fineSpices'],
+    consumes: ['grain', 'salt', 'wood', 'tobacco', 'indigo', 'fineSpices', 'porcelain'],
   },
   london: {
     id: 'london',
@@ -116,14 +123,14 @@ export const PORTS = {
     name: 'Севілья',
     region: 'europe',
     produces: ['salt', 'wine'],
-    consumes: ['cloth', 'wood', 'fish', 'cocoa', 'silver'],
+    consumes: ['cloth', 'wood', 'fish', 'cocoa', 'silver', 'silk'],
   },
   venice: {
     id: 'venice',
     name: 'Венеція',
     region: 'europe',
     produces: ['salt', 'cloth'],
-    consumes: ['grain', 'furs', 'fish', 'cochineal', 'indigo', 'coffee', 'fineSpices'],
+    consumes: ['grain', 'furs', 'fish', 'cochineal', 'indigo', 'coffee', 'fineSpices', 'silk'],
   },
   marseille: {
     id: 'marseille',
@@ -154,7 +161,7 @@ export const PORTS = {
     name: 'Стамбул',
     region: 'europe',
     produces: ['furs'],
-    consumes: ['grain', 'wood', 'sugar', 'tobacco', 'coffee'],
+    consumes: ['grain', 'wood', 'sugar', 'tobacco', 'coffee', 'porcelain'],
   },
   // Terceira in the Azores: where the treasure fleets and the India carracks
   // took on water and bread on the way home.
@@ -252,7 +259,7 @@ export const PORTS = {
     id: 'hormuz',
     name: 'Ормуз',
     region: 'indian',
-    produces: ['salt'],
+    produces: ['salt', 'silk'],
     consumes: ['spices', 'cloth', 'silver'],
   },
   // The Mughals' great port: Gujarat's calico and indigo for silver from everywhere.
@@ -287,6 +294,62 @@ export const PORTS = {
     produces: ['fineSpices'],
     consumes: ['calico', 'grain'],
   },
+  // The Portuguese key to the Straits: Sumatra's pepper for Gujarat's cloth.
+  malacca: {
+    id: 'malacca',
+    name: 'Малакка',
+    region: 'farEast',
+    produces: ['spices'],
+    consumes: ['calico', 'silver'],
+  },
+  // Banten on Java: a sultan's free pepper market, where the Dutch first came in 1596.
+  bantam: {
+    id: 'bantam',
+    name: 'Бантам',
+    region: 'farEast',
+    produces: ['spices'],
+    consumes: ['calico', 'silver', 'porcelain'],
+  },
+  // The Portuguese fort on Ambon, by the clove and nutmeg islands.
+  ambon: {
+    id: 'ambon',
+    name: 'Амбон',
+    region: 'farEast',
+    produces: ['fineSpices'],
+    consumes: ['calico', 'grain'],
+  },
+  // Leased from the Ming: China's silk and porcelain, paid for only in silver.
+  macao: {
+    id: 'macao',
+    name: 'Макао',
+    region: 'farEast',
+    produces: ['silk', 'porcelain'],
+    consumes: ['silver', 'spices', 'fineSpices'],
+  },
+  // Where the Black Ship from Macao traded Chinese silk for Japanese silver.
+  nagasaki: {
+    id: 'nagasaki',
+    name: 'Нагасакі',
+    region: 'farEast',
+    produces: ['silver'],
+    consumes: ['silk', 'porcelain'],
+  },
+  // Spain's Asian port: the Chinese junks' silk and porcelain for Mexican silver.
+  manila: {
+    id: 'manila',
+    name: 'Маніла',
+    region: 'farEast',
+    produces: ['silk', 'porcelain'],
+    consumes: ['silver'],
+  },
+  // New Spain's Pacific port, the Manila galleon's landfall.
+  acapulco: {
+    id: 'acapulco',
+    name: 'Акапулько',
+    region: 'newWorld',
+    produces: ['silver', 'cocoa'],
+    consumes: ['silk', 'porcelain'],
+  },
 } as const satisfies Record<PortId, Port>
 
 /**
@@ -308,6 +371,9 @@ export const BIG_MARKETS: readonly PortId[] = [
   // Goa and Surat were the Indian Ocean's great marts: a carrack unloaded there whole.
   'goa',
   'surat',
+  // Macao and Manila, where whole junk fleets and galleons loaded silk.
+  'macao',
+  'manila',
 ]
 
 /** How many times the usual stocks a port's market holds; prices follow stock ÷ depth. */
@@ -409,6 +475,13 @@ export const PORT_FROM = {
   goa: 'з Гоа',
   cochin: 'з Кочина',
   colombo: 'з Коломбо',
+  malacca: 'з Малакки',
+  bantam: 'з Бантама',
+  ambon: 'з Амбона',
+  macao: 'з Макао',
+  nagasaki: 'з Нагасакі',
+  manila: 'з Маніли',
+  acapulco: 'з Акапулько',
 } as const satisfies Record<PortId, string>
 
 /** «до Генуї»: where travellers are bound. */

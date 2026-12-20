@@ -25,8 +25,8 @@ export const SMUGGLER_CUT = 0.2
 /** Standing with Spain lost for each smuggled deal. */
 export const SMUGGLING_STANDING_LOSS = 1
 
-/** Regions where the crown's colonies are closed to foreigners: America and Portuguese India. */
-const CLOSED_REGIONS: readonly RegionId[] = ['newWorld', 'indian']
+/** Regions where the crown's colonies are closed to foreigners: America, Portuguese India and the Far East forts. */
+const CLOSED_REGIONS: readonly RegionId[] = ['newWorld', 'indian', 'farEast']
 
 /** A colonial port where the crown's trade laws hold. */
 export const isColonialPort = (portId: PortId): boolean =>

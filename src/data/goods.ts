@@ -21,6 +21,8 @@ export const GOOD_IDS = [
   'indigo',
   'coffee',
   'fineSpices',
+  'silk',
+  'porcelain',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -62,6 +64,12 @@ const EUROPE = ['europe'] as const
 
 /** The goods of the Indian Ocean, from the Red Sea to Ceylon. */
 const INDIAN = ['indian'] as const
+
+/** The goods of the Far East, from Malacca to Japan. */
+const FAR_EAST = ['farEast'] as const
+
+/** Pepper grows on Malabar and on Sumatra and Java alike. */
+const INDIES = ['indian', 'farEast'] as const
 
 /** The colonial goods of Spanish and Portuguese America. */
 const NEW_WORLD = ['newWorld'] as const
@@ -120,7 +128,7 @@ export const GOODS = {
     referenceStock: 240,
     markets: EUROPE,
     home: 'europe',
-    grownIn: INDIAN,
+    grownIn: INDIES,
   },
   salt: {
     id: 'salt',
@@ -200,6 +208,8 @@ export const GOODS = {
     referenceStock: 240,
     markets: NEW_WORLD,
     home: 'newWorld',
+    // Japan's mines at Iwami fed China as much silver as Mexico did.
+    grownIn: FAR_EAST,
   },
   // Dried insects from Oaxaca giving the finest crimson: worth its weight in silver to dyers.
   cochineal: {
@@ -260,5 +270,26 @@ export const GOODS = {
     referenceStock: 140,
     markets: INDIAN,
     home: 'indian',
+    grownIn: FAR_EAST,
+  },
+  // Raw and woven silk of China, brought to Macao and Manila by the junks.
+  silk: {
+    id: 'silk',
+    name: 'Шовк',
+    kind: 'raw',
+    basePrice: 110,
+    referenceStock: 180,
+    markets: FAR_EAST,
+    home: 'farEast',
+  },
+  // Blue-and-white Ming ware, packed in tea and straw by the thousand.
+  porcelain: {
+    id: 'porcelain',
+    name: 'Порцеляна',
+    kind: 'raw',
+    basePrice: 70,
+    referenceStock: 260,
+    markets: FAR_EAST,
+    home: 'farEast',
   },
 } as const satisfies Record<GoodId, Good>

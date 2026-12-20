@@ -780,4 +780,12 @@ export const PORT_STATE = {
   goa: 'spain',
   cochin: 'spain',
   colombo: 'spain',
+  malacca: 'spain',
+  bantam: 'banten',
+  ambon: 'spain',
+  // A Portuguese city on Ming land: the senate paid the mandarins ground rent.
+  macao: 'spain',
+  nagasaki: 'japan',
+  manila: 'spain',
+  acapulco: 'spain',
 } as const satisfies Record<PortId, StateId>

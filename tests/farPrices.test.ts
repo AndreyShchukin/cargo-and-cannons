@@ -34,7 +34,7 @@ describe('home region of a good', () => {
 
   it('changes nothing for European goods in European ports', () => {
     const goods = GOOD_IDS.filter((goodId) => GOODS[goodId].home === 'europe')
-    expect(goods).toHaveLength(GOOD_IDS.length - 9)
+    expect(goods).toHaveLength(GOOD_IDS.length - 11)
     for (const portId of PORT_IDS.filter((port) => PORTS[port].region === 'europe'))
       for (const goodId of goods) {
         expect(pricingAt(portId, goodId).markup).toBe(1)

@@ -663,7 +663,7 @@ export const WORLD_STATES = {
   johor: {
     id: 'johor',
     name: 'Джохор',
-    labelAt: at(2.8, 103.4),
+    labelAt: at(1.7, 104.3),
     territories: [
       outline(
         [7.0, 101.8],
@@ -681,7 +681,7 @@ export const WORLD_STATES = {
   banten: {
     id: 'banten',
     name: 'Бантам',
-    labelAt: at(-5.0, 105.0),
+    labelAt: at(-6.7, 105.1),
     territories: [
       outline(
         [-3.5, 103.0],

@@ -2,6 +2,7 @@ import { PORT_POSITIONS } from '../data/map.ts'
 import { OPEN_PORT_IDS, PORT_IDS, type PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
+import { PORT_MILES } from '../data/portMiles.ts'
 import { findSeaPath } from './navigation.ts'
 import { changeStanding, type Reputation } from './reputation.ts'
 import { createRng } from './rng.ts'
@@ -56,16 +57,20 @@ export const standingFor = (passage: Pick<Passage, 'count'>, daysLate = 0): numb
 export type PassageError = 'no-such-offer' | 'already-aboard' | 'not-enough-hold-space'
 
 /**
- * Sea miles found so far between ports. Ports never move and a passage is as
- * long either way, so each pair is searched once: the search is slow.
+ * Sea miles found so far between ports missing from the measured table.
+ * Ports never move and a passage is as long either way, so each pair is
+ * searched once: the search is slow.
  */
 const milesBetween = new Map<string, number | undefined>()
 
 /** Miles by sea between two ports, or undefined when no water joins them. */
 export const seaMiles = (from: PortId, to: PortId): number | undefined => {
-  const key = [from, to].sort().join('>')
+  const [a = from, b = to] = [from, to].sort()
+  const key = `${a}>${b}`
+  const measured = PORT_MILES[key]
+  if (measured !== undefined) return measured
   if (!milesBetween.has(key))
-    milesBetween.set(key, findSeaPath(PORT_POSITIONS[from], PORT_POSITIONS[to])?.distance)
+    milesBetween.set(key, findSeaPath(PORT_POSITIONS[a], PORT_POSITIONS[b])?.distance)
   return milesBetween.get(key)
 }
 

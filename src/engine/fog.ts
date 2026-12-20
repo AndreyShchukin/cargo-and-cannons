@@ -1,5 +1,5 @@
 import type { GeoPoint } from '../data/map.ts'
-import { distanceBetween } from './travel.ts'
+import { distanceBetween, onChart, wrapLongitude } from './travel.ts'
 
 /**
  * The fog of the map: a coarse grid over the map area, one bit per cell,
@@ -119,7 +119,7 @@ export const revealAlong = (
       const t = s / steps
       markAround(
         bytes,
-        { lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t },
+        onChart({ lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + wrapLongitude(b.lon - a.lon) * t }),
         radius,
       )
     }
