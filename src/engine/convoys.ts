@@ -1,3 +1,4 @@
+import { portDues } from './dues.ts'
 import {
   CONVOY_ADVANCE_DAYS,
   CONVOY_CAPTAIN_NAMES,
@@ -441,7 +442,10 @@ const unitsAbove = (
   const stock = market[portId][goodId]
   const pricing = pricingAt(portId, goodId)
   let units = 0
-  while (units < available && unitPrice(goodId, stock + units + 1, pricing) * (1 - TRADE_SPREAD) >= floor) {
+  while (
+    units < available &&
+    unitPrice(goodId, stock + units + 1, pricing) * (1 - TRADE_SPREAD) >= floor
+  ) {
     units++
   }
   return units
@@ -774,7 +778,9 @@ const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day
   const stop = route.stops[convoy.next % route.stops.length]
   if (!stop) return same
   const call = (docked: Convoy): Day => {
-    const mended = mendInPort(docked, world.player, day)
+    // Her captain pays the port's dues as any ship does, at the neutral rate.
+    const dues = Math.min(Math.max(0, world.player.gold), portDues(docked.ship.type, stop.port, {}))
+    const mended = mendInPort(docked, { ...world.player, gold: world.player.gold - dues }, day)
     const done = tradeAt(mended.convoy, stop, world.market, mended.player, world.estate, day)
     const next = (convoy.next + 1) % route.stops.length
     const { entry, ...rest } = done

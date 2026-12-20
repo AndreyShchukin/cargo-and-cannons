@@ -8,6 +8,7 @@ import {
   SHIP_NAME_IDEAS,
 } from '../src/data/captain.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
+import { MARKET_SCALE } from '../src/data/ports.ts'
 import { isExplored } from '../src/engine/fog.ts'
 import {
   createGame,
@@ -213,7 +214,7 @@ describe('saves from before the new ports', () => {
     storage.setItem(SAVE_KEY, JSON.stringify(old))
     const loaded = loadGame(storage)
     expect(loaded?.market.london.furs).toBe(game.market.london.furs)
-    expect(loaded?.market.gdansk.grain).toBe(123)
+    expect(loaded?.market.gdansk.grain).toBeCloseTo(123 * MARKET_SCALE)
     expect(loaded?.yards.amsterdam).toBeDefined()
     expect(loaded?.player.cargo.salt).toEqual({ quantity: 0, averageCost: 0 })
     expect(loaded?.seenMarkets.lisbon?.stocks.fish).toBeGreaterThan(0)

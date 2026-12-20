@@ -3,7 +3,7 @@ import { NPCS } from '../data/fleet.ts'
 import { SKILLS } from '../data/skills.ts'
 import { WORKSHOPS } from '../data/workshops.ts'
 import { GOOD_IDS } from '../data/goods.ts'
-import { PORT_IDS, marketDepth, type PortId } from '../data/ports.ts'
+import { MARKET_SCALE, PORT_IDS, marketDepth, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
 import { rationCapacity, type Stores } from '../engine/supplies.ts'
@@ -66,6 +66,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   28: (old) => withNewPortsAndGoods(old, { deepened: true }),
   /** Version 30 put the Far East's junks, the Black Ship, the Manila galleons, wokou, Moro raiders and Manila's squadron to sea. */
   29: (old) => withNewShips(old),
+  /** Version 31 thinned every market: stocks shrink to match, so prices stay put. */
+  30: (old) => withThinnerMarkets(old),
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */
@@ -76,9 +78,12 @@ const withNewShips = (old: Table): Table => {
   return { ...old, fleet: [...fleet, ...fresh] }
 }
 
-/** A port's stocks scaled by `times` its market depth, leaving anything odd alone. */
+/**
+ * A port's stocks scaled by `times` its great-market depth (the market scale
+ * left out: version 31 applies that on its own), leaving anything odd alone.
+ */
 const scaleStocks = (port: string, stocks: unknown, times: (depth: number) => number): Table => {
-  const factor = times(isPortId(port) ? marketDepth(port) : 1)
+  const factor = times(isPortId(port) ? marketDepth(port) / MARKET_SCALE : 1)
   return Object.fromEntries(
     Object.entries(tableOf(stocks)).map(([good, stock]) => [
       good,
@@ -103,6 +108,40 @@ const withDeeperMarkets = (old: Table): Table => {
       Object.entries(seen).map(([port, sighting]) => [
         port,
         { ...tableOf(sighting), stocks: deepen(port, tableOf(sighting).stocks) },
+      ]),
+    ),
+  }
+}
+
+/** Stocks as they were before version 31 thinned every market. */
+const unthin = (stocks: Table): Table =>
+  Object.fromEntries(
+    Object.entries(stocks).map(([good, stock]) => [
+      good,
+      typeof stock === 'number' ? stock / MARKET_SCALE : stock,
+    ]),
+  )
+
+/** Every stock times the market scale, in the markets and in what the captain saw of them. */
+const withThinnerMarkets = (old: Table): Table => {
+  const thin = (stocks: unknown): Table =>
+    Object.fromEntries(
+      Object.entries(tableOf(stocks)).map(([good, stock]) => [
+        good,
+        typeof stock === 'number' ? stock * MARKET_SCALE : stock,
+      ]),
+    )
+  const market = tableOf(old.market)
+  const seen = tableOf(old.seenMarkets)
+  return {
+    ...old,
+    market: Object.fromEntries(
+      Object.entries(market).map(([port, stocks]) => [port, thin(stocks)]),
+    ),
+    seenMarkets: Object.fromEntries(
+      Object.entries(seen).map(([port, sighting]) => [
+        port,
+        { ...tableOf(sighting), stocks: thin(tableOf(sighting).stocks) },
       ]),
     ),
   }
@@ -146,7 +185,8 @@ const withNewPortsAndGoods = (old: Table, { deepened = false } = {}): Table => {
   const freshMarket = Object.fromEntries(
     Object.entries(tableOf(fresh.market)).map(([port, stocks]) => [
       port,
-      deepened ? tableOf(stocks) : shallow(port, stocks),
+      // A fresh world is already thinned; older saves are thinned again at version 31.
+      unthin(deepened ? tableOf(stocks) : shallow(port, stocks)),
     ]),
   )
   const freshCargo = tableOf(tableOf(fresh.player).cargo)
@@ -203,19 +243,31 @@ const isLocation = (location: unknown): boolean =>
     : location.kind === 'sea' && isPoint(location.at))
 
 const isCourse = (course: unknown): boolean =>
-  isRecord(course) && Number.isFinite(course.sailed) &&
-  isRecord(course.path) && Number.isFinite(course.path.distance) &&
-  Array.isArray(course.path.points) && course.path.points.length > 0 && course.path.points.every(isPoint)
+  isRecord(course) &&
+  Number.isFinite(course.sailed) &&
+  isRecord(course.path) &&
+  Number.isFinite(course.path.distance) &&
+  Array.isArray(course.path.points) &&
+  course.path.points.length > 0 &&
+  course.path.points.every(isPoint)
 
 const isShip = (ship: unknown): boolean =>
-  isRecord(ship) && isShipType(ship.type) && Number.isFinite(ship.hull) && Number.isInteger(ship.cannons)
+  isRecord(ship) &&
+  isShipType(ship.type) &&
+  Number.isFinite(ship.hull) &&
+  Number.isInteger(ship.cannons)
 
 const isLot = (lot: unknown): boolean =>
-  isRecord(lot) && typeof lot.quantity === 'number' && Number.isInteger(lot.quantity) &&
-  lot.quantity >= 0 && Number.isFinite(lot.averageCost) &&
+  isRecord(lot) &&
+  typeof lot.quantity === 'number' &&
+  Number.isInteger(lot.quantity) &&
+  lot.quantity >= 0 &&
+  Number.isFinite(lot.averageCost) &&
   (lot.smuggled === undefined ||
-    (typeof lot.smuggled === 'number' && Number.isInteger(lot.smuggled) &&
-      lot.smuggled >= 0 && lot.smuggled <= lot.quantity))
+    (typeof lot.smuggled === 'number' &&
+      Number.isInteger(lot.smuggled) &&
+      lot.smuggled >= 0 &&
+      lot.smuggled <= lot.quantity))
 
 const isCargo = (cargo: unknown): boolean =>
   isRecord(cargo) && GOOD_IDS.every((good) => isLot(cargo[good]))
@@ -224,13 +276,17 @@ const isStocks = (stocks: unknown): boolean =>
   isRecord(stocks) && GOOD_IDS.every((good) => Number.isFinite(stocks[good]))
 
 const isBank = (bank: unknown): boolean =>
-  isRecord(bank) && Number.isFinite(bank.deposit) &&
+  isRecord(bank) &&
+  Number.isFinite(bank.deposit) &&
   (bank.depositPort === undefined || known(BANKS, bank.depositPort)) &&
-  (bank.depositShares === undefined || (isRecord(bank.depositShares) &&
-    Object.entries(bank.depositShares).every(([port, share]) =>
-      known(BANKS, port) && typeof share === 'number' && Number.isFinite(share) && share > 0))) &&
-  (bank.loan === undefined || (isRecord(bank.loan) && Number.isFinite(bank.loan.owed) &&
-    Number.isInteger(bank.loan.dueDay)))
+  (bank.depositShares === undefined ||
+    (isRecord(bank.depositShares) &&
+      Object.entries(bank.depositShares).every(
+        ([port, share]) =>
+          known(BANKS, port) && typeof share === 'number' && Number.isFinite(share) && share > 0,
+      ))) &&
+  (bank.loan === undefined ||
+    (isRecord(bank.loan) && Number.isFinite(bank.loan.owed) && Number.isInteger(bank.loan.dueDay)))
 
 /** Check the structures used by the log book, map and first day after loading. */
 const looksLikeGame = (state: Table): state is GameState => {
@@ -238,34 +294,77 @@ const looksLikeGame = (state: Table): state is GameState => {
   if (!isRecord(market) || !isRecord(yards)) return false
   for (const id of PORT_IDS) {
     const yard = yards[id]
-    if (!isStocks(market[id]) || !isRecord(yard) || !Number.isFinite(yard.restockDay) ||
-      !Array.isArray(yard.stock) || !yard.stock.every(isShipType)) return false
+    if (
+      !isStocks(market[id]) ||
+      !isRecord(yard) ||
+      !Number.isFinite(yard.restockDay) ||
+      !Array.isArray(yard.stock) ||
+      !yard.stock.every(isShipType)
+    )
+      return false
   }
   return (
-    Number.isInteger(state.day) && Number.isFinite(state.rngState) &&
-    isRecord(captain) && typeof captain.name === 'string' && typeof captain.shipName === 'string' &&
-    isShip(state.ship) && Number.isFinite(state.shipSpeed) && isLocation(state.location) &&
-    (voyage === undefined || (isRecord(voyage) && isLocation(voyage.destination) && isCourse(voyage.course))) &&
-    isRecord(state.crew) && Number.isInteger(state.crew.sailors) &&
-    isRecord(state.stores) && Number.isFinite(state.stores.provisions) &&
-    isRecord(career) && Number.isFinite(career.xp) && Array.isArray(career.skills) &&
+    Number.isInteger(state.day) &&
+    Number.isFinite(state.rngState) &&
+    isRecord(captain) &&
+    typeof captain.name === 'string' &&
+    typeof captain.shipName === 'string' &&
+    isShip(state.ship) &&
+    Number.isFinite(state.shipSpeed) &&
+    isLocation(state.location) &&
+    (voyage === undefined ||
+      (isRecord(voyage) && isLocation(voyage.destination) && isCourse(voyage.course))) &&
+    isRecord(state.crew) &&
+    Number.isInteger(state.crew.sailors) &&
+    isRecord(state.stores) &&
+    Number.isFinite(state.stores.provisions) &&
+    isRecord(career) &&
+    Number.isFinite(career.xp) &&
+    Array.isArray(career.skills) &&
     career.skills.every((skill) => known(SKILLS, skill)) &&
-    isBank(state.bank) && isRecord(state.reputation) &&
-    isRecord(player) && Number.isFinite(player.gold) && Number.isFinite(player.holdCapacity) &&
-    isCargo(player.cargo) && isRecord(estate) && Array.isArray(estate.workshops) &&
-    estate.workshops.every((id) => known(WORKSHOPS, id)) && isRecord(estate.warehouses) &&
+    isBank(state.bank) &&
+    isRecord(state.reputation) &&
+    isRecord(player) &&
+    Number.isFinite(player.gold) &&
+    Number.isFinite(player.holdCapacity) &&
+    isCargo(player.cargo) &&
+    isRecord(estate) &&
+    Array.isArray(estate.workshops) &&
+    estate.workshops.every((id) => known(WORKSHOPS, id)) &&
+    isRecord(estate.warehouses) &&
     Object.entries(estate.warehouses).every(([id, cargo]) => isPortId(id) && isCargo(cargo)) &&
-    isRecord(state.seenMarkets) && Object.entries(state.seenMarkets).every(([id, sighting]) =>
-      isPortId(id) && isRecord(sighting) && Number.isInteger(sighting.day) && isStocks(sighting.stocks)) &&
-    typeof state.explored === 'string' && atob(state.explored).length > 0 &&
-    Array.isArray(state.seaBattles) && Array.isArray(state.wrecks) &&
-    Array.isArray(state.fleet) && state.fleet.every((npc) =>
-      isRecord(npc) && known(NPCS, npc.id) && isPoint(npc.at) &&
-      (npc.course === undefined || isCourse(npc.course))) &&
-    (convoys === undefined || (Array.isArray(convoys) && convoys.every((convoy) =>
-      isRecord(convoy) && isShip(convoy.ship) && typeof convoy.name === 'string' &&
-      isPoint(convoy.at) && isRecord(convoy.cargo) && Object.values(convoy.cargo).every(isLot) &&
-      (convoy.course === undefined || isCourse(convoy.course)))))
+    isRecord(state.seenMarkets) &&
+    Object.entries(state.seenMarkets).every(
+      ([id, sighting]) =>
+        isPortId(id) &&
+        isRecord(sighting) &&
+        Number.isInteger(sighting.day) &&
+        isStocks(sighting.stocks),
+    ) &&
+    typeof state.explored === 'string' &&
+    atob(state.explored).length > 0 &&
+    Array.isArray(state.seaBattles) &&
+    Array.isArray(state.wrecks) &&
+    Array.isArray(state.fleet) &&
+    state.fleet.every(
+      (npc) =>
+        isRecord(npc) &&
+        known(NPCS, npc.id) &&
+        isPoint(npc.at) &&
+        (npc.course === undefined || isCourse(npc.course)),
+    ) &&
+    (convoys === undefined ||
+      (Array.isArray(convoys) &&
+        convoys.every(
+          (convoy) =>
+            isRecord(convoy) &&
+            isShip(convoy.ship) &&
+            typeof convoy.name === 'string' &&
+            isPoint(convoy.at) &&
+            isRecord(convoy.cargo) &&
+            Object.values(convoy.cargo).every(isLot) &&
+            (convoy.course === undefined || isCourse(convoy.course)),
+        )))
   )
 }
 

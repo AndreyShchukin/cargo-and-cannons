@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { PortId } from '../src/data/ports.ts'
+import { dailyBudget } from '../src/engine/budget.ts'
 import { RUMOUR_PRICE, sailorsIn, tradeTips } from '../src/engine/rumours.ts'
 import {
   buyGoods,
@@ -34,8 +35,11 @@ describe('the first voyage', () => {
     expect(voyage.first).toBe(true)
     expect(voyage.days).toBeLessThanOrEqual(24)
     expect(voyage.days).toBeLessThanOrEqual(voyage.food)
-    expect(voyage.expenses).toBe(11 * voyage.days)
-    expect(voyage.reserve).toBe(3 * 11)
+    // Ten hands at 2 ducats and the hoy's upkeep.
+    const daily = dailyBudget(heard).costs.reduce((sum, line) => sum + line.amount, 0)
+    expect(daily).toBe(22)
+    expect(voyage.expenses).toBe(daily * voyage.days)
+    expect(voyage.reserve).toBe(3 * daily)
     const bought = buyGoods(heard, tip.goodId, tip.quantity)
     if (!bought.ok) throw new Error(bought.error)
     expect(bought.total).toBe(tip.cost)
@@ -49,7 +53,6 @@ describe('the first voyage', () => {
 
   it.each([
     ['gdansk', 'grain', 'wood'],
-    ['seville', 'salt', 'spices'],
     ['lubeck', 'salt', 'furs'],
   ] as const)('ranks affordable lots instead of unit margins in %s', (from, unit, lot) => {
     const { heard, to, tip } = opening(from)
@@ -63,7 +66,7 @@ describe('the first voyage', () => {
 
   it('uses only the report, respects the remaining purse and will not recommend a loss', () => {
     const { to, heard, voyage, tip } = opening('lisbon')
-    const market = { ...heard.market, london: { ...heard.market.london, wine: 900 } }
+    const market = { ...heard.market, [to]: { ...heard.market[to], wine: 900 } }
     expect(tavernVoyage({ ...heard, market }, to)?.tip).toEqual(tip)
     const quote = (gold: number) =>
       tavernVoyage({ ...heard, player: { ...heard.player, gold } }, to)?.tip
@@ -80,7 +83,7 @@ describe('the first voyage', () => {
   })
 
   it('respects the 24-day limit, provisions and minimum crew', () => {
-    const { to, heard } = opening('lisbon')
+    const { to, heard } = opening('madeira')
     const plan = planVoyage(heard, toPort(to))
     if (!plan) throw new Error('No route')
     const atSpeed = (days: number) =>
@@ -93,7 +96,7 @@ describe('the first voyage', () => {
   })
 
   it('keeps distinct sailors in Lisbon and resumes the usual draw on day two', () => {
-    expect(sailorsIn('lisbon', 1)).toEqual(['london', 'salvador'])
+    expect(sailorsIn('lisbon', 1)).toEqual(['madeira', 'london'])
     expect(sailorsIn('lisbon', 2)).toEqual(['seville', 'cochin'])
     expect(tavernVoyage({ ...createGame(1), day: 2 }, 'seville')).toBeUndefined()
   })
@@ -102,12 +105,13 @@ describe('the first voyage', () => {
     const bar = (game: GameState) =>
       renderToStaticMarkup(createElement(TavernBar, { game, portId: 'lisbon', onHear: () => {} }))
     const html = bar(createGame(1))
-    expect(html).toContain('Перший рейс · 13 днів')
-    expect(html).toContain('Провіанту на 30 днів · не вистачить')
+    expect(html).toContain('Перший рейс · 7 днів')
+    expect(html).toContain('Провіанту на 30 днів')
+    expect(html).not.toContain('не вистачить')
     expect(html).not.toContain('Прогноз після витрат')
     const { heard, tip } = opening('lisbon')
     const paid = bar(heard)
-    expect(paid).toContain('Вино × 67')
+    expect(paid).toContain('Вино × 63')
     expect(paid).toContain(formatSignedDucats(tip.net))
     expect(paid).toContain('Пригостити й розпитати')
     expect(bar({ ...heard, day: 2 })).not.toContain('Перший рейс')

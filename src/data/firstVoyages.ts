@@ -6,7 +6,7 @@ import type { PortId } from './ports.ts'
  * doesn't run a sea-path search to every port. Checked by sim/firstVoyage.sim.ts.
  */
 export const FIRST_VOYAGES: Partial<Record<PortId, PortId>> = {
-  lisbon: 'london',
+  lisbon: 'madeira',
   antwerp: 'bergen',
   genoa: 'marseille',
   gdansk: 'lubeck',

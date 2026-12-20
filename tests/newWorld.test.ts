@@ -9,7 +9,7 @@ import {
   SMUGGLING_STANDING_LOSS,
   isColonialPort,
 } from '../src/data/licences.ts'
-import { PORTS, PORT_IDS, tradedGoods, type PortId } from '../src/data/ports.ts'
+import { MARKET_SCALE, PORTS, PORT_IDS, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { PORT_STATE } from '../src/data/states.ts'
 import { withdrawalFee } from '../src/engine/bank.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
@@ -202,7 +202,8 @@ describe('saves from before the New World', () => {
     storage.setItem(SAVE_KEY, JSON.stringify(old))
     const loaded = loadGame(storage)
     expect(loaded?.version).toBe(GAME_STATE_VERSION)
-    expect(loaded?.market.genoa.wine).toBe(777)
+    // Kept, then thinned with every market at version 31.
+    expect(loaded?.market.genoa.wine).toBeCloseTo(777 * MARKET_SCALE)
     expect(loaded?.market.veracruz.silver).toBe(game.market.veracruz.silver)
     expect(loaded?.market.amsterdam.tobacco).toBe(game.market.amsterdam.tobacco)
     expect(loaded?.player.cargo.cocoa.quantity).toBe(0)

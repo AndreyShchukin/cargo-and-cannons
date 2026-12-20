@@ -290,7 +290,9 @@ const dayParts = (day: {
   convoyIncome?: number | undefined
   salvaged?: readonly Spoils[] | undefined
   prizesSold?: readonly PrizeSale[] | undefined
+  dues?: number | undefined
 }): Part[] => [
+  ...(day.dues ? [['Портовий збір', -day.dues] as const] : []),
   ...(day.prizesSold
     ? [['Трофеї: продаж', day.prizesSold.reduce((sum, { gold }) => sum + gold, 0)] as const]
     : []),
@@ -1225,6 +1227,7 @@ export const useGame = (initial: GameState) => {
       delivered?: ErrandResult[]
       lapsed?: ErrandResult[]
       prizesSold?: readonly PrizeSale[]
+      dues?: number
     } = {},
   ) => {
     const production = describeProduction(made)
@@ -1240,7 +1243,7 @@ export const useGame = (initial: GameState) => {
     } else {
       setNotice({
         tone: errands.lapsed ? 'loss' : 'info',
-        text: `${reached} ${formatDays(days)} у морі.${describePrizeSales(errands.prizesSold)}${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
+        text: `${reached} ${formatDays(days)} у морі.${errands.dues ? ` Портовий збір: ${formatDucats(errands.dues)}.` : ''}${describePrizeSales(errands.prizesSold)}${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
           production ? ` Поки ти плавав: ${production}.` : ''
         }${loanReminder(state)}`,
       })
@@ -1277,6 +1280,7 @@ export const useGame = (initial: GameState) => {
       convoysSold,
       convoysDismissed,
       prizesSold,
+      dues,
     } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
@@ -1306,10 +1310,11 @@ export const useGame = (initial: GameState) => {
     setGame(
       state,
       DAY_COSTS,
-      dayParts({ seized, fares, delivered, lapsed, convoyIncome, salvaged, prizesSold }),
+      dayParts({ seized, fares, delivered, lapsed, convoyIncome, salvaged, prizesSold, dues }),
     )
     if (!arrived) return
     reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
+      ...(dues && { dues }),
       ...(delivered && { delivered }),
       ...(lapsed && { lapsed }),
       ...(prizesSold && { prizesSold }),

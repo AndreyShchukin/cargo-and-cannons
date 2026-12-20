@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SHIP_TYPES } from '../src/data/ships.ts'
+import { SAILOR_WAGE } from '../src/data/crew.ts'
 import {
   barrelCapacity,
   barrelPrice,
@@ -186,7 +187,7 @@ describe('medicine and the sick', () => {
     const crew = layUp({ sailors: 10 }, 3, 2)
     expect(crew).toEqual({ sailors: 7, sick: { count: 3, days: 2 } })
     expect(mouthsOf(crew)).toBe(10)
-    expect(dailyWages(crew)).toBe(10)
+    expect(dailyWages(crew)).toBe(10 * SAILOR_WAGE)
     expect(recoverDay(crew)).toEqual({ sailors: 7, sick: { count: 3, days: 1 } })
     expect(recoverDay(recoverDay(crew))).toEqual({ sailors: 10 })
   })
