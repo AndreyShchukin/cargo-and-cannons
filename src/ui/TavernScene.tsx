@@ -4,9 +4,7 @@ import { Ribbon } from './PortScene.tsx'
 import { useSceneArt } from './sceneArt.ts'
 import { SceneLoader } from './SceneLoader.tsx'
 import { useRevealed } from './useRevealed.ts'
-import { MIN_RIBBON_SCALE, ribbonZoomFor } from './useStageScale.ts'
-import { SceneBox } from './ScenePanorama.tsx'
-import { useSceneScale } from './useSceneScale.ts'
+import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
 import { CORNER_SPOTS, TAVERN_HEIGHT, TAVERN_WIDTH, type CornerId } from './tavernLooks.ts'
 
 /** Later corners lie over earlier ones, as on the Claude Design boards. */
@@ -18,21 +16,13 @@ type TavernSceneProps = {
   onPick: (corner: CornerId) => void
   /** The corner under the pointer or keyboard focus, for the hint under the picture. */
   onPoint: (corner: CornerId | undefined) => void
-  /** Fill the height given and pan sideways through the hall (phones held upright). */
-  isPanorama?: boolean
 }
 
 /** The tavern hall as one painted view: the player walks up to a corner by clicking it. */
-export const TavernScene = ({
-  portId,
-  labels,
-  onPick,
-  onPoint,
-  isPanorama = false,
-}: TavernSceneProps) => {
+export const TavernScene = ({ portId, labels, onPick, onPoint }: TavernSceneProps) => {
   const art = useSceneArt('tavern', portId)
   const isShown = useRevealed(art)
-  const { frame, scale } = useSceneScale(TAVERN_WIDTH, TAVERN_HEIGHT, isPanorama)
+  const { frame, scale } = useStageScale(TAVERN_WIDTH)
   const ribbonZoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
   const stageStyle: CSSProperties = {
     width: TAVERN_WIDTH,
@@ -40,15 +30,10 @@ export const TavernScene = ({
     transform: `scale(${scale})`,
   }
   return (
-    <SceneBox
-      frame={frame}
-      width={TAVERN_WIDTH}
-      height={TAVERN_HEIGHT}
-      scale={scale}
-      isPanorama={isPanorama}
-      className="bg-[#1a0e06]"
-      focusX={0.32}
-      overlay={<SceneLoader kind="tavern" isGone={isShown} />}
+    <div
+      ref={frame}
+      className="relative w-full overflow-hidden bg-[#1a0e06]"
+      style={{ aspectRatio: `${TAVERN_WIDTH} / ${TAVERN_HEIGHT}` }}
     >
       <div
         role="group"
@@ -97,6 +82,7 @@ export const TavernScene = ({
           )
         })}
       </div>
-    </SceneBox>
+      <SceneLoader kind="tavern" isGone={isShown} />
+    </div>
   )
 }

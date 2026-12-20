@@ -1,9 +1,7 @@
 import { useRef, type CSSProperties } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { QuayPeople } from './QuayPeople.tsx'
-import { MIN_RIBBON_SCALE, ribbonZoomFor } from './useStageScale.ts'
-import { SceneBox } from './ScenePanorama.tsx'
-import { useSceneScale } from './useSceneScale.ts'
+import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
 import { artPortOf } from './sceneStandIns.ts'
 import { useSceneArt } from './sceneArt.ts'
 import { SceneLoader } from './SceneLoader.tsx'
@@ -27,8 +25,6 @@ type PortSceneProps = {
   portId: PortId
   places: Places
   onPick: (place: PlaceId) => void
-  /** Fill the height given and pan sideways along the quay (phones held upright). */
-  isPanorama?: boolean
 }
 
 /** The class each place's building carries inside the drawn picture (see index.css). */
@@ -59,10 +55,10 @@ const ribbonsKey = (places: Places): string =>
   }).join('|')
 
 /** The harbour as one painted view: the player chooses where to go by clicking a building. */
-export const PortScene = ({ portId, places, onPick, isPanorama = false }: PortSceneProps) => {
+export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
   const art = useSceneArt('port', portId)
   const isShown = useRevealed(art)
-  const { frame, scale } = useSceneScale(SCENE_WIDTH, SCENE_HEIGHT, isPanorama)
+  const { frame, scale } = useStageScale(SCENE_WIDTH)
   const hasRibbons = scale >= MIN_RIBBON_SCALE
   const ribbonZoom = ribbonZoomFor(scale)
   const stage = useRef<HTMLDivElement>(null)
@@ -78,15 +74,10 @@ export const PortScene = ({ portId, places, onPick, isPanorama = false }: PortSc
   }
 
   return (
-    <SceneBox
-      frame={frame}
-      width={SCENE_WIDTH}
-      height={SCENE_HEIGHT}
-      scale={scale}
-      isPanorama={isPanorama}
-      className="bg-[#e8dcbc]"
-      focusX={harbourFocus(portId)}
-      overlay={<SceneLoader kind="port" isGone={isShown} />}
+    <div
+      ref={frame}
+      className="relative w-full overflow-hidden bg-[#e8dcbc]"
+      style={{ aspectRatio: `${SCENE_WIDTH} / ${SCENE_HEIGHT}` }}
     >
       <div
         ref={stage}
@@ -121,15 +112,9 @@ export const PortScene = ({ portId, places, onPick, isPanorama = false }: PortSc
           />
         ))}
       </div>
-    </SceneBox>
+      <SceneLoader kind="port" isGone={isShown} />
+    </div>
   )
-}
-
-/** A panorama opens between the tavern and the market, the two places most visited. */
-const harbourFocus = (portId: PortId): number => {
-  const spots = SCENE_SPOTS[artPortOf(portId)]
-  const middle = (spot: SceneSpot) => spot.x + spot.w / 2
-  return (middle(spots.tavern) + middle(spots.market)) / 2 / SCENE_WIDTH
 }
 
 type SpotProps = {

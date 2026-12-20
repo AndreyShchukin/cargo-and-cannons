@@ -26,7 +26,6 @@ import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
 import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
 import { PortScene, type PlaceId, type Places } from './PortScene.tsx'
-import { usePhoneUpright } from './useSceneScale.ts'
 import { PortVignette } from './PortVignette.tsx'
 import { GoodCard, StoreIcon, type TradeVia } from './GoodCard.tsx'
 import { TownNeeds } from './TownNeeds.tsx'
@@ -367,21 +366,7 @@ type QuayProps = {
 }
 
 /** The harbour scene; on narrow screens the same places also come as a plain list below it. */
-const Quay = (props: QuayProps) => (usePhoneUpright() ? <QuayPanorama {...props} /> : <QuayView {...props} />)
-
-/** A phone held upright: the quay fills the screen and the captain pans along it to a building. */
-const QuayPanorama = ({ portId, places, onPick }: QuayProps) => (
-  <>
-    <div className="min-h-72 flex-1 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
-      <PortScene portId={portId} places={places} onPick={onPick} isPanorama />
-    </div>
-    <p className="text-center text-sm text-stone-600 italic">
-      Гортай набережну й торкнися будівлі.
-    </p>
-  </>
-)
-
-const QuayView = ({ portId, places, onPick }: QuayProps) => (
+const Quay = ({ portId, places, onPick }: QuayProps) => (
   <>
     {/* On a phone held sideways the picture is kept short enough to be seen whole. */}
     <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
