@@ -34,6 +34,7 @@ import {
 } from '../../engine/liveBattle.ts'
 import type { LiveOutcome } from '../../state/game.ts'
 import { playBoom } from '../../audio/guns.ts'
+import { playClang, playFall, playPistol, playRoar, playVolley } from '../../audio/melee.ts'
 import { formatAmount } from '../format.ts'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -265,6 +266,48 @@ const playBooms = (before: LiveBattle, after: LiveBattle): void => {
   })
 }
 
+/** Blades ringing each second, at most, while the crews fight hand to hand. */
+const CLANGS_PER_SECOND = 4
+
+/**
+ * The fight on deck heard: the roar as the boarders cross, steel ringing all
+ * the while, volleys and the captain's pistol, men falling, and a cheer for
+ * the deck carried.
+ */
+const playDeckSounds = (before: LiveBattle, after: LiveBattle, dt: number): void => {
+  const was = before.grapple
+  const now = after.grapple
+  if (!was && now) {
+    playRoar(1)
+    playClang(0.8)
+    return
+  }
+  if (was && !now) {
+    const carried = after.lastBoarding?.carried === true
+    if (carried) playRoar(after.end === 'beaten' ? 0.6 : 1, true)
+    return
+  }
+  if (!was || !now) return
+  // The more men at the front, the busier the steel.
+  const busy = Math.min(1, (now.ourMen + foeMen(after, now.with)) / 40)
+  if (Math.random() < dt * CLANGS_PER_SECOND * (0.4 + 0.6 * busy)) playClang(0.4 + Math.random() * 0.6)
+  if (now.clashes > was.clashes && now.last) {
+    const { last } = now
+    if (last.ours === 'volley') playVolley(Math.round(now.ourMen / 3), 1)
+    if (last.theirs === 'volley') playVolley(Math.round(foeMen(after, now.with) / 3), 0.75)
+    if (last.ours === 'press' || last.theirs === 'press') playRoar(0.7)
+    const falls = Math.min(4, last.lost + last.killed)
+    for (let i = 0; i < falls; i++) playFall(0.6 + Math.random() * 0.4, 0.15 + i * 0.12 + Math.random() * 0.1)
+  }
+  if (now.shot && now.shot.at !== was.shot?.at) {
+    playPistol()
+    if (now.shot.hit) playFall(1, 0.3)
+  }
+}
+
+const foeMen = (battle: LiveBattle, index: number): number =>
+  (foeShips(battle)[index] ?? battle.them).sailors
+
 const outcomeOf = (battle: LiveBattle): LiveOutcome => {
   const enemy: Side = {
     hull: Math.max(0, Math.round(battle.them.hull)),
@@ -380,6 +423,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
           STEP,
         )
         playBooms(before, battle)
+        playDeckSounds(before, battle, STEP)
         helm.fire = undefined
         helm.board = false
         helm.repair = false
