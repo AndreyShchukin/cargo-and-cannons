@@ -153,6 +153,13 @@ export const MUSKET_RELOAD_BEATS = 2
 export const BOARDERS_LAND = 0.15
 export const SURPRISE_LAND = 0.15
 
+/** The captain's pistol on deck: seconds to load it again, and the chance a shot drops the man aimed at. */
+export const PISTOL_SECONDS = 4
+export const PISTOL_HIT = 0.7
+
+/** Once lashed, the crews haul the ships together side by side: this share of the way each second. */
+export const HAUL_RATE = 1.2
+
 /** The defenders can cut the grapnels only once the boarders are thrown back this far onto their own deck. */
 export const CUT_FREE_AT = 0.25
 

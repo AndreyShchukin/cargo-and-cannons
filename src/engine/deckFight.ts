@@ -11,6 +11,8 @@ import {
   DECK_PUSH_EDGE,
   DECK_PUSH_ORDER,
   MUSKET_RELOAD_BEATS,
+  PISTOL_HIT,
+  PISTOL_SECONDS,
   SURPRISE_LAND,
   VOLLEY_KILLS,
 } from '../data/liveBattle.ts'
@@ -74,6 +76,10 @@ export type DeckFight = {
   muskets: Record<DeckSide, number>
   clashes: number
   last?: Clash
+  /** Seconds until the captain's pistol is loaded again. */
+  pistol: number
+  /** The captain's last pistol shot: where it was aimed on the sea, and whether the man fell. */
+  shot?: { at: number; hit: boolean; x: number; y: number }
 }
 
 /** How a beat can end the fight for the deck. */
@@ -114,6 +120,7 @@ export const startDeck = (input: {
     hint: 'hold',
     muskets: { us: 0, them: 0 },
     clashes: 0,
+    pistol: 0,
   }
   return planTheirs(fight, input.kind, input.theirMen, 1, input.rng)
 }
@@ -195,6 +202,28 @@ const casualties = (enemies: number, share: number, rng: Rng): number =>
 export const giveOrder = (fight: DeckFight, order: DeckOrder): DeckFight =>
   canOrder(fight, 'us', order) ? { ...fight, order } : fight
 
+/** True when the captain can fire his pistol into the fight. */
+export const pistolReady = (fight: DeckFight): boolean => fight.pistol === 0
+
+/**
+ * The captain fires his pistol at a foe on deck, at the sea point the player
+ * picked: most shots drop the man. Returns the men killed (0 or 1).
+ */
+export const firePistol = (
+  fight: DeckFight,
+  aim: { x: number; y: number },
+  theirMen: number,
+  time: number,
+  rng: Rng,
+): { fight: DeckFight; killed: number } => {
+  if (!pistolReady(fight) || theirMen <= 0) return { fight, killed: 0 }
+  const hit = rng() < PISTOL_HIT
+  return {
+    fight: { ...fight, pistol: PISTOL_SECONDS, shot: { at: time, hit, x: aim.x, y: aim.y } },
+    killed: hit ? 1 : 0,
+  }
+}
+
 export type DeckStep = {
   fight: DeckFight
   /** Our men and theirs lost this step. */
@@ -215,8 +244,9 @@ export const stepDeck = (
   rng: Rng,
 ): DeckStep => {
   const beat = fight.beat - dt
-  if (beat > 0) return { fight: { ...fight, beat }, lost: 0, killed: 0 }
-  return clash(fight, input, rng)
+  const loading = { ...fight, pistol: Math.max(0, fight.pistol - dt) }
+  if (beat > 0) return { fight: { ...loading, beat }, lost: 0, killed: 0 }
+  return clash(loading, input, rng)
 }
 
 const clash = (

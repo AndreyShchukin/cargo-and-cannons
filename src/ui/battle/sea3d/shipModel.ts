@@ -367,7 +367,7 @@ export const poseShip = (
   ship: Vessel,
   wind: number,
   time: number,
-  fate: { sunk: number; struck: boolean },
+  fate: { sunk: number; struck: boolean; lashed?: boolean },
 ): void => {
   const { root, body } = model
   root.position.set(ship.x, 0, ship.y)
@@ -386,7 +386,8 @@ export const poseShip = (
   // Yards braced round to the wind, as far as the rigging lets them.
   const windHere = turnBetween(ship.heading, wind)
   const trim = Math.max(-0.75, Math.min(0.75, windHere))
-  const set = fate.struck ? 0.05 : ([0.12, 0.6, 1][ship.sails] ?? 1)
+  // Struck, or lashed to another ship for the fight on deck: the sails are taken in.
+  const set = fate.struck || fate.lashed ? 0.05 : ([0.12, 0.6, 1][ship.sails] ?? 1)
   const torn = 0.45 + 0.55 * ship.rigging
   for (const rig of model.rigs) {
     rig.pivot.rotation.y = rig.square ? -trim : -trim * 0.9

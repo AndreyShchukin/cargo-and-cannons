@@ -25,6 +25,7 @@ import {
   FOE_TACTICS,
   GRAPE_KILLS,
   GRAPE_SPREAD,
+  HAUL_RATE,
   GUN_RANGE,
   HULL_SOFT,
   HULL_PER_SAILOR,
@@ -52,7 +53,15 @@ import {
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { NO_PROWESS, repairLimit, type BattleEnd, type Prowess } from './battle.ts'
 import { withRng, type Rng, type RngState } from './rng.ts'
-import { giveOrder, startDeck, stepDeck, type DeckFight, type DeckOrder, type Party } from './deckFight.ts'
+import {
+  firePistol,
+  giveOrder,
+  startDeck,
+  stepDeck,
+  type DeckFight,
+  type DeckOrder,
+  type Party,
+} from './deckFight.ts'
 
 /**
  * The battle fought at the helm, in real time. Pure functions only: the
@@ -196,6 +205,8 @@ export type Helm = {
   party?: Party
   /** The order for our men on deck while the ships are lashed together. */
   deck?: DeckOrder
+  /** The captain fires his pistol at the foe standing at this sea point. */
+  pistol?: { x: number; y: number }
   /** Set the carpenters to patch the hull and rigging. */
   repair?: boolean
 }
@@ -862,8 +873,16 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   // Grapnels away: ours when the captain calls it, theirs when one of them outnumbers us.
   if (grapple) {
     const index = grapple.with
-    const foe = foeShip(next, index)
-    const ordered = helm.deck ? giveOrder(grapple, helm.deck) : grapple
+    // The crews haul on the grapnel lines till the ships lie side by side.
+    next = withFoe(next, index, { ship: hauled(us, foeShip(next, index), dt) })
+    let foe = foeShip(next, index)
+    let ordered = helm.deck ? giveOrder(grapple, helm.deck) : grapple
+    if (helm.pistol) {
+      const fired = firePistol(ordered, helm.pistol, foe.sailors, time, rng)
+      ordered = fired.fight
+      foe = { ...foe, sailors: foe.sailors - fired.killed }
+      killed += fired.killed
+    }
     const step = stepDeck(
       ordered,
       dt,
@@ -1014,6 +1033,30 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   }
   const end = beaten ? 'beaten' : endOf(next)
   return end ? { ...next, end } : next
+}
+
+/**
+ * A ship lashed to ours drawn in alongside: she turns to lie parallel, bow by
+ * bow or bow by stern, whichever is nearer, and closes till the hulls touch.
+ */
+const hauled = (us: Vessel, them: Vessel, dt: number): Vessel => {
+  const ease = Math.min(1, HAUL_RATE * dt)
+  const across = bearingTo(us, them)
+  const side = Math.sin(turnBetween(us.heading, across)) >= 0 ? 1 : -1
+  const gap = (us.beam + them.beam) / 2 + 0.5
+  const along = Math.cos(turnBetween(us.heading, across)) * distance(us, them) * 0.5
+  const at = {
+    x: us.x + Math.cos(us.heading) * along + Math.cos(us.heading + (side * Math.PI) / 2) * gap,
+    y: us.y + Math.sin(us.heading) * along + Math.sin(us.heading + (side * Math.PI) / 2) * gap,
+  }
+  const same = Math.abs(turnBetween(them.heading, us.heading)) < Math.PI / 2
+  const heading = same ? us.heading : us.heading + Math.PI
+  return {
+    ...them,
+    x: them.x + (at.x - them.x) * ease,
+    y: them.y + (at.y - them.y) * ease,
+    heading: them.heading + turnBetween(them.heading, heading) * ease,
+  }
 }
 
 /** The guns are worked unless every hand is fighting on deck: a half party leaves the gunners at them. */

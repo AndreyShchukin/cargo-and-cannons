@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { CUT_FREE_AT, DECK_BEAT, MUSKET_RELOAD_BEATS } from '../src/data/liveBattle.ts'
+import { CUT_FREE_AT, DECK_BEAT, MUSKET_RELOAD_BEATS, PISTOL_SECONDS } from '../src/data/liveBattle.ts'
 import {
   canOrder,
   canWithdraw,
+  firePistol,
   giveOrder,
   orderEdge,
   startDeck,
@@ -113,3 +114,25 @@ const plainInput = {
   kind: 'pirate' as const,
   rng: createRng(2),
 }
+
+describe("the captain's pistol", () => {
+  it('drops the man aimed at most of the time, then must be loaded again', () => {
+    let hits = 0
+    const rng = createRng(11)
+    for (let i = 0; i < 200; i++) {
+      const fired = firePistol(fight(), { x: 1, y: 2 }, 30, 5, rng)
+      hits += fired.killed
+      expect(fired.fight.pistol).toBe(PISTOL_SECONDS)
+      expect(fired.fight.shot).toMatchObject({ at: 5, x: 1, y: 2 })
+      expect(firePistol(fired.fight, { x: 0, y: 0 }, 30, 5, rng).killed).toBe(0)
+    }
+    expect(hits / 200).toBeGreaterThan(0.6)
+    expect(hits / 200).toBeLessThan(0.8)
+  })
+
+  it('loads again while the fight goes on', () => {
+    const loading = fight({ pistol: PISTOL_SECONDS })
+    const later = stepDeck(loading, PISTOL_SECONDS / 2, input, createRng(1))
+    expect(later.fight.pistol).toBeCloseTo(PISTOL_SECONDS / 2)
+  })
+})

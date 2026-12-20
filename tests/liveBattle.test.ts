@@ -220,6 +220,27 @@ describe('boarding', () => {
     expect(gunsManned(all.grapple)).toBe(false)
   })
 
+  it('lashed together, the crews haul the ships side by side', () => {
+    const start = placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 30, 60, 1)
+    let battle = stepLive(start, { rudder: 0, board: true }, 1 / 60)
+    for (let t = 0; t < 3 && battle.grapple; t += 1 / 30) battle = stepLive(battle, { rudder: 0, deck: 'hold' }, 1 / 30)
+    const gap = Math.hypot(battle.them.x - battle.us.x, battle.them.y - battle.us.y)
+    expect(gap).toBeLessThan((battle.us.beam + battle.them.beam) / 2 + 6)
+    expect(Math.abs(Math.sin(battle.them.heading - battle.us.heading))).toBeLessThan(0.1)
+  })
+
+  it("the captain's pistol fired into the fight takes a foe", () => {
+    const start = placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 0, 40)
+    let fired = 0
+    for (let seed = 0; seed < 20; seed++) {
+      const grappled = stepLive({ ...start, rngState: seed }, { rudder: 0, board: true }, 1 / 60)
+      const shot = stepLive(grappled, { rudder: 0, pistol: { x: 0, y: 40 } }, 1 / 60)
+      expect(shot.grapple?.pistol).toBeGreaterThan(0)
+      fired += grappled.them.sailors - shot.them.sailors
+    }
+    expect(fired).toBeGreaterThan(10)
+  })
+
   it('the boarders can go back while the fight is still on the other deck', () => {
     const start = placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 0, 40)
     const grappled = stepLive(start, { rudder: 0, board: true }, 1 / 60)

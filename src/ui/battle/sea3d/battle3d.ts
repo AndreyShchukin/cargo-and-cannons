@@ -31,6 +31,7 @@ import {
   gunneryGuides,
   type Camera,
 } from '../drawBattle.ts'
+import { createDeckCrews } from './deckCrews.ts'
 import { createPuffs, type Rgb } from './puffs.ts'
 import { buildShip, poseShip, type ShipModel } from './shipModel.ts'
 import { createWater } from './water.ts'
@@ -44,6 +45,8 @@ import { createWater } from './water.ts'
  */
 export type Battle3D = {
   render: (frame: Frame) => void
+  /** The foe sailor on deck nearest this point of the canvas (CSS pixels), as a sea point. */
+  pickFoe: (x: number, y: number) => { x: number; y: number } | undefined
   dispose: () => void
 }
 
@@ -95,6 +98,8 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
   const glow = createPuffs(300, true)
   scene.add(smoke.points)
   scene.add(glow.points)
+  const crews = createDeckCrews()
+  scene.add(crews.group)
 
   const ballGeometry = new SphereGeometry(1.7, 8, 6)
   const ballMaterial = new MeshLambertMaterial({ color: '#1d1a17' })
@@ -196,7 +201,8 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
         const byTime = Math.min(1, (battle.time - at) / SINK_SECONDS)
         sunk = Math.max(byTime, foe === 0 && battle.end === 'sunk' ? 1 - fade : 0)
       }
-      poseShip(model, ship, battle.wind, battle.time, { sunk, struck: out === 'captured' })
+      const lashed = battle.grapple !== undefined && (index === 0 || battle.grapple.with === foe)
+      poseShip(model, ship, battle.wind, battle.time, { sunk, struck: out === 'captured', lashed })
       model.root.visible = sunk < 1
       model.shadow.visible = sunk < 0.6
       model.shadow.position.set(ship.x + 3.5, 0, ship.y + 4.5)
@@ -212,7 +218,13 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     for (const wake of wakes) drawWake(wake, battle.time)
     for (const flash of battle.flashes) drawFlash(flash, battle)
     placeBalls(battle)
-    if (battle.grapple) drawMelee(battle)
+    crews.update({
+      battle,
+      decks: models.map((model) => model.deck),
+      smoke,
+      glow,
+      project: (x, up, y) => project(x, up, y, width, height),
+    })
     const pixels = scale * renderer.getPixelRatio()
     smoke.commit(pixels)
     glow.commit(pixels)
@@ -389,20 +401,6 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     balls.instanceMatrix.needsUpdate = true
   }
 
-  /** Musket smoke over the decks while the crews fight it out. */
-  const drawMelee = (battle: LiveBattle) => {
-    const { us } = battle
-    const them = foeShips(battle)[battle.grapple?.with ?? 0] ?? battle.them
-    const mx = (us.x + them.x) / 2
-    const my = (us.y + them.y) / 2
-    for (let i = 0; i < 8; i++) {
-      const t = (battle.time * 1.7 + i * 0.37) % 1
-      const a = i * 2.1 + battle.time
-      smoke.push(mx + Math.cos(a) * 14, 8 + t * 10, my + Math.sin(a) * 10, 4 + t * 12, SMOKE, 0.6 * (1 - t))
-      if (t < 0.1) glow.push(mx + Math.cos(a) * 12, 8, my + Math.sin(a) * 9, 3, FIRE, 1 - t * 10)
-    }
-  }
-
   /**
    * The flat marks: gun arcs, aim fans and lines, where balls will fall, the
    * grapnels, laid on the water with the camera's slant; then, upright on the
@@ -458,10 +456,11 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     ballGeometry.dispose()
     ballMaterial.dispose()
     balls.dispose()
+    crews.dispose()
     renderer.dispose()
   }
 
-  return { render, dispose }
+  return { render, pickFoe: crews.pick, dispose }
 }
 
 /** How high a ball flies at this share of her flight: from the gun deck, a low arc down to the sea. */

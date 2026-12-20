@@ -56,12 +56,13 @@ export const followCamera = (
   const other = lashed ?? them
   const d = Math.hypot(other.x - us.x, other.y - us.y)
   // Lashed together, the camera comes down close over the two decks.
-  const radius = lashed ? Math.max(110, d * 0.5 + 80) : Math.min(520, Math.max(150, d * 0.55 + 60))
+  const radius = lashed ? Math.max(height < 520 ? 75 : 56, d * 0.5 + 34) : Math.min(520, Math.max(150, d * 0.55 + 60))
   const scale = Math.min(width, height * 0.82) / (2 * radius)
   const lead = lashed ? 0.5 : d < radius * 1.8 ? 0.4 : 0
-  const turn = -(us.heading + Math.PI / 2)
+  // Lashed on a wide, short screen, the ships lie bow to the right so both fit above the orders.
+  const turn = lashed && width > height ? -us.heading : -(us.heading + Math.PI / 2)
   // Lashed together, the decks are shown higher up, clear of the orders panel below.
-  const lift = lashed ? (height * (height < 520 ? 0.14 : 0.2)) / scale : 0
+  const lift = lashed ? (height * (height < 520 ? 0.16 : 0.13)) / scale : 0
   const target: Camera = {
     x: us.x + (other.x - us.x) * lead + Math.sin(turn) * lift,
     y: us.y + (other.y - us.y) * lead + Math.cos(turn) * lift,
