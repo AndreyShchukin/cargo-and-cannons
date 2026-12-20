@@ -11,7 +11,6 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three'
-import type { DeckOrder } from '../../../engine/deckFight.ts'
 import { foeShip, type LiveBattle, type Vessel } from '../../../engine/liveBattle.ts'
 import type { Puffs, Rgb } from './puffs.ts'
 
@@ -31,8 +30,27 @@ export type DeckCrews = {
   dispose: () => void
 }
 
+/** How the crews stand in a beat of the fight: rushing, holding, firing, falling back. */
+export type DeckOrder = 'press' | 'hold' | 'volley' | 'withdraw'
+
+/**
+ * The fight as the figures show it. The turn-based deck battle hands nothing
+ * here yet: until the figures learn to stand on its squares (step 2) the
+ * decks show no men, and the board is drawn over the sea instead.
+ */
+export type CrewFight = {
+  by: 'us' | 'them'
+  with: number
+  front: number
+  ourMen: number
+  order: DeckOrder
+  last?: { at: number; won: 'us' | 'them' | 'even'; ours: DeckOrder; theirs: DeckOrder } | undefined
+  shot?: { at: number; hit: boolean; x: number; y: number } | undefined
+}
+
 export type CrewFrame = {
   battle: LiveBattle
+  fight?: CrewFight | undefined
   /** Deck heights by ship: ours first, then the foe's ships in order. */
   decks: readonly number[]
   smoke: Puffs
@@ -142,9 +160,7 @@ export const createDeckCrews = (): DeckCrews => {
   let seenShot: number | undefined
   let foeScreen: { x: number; y: number; sx: number; sy: number }[] = []
 
-  const begin = (battle: LiveBattle, ourMen: number, theirMen: number) => {
-    const fight = battle.grapple
-    if (!fight) return
+  const begin = (fight: CrewFight, ourMen: number, theirMen: number) => {
     menPer = {
       us: Math.max(1, Math.ceil(ourMen / MOST_FIGURES)),
       them: Math.max(1, Math.ceil(theirMen / MOST_FIGURES)),
@@ -168,8 +184,7 @@ export const createDeckCrews = (): DeckCrews => {
     seenShot = fight.shot?.at
   }
 
-  const update = ({ battle, decks, smoke, glow, project }: CrewFrame) => {
-    const fight = battle.grapple
+  const update = ({ battle, fight, decks, smoke, glow, project }: CrewFrame) => {
     const time = battle.time
     const dt = Math.max(0, Math.min(0.1, time - lastTime))
     lastTime = time
@@ -184,7 +199,7 @@ export const createDeckCrews = (): DeckCrews => {
     const key = `${fight.by}:${fight.with}:${battle.lastBoarding?.at ?? -1}`
     if (key !== fightKey) {
       fightKey = key
-      begin(battle, fight.ourMen, them.sailors)
+      begin(fight, fight.ourMen, them.sailors)
     }
 
     const geometry = deckGeometry(battle.us, them)
