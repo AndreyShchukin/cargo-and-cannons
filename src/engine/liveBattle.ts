@@ -1,8 +1,6 @@
 import {
-  BOARDING_SURPRISE,
   REPAIR_HULL_SHARE,
   REPAIR_RIGGING,
-  REPELLED_LOSS,
   RIGGING_FLOOR,
   SHIP_ARMS,
   VOLLEY_DAMAGE_PER_CANNON,
@@ -27,7 +25,6 @@ import {
   FOE_TACTICS,
   GRAPE_KILLS,
   GRAPE_SPREAD,
-  GRAPPLE_SECONDS,
   GUN_RANGE,
   HULL_SOFT,
   HULL_PER_SAILOR,
@@ -55,6 +52,7 @@ import {
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { NO_PROWESS, repairLimit, type BattleEnd, type Prowess } from './battle.ts'
 import { withRng, type Rng, type RngState } from './rng.ts'
+import { giveOrder, startDeck, stepDeck, type DeckFight, type DeckOrder, type Party } from './deckFight.ts'
 
 /**
  * The battle fought at the helm, in real time. Pure functions only: the
@@ -163,8 +161,8 @@ export type LiveBattle = {
   chargesUsed: number
   /** What the captain's fighting skills add: gunnery, boarding, escape, repair. */
   prowess: Prowess
-  /** Crews locked hand to hand: who boarded, and seconds until the deck is carried or the boarders thrown back. */
-  grapple?: { by: 'us' | 'them'; left: number; surprised: boolean; with: FoeIndex } | undefined
+  /** Crews locked hand to hand: the fight for the deck, beat by beat. */
+  grapple?: DeckFight | undefined
   /** How the last boarding went, for the scene to tell. */
   lastBoarding?: { by: 'us' | 'them'; carried: boolean; at: number; with?: FoeIndex }
   /** Seconds before anyone tries to board again. */
@@ -194,6 +192,10 @@ export type Helm = {
   shot?: ShotKind
   /** Throw the grapnels and send the boarders across. */
   board?: boolean
+  /** How many go across when we board: all hands unless told otherwise. */
+  party?: Party
+  /** The order for our men on deck while the ships are lashed together. */
+  deck?: DeckOrder
   /** Set the carpenters to patch the hull and rigging. */
   repair?: boolean
 }
@@ -633,41 +635,6 @@ export const canRepair = (battle: LiveBattle): boolean =>
 export const apartNeeded = (battle: LiveBattle): number =>
   APART_SECONDS * Math.max(0.4, 1 - battle.prowess.escape)
 
-type Melee = { us: Vessel; them: Vessel; lost: number; killed: number; end?: BattleEnd }
-
-/**
- * The boarders and defenders fight it out: strength goes as the square of the
- * men (a crew twice the size wins about four times in five), better for
- * boarders who catch the enemy at the guns. Thrown back, the boarders leave a
- * quarter of their number behind.
- */
-const melee = (battle: LiveBattle, by: 'us' | 'them', surprised: boolean, rng: Rng): Melee => {
-  const { us, them } = battle
-  const attackers = by === 'us' ? us.sailors * battle.prowess.boarding : them.sailors
-  const defenders = by === 'us' ? them.sailors : us.sailors * battle.prowess.boarding
-  const strength = attackers ** 2 * (surprised ? BOARDING_SURPRISE : 1)
-  const total = strength + defenders ** 2
-  const carried = total > 0 && rng() < strength / total
-  const ourMen = us.sailors
-  const theirMen = them.sailors
-  // Both sides bleed: the losers far more.
-  const ourLoss = Math.min(
-    ourMen,
-    Math.ceil(ourMen * ((by === 'us') === carried ? 0.1 : REPELLED_LOSS)),
-  )
-  const theirLoss = Math.min(
-    theirMen,
-    Math.ceil(theirMen * ((by === 'them') === carried ? 0.1 : REPELLED_LOSS)),
-  )
-  return {
-    us: { ...us, sailors: us.sailors - ourLoss },
-    them: { ...them, sailors: them.sailors - theirLoss },
-    lost: ourLoss,
-    killed: theirLoss,
-    ...(carried && { end: by === 'us' ? 'captured' : 'beaten' }),
-  }
-}
-
 /** Degrees either side of the aim each ball of this kind of shot may stray. */
 export const spreadOf = (shot: ShotKind): number => (shot === 'grape' ? GRAPE_SPREAD : BALL_SPREAD)
 
@@ -889,49 +856,75 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
 
   // Grapnels away: ours when the captain calls it, theirs when one of them outnumbers us.
   if (grapple) {
-    const left = grapple.left - dt
-    if (left > 0) grapple = { ...grapple, left }
-    else {
-      const index = grapple.with
-      const fought = melee(
-        { ...asSeenBy(next, index), us },
-        grapple.by,
-        grapple.surprised,
-        rng,
-      )
-      us = fought.us
-      next = withFoe(next, index, {
-        ship: fought.them,
-        ...(fought.end === 'captured' && { out: 'captured' as const }),
-      })
-      lost += fought.lost
-      killed += fought.killed
-      beaten = fought.end === 'beaten'
-      lastBoarding = { by: grapple.by, carried: fought.end !== undefined, at: time, with: index }
+    const index = grapple.with
+    const foe = foeShip(next, index)
+    const ordered = helm.deck ? giveOrder(grapple, helm.deck) : grapple
+    const step = stepDeck(
+      ordered,
+      dt,
+      {
+        theirMen: foe.sailors,
+        ourSailors: us.sailors,
+        ourWeight: battle.prowess.boarding,
+        kind: battle.kind,
+        time,
+      },
+      rng,
+    )
+    us = { ...us, sailors: us.sailors - step.lost }
+    next = withFoe(next, index, {
+      ship: { ...foe, sailors: foe.sailors - step.killed },
+      ...(step.end === 'ours' && { out: 'captured' as const }),
+    })
+    lost += step.lost
+    killed += step.killed
+    if (step.end) {
+      beaten = step.end === 'theirs'
+      lastBoarding = { by: grapple.by, carried: step.end !== 'apart', at: time, with: index }
       grapple = undefined
       boardWait = BOARD_COOLDOWN
-    }
+    } else grapple = step.fight
   } else {
     const ours = helm.board ? boardTarget(battle) : undefined
     const theirs = afloat.find((index) => foeBoards(asSeenBy(battle, index)))
     if (ours !== undefined) {
       const target = foeShip(next, ours)
       const atTheGuns = target.reload.port > 0 || target.reload.starboard > 0
-      grapple = { by: 'us', left: GRAPPLE_SECONDS, surprised: atTheGuns, with: ours }
+      grapple = startDeck({
+        by: 'us',
+        with: ours,
+        surprised: atTheGuns,
+        party: helm.party ?? 'all',
+        ourSailors: us.sailors,
+        theirMen: target.sailors,
+        kind: battle.kind,
+        rng,
+      })
       repairing = undefined
     } else if (theirs !== undefined) {
       const atTheGuns = us.reload.port > 0 || us.reload.starboard > 0 || repairing !== undefined
-      grapple = { by: 'them', left: GRAPPLE_SECONDS, surprised: atTheGuns, with: theirs }
+      grapple = startDeck({
+        by: 'them',
+        with: theirs,
+        surprised: atTheGuns,
+        party: 'all',
+        ourSailors: us.sailors,
+        theirMen: foeShip(next, theirs).sailors,
+        kind: battle.kind,
+        rng,
+      })
       repairing = undefined
     }
   }
 
   const shot = helm.shot ?? battle.shot
   const ourDamage = BASE_BALL * battle.prowess.gunnery
-  if (helm.fire && grapple === undefined && repairing === undefined && us.reload[helm.fire] === 0) {
+  if (helm.fire && gunsManned(grapple) && repairing === undefined && us.reload[helm.fire] === 0) {
     const guns = Math.min(gunsOn(us.cannons, helm.fire), Math.max(0, chargesLeft))
-    if (guns > 0) {
-      const target = targetOf({ ...next, us }, helm.fire, shot)
+    const target = targetOf({ ...next, us }, helm.fire, shot)
+    // No gunner fires into the ship his own mates are fighting aboard.
+    const lashed = grapple ? foeShip(next, grapple.with) : undefined
+    if (guns > 0 && target !== lashed) {
       balls.push(...broadside(us, helm.fire, target, guns, ourDamage, 'us', shot, rng))
       chargesLeft -= guns
       chargesUsed += guns
@@ -1017,6 +1010,10 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   const end = beaten ? 'beaten' : endOf(next)
   return end ? { ...next, end } : next
 }
+
+/** The guns are worked unless every hand is fighting on deck: a half party leaves the gunners at them. */
+export const gunsManned = (grapple: DeckFight | undefined): boolean =>
+  grapple === undefined || (grapple.by === 'us' && grapple.party === 'half')
 
 /** Smoke rolling from the gun ports along one side. */
 const smokeOf = (ship: Vessel, side: Broadside, time: number): Flash[] => {
