@@ -21,6 +21,7 @@ import {
 } from 'react'
 import { screenFraction, viewBoxOf, type MapView } from './mapView.ts'
 import { OVERVIEW_HREF, tilesFor } from './basemap.ts'
+import { BasemapTiles } from './BasemapTiles.tsx'
 import { markScaleFor, tierOf, type MapTier } from './mapTier.ts'
 import { chartCopies, MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { WAVE_SPOTS } from './seaDecor.ts'
@@ -420,9 +421,7 @@ const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: St
           height={MAP_HEIGHT}
           preserveAspectRatio="none"
         />
-        {tilesFor(view, devicePixelsPerUnit).map(({ key, href, ...box }) => (
-          <image key={key} href={href} {...box} preserveAspectRatio="none" />
-        ))}
+        <BasemapTiles tiles={tilesFor(view, devicePixelsPerUnit)} />
       </g>
       <Graticule />
       <SphereLines />

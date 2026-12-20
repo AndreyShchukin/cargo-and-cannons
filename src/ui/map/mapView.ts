@@ -130,7 +130,7 @@ export const panBy = (view: MapView, dx: number, dy: number): MapView =>
 /** The visible rectangle and the slightly larger SVG already painted at its scale. */
 export type MapCamera = { view: MapView; sheet: MapView }
 
-const covers = (sheet: MapView, view: MapView) =>
+export const covers = (sheet: MapView, view: MapView) =>
   view.x >= sheet.x &&
   view.x + view.width <= sheet.x + sheet.width &&
   view.y >= sheet.y &&

@@ -4,6 +4,7 @@ import {
   FULL_VIEW,
   bufferedCamera,
   canReuseSheet,
+  covers,
   resizeCamera,
   sheetTransform,
   fullView,
@@ -14,6 +15,7 @@ import {
   panBy,
   pinchBy,
   zoomStep,
+  type MapCamera,
   type MapView,
 } from './mapView.ts'
 import { preloadTiles } from './basemap.ts'
@@ -27,6 +29,8 @@ const WHEEL_NOTCH = 50
 const STAGE_MS = 220
 /** Longest wait for the next stage's tiles before the chart is redrawn anyway. */
 const TILE_WAIT_MS = 600
+/** Zooming out waits less: the old tiles stay under the new ones until they arrive. */
+const OUT_TILE_WAIT_MS = 250
 /** Wheel steps right after a stage are the same turn's tail, not a new one. */
 const STAGE_REST_MS = 140
 
@@ -151,19 +155,49 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     const fresh = bufferedCamera(target, width)
     const pixelsPerUnit = (width / target.width) * Math.min(2, window.devicePixelRatio || 1)
     const tiles = preloadTiles(fresh.sheet, pixelsPerUnit)
-    layer.toggleAttribute('data-moving', true)
-    layer.style.transition = `transform ${STAGE_MS}ms ease-out`
-    layer.style.transform = sheetTransform(painted.current, target)
     const wait = (ms: number) => new Promise((done) => window.setTimeout(done, ms))
-    void Promise.all([wait(STAGE_MS), Promise.race([tiles, wait(TILE_WAIT_MS)])]).then(() => {
-      if (layerRef.current === layer) {
-        layer.style.transition = ''
-        layer.style.transform = sheetTransform(fresh, target)
-        layer.toggleAttribute('data-moving', false)
-        painted.current = fresh
-        flushSync(() => setCamera(fresh))
-      }
-      window.setTimeout(() => (stepping.current = false), STAGE_REST_MS)
+    const glide = (camera: MapCamera) => {
+      layer.toggleAttribute('data-moving', true)
+      layer.style.transition = `transform ${STAGE_MS}ms ease-out`
+      layer.style.transform = sheetTransform(camera, target)
+    }
+    const rest = () => window.setTimeout(() => (stepping.current = false), STAGE_REST_MS)
+
+    if (covers(painted.current.sheet, target)) {
+      // Zooming in: the painted chart already holds the next stage, so glide into it
+      // and redraw it sharp once the glide and the finer tiles are both done.
+      glide(painted.current)
+      void Promise.all([wait(STAGE_MS), Promise.race([tiles, wait(TILE_WAIT_MS)])]).then(() => {
+        if (layerRef.current === layer) {
+          layer.style.transition = ''
+          layer.style.transform = sheetTransform(fresh, target)
+          layer.toggleAttribute('data-moving', false)
+          painted.current = fresh
+          flushSync(() => setCamera(fresh))
+        }
+        rest()
+      })
+      return
+    }
+
+    // Zooming out shows chart beyond the painted sheet. Draw the wider stage first,
+    // shown at the current scale, then glide out over chart that is already there.
+    void Promise.race([tiles, wait(OUT_TILE_WAIT_MS)]).then(() => {
+      if (layerRef.current !== layer) return rest()
+      painted.current = fresh
+      flushSync(() => setCamera(fresh))
+      layer.style.transition = ''
+      layer.style.transform = sheetTransform(fresh, from)
+      // Commit the starting scale before the glide begins.
+      void layer.getBoundingClientRect()
+      glide(fresh)
+      void wait(STAGE_MS).then(() => {
+        if (layerRef.current === layer) {
+          layer.style.transition = ''
+          layer.toggleAttribute('data-moving', false)
+        }
+        rest()
+      })
     })
   }, [])
 
