@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { CANNON_PRICE, SHIP_TYPE_IDS, SHIP_TYPES, SHIPYARD_TYPES } from '../src/data/ships.ts'
 import { SAILOR_WAGE } from '../src/data/crew.ts'
 import { PORT_IDS } from '../src/data/ports.ts'
+import { PORT_STATE } from '../src/data/states.ts'
+import { xpForLevel } from '../src/engine/career.ts'
+import { FRIENDLY_FROM } from '../src/engine/reputation.ts'
 import { createRng } from '../src/engine/rng.ts'
 import {
   advanceYards,
@@ -184,7 +187,13 @@ describe('the shipyard in the game', () => {
 
   it('builds an order while the days pass', () => {
     let game = createGame(9)
-    game = { ...game, player: { ...game.player, gold: 100_000 } }
+    // A galleon asks a captain-general (level 30) and the crown's patent.
+    game = {
+      ...game,
+      player: { ...game.player, gold: 100_000 },
+      career: { ...game.career, xp: xpForLevel(30) },
+      reputation: { ...game.reputation, [PORT_STATE.lisbon]: FRIENDLY_FROM },
+    }
     const ordered = orderShipHere(game, 'galleon')
     if (!ordered.ok) throw new Error(ordered.error)
     game = ordered.state

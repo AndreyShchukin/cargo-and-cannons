@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { PORTS, type PortId } from '../data/ports.ts'
 import { ROLE_NAME, SHIP_TYPES, type ShipType, type ShipTypeId } from '../data/ships.ts'
-import { upkeepFactorOf } from '../engine/career.ts'
+import { levelOf, upkeepFactorOf } from '../engine/career.ts'
+import { needsPatent, titleFor } from '../engine/titles.ts'
 import { buildDays, dailyUpkeep, holdFor } from '../engine/shipyard.ts'
 import type { GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
@@ -217,6 +218,7 @@ const ShipCard = ({ offer, game }: { offer: CatalogOffer; game: GameState }) => 
             <span className="font-semibold tabular-nums">Ціна {formatAmount(spec.price)} дук.</span>
             <Availability offer={offer} />
           </p>
+          <RankNeeded type={offer.type} level={levelOf(game.career)} />
         </div>
         <Stats
           type={{ ...spec, hold: holdFor(game.career, spec.id) }}
@@ -238,6 +240,39 @@ const ShipCard = ({ offer, game }: { offer: CatalogOffer; game: GameState }) => 
     </article>
   )
 }
+
+/** The rank the yard asks of her captain, with a padlock while the player has not reached it. */
+const RankNeeded = ({ type, level }: { type: ShipTypeId; level: number }) => {
+  const title = titleFor(type)
+  const isOpen = level >= title.level
+  return (
+    <p
+      className={`mt-1 flex items-center gap-1.5 text-sm ${isOpen ? 'text-stone-600' : LOSS_TEXT}`}
+    >
+      {isOpen ? <RankStar /> : <Padlock />}
+      Звання «{title.name}»{title.level > 1 && `, рівень ${title.level}`}
+      {needsPatent(type) && ' + патент корони'}
+    </p>
+  )
+}
+
+const RankStar = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
+    <path
+      d="M8 1.5 L9.9 5.8 L14.5 6.2 L11 9.3 L12 13.8 L8 11.4 L4 13.8 L5 9.3 L1.5 6.2 L6.1 5.8 Z"
+      fill="#b08a3e"
+      stroke="#5a3c20"
+      strokeWidth="0.8"
+    />
+  </svg>
+)
+
+const Padlock = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
+    <path d="M5 7 V5 a3 3 0 0 1 6 0 V7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    <rect x="3.5" y="7" width="9" height="7" rx="1.2" fill="currentColor" />
+  </svg>
+)
 
 const Availability = ({ offer }: { offer: CatalogOffer }) => (
   <span className="text-stone-600">

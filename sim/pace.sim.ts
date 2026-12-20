@@ -33,7 +33,7 @@ it('pace to ships and levels', () => {
     const ships: string[] = []
     const levels: string[] = []
     let lastLevel = 1
-    const marks = [5, 10, 15, 20, 25]
+    const marks = [5, 10, 15, 20, 25, 30, 40, 50, 60]
     for (let day = 10; day <= DAYS; day += 10) {
       const r = play(seed, trader, day, s)
       s = r.state

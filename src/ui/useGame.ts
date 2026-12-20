@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { errandReport, type ErrandReport } from './errandReport.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
+import type { CommandError } from '../engine/titles.ts'
 import { addSpoiled, hasSpoiled, type Spoiled } from '../engine/spoilage.ts'
 import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
 import { WAREHOUSE_LEVELS, WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
@@ -327,6 +328,11 @@ const describeFares = (fares: readonly FarePaid[] | undefined): string => {
   }${standing > 0 ? `; репутація +${standing}` : ''}.`
 }
 
+const COMMAND_ERROR_TEXT = {
+  'rank-too-low': 'Такий корабель доручають лише капітанові вищого звання.',
+  'no-patent': 'Без патенту корони галеон не будують: стань другом цієї держави.',
+} as const satisfies Record<CommandError, string>
+
 const CONVOY_ERROR_TEXT = {
   'too-many': 'Більше двох конвоїв не втримати.',
   'not-in-stock': 'Цього корабля вже немає на верфі.',
@@ -340,7 +346,8 @@ const CONVOY_ERROR_TEXT = {
   'no-order-here': 'Замовлений корабель стоїть на іншій верфі.',
   'not-ready': 'Корабель ще не добудували.',
   'at-sea': 'Це можна лише в порту.',
-} as const satisfies Record<ConvoyError | 'at-sea', string>
+  ...COMMAND_ERROR_TEXT,
+} as const satisfies Record<ConvoyError | CommandError | 'at-sea', string>
 
 const SHIPYARD_ERROR_TEXT = {
   'not-sold-here': 'Ця верф такого корабля не будує.',
@@ -352,7 +359,8 @@ const SHIPYARD_ERROR_TEXT = {
   'no-order-here': 'Тут у тебе немає замовлення.',
   'not-ready': 'Корабель ще будують.',
   'at-sea': 'Верф є лише в порту.',
-} as const satisfies Record<ShipyardError | AtSeaError, string>
+  ...COMMAND_ERROR_TEXT,
+} as const satisfies Record<ShipyardError | CommandError | AtSeaError, string>
 
 const REFIT_ERROR_TEXT = {
   'invalid-quantity': 'Вкажи кількість — ціле число більше нуля.',

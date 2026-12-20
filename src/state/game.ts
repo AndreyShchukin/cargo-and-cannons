@@ -33,6 +33,8 @@ import {
   type PropertyError,
 } from '../engine/realEstate.ts'
 import {
+  callAt,
+  levelOf,
   createCareer,
   DEALER_SPREAD_CUT,
   gainXp,
@@ -58,7 +60,8 @@ import {
   type Career,
   type LearnError,
 } from '../engine/career.ts'
-import { BATTLE_XP, type SkillId } from '../data/skills.ts'
+import { BATTLE_XP, WRECK_XP, type SkillId } from '../data/skills.ts'
+import { commandBar, type CommandError } from '../engine/titles.ts'
 import { RESCUE_GOLD_BELOW, SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { DEPOSIT_RATE_PER_YEAR } from '../data/bank.ts'
 import type { LedgerEntry } from '../engine/ledger.ts'
@@ -310,7 +313,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 31
+export const GAME_STATE_VERSION = 32
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -560,7 +563,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     captain: captainFrom(setup),
     day: 1,
     reputation: {},
-    career: createCareer(),
+    career: { ...createCareer(), ports: [home] },
     bank: createBank(),
     location: { kind: 'port', portId: home },
     wrecks: [],
@@ -1159,7 +1162,14 @@ export const supplyErrandHere = (state: GameState, id: string): ErrandOutcome =>
 
 export type ShipyardOutcome =
   | { ok: true; state: GameState; deal?: ShipDeal }
-  | { ok: false; error: ShipyardError | AtSeaError }
+  | { ok: false; error: ShipyardError | CommandError | AtSeaError }
+
+/** Why this port's yard would not sell or build the captain this ship, if it would not. */
+export const commandBarHere = (
+  state: GameState,
+  portId: PortId,
+  type: ShipTypeId,
+): CommandError | undefined => commandBar(levelOf(state.career), state.reputation, portId, type)
 
 const withShip = (state: GameState, player: Player, ship: OwnedShip): GameState => {
   const crew = fitCrew(state.crew, ship.type)
@@ -1234,6 +1244,8 @@ export const dismissOfficerHere = (state: GameState, role: OfficerRole): CrewOut
 export const buyShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
+  const bar = commandBarHere(state, portId, type)
+  if (bar) return { ok: false, error: bar }
   const { player, ship } = state
   const result = buyReadyShip({
     player,
@@ -1256,6 +1268,8 @@ export const buyShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome
 export const orderShipHere = (state: GameState, type: ShipTypeId): ShipyardOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
+  const bar = commandBarHere(state, portId, type)
+  if (bar) return { ok: false, error: bar }
   const { player, order, day } = state
   const result = placeOrder({ player, order, portId, type, day })
   if (!result.ok) return result
@@ -1499,7 +1513,9 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
           seenMarkets: withNeighbours(rest, voyage.destination.portId),
         }),
       career: gainXp(
-        state.career,
+        voyage.destination.kind === 'port'
+          ? callAt(state.career, voyage.destination.portId)
+          : state.career,
         earnedXp([
           ...landed.paid.map(({ paid }) => paid),
           ...handed.results.map(({ gold }) => gold),
@@ -1881,7 +1897,14 @@ const withWrecks = (before: GameState, outcome: SailDayOutcome): SailDayOutcome 
     : [left, state.rngState]
   return {
     ...outcome,
-    state: { ...state, player, stores, wrecks, rngState },
+    state: {
+      ...state,
+      player,
+      stores,
+      wrecks,
+      rngState,
+      career: gainXp(state.career, salvaged.length * WRECK_XP),
+    },
     ...(salvaged.length > 0 && { salvaged }),
   }
 }
@@ -2488,7 +2511,7 @@ export const loanLimitOf = (state: GameState): number =>
 
 export type ConvoyOutcome =
   | { ok: true; state: GameState }
-  | { ok: false; error: ConvoyError | 'at-sea' }
+  | { ok: false; error: ConvoyError | CommandError | 'at-sea' }
 
 /** Buys a ship off this port's yard to send out under a hired captain. */
 export const buyConvoyShipHere = (
@@ -2498,6 +2521,8 @@ export const buyConvoyShipHere = (
 ): ConvoyOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
+  const bar = commandBarHere(state, portId, type)
+  if (bar) return { ok: false, error: bar }
   const result = buyConvoyShip({
     convoys: state.convoys,
     player: state.player,

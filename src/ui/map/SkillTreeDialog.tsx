@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
+import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, NEW_PORT_XP, WRECK_XP, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { freePoints, type Career } from '../../engine/career.ts'
 import type { GameState } from '../../state/game.ts'
@@ -134,7 +134,7 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
       <div className="flex items-center gap-3.5">
         <CaptainPortrait width={84} />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[13px] leading-4 text-stone-600 italic">Капітан</span>
+          <span className="text-[13px] leading-4 text-stone-600 italic">{progress.title}</span>
           <span className="text-[22px] leading-[26px] font-bold break-words text-stone-900">
             {game.captain.name}
           </span>
@@ -145,7 +145,7 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
         <LevelSeal level={progress.level} size={72} />
         <div className="flex flex-1 flex-col gap-[5px]">
           <span className="text-lg leading-[22px] font-semibold text-stone-900">
-            Рівень {progress.level} з {MAX_LEVEL}
+            Рівень {progress.level} з {MAX_LEVEL} · {progress.title}
           </span>
           <XpBar share={progress.share} height={12} />
           <span className={`${SANS} text-xs leading-4 text-stone-600 tabular-nums`}>
@@ -164,6 +164,14 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
         <span>Торгівля — 1 за кожні {DUCATS_PER_XP} дукатів прибутку</span>
         <span>Доручення магістрату й пасажири</span>
         <span>Виграний бій — {BATTLE_XP}</span>
+        <span>Перший захід у новий порт — {NEW_PORT_XP}</span>
+        <span>Знайдені уламки — {WRECK_XP}</span>
+        {progress.nextTitle && (
+          <span className="mt-1 italic">
+            Звання «{progress.nextTitle.name}» — на {progress.nextTitle.level} рівні: відкриє
+            більші кораблі на верфях
+          </span>
+        )}
       </div>
     </aside>
     <main className="grid min-w-0 flex-1 grid-cols-3 gap-3">
@@ -200,7 +208,7 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
       <XpBar share={progress.share} height={10} />
       <div className={`${SANS} flex justify-between text-xs leading-4 text-stone-600 tabular-nums`}>
         <span>
-          Рівень {progress.level} з {MAX_LEVEL}
+          Рівень {progress.level} з {MAX_LEVEL} · {progress.title}
         </span>
         <span>
           {progress.isTop
@@ -234,7 +242,7 @@ const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-base leading-5 font-bold text-stone-900">{game.captain.name}</span>
           <span className={`${SANS} truncate text-xs leading-4 text-stone-600 tabular-nums`}>
-            Рівень {progress.level} з {MAX_LEVEL} ·{' '}
+            Рівень {progress.level} з {MAX_LEVEL} · {progress.title} ·{' '}
             {progress.isTop
               ? 'найвищий'
               : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)}`}
