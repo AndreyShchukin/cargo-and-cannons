@@ -15,6 +15,7 @@ import {
   panBy,
   pinchBy,
   zoomStep,
+  snapToStage,
   type MapCamera,
   type MapView,
 } from './mapView.ts'
@@ -108,7 +109,7 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
       setBoxWidth(width)
       const fresh = previous.width
         ? resizeCamera(painted.current, latest.current, previous.width, rect)
-        : bufferedCamera(openingView(width / height, focusRef.current, width), width)
+        : bufferedCamera(openingStage(width / height, focusRef.current, width), width)
       latest.current = fresh.view
       painted.current = fresh
       setCamera(fresh)
@@ -134,9 +135,9 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
   }
 
   /**
-   * Zoom one stage in (+1) or out (-1) around a spot on screen. The drawn chart
-   * glides there as one picture, the next stage's tiles load meanwhile, and the
-   * chart is redrawn once, at the new stage, so it never flickers between scales.
+   * Zoom one stage in (+1) or out (-1) around a spot on screen. Closer, the drawn chart
+   * glides there as one picture while the finer tiles load; farther, the wider stage
+   * appears at once. Either way the chart is redrawn once, at the new stage.
    */
   const stepZoom = useCallback((direction: 1 | -1, at?: Pixel) => {
     const layer = layerRef.current
@@ -180,24 +181,17 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
       return
     }
 
-    // Zooming out shows chart beyond the painted sheet. Draw the wider stage first,
-    // shown at the current scale, then glide out over chart that is already there.
+    // Zooming out shows chart beyond the painted sheet. A glide out would ask Chrome to
+    // show parts of the layer it has not painted yet, and they flash as the brown table
+    // beneath. So the wider stage is drawn in one go, once its tiles are ready.
     void Promise.race([tiles, wait(OUT_TILE_WAIT_MS)]).then(() => {
-      if (layerRef.current !== layer) return rest()
-      painted.current = fresh
-      flushSync(() => setCamera(fresh))
-      layer.style.transition = ''
-      layer.style.transform = sheetTransform(fresh, from)
-      // Commit the starting scale before the glide begins.
-      void layer.getBoundingClientRect()
-      glide(fresh)
-      void wait(STAGE_MS).then(() => {
-        if (layerRef.current === layer) {
-          layer.style.transition = ''
-          layer.toggleAttribute('data-moving', false)
-        }
-        rest()
-      })
+      if (layerRef.current === layer) {
+        layer.style.transition = ''
+        layer.style.transform = sheetTransform(fresh, target)
+        painted.current = fresh
+        flushSync(() => setCamera(fresh))
+      }
+      rest()
     })
   }, [])
 
@@ -273,7 +267,21 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
 
   const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
     if (!presses.current.delete(event.pointerId)) return
+    const pinched = pinch.current
     pinch.current = undefined
+    // A pinch always ends on one of the few fixed zooms, around the fingers' middle.
+    if (pinched) {
+      const [other] = presses.current.values()
+      const lifted = pixelOf(event)
+      const middle = other ? { x: (other.last.x + lifted.x) / 2, y: (other.last.y + lifted.y) / 2 } : lifted
+      const { width, height } = box.current
+      change((current) =>
+        snapToStage(current, {
+          x: current.x + (middle.x / Math.max(1, width)) * current.width,
+          y: current.y + (middle.y / Math.max(1, height)) * current.height,
+        }),
+      )
+    }
     if (presses.current.size === 0) {
       justDragged.current = moved.current
       if (moved.current) change((v) => v)
@@ -299,7 +307,7 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     unitsPerPixel: view.width / Math.max(1, boxWidth),
     zoomIn: () => stepZoom(1),
     zoomOut: () => stepZoom(-1),
-    recenter: () => change((current) => openingView(current.width / current.height, focus, boxWidth)),
+    recenter: () => change((current) => openingStage(current.width / current.height, focus, boxWidth)),
     reset: () => change((current) => fullView(current.width / current.height)),
     handlers: {
       onPointerDown,
@@ -319,3 +327,7 @@ const captureSafely = (element: Element, pointerId: number) => {
     // The pointer is already gone (lifted between events); nothing to hold.
   }
 }
+
+/** The opening chart, on the nearest of the fixed zoom stages. */
+const openingStage = (aspect: number, centre: MapPoint, screenWidth: number) =>
+  snapToStage(openingView(aspect, centre, screenWidth), centre)
