@@ -136,8 +136,8 @@ describe('painted map window', () => {
       const onSheet = screenFraction(sheet, port)
       expect(w * (onSheet.x + Number(x) / 100)).toBeCloseTo(width * expected.x)
       expect(h * (onSheet.y + Number(y) / 100)).toBeCloseTo(height * expected.y)
-      expect(w).toBeLessThanOrEqual(width + 256.001)
-      expect(h).toBeLessThanOrEqual(height + 256.001)
+      expect(w).toBeLessThanOrEqual(width + 640.001)
+      expect(h).toBeLessThanOrEqual(height + 640.001)
     }
   })
 
@@ -207,7 +207,7 @@ describe('touch gestures on a mobile chart', () => {
   it('redraws at the sheet edge and before temporary magnification gets excessive', () => {
     expect(canReuseSheet(camera, panBy(view, 20, 20))).toBe(true)
     expect(canReuseSheet(camera, panBy(view, view.width, 0))).toBe(false)
-    expect(canReuseSheet(camera, zoomAt(view, 0.6, centre))).toBe(false)
+    expect(canReuseSheet(camera, zoomAt(view, 0.5, centre))).toBe(false)
     expect(canReuseSheet(camera, zoomAt(view, 2, centre))).toBe(false)
   })
 

@@ -120,11 +120,15 @@ export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): 
   return bufferedCamera(view, boxWidth)
 }
 
-/** At most 20% on each side and 128 CSS pixels of extra chart, including during a pinch. */
+/** Extra chart drawn on each side, so a quick flick seldom runs past it and forces a redraw. */
+const BUFFER_SHARE = 0.4
+const BUFFER_PIXELS = 320
+
+/** At most 40% on each side and 320 CSS pixels of extra chart, including during a pinch. */
 export const bufferedCamera = (view: MapView, boxWidth: number): MapCamera => {
-  const limit = (128 * view.width) / Math.max(1, boxWidth)
-  const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * 0.2, limit))
-  const height = Math.min(MAP_HEIGHT, view.height + 2 * Math.min(view.height * 0.2, limit))
+  const limit = (BUFFER_PIXELS * view.width) / Math.max(1, boxWidth)
+  const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * BUFFER_SHARE, limit))
+  const height = Math.min(MAP_HEIGHT, view.height + 2 * Math.min(view.height * BUFFER_SHARE, limit))
   return {
     view,
     sheet: clampToMap({
