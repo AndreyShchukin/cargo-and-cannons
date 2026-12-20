@@ -6,6 +6,7 @@ import {
   foeShip,
   foeShips,
   foesAfloat,
+  gunsManned,
   gunsOn,
   inArc,
   nearestFoe,
@@ -51,15 +52,21 @@ export const followCamera = (
 ): Camera => {
   const { us } = battle
   const them = foeShip(battle, nearestFoe(battle) ?? 0)
-  const d = Math.hypot(them.x - us.x, them.y - us.y)
-  const radius = Math.min(520, Math.max(150, d * 0.55 + 60))
+  const lashed = battle.grapple ? foeShip(battle, battle.grapple.with) : undefined
+  const other = lashed ?? them
+  const d = Math.hypot(other.x - us.x, other.y - us.y)
+  // Lashed together, the camera comes down close over the two decks.
+  const radius = lashed ? Math.max(110, d * 0.5 + 80) : Math.min(520, Math.max(150, d * 0.55 + 60))
   const scale = Math.min(width, height * 0.82) / (2 * radius)
-  const lead = d < radius * 1.8 ? 0.4 : 0
+  const lead = lashed ? 0.5 : d < radius * 1.8 ? 0.4 : 0
+  const turn = -(us.heading + Math.PI / 2)
+  // Lashed together, the decks are shown higher up, clear of the orders panel below.
+  const lift = lashed ? (height * (height < 520 ? 0.14 : 0.2)) / scale : 0
   const target: Camera = {
-    x: us.x + (them.x - us.x) * lead,
-    y: us.y + (them.y - us.y) * lead,
+    x: us.x + (other.x - us.x) * lead + Math.sin(turn) * lift,
+    y: us.y + (other.y - us.y) * lead + Math.cos(turn) * lift,
     scale,
-    turn: -(us.heading + Math.PI / 2),
+    turn,
   }
   if (!previous) return target
   const ease = 0.12
@@ -160,12 +167,16 @@ export const gunneryGuides = (battle: LiveBattle): AimGuide[] => {
   const ships = foeShips(battle)
   const ourTarget = (side: Broadside) => targetOf(battle, side)
   return [
-    ...foesAfloat(battle).flatMap((index) =>
+    ...firingFoes(battle).flatMap((index) =>
       aimGuides(ships[index] ?? battle.them, battle.us, index === 0 ? battle.theirShot : 'round', false),
     ),
-    ...aimGuides(battle.us, ourTarget, battle.shot, true),
+    ...(gunsManned(battle.grapple) ? aimGuides(battle.us, ourTarget, battle.shot, true) : []),
   ]
 }
+
+/** Foe ships whose guns are worked: not the one lashed alongside, whose crew fights on deck. */
+const firingFoes = (battle: LiveBattle): number[] =>
+  foesAfloat(battle).filter((index) => battle.grapple?.with !== index)
 
 /** Drawn on the water under the ships: the arcs the guns cover and the fans where shot would fall. */
 export const drawGunneryUnder = (
@@ -176,9 +187,10 @@ export const drawGunneryUnder = (
 ): void => {
   const ships = foeShips(battle)
   // The lead's gunners load what the battle says; her escorts are drawn with round shot's reach.
-  for (const index of foesAfloat(battle))
+  for (const index of firingFoes(battle))
     drawArcs(ctx, ships[index] ?? battle.them, battle.us, false, reachOf(index === 0 ? battle.theirShot : 'round'))
-  drawArcs(ctx, battle.us, (side: Broadside) => targetOf(battle, side), true, reachOf(battle.shot))
+  if (gunsManned(battle.grapple))
+    drawArcs(ctx, battle.us, (side: Broadside) => targetOf(battle, side), true, reachOf(battle.shot))
   for (const guide of guides) drawAimFan(ctx, guide, px)
 }
 

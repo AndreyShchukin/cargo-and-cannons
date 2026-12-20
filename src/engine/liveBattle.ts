@@ -211,6 +211,8 @@ export type LiveSetup = {
   prowess?: Prowess
   /** Ships sailing with the foe, who join the fight beside her. */
   escorts?: readonly Escort[]
+  /** Start with the foe lying close abeam, near enough to board: for the trial page. */
+  alongside?: boolean
   seed: RngState
 }
 
@@ -274,13 +276,16 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
   const spec = NPCS[setup.foe]
   const arms = SHIP_ARMS[setup.foe]
   const bearing = start.heading + start.offset
+  const abeam = start.heading + Math.PI / 2
   const them = vessel(
     spec.type,
-    {
-      x: Math.cos(bearing) * START_DISTANCE,
-      y: Math.sin(bearing) * START_DISTANCE,
-      heading: bearing + Math.PI,
-    },
+    setup.alongside
+      ? { x: Math.cos(abeam) * 60, y: Math.sin(abeam) * 60, heading: start.heading }
+      : {
+          x: Math.cos(bearing) * START_DISTANCE,
+          y: Math.sin(bearing) * START_DISTANCE,
+          heading: bearing + Math.PI,
+        },
     SHIP_TYPES[spec.type].hull,
     arms.crew,
     arms.cannons,
@@ -318,7 +323,7 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
       setup.ship.cannons,
       setup.speed,
     ),
-    them: { ...them, heading: aimOffWind(them.heading, start.wind) },
+    them: setup.alongside ? them : { ...them, heading: aimOffWind(them.heading, start.wind) },
     escorts,
     balls: [],
     flashes: [],
