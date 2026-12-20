@@ -1,4 +1,5 @@
 import { portDues } from '../engine/dues.ts'
+import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
   buyConvoyShip,
   collectOrderForConvoy,
@@ -446,6 +447,8 @@ export type SailDayOutcome = {
   delivered?: ErrandResult[]
   /** Port dues paid on arrival. */
   dues?: number
+  /** Perishable cargo that went bad that day. */
+  spoiled?: Spoiled
   /** Errands given up that day for being late. */
   lapsed?: ErrandResult[]
   /** What the convoys brought into the purse that day, less their wages and upkeep. */
@@ -486,6 +489,10 @@ export type SailOutcome =
       lapsed?: ErrandResult[]
       /** Wreckage taken aboard on the way. */
       salvaged?: Spoils[]
+      /** Port dues paid on arrival. */
+      dues?: number
+      /** Perishable cargo that went bad on the way. */
+      spoiled?: Spoiled
     }
   | { ok: false; error: SetCourseError }
 
@@ -1441,8 +1448,8 @@ export const daysToGo = (state: GameState): number =>
 const sailDayAlone = (state: GameState): SailDayOutcome => {
   const { voyage } = state
   if (!voyage) return { ...passDay(state), arrived: undefined, event: undefined }
-  const passed = eatAtSea(passDay(state))
-  const { starved } = passed
+  const passed = spoilAtSea(eatAtSea(passDay(state)), state.daysAtSea)
+  const { starved, spoiled } = passed
   const course = sailCourse(voyage.course, milesToday(state))
   const sailedToday = stretchOf(course.path, voyage.course.sailed, course.sailed)
   const explored = revealAlong(state.explored, sailedToday, SIGHT_RANGE)
@@ -1518,6 +1525,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       deserted: passed.deserted,
       event: undefined,
       ...(starved > 0 && { starved }),
+      ...(hasSpoiled(spoiled) && { spoiled }),
       ...(settled.seized && { seized: settled.seized }),
       ...(sale.sold.length > 0 && { prizesSold: sale.sold }),
       ...(landed.paid.length > 0 && { fares: landed.paid }),
@@ -1597,6 +1605,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     deserted: passed.deserted,
     event,
     ...(starved > 0 && { starved }),
+    ...(hasSpoiled(spoiled) && { spoiled }),
     ...(passed.lapsed && { lapsed: passed.lapsed }),
     ...(passed.convoyIncome && { convoyIncome: passed.convoyIncome }),
     ...(passed.convoyRaids && { convoyRaids: passed.convoyRaids }),
@@ -1612,6 +1621,20 @@ const eatAtSea = (passed: DayOutcome): DayOutcome & { starved: number } => {
     ...passed,
     state: { ...passed.state, stores: meal.stores, crew: recoverDay(meal.crew) },
     starved: meal.starved,
+  }
+}
+
+/** A day at sea for the hold: cargo past its time goes bad (see `PERISHABLES`). */
+const spoilAtSea = <T extends DayOutcome>(
+  passed: T,
+  daysAtSea: number,
+): T & { spoiled: Spoiled } => {
+  const { cargo, spoiled } = spoilCargo(passed.state.player.cargo, daysAtSea)
+  if (!hasSpoiled(spoiled)) return { ...passed, spoiled }
+  return {
+    ...passed,
+    state: { ...passed.state, player: { ...passed.state.player, cargo } },
+    spoiled,
   }
 }
 
@@ -1936,9 +1959,13 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   let delivered: ErrandResult[] | undefined
   const lapsed: ErrandResult[] = []
   const salvaged: Spoils[] = []
+  let dues = 0
+  let spoiled: Spoiled = {}
   for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
     const sailed = sailDay(atSea)
     atSea = sailed.state
+    dues += sailed.dues ?? 0
+    if (sailed.spoiled) spoiled = addSpoiled(spoiled, sailed.spoiled)
     salvaged.push(...(sailed.salvaged ?? []))
     made = addReports(made, sailed.made)
     seized = sailed.seized ?? seized
@@ -1960,6 +1987,8 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
     ...(delivered && { delivered }),
     ...(lapsed.length > 0 && { lapsed }),
     ...(salvaged.length > 0 && { salvaged }),
+    ...(dues > 0 && { dues }),
+    ...(hasSpoiled(spoiled) && { spoiled }),
   }
 }
 

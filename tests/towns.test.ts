@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { PORT_IDS, targetStock } from '../src/data/ports.ts'
+import { PORTS, PORT_IDS, targetStock } from '../src/data/ports.ts'
 import { houseRent } from '../src/data/realEstate.ts'
 import { createMarket, setStock } from '../src/engine/market.ts'
 import {
+  GLUT_DAYS,
+  GLUT_FACTOR,
   MAX_TOWN_SIZE,
   SHORTAGE_DAYS,
   START_TOWN_SIZE,
   advanceTowns,
   createTowns,
+  eventEffect,
+  isGlut,
   marketTarget,
   shortageOn,
   sizeChange,
@@ -84,7 +88,9 @@ describe('town growth', () => {
 describe('shortages', () => {
   it('come now and then, last 20 days, and hit a good the town eats', () => {
     const found = PORT_IDS.flatMap((portId) =>
-      Array.from({ length: 365 }, (_, day) => shortageOn(portId, day + 1)).filter(Boolean),
+      Array.from({ length: 365 }, (_, day) => shortageOn(portId, day + 1)).filter(
+        (event) => event && !isGlut(event),
+      ),
     )
     // about one per town every four months: 3 a year in each town
     expect(found.length).toBeGreaterThan(PORT_IDS.length * 1.5)
@@ -93,7 +99,54 @@ describe('shortages', () => {
       const day = Array.from({ length: 365 }, (_, d) => d + 1).find((d) => shortageOn(portId, d))
       return day ? [{ portId, day, shortage: shortageOn(portId, day) }] : []
     })[0]
-    expect(first?.shortage?.until).toBe((first?.day ?? 0) + SHORTAGE_DAYS)
+    expect(first?.shortage?.until).toBe(
+      (first?.day ?? 0) + (first?.shortage && isGlut(first.shortage) ? GLUT_DAYS : SHORTAGE_DAYS),
+    )
+  })
+})
+
+describe('gluts', () => {
+  const gluts = PORT_IDS.flatMap((portId) =>
+    Array.from({ length: 365 }, (_, day) => ({
+      portId,
+      event: shortageOn(portId, day + 1),
+    })).filter(({ event }) => event && isGlut(event)),
+  )
+
+  it('come about as often as shortages and flood a good the town makes', () => {
+    expect(gluts.length).toBeGreaterThan(PORT_IDS.length * 1.5)
+    expect(gluts.length).toBeLessThan(PORT_IDS.length * 6)
+    for (const { portId, event } of gluts) {
+      expect(PORTS[portId].produces).toContain(event?.good)
+      expect(['bumper', 'convoy', 'fair']).toContain(event?.cause)
+    }
+  })
+
+  it('raise the stock the market drifts to, where a shortage cuts it', () => {
+    const portId = 'lisbon'
+    const good = PORTS[portId].produces[0]!
+    const plain = marketTarget(createTowns(), portId, good, 10)
+    const glut = {
+      ...createTowns(),
+      [portId]: {
+        size: 1,
+        shortage: { good, until: 30, cause: 'fair' as const, kind: 'glut' as const },
+      },
+    }
+    const short = {
+      ...createTowns(),
+      [portId]: { size: 1, shortage: { good, until: 30, cause: 'war' as const } },
+    }
+    expect(marketTarget(glut, portId, good, 10)).toBe(Math.round(plain * GLUT_FACTOR))
+    expect(marketTarget(short, portId, good, 10)).toBeLessThan(plain)
+    expect(marketTarget(glut, portId, good, 30)).toBe(plain)
+  })
+
+  it('read as plenty, not want, in the tavern and on the market', () => {
+    expect(eventEffect({ good: 'wine', until: 9, cause: 'fair', kind: 'glut' }, 'Вино')).toBe(
+      'надлишок: вино',
+    )
+    expect(eventEffect({ good: 'wine', until: 9, cause: 'war' }, 'Вино')).toBe('дефіцит: вино')
   })
 })
 
