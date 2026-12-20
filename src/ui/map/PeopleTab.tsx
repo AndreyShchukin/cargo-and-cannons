@@ -6,6 +6,7 @@ import { STEWARDS } from '../../data/stewards.ts'
 import { CONVOY_CAPTAINS, type ConvoySkill } from '../../data/convoys.ts'
 import { convoysOf } from '../../engine/convoys.ts'
 import { dailyWages } from '../../engine/crew.ts'
+import { wageFactorOf } from '../../engine/career.ts'
 import type { Steward } from '../../engine/stewards.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount, formatDucats, formatSailors } from '../format.ts'
@@ -135,7 +136,9 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
       <p className="flex justify-between border-t border-amber-900/20 pt-2 font-sans text-sm tabular-nums">
         <span className="text-stone-600">Усього на день</span>
         <span className="font-semibold text-stone-900">
-          {formatDucats(dailyWages(crew) + stewardWages + captainWages)}
+          {formatDucats(
+            dailyWages(crew, wageFactorOf(game.career)) + stewardWages + captainWages,
+          )}
         </span>
       </p>
       {stewards.length > 0 && (

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, NEW_PORT_XP, WRECK_XP, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
+import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, NEW_PORT_XP, ROW_POINTS, WRECK_XP, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { freePoints, type Career } from '../../engine/career.ts'
 import type { GameState } from '../../state/game.ts'
@@ -16,7 +16,10 @@ import {
   freePointsText,
   learntIn,
   levelProgressOf,
+  lockReasonOf,
   openSkills,
+  pointsWord,
+  ranksOf,
   skillStateOf,
   treeSize,
   useSkillFit,
@@ -324,23 +327,22 @@ const PointsPlaque = ({
 
 const BranchHeading = ({ branch, career }: { branch: BranchId; career: Career }) => {
   const count = learntIn(career, branch)
+  const nextRow = ROW_POINTS.find((points) => points > count)
   return (
     <div className="flex h-[50px] items-center gap-2.5">
       <BranchCrest branch={branch} size={40} />
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-0.5">
         <span className="text-lg leading-[22px] font-semibold text-stone-900">
           {BRANCHES[branch].name}{' '}
-          <span className={`${SANS} text-xs font-normal text-stone-600 tabular-nums`}>{count}/10</span>
+          <span className={`${SANS} text-xs font-normal text-stone-600 tabular-nums`}>
+            {pointsWord(count)}
+          </span>
         </span>
-        <div className="flex gap-1" aria-hidden="true">
-          {BRANCH_SKILLS[branch].map((skill, index) => (
-            <span
-              key={skill}
-              className="h-[7px] w-[7px] rotate-45 border border-[#7a5a32]"
-              style={{ background: index < count ? '#d9a441' : '#fbf5e4' }}
-            />
-          ))}
-        </div>
+        <span className={`${SANS} text-[11px] leading-[14px] text-stone-600 tabular-nums`}>
+          {nextRow === undefined
+            ? 'Усі ряди відкрито'
+            : `Новий ряд — ще ${pointsWord(nextRow - count)}`}
+        </span>
       </div>
     </div>
   )
@@ -372,7 +374,7 @@ const BranchTabs = ({
         >
           {BRANCHES[branch].name}
           <span className={`${SANS} text-[10.5px] font-normal opacity-80 tabular-nums`}>
-            {learntIn(career, branch)}/10
+            {learntIn(career, branch)}
           </span>
         </button>
       )
@@ -438,6 +440,7 @@ const BranchTree = ({ branch, career, geometry, chosen, onChoose }: BranchTreePr
                 state={skillStateOf(career, skill)}
                 size={geometry.medal}
                 isSelected={skill === chosen}
+                rank={ranksOf(career, skill)}
                 name={{ width: geometry.column, size: geometry.nameSize, line: geometry.nameLine }}
                 onPick={() => onChoose(skill)}
               />
@@ -471,18 +474,28 @@ type SkillNoteProps = {
 
 /** The chosen skill: what it does, what it needs, and the button to learn it. */
 const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
-  const { name, effect, requires, branch } = SKILLS[skill]
+  const { name, effect, branch } = SKILLS[skill]
   const state = skillStateOf(career, skill)
   const isDesk = layout === 'desk'
-  const needed = requires.map((id: SkillId) => SKILLS[id].name)
-  const status =
-    state === 'locked' && !isDesk ? `Закрито · спершу ${needed.join(' і ')}` : STATUS[state].text
+  const rank = ranksOf(career, skill)
+  const lock = lockReasonOf(career, skill)
+  const status = state === 'locked' && lock ? `Закрито · ${lock.toLowerCase()}` : STATUS[state].text
+  const rankLine = rank.of > 1 ? `Ранг ${rank.now} з ${rank.of}` : 'Один ранг'
   return (
     <>
       <div className="flex items-center gap-3">
-        <SkillMedal skill={skill} state={state} size={isDesk ? 64 : layout === 'tall' ? 52 : 40} />
+        <SkillMedal
+          skill={skill}
+          state={state}
+          rank={rank}
+          size={isDesk ? 64 : layout === 'tall' ? 52 : 40}
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {isDesk && <span className={CAPTION}>{BRANCH_CAPTION[branch]}</span>}
+          {isDesk && (
+            <span className={CAPTION}>
+              {BRANCH_CAPTION[branch]} · {rankLine.toUpperCase()}
+            </span>
+          )}
           <span className={`${isDesk ? 'text-lg leading-[22px]' : 'text-[17px] leading-[21px]'} font-bold text-stone-900`}>
             {name}
           </span>
@@ -501,7 +514,11 @@ const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
           disabled={state !== 'open'}
           className={`${isDesk ? 'mt-auto' : ''} min-h-11 rounded border border-[#2a170a] bg-[#5a3a1c] px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[#fef3c6] shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[background-color,transform] hover:enabled:bg-[#6e4823] active:enabled:scale-[0.97] disabled:cursor-default disabled:opacity-40`}
         >
-          {state === 'open' || isDesk ? 'Вивчити · 1 очко' : 'Поки недоступно'}
+          {state === 'open' || isDesk
+            ? rank.of > 1
+              ? `Вивчити ${rank.now + 1}-й ранг · 1 очко`
+              : 'Вивчити · 1 очко'
+            : 'Поки недоступно'}
         </button>
       )}
     </>

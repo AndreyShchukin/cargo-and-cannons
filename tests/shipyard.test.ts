@@ -42,7 +42,7 @@ describe('stowage at the yard', () => {
     const captain = {
       ...base,
       ship: createShip('flyboat'),
-      career: { xp: 100_000, skills: ['selfTaught', 'recruiter', 'cleanHold', 'roomyHold'] as const },
+      career: { xp: 100_000, skills: Array<'roomyHold'>(5).fill('roomyHold') },
       player: { ...rich(), holdCapacity: 242 },
       yards: { ...base.yards, lisbon: { ...base.yards.lisbon, stock: ['caravel'] as const } },
     }

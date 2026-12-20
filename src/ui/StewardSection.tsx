@@ -22,7 +22,7 @@ import {
   type Steward,
 } from '../engine/stewards.ts'
 import type { GameState } from '../state/game.ts'
-import { MASTER_CRAFT_BONUS, hasSkill } from '../engine/career.ts'
+import { craftBonusOf } from '../engine/career.ts'
 import { formatAmount, formatDucats } from './format.ts'
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`
@@ -163,7 +163,7 @@ export const StewardSection = ({ game, portId, actions }: StewardSectionProps) =
       </section>
     )
   }
-  const craftBonus = hasSkill(game.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0
+  const craftBonus = craftBonusOf(game.career)
   const goods = [
     ...new Set([
       ...goodsToManage(game.estate, portId),

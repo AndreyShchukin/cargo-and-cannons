@@ -47,9 +47,11 @@ export const buyCost = (
   stock: number,
   quantity: number,
   pricing: Pricing,
+  /** How far each unit moves the stock: under 1, a big order shakes the price less. */
+  step = 1,
 ): number => {
   let total = 0
-  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock - i, pricing)
+  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock - i * step, pricing)
   return total
 }
 
@@ -59,9 +61,10 @@ export const sellRevenue = (
   stock: number,
   quantity: number,
   pricing: Pricing,
+  step = 1,
 ): number => {
   let total = 0
-  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock + i, pricing)
+  for (let i = 1; i <= quantity; i++) total += unitPrice(goodId, stock + i * step, pricing)
   return total
 }
 

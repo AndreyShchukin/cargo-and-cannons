@@ -245,11 +245,12 @@ export const sellCannons = (player: Player, ship: OwnedShip, quantity: number): 
 }
 
 /** Ducats to mend one point of hull: bigger, dearer ships cost more to repair. */
-export const repairCostPerPoint = (type: ShipTypeId): number =>
-  (SHIP_TYPES[type].price * FULL_REPAIR_SHARE) / SHIP_TYPES[type].hull
+/** A hull point mended at the yard; `factor` is what a shipwright's captain still pays of it. */
+export const repairCostPerPoint = (type: ShipTypeId, factor = 1): number =>
+  ((SHIP_TYPES[type].price * FULL_REPAIR_SHARE) / SHIP_TYPES[type].hull) * factor
 
-export const repairCost = (ship: OwnedShip): number =>
-  Math.ceil((SHIP_TYPES[ship.type].hull - ship.hull) * repairCostPerPoint(ship.type))
+export const repairCost = (ship: OwnedShip, factor = 1): number =>
+  Math.ceil((SHIP_TYPES[ship.type].hull - ship.hull) * repairCostPerPoint(ship.type, factor))
 
 export type RepairError = 'hull-sound' | 'not-enough-gold'
 
@@ -258,13 +259,13 @@ export type RepairResult =
   | { ok: false; error: RepairError }
 
 /** Mends the hull, all of it or as much as the player can pay for. */
-export const repairShip = (player: Player, ship: OwnedShip): RepairResult => {
+export const repairShip = (player: Player, ship: OwnedShip, factor = 1): RepairResult => {
   const missing = SHIP_TYPES[ship.type].hull - ship.hull
   if (missing <= 0) return { ok: false, error: 'hull-sound' }
-  const perPoint = repairCostPerPoint(ship.type)
+  const perPoint = repairCostPerPoint(ship.type, factor)
   const points = Math.min(missing, Math.floor(player.gold / perPoint))
   if (points <= 0) return { ok: false, error: 'not-enough-gold' }
-  const cost = points === missing ? repairCost(ship) : Math.ceil(points * perPoint)
+  const cost = points === missing ? repairCost(ship, factor) : Math.ceil(points * perPoint)
   return {
     ok: true,
     player: { ...player, gold: player.gold - cost },

@@ -92,14 +92,14 @@ export const stormChance = (at: GeoPoint, shipType?: ShipTypeId): number => {
     : ocean;
 };
 
-export const sicknessChance = (daysAtSea: number): number => {
+export const sicknessChance = (daysAtSea: number, scurvyDelay = 0): number => {
   const usual = Math.min(
     SICKNESS_MAX_CHANCE,
     Math.max(0, daysAtSea - SICKNESS_AFTER_DAYS) * SICKNESS_STEP,
   );
   const scurvy = Math.min(
     SCURVY_MAX_EXTRA,
-    Math.max(0, daysAtSea - SCURVY_AFTER_DAYS) * SCURVY_STEP,
+    Math.max(0, daysAtSea - SCURVY_AFTER_DAYS - scurvyDelay) * SCURVY_STEP,
   );
   return usual + scurvy;
 };
@@ -188,8 +188,11 @@ const sickness = (voyager: Voyager, rng: Rng): SeaEvent | undefined => {
   };
 };
 
-/** Odds of the kind events against the usual, raised by the captain's skills. */
-export type SeaLuck = { wreck: number; fairWind: number };
+/**
+ * Odds of the kind events against the usual, raised by the captain's skills,
+ * and days scurvy holds off longer.
+ */
+export type SeaLuck = { wreck: number; fairWind: number; scurvyDelay?: number };
 
 const PLAIN_LUCK: SeaLuck = { wreck: 1, fairWind: 1 };
 
@@ -201,7 +204,7 @@ export const rollSeaEvent = (
 ): SeaEvent | undefined => {
   const chances: [number, () => SeaEvent | undefined][] = [
     [stormChance(voyager.at, voyager.ship.type), () => storm(voyager, rng)],
-    [sicknessChance(voyager.daysAtSea), () => sickness(voyager, rng)],
+    [sicknessChance(voyager.daysAtSea, luck.scurvyDelay), () => sickness(voyager, rng)],
     [FAIR_WIND_CHANCE * luck.fairWind, () => ({ kind: "fair-wind" })],
   ];
   let roll = rng();

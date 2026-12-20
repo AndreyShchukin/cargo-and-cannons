@@ -1,4 +1,5 @@
 import { portDues } from '../engine/dues.ts'
+import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
   buyConvoyShip,
@@ -34,21 +35,34 @@ import {
 } from '../engine/realEstate.ts'
 import {
   callAt,
+  cargoLossFactorOf,
+  contractFactorOf,
+  duesFactorOf,
+  oceanSpeedFactorOf,
+  rationFactorOf,
+  repairFactorOf,
+  rumourFactorOf,
+  wageFactorOf,
+  hasSkill,
+  impactFactorOf,
   levelOf,
   createCareer,
-  DEALER_SPREAD_CUT,
+  craftBonusOf,
+  dealOf,
   gainXp,
-  HAGGLER_DISCOUNT,
-  hasSkill,
-  LOOKOUT_FACTOR,
+  haggleOf,
+  lookoutFactorOf,
   learnSkill,
-  MASTER_CRAFT_BONUS,
+  loanShareOf,
   profitXp,
   prowessOf,
   dreadOf,
-  RECRUITER_PRICE,
+  rankOf,
+  RECRUITER_CUT,
+  sicknessFactorOf,
   speedFactor,
-  TRUSTED_LOAN_SHARE,
+  stormFactorOf,
+  USURER_PER_RANK,
   estatePerksOf,
   huntBonusOf,
   seaLuckOf,
@@ -313,7 +327,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 32
+export const GAME_STATE_VERSION = 33
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -699,7 +713,7 @@ export const passDay = (state: GameState): DayOutcome => {
   }))
   const rebuilt = finishRebuilding(state.estate, day)
   const tended = tendHoldings(rebuilt.estate, state.towns)
-  const craftBonus = hasSkill(state.career, 'masterCraft') ? MASTER_CRAFT_BONUS : 0
+  const craftBonus = craftBonusOf(state.career)
   const produced = produceDay(tended.estate, craftBonus)
   const { made } = produced
   const managed = runStewards(produced.estate, recovered, state.bank, day, craftBonus)
@@ -709,7 +723,12 @@ export const passDay = (state: GameState): DayOutcome => {
     upkeepFactorOf(state.career),
   )
   const { ship } = upkept
-  const paid = payWages(upkept.player, state.crew, state.location.kind === 'port')
+  const paid = payWages(
+    upkept.player,
+    state.crew,
+    state.location.kind === 'port',
+    wageFactorOf(state.career),
+  )
   const { crew, deserted } = paid
   const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day, fleet)
   const { market, player, convoys, estate } = sent
@@ -887,12 +906,13 @@ export const hearRumour = (state: GameState, about: PortId): RumourOutcome => {
   if (!portId) return { ok: false, error: 'at-sea' }
   if (!sailorsIn(portId, state.day).includes(about)) return { ok: false, error: 'no-such-sailors' }
   if (state.seenMarkets[about]?.day === state.day) return { ok: false, error: 'already-known' }
-  if (state.player.gold < RUMOUR_PRICE) return { ok: false, error: 'not-enough-gold' }
+  const price = rumourPriceFor(state)
+  if (state.player.gold < price) return { ok: false, error: 'not-enough-gold' }
   return {
     ok: true,
     state: {
       ...state,
-      player: { ...state.player, gold: state.player.gold - RUMOUR_PRICE },
+      player: { ...state.player, gold: state.player.gold - price },
       seenMarkets: {
         ...state.seenMarkets,
         [about]: { day: state.day, stocks: state.market[about] },
@@ -900,6 +920,10 @@ export const hearRumour = (state: GameState, about: PortId): RumourOutcome => {
     },
   }
 }
+
+/** What the sailors' table costs this captain: less for one with a feel for prices. */
+export const rumourPriceFor = (state: GameState): number =>
+  Math.round(RUMOUR_PRICE * rumourFactorOf(state.career))
 
 export type PassageOutcome =
   | { ok: true; state: GameState }
@@ -917,11 +941,13 @@ export const boardPassengersHere = (state: GameState, id: string): PassageOutcom
 export const termsIn = (state: GameState, portId: PortId): TradeTerms => {
   const terms = tradeTerms(state.crew)
   const friend = isFriendly(state.reputation, PORT_STATE[portId]) ? FRIEND_DISCOUNT : 0
-  const haggle = hasSkill(state.career, 'haggler') ? HAGGLER_DISCOUNT : 0
-  const deal = hasSkill(state.career, 'dealer') ? DEALER_SPREAD_CUT : 0
+  const haggle = haggleOf(state.career)
+  const deal = dealOf(state.career)
+  const impact = impactFactorOf(state.career)
   const fair = fairTerms({
     buyDiscount: terms.buyDiscount + friend + haggle,
     spread: Math.max(0, terms.spread - deal),
+    ...(impact < 1 && { impact }),
   })
   return isSmuggling(state, portId) ? smugglersTerms(fair) : fair
 }
@@ -990,16 +1016,19 @@ export const buyPardonHere = (state: GameState): AmendsOutcome => {
 }
 
 /** Ports a market-wise captain hears prices from on arrival: the nearest ones. */
-export const MARKET_WISE_PORTS = 2
 
 /** The prices of the nearest ports, as merchants on the quay tell them. */
-const withNeighbours = (state: GameState, portId: PortId): GameState['seenMarkets'] => {
+const withNeighbours = (
+  state: GameState,
+  portId: PortId,
+  count: number,
+): GameState['seenMarkets'] => {
   const here = PORT_POSITIONS[portId]
   const neighbours = PORT_IDS.filter((each) => each !== portId)
     .sort(
       (a, b) => distanceBetween(PORT_POSITIONS[a], here) - distanceBetween(PORT_POSITIONS[b], here),
     )
-    .slice(0, MARKET_WISE_PORTS)
+    .slice(0, count)
   const heard = Object.fromEntries(
     neighbours.map((each) => [each, { day: state.day, stocks: state.market[each] }]),
   )
@@ -1010,18 +1039,28 @@ const withNeighbours = (state: GameState, portId: PortId): GameState['seenMarket
 const earnedXp = (golds: readonly number[]): number =>
   profitXp(golds.reduce((sum, gold) => sum + Math.max(0, gold), 0))
 
-/** A usurer's deposit earns its interest twice over. */
-const usurersShare = (state: GameState, bank: Bank): Bank =>
-  hasSkill(state.career, 'usurer')
-    ? { ...bank, deposit: bank.deposit * (1 + DEPOSIT_RATE_PER_YEAR / 365) }
+/** A usurer's deposit earns a third more of its interest for every rank. */
+const usurersShare = (state: GameState, bank: Bank): Bank => {
+  const extra = rankOf(state.career, 'usurer') * USURER_PER_RANK
+  return extra > 0
+    ? { ...bank, deposit: bank.deposit * (1 + (DEPOSIT_RATE_PER_YEAR / 365) * extra) }
     : bank
+}
 
 /** An old salt's ship takes storms better, and a clean hold breeds less sickness. */
 const seasoned = (career: Career, event: SeaEvent | undefined): SeaEvent | undefined => {
-  if (event?.kind === 'storm' && hasSkill(career, 'oldSalt'))
-    return { ...event, hullLost: Math.round(event.hullLost / 2) }
-  if (event?.kind === 'sickness' && hasSkill(career, 'cleanHold'))
-    return { ...event, sick: Math.max(1, Math.round(event.sick / 2)) }
+  if (event?.kind === 'storm') {
+    const lost = event.washedOverboard
+    const kept = lost && Math.round(lost.quantity * cargoLossFactorOf(career))
+    const { washedOverboard: _lost, ...rest } = event
+    return {
+      ...rest,
+      hullLost: Math.round(event.hullLost * stormFactorOf(career)),
+      ...(lost && kept && kept > 0 && { washedOverboard: { ...lost, quantity: kept } }),
+    }
+  }
+  if (event?.kind === 'sickness')
+    return { ...event, sick: Math.max(1, Math.round(event.sick * sicknessFactorOf(career))) }
   return event
 }
 
@@ -1041,7 +1080,7 @@ const skilledSpeed = (career: Career, crew: Crew, type: ShipTypeId): number =>
 
 /** A sailor's bounty for this captain. */
 export const sailorPriceFor = (state: GameState): number =>
-  hasSkill(state.career, 'recruiter') ? RECRUITER_PRICE : SAILOR_HIRE_PRICE
+  SAILOR_HIRE_PRICE - rankOf(state.career, 'recruiter') * RECRUITER_CUT
 
 export type LearnOutcome = { ok: true; state: GameState } | { ok: false; error: LearnError }
 
@@ -1110,8 +1149,7 @@ const huntedPirates = (state: GameState): PirateId[] => [
 ]
 
 /** How far the lookout sees, in miles: a sharp lookout half as far again. */
-const lookoutMiles = (career: Career): number =>
-  hasSkill(career, 'sharpLookout') ? SIGHT_RANGE * LOOKOUT_FACTOR : SIGHT_RANGE
+const lookoutMiles = (career: Career): number => SIGHT_RANGE * lookoutFactorOf(career)
 
 /** The magistrate tells where the pirate was last reported, the day the hunt is taken. */
 const reportPirate = (state: GameState, id: PirateId): GameState => {
@@ -1154,7 +1192,18 @@ export const supplyErrandHere = (state: GameState, id: string): ErrandOutcome =>
   if (!portId) return { ok: false, error: 'at-sea' }
   const result = supplyErrand(state.player, state.reputation, portId, id)
   if (!result.ok) return result
-  const { player, results } = result.settled
+  // The merchants' guild sees its members paid a little more for a great contract.
+  const guild = contractFactorOf(state.career) - 1
+  const results = result.settled.results.map((each) =>
+    each.errand.kind === 'contract' && guild > 0
+      ? { ...each, gold: Math.round(each.gold * (1 + guild)) }
+      : each,
+  )
+  const extra = results.reduce(
+    (sum, each, i) => sum + each.gold - (result.settled.results[i]?.gold ?? each.gold),
+    0,
+  )
+  const player = { ...result.settled.player, gold: result.settled.player.gold + extra }
   const reputation = boosted(state, result.settled.reputation)
   const career = gainXp(state.career, earnedXp(results.map(({ gold }) => gold)))
   return { ok: true, state: { ...state, player, reputation, career }, results }
@@ -1212,7 +1261,7 @@ export const hireSailorsHere = (state: GameState, quantity: number): CrewOutcome
   const { player, crew, ship, day } = state
   const result = hireSailors({ player, crew, type: ship.type, portId, day, quantity })
   // A good recruiter gets the same men for a smaller bounty.
-  const saved = (SAILOR_HIRE_PRICE - sailorPriceFor(state)) * quantity
+  const saved = Math.floor((SAILOR_HIRE_PRICE - sailorPriceFor(state)) * quantity)
   return withCrew(
     state,
     result.ok && saved > 0
@@ -1312,7 +1361,10 @@ export const sellCannonsHere = refit<CannonError>(sellCannons)
 
 /** Mend the hull at this port's yard, as far as the purse allows. */
 export const repairHere = (state: GameState): RefitOutcome<RepairError> =>
-  refit<RepairError>((player, ship) => repairShip(player, ship))(state, 1)
+  refit<RepairError>((player, ship) => repairShip(player, ship, repairFactorOf(state.career)))(
+    state,
+    1,
+  )
 
 /** Take the ordered ship in the port that built her. */
 export const collectShipHere = (state: GameState): ShipyardOutcome => {
@@ -1448,7 +1500,10 @@ export const setCourse = (
 }
 
 /** Miles the ship makes today: her speed, cut by a storm or helped by a fair wind. */
-export const milesToday = (state: GameState): number => sailingSpeed(state) * state.run
+export const milesToday = (state: GameState): number =>
+  sailingSpeed(state) *
+  state.run *
+  (isOpenOcean(shipPosition(state)) ? oceanSpeedFactorOf(state.career) : 1)
 
 /** Days still to sail on the current voyage; 0 when not under way. */
 export const daysToGo = (state: GameState): number =>
@@ -1487,7 +1542,10 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       voyage.destination.kind === 'port'
         ? Math.min(
             Math.max(0, handed.player.gold),
-            portDues(rest.ship.type, voyage.destination.portId, handed.reputation),
+            Math.round(
+              portDues(rest.ship.type, voyage.destination.portId, handed.reputation) *
+                duesFactorOf(state.career),
+            ),
           )
         : 0
     const docked = { ...handed.player, gold: handed.player.gold - dues }
@@ -1510,7 +1568,11 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       reputation: boosted(state, handed.reputation),
       ...(voyage.destination.kind === 'port' &&
         hasSkill(state.career, 'marketWise') && {
-          seenMarkets: withNeighbours(rest, voyage.destination.portId),
+          seenMarkets: withNeighbours(
+            rest,
+            voyage.destination.portId,
+            rankOf(state.career, 'marketWise'),
+          ),
         }),
       career: gainXp(
         voyage.destination.kind === 'port'
@@ -1632,7 +1694,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
 
 /** The crew eats a day's rations at sea; with the barrels empty, hunger takes some of them. */
 const eatAtSea = (passed: DayOutcome): DayOutcome & { starved: number } => {
-  const meal = eatDay(passed.state.stores, passed.state.crew)
+  const meal = eatDay(passed.state.stores, passed.state.crew, rationFactorOf(passed.state.career))
   return {
     ...passed,
     state: { ...passed.state, stores: meal.stores, crew: recoverDay(meal.crew) },
@@ -1645,7 +1707,11 @@ const spoilAtSea = <T extends DayOutcome>(
   passed: T,
   daysAtSea: number,
 ): T & { spoiled: Spoiled } => {
-  const { cargo, spoiled } = spoilCargo(passed.state.player.cargo, daysAtSea)
+  const { cargo, spoiled } = spoilCargo(
+    passed.state.player.cargo,
+    daysAtSea,
+    cargoLossFactorOf(passed.state.career),
+  )
   if (!hasSpoiled(spoiled)) return { ...passed, spoiled }
   return {
     ...passed,
@@ -2506,8 +2572,7 @@ export const repayHere = banking((state, _portId, amount) =>
 )
 
 /** The most this player can borrow today. */
-export const loanLimitOf = (state: GameState): number =>
-  hasSkill(state.career, 'creditworthy') ? loanLimit(state, TRUSTED_LOAN_SHARE) : loanLimit(state)
+export const loanLimitOf = (state: GameState): number => loanLimit(state, loanShareOf(state.career))
 
 export type ConvoyOutcome =
   | { ok: true; state: GameState }

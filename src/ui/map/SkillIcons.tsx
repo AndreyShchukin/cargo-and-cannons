@@ -75,6 +75,43 @@ const EMBLEMS = {
       <ellipse cx="0" cy="-6" rx="6" ry="2.5" style={{ fill: GOLD }} />
     </>
   ),
+  customsFriend: (
+    <>
+      <path d="M-3 -8 H3 V-2 H-3 Z" style={{ fill: PAPER }} />
+      <path d="M-8 -2 H8 V3 H-8 Z" style={{ fill: BRICK }} />
+      <path d="M-7 7 H7" />
+    </>
+  ),
+  priceSense: (
+    <>
+      <path d="M-6 -6 H4 V8 H-6 Z" style={{ fill: PAPER }} />
+      <path d="M4 -3 Q9 -3 9 1 Q9 5 4 5 M-6 -3 H4" />
+    </>
+  ),
+  wholesaler: (
+    <>
+      <path d="M-9 1 H-1 V8 H-9 Z M1 1 H9 V8 H1 Z" style={{ fill: PAPER }} />
+      <path d="M-5 -7 H5 V0 H-5 Z" style={{ fill: GOLD }} />
+    </>
+  ),
+  insurer: (
+    <>
+      <path d="M0 -9 L7 -6 Q7 4 0 9 Q-7 4 -7 -6 Z" style={{ fill: PAPER }} />
+      <path d="M0 -4 V5 M-3 2 Q0 6 3 2 M-2 -2 H2" />
+    </>
+  ),
+  guild: (
+    <>
+      <path d="M-7 -8 H7 V4 L0 9 L-7 4 Z" style={{ fill: BRICK }} />
+      <path d="M-3 -3 L0 -6 L3 -3 L0 0 Z" style={{ fill: GOLD }} />
+    </>
+  ),
+  tradingHouse: (
+    <>
+      <path d="M-8 8 V-2 L0 -6 L8 -2 V8 Z" style={{ fill: PAPER }} />
+      <path d="M0 -6 V-10 L4 -9 L0 -8 M-4 1 V4 M0 1 V4 M4 1 V4 M-8 8 H8" />
+    </>
+  ),
   // sailor
   selfTaught: (
     <>
@@ -128,6 +165,44 @@ const EMBLEMS = {
       <path d="M-2 -9 V8 M-8 8 H6" />
       <path d="M-1 -8 Q8 -2 -1 5 Z" style={{ fill: PAPER }} />
       <path d="M-3 -6 Q-9 0 -3 4 Z" style={{ fill: PAPER }} />
+    </>
+  ),
+  boatswain: (
+    <>
+      <path d="M-8 2 H2 Q6 2 6 -2 Q6 -6 2 -6 H-2 V2" style={{ fill: GOLD }} />
+      <path d="M-8 2 L-9 6 M6 -2 H9" />
+    </>
+  ),
+  cartographer: (
+    <>
+      <path d="M-8 -6 L-3 -8 L3 -6 L8 -8 V6 L3 8 L-3 6 L-8 8 Z" style={{ fill: PAPER }} />
+      <path d="M-3 -8 V6 M3 -6 V8" strokeWidth="1" />
+    </>
+  ),
+  pursers: (
+    <>
+      <path d="M-6 -8 Q-9 0 -6 8 H6 Q9 0 6 -8 Z" style={{ fill: PAPER }} />
+      <path d="M-7.5 0 H7.5 M-3 -4 H3 M-3 4 H3" strokeWidth="1" />
+    </>
+  ),
+  oceanNavigator: (
+    <>
+      <circle cx="0" cy="1" r="7" style={{ fill: GOLD }} />
+      <circle cx="0" cy="1" r="4" />
+      <path d="M-6 6 L6 -4 M0 -6 V-9" />
+    </>
+  ),
+  shipwright: (
+    <>
+      <path d="M-7 8 L4 -3" strokeWidth="2" />
+      <path d="M1 -9 Q8 -8 9 -1 L4 -3 Z" style={{ fill: PAPER }} />
+    </>
+  ),
+  fleetAdmiral: (
+    <>
+      <path d="M-6 8 V-8 M3 8 V-5" />
+      <path d="M-6 -8 L1 -6 L-6 -4 Z M3 -5 L9 -3 L3 -1 Z" style={{ fill: BRICK }} />
+      <path d="M-9 8 H9" />
     </>
   ),
   // warrior
@@ -189,6 +264,39 @@ const EMBLEMS = {
       <path d="M-6 0 Q-6 -8 0 -8 Q6 -8 6 0 Q6 3 3 4 V7 H-3 V4 Q-6 3 -6 0 Z" style={{ fill: PAPER }} />
       <circle cx="-2.5" cy="-1.5" r="1.6" fill="currentColor" />
       <circle cx="2.5" cy="-1.5" r="1.6" fill="currentColor" />
+    </>
+  ),
+  loader: (
+    <>
+      <path d="M-9 -7 L5 7" strokeWidth="1.6" />
+      <circle cx="5" cy="-4" r="3.5" style={{ fill: BRICK }} />
+      <path d="M-9 -7 L-6 -9" />
+    </>
+  ),
+  topmen: (
+    <>
+      <path d="M0 9 V-9 M-6 -4 H6 M-5 3 H5" />
+      <path d="M-3 -7 H3 V-4 H-3 Z" style={{ fill: PAPER }} />
+    </>
+  ),
+  tactician: (
+    <>
+      <path d="M-8 6 Q-2 -4 6 -6 M3 -9 L6 -6 L3 -3" />
+      <path d="M-8 -6 Q-2 2 6 4 M3 1 L6 4 L3 7" style={{ stroke: BRICK }} />
+    </>
+  ),
+  ironDiscipline: (
+    <>
+      <circle cx="-3.5" cy="0" r="4" />
+      <circle cx="3.5" cy="0" r="4" />
+      <path d="M-9 0 H-7.5 M7.5 0 H9" strokeWidth="2" />
+    </>
+  ),
+  flagship: (
+    <>
+      <path d="M-6 9 V-9" strokeWidth="1.6" />
+      <path d="M-6 -9 H8 L4 -4.5 L8 0 H-6 Z" style={{ fill: BRICK }} />
+      <circle cx="0" cy="-4.5" r="1.6" style={{ fill: GOLD }} />
     </>
   ),
 } as const satisfies Record<SkillId, ReactNode>

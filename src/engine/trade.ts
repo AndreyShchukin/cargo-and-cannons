@@ -19,7 +19,16 @@ export type TradeTerms = {
   spread: number
   /** Purchases under these terms are subject to confiscation. */
   smuggling?: true
+  /**
+   * How far each unit bought or sold moves the market's stock, 1 when absent:
+   * a wholesaler's big orders shake the price less. Buying and selling move it
+   * alike, so a round trip still loses.
+   */
+  impact?: number
 }
+
+/** How far one unit moves the stock under these terms. */
+export const impactOf = (terms: TradeTerms | undefined): number => terms?.impact ?? 1
 
 export const STANDARD_TERMS: TradeTerms = { buyDiscount: 0, spread: TRADE_SPREAD }
 
@@ -44,6 +53,7 @@ export const fairTerms = (terms: TradeTerms): TradeTerms => {
   const spreadCut = TRADE_SPREAD - terms.spread
   const share = (keep - (1 - TRADE_SPREAD)) / (spreadCut + keep * terms.buyDiscount)
   return {
+    ...terms,
     buyDiscount: terms.buyDiscount * share,
     spread: TRADE_SPREAD - spreadCut * share,
   }
@@ -174,7 +184,7 @@ export const quoteBuy = (
   quantity: number,
   terms: TradeTerms = STANDARD_TERMS,
 ): number => Math.ceil(
-    buyCost(goodId, market[portId][goodId], quantity, pricingAt(portId, goodId)) *
+    buyCost(goodId, market[portId][goodId], quantity, pricingAt(portId, goodId), impactOf(terms)) *
       (1 - terms.buyDiscount),
   )
 
@@ -195,7 +205,10 @@ export const quoteSellAt = (
   quantity: number,
   terms: TradeTerms,
 ): number =>
-  Math.floor(sellRevenue(goodId, stocks[goodId], quantity, pricingAt(portId, goodId)) * (1 - terms.spread))
+  Math.floor(
+    sellRevenue(goodId, stocks[goodId], quantity, pricingAt(portId, goodId), impactOf(terms)) *
+      (1 - terms.spread),
+  )
 
 export const isValidQuantity = (quantity: number): boolean =>
   Number.isInteger(quantity) && quantity > 0
@@ -241,7 +254,7 @@ export const buy = (order: TradeOrder): TradeResult => {
     ok: true,
     total,
     profit: 0,
-    market: setStock(market, portId, goodId, market[portId][goodId] - quantity),
+    market: setStock(market, portId, goodId, market[portId][goodId] - quantity * impactOf(terms)),
     player: { ...player, gold: player.gold - total, cargo: { ...player.cargo, [goodId]: newLot } },
   }
 }
@@ -258,7 +271,7 @@ export const sell = (order: TradeOrder): TradeResult => {
     ok: true,
     total,
     profit: total - lot.averageCost * quantity,
-    market: setStock(market, portId, goodId, market[portId][goodId] + quantity),
+    market: setStock(market, portId, goodId, market[portId][goodId] + quantity * impactOf(terms)),
     player: { ...player, gold: player.gold + total, cargo: { ...player.cargo, [goodId]: newLot } },
   }
 }

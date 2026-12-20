@@ -24,7 +24,12 @@ import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { OPEN_PORT_IDS, PORT_IDS, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { pricingAt, setStock, unitPrice, type MarketState } from './market.ts'
-import { freeWarehouseSpace, warehouseCapacityIn, type Estate } from './production.ts'
+import {
+  freeWarehouseSpace,
+  warehouseCapacityIn,
+  type Estate,
+  type EstatePerks,
+} from './production.ts'
 import { findSeaPath } from './navigation.ts'
 import { createRng } from './rng.ts'
 import {
@@ -170,16 +175,20 @@ export const idleConvoyIn = (convoys: Convoys | undefined, portId: PortId): Conv
 export const convoyCrew = (type: ShipTypeId): number => SHIP_TYPES[type].crew.min
 
 /** Ducats a convoy costs a day: the captain, his men and the ship's upkeep. */
-export const convoyDailyCost = (convoy: Convoy): number => {
-  const upkeep = dailyUpkeep(convoy.ship.type)
+export const convoyDailyCost = (convoy: Convoy, perks?: EstatePerks): number => {
+  const upkeep = dailyUpkeep(convoy.ship.type, perks?.convoyUpkeep)
   if (!convoy.captain) return upkeep
   return CONVOY_CAPTAINS[convoy.captain.skill].wage + convoy.sailors * SAILOR_WAGE + upkeep
 }
 
 /** Miles a day she makes: her best speed, as far as her captain gets it out of her. */
-export const convoySpeed = (convoy: Convoy): number =>
+export const convoySpeed = (convoy: Convoy, perks?: EstatePerks): number =>
   convoy.captain
-    ? Math.round(SHIP_TYPES[convoy.ship.type].speed * CONVOY_CAPTAINS[convoy.captain.skill].pace)
+    ? Math.round(
+        SHIP_TYPES[convoy.ship.type].speed *
+          CONVOY_CAPTAINS[convoy.captain.skill].pace *
+          (perks?.convoySpeed ?? 1),
+      )
     : 0
 
 export const convoyLoad = (cargo: ConvoyCargo): number =>
@@ -577,7 +586,8 @@ const tradeAt = (
     const floor = (lot.averageCost * (1 + margin)) / (1 - skim)
     const units = unitsAbove(nextMarket, portId, goodId, lot.quantity, floor)
     if (units === 0) continue
-    const revenue = Math.floor(quoteSell(nextMarket, portId, goodId, units) * (1 - skim))
+    const takings = quoteSell(nextMarket, portId, goodId, units) * (estate.perks?.takings ?? 1)
+    const revenue = Math.floor(takings * (1 - skim))
     const gain = revenue - units * lot.averageCost
     const share = Math.max(0, Math.round(gain * CONVOY_PROFIT_SHARE))
     gold += revenue - share
@@ -644,8 +654,9 @@ const payConvoy = (
   convoy: Convoy,
   player: Player,
   day: number,
+  perks?: EstatePerks,
 ): { convoy: Convoy; player: Player } => {
-  const due = convoyDailyCost(convoy)
+  const due = convoyDailyCost(convoy, perks)
   if (player.gold >= due) {
     return {
       convoy: { ...convoy, unpaid: 0, earned: convoy.earned - due },
@@ -752,7 +763,7 @@ const sailToward = (
       convoy: withLog(convoy, { day, sold: [], bought: [], profit: 0, note: 'no-path' }),
     }
   }
-  const sailed = sailCourse(course, convoySpeed(convoy))
+  const sailed = sailCourse(course, convoySpeed(convoy, same.estate.perks))
   const at = courseFix(sailed).at
   if (!isCourseDone(sailed)) {
     const { port: _left, ...atSea } = convoy
@@ -848,7 +859,7 @@ export const runConvoys = (
   const soldShips: SoldConvoyShip[] = []
   const dismissed: string[] = []
   const after = convoysOf(convoys).flatMap((convoy, index) => {
-    const paid = payConvoy(convoy, world.player, day)
+    const paid = payConvoy(convoy, world.player, day, world.estate.perks)
     if (convoy.captain && !paid.convoy.captain) quit.push(convoy.id)
     const result = convoyDay(paid.convoy, { ...world, player: paid.player }, day)
     const { convoy: done, soldFor, ...rest } = result

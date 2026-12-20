@@ -97,7 +97,7 @@ export const MapScreen = ({
 
   const coursePath = voyage?.course.path
   const townClasses = useMemo(() => townClassesOf(game.towns), [game.towns])
-  const convoyShips = convoySightings(game.convoys, sea.dayFraction)
+  const convoyShips = convoySightings(game.convoys, sea.dayFraction, game.estate.perks)
   const drawnCourse = useMemo(() => coursePath && voyagePath(coursePath.points), [coursePath])
 
   /** In port, hovering a port previews the way there until something is chosen. */

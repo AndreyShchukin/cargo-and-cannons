@@ -101,7 +101,8 @@ describe('saves from before the 60 levels', () => {
   it('keep the captain on his level, now on the longer road', async () => {
     // old level 10 asked 30 * 9^2.3 = 4,640 xp; level 11, 30 * 10^2.3 = 5,990
     const career = await load({ xp: 5315, skills: ['haggler'] })
-    expect(career?.skills).toEqual(['haggler'])
+    // the ranked skills of version 33 hand every point back
+    expect(career?.skills).toEqual([])
     expect(career?.xp).toBeGreaterThan(xpForLevel(10))
     expect(career?.xp).toBeLessThan(xpForLevel(11))
     expect(career?.ports).toContain('lisbon')

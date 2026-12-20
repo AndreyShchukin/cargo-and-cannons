@@ -1,5 +1,7 @@
 /* Headless balance bot: plays the real engine (src/state/game.ts) with simple policies. */
 import { GOOD_IDS, type GoodId } from '../src/data/goods.ts'
+import type { SkillId } from '../src/data/skills.ts'
+import { freePoints } from '../src/engine/career.ts'
 import {
   OPEN_PORT_IDS,
   PORTS,
@@ -43,6 +45,7 @@ import {
   fleeEncounter,
   hireOfficerHere,
   hireSailorsHere,
+  learnSkillHere,
   orderShipHere,
   passDay,
   payOffEncounter,
@@ -82,6 +85,8 @@ export type Policy = {
   regions?: RegionId[]
   /** Also buy warships (the galleon, the galleass) when they carry more. */
   allowWar?: boolean
+  /** Skills to spend points on, in this order, rank by rank, as soon as each opens. */
+  skills?: readonly SkillId[]
 }
 
 export type Stats = {
@@ -456,6 +461,19 @@ export const newStats = (): Stats => ({
   broke: false,
 })
 
+/** Every free point goes to the first skill on the bot's list that can take another rank. */
+const spendPoints = (s: GameState, p: Policy): GameState => {
+  let state = s
+  for (let guard = 0; guard < 61 && freePoints(state.career) > 0; guard++) {
+    const learnt = (p.skills ?? [])
+      .map((skill) => learnSkillHere(state, skill))
+      .find((outcome) => outcome.ok)
+    if (!learnt?.ok) break
+    state = learnt.state
+  }
+  return state
+}
+
 export const play = (seed: number, p: Policy, maxDays: number, start?: GameState) => {
   let s = start ?? createGame(seed)
   if (p.noPirates) s = { ...s, quietUntil: 1e9 }
@@ -475,6 +493,7 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
     const here = dockedPort(s)
     if (!here) break
     s = sellAll(s, st)
+    s = spendPoints(s, p)
     s = tendWorkshops(s, here, p, st)
     s = tendShip(s, here, p, st)
     record()
