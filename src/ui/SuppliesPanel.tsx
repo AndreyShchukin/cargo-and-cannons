@@ -1,4 +1,3 @@
-import { chartArt } from './map/chartArt.ts'
 import type { ReactNode } from 'react'
 import type { PortId } from '../data/ports.ts'
 import {
@@ -92,7 +91,7 @@ const QuayFigure = ({
 }) => (
   <span
     title={title}
-    className={`shrink-0 font-semibold whitespace-nowrap tabular-nums ${isLow ? 'quay-low' : ''}`}
+    className={`shrink-0 font-semibold whitespace-nowrap tabular-nums ${isLow ? LOSS_TEXT : 'text-stone-700'}`}
   >
     {Number.isFinite(value) ? formatAmount(value) : '∞'}
     {suffix && <span className="font-normal">{suffix}</span>}
@@ -101,15 +100,15 @@ const QuayFigure = ({
 
 /** On the quay: how long the food lasts, the medicine, and one button to top both up. */
 export const QuayStores = (props: SuppliesProps) => (
-  <div className="quay-stores">
-    <img src={chartArt.food} alt="Провізія" />
+  <div className="flex items-center gap-2 rounded border border-amber-900/30 bg-[#fbf5e4] px-3 py-2 font-sans text-sm">
+    <BreadIcon className="h-5 w-5 shrink-0" />
     <QuayFigure
       value={foodDays(props.game.stores, props.game.crew)}
       isLow={foodDays(props.game.stores, props.game.crew) <= FOOD_WARNING_DAYS}
       title="Днів провізії"
       suffix=" дн."
     />
-    <img src={chartArt.medicine} alt="Ліки" />
+    <MedicineIcon className="h-5 w-5 shrink-0" />
     <QuayFigure
       value={medicineOf(props.game.stores)}
       isLow={medicineOf(props.game.stores) === 0}
@@ -117,7 +116,7 @@ export const QuayStores = (props: SuppliesProps) => (
     />
     {props.game.ship.cannons > 0 && (
       <>
-        <img src={chartArt.guns} alt="Заряди" />
+        <CannonIcon className="h-5 w-5 shrink-0" />
         <QuayFigure
           value={chargesOf(props.game.stores, props.game.ship.cannons)}
           isLow={
@@ -128,7 +127,7 @@ export const QuayStores = (props: SuppliesProps) => (
         />
       </>
     )}
-    <FillButton {...props} className="quay-action quay-fill" />
+    <FillButton {...props} className={`ml-auto shrink-0 px-3! py-1.5! ${SEAL_BUTTON}`} />
   </div>
 )
 
