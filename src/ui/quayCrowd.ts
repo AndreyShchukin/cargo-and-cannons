@@ -78,9 +78,26 @@ const MUGHAL_CROWD = [
   'turbanSailor',
 ] as const satisfies readonly Kind[]
 
+/** Japan: townsfolk, porters and merchants, a few Jesuits and Portuguese sailors; no nobles in European dress. */
+const JAPANESE_CROWD = [
+  'merchant',
+  'townswoman',
+  'porter',
+  'barrow',
+  'priest',
+  'sailor',
+  'porter',
+  'townswoman',
+  'merchant',
+  'monk',
+] as const satisfies readonly Kind[]
+
 const CROWDS: Partial<Record<StateId, readonly Kind[]>> = {
   ottoman: OTTOMAN_CROWD,
   mughal: MUGHAL_CROWD,
+  // The sultanate of Banten trades with Gujarati and Arab merchants: the same turbaned crowd as Surat.
+  banten: MUGHAL_CROWD,
+  japan: JAPANESE_CROWD,
 }
 
 /** A small fixed pseudo-random sequence, so each port always has the same crowd. */
