@@ -77,3 +77,16 @@ const levelTiles = (view: MapView, level: number): BasemapTile[] => {
   }
   return tiles
 }
+
+/**
+ * Fetch and decode the tiles `view` will need, so they are ready to paint the
+ * moment the chart is redrawn there. Settles even when a tile fails.
+ */
+export const preloadTiles = (view: MapView, pixelsPerUnit: number): Promise<void> =>
+  Promise.all(
+    tilesFor(view, pixelsPerUnit).map(({ href }) => {
+      const picture = new Image()
+      picture.src = href
+      return picture.decode().catch(() => undefined)
+    }),
+  ).then(() => undefined)
