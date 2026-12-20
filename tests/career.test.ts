@@ -36,11 +36,11 @@ const withSkills = (game: GameState, ...skills: SkillId[]): GameState => ({
 describe('career', () => {
   it('climbs levels with experience, up to the highest', () => {
     expect(levelOf({ xp: 0, skills: [] })).toBe(1)
-    expect(levelOf({ xp: 30, skills: [] })).toBe(2)
-    expect(levelOf({ xp: 149, skills: [] })).toBe(2)
-    expect(levelOf({ xp: 150, skills: [] })).toBe(3)
+    expect(levelOf({ xp: xpForLevel(2), skills: [] })).toBe(2)
+    expect(levelOf({ xp: xpForLevel(3) - 1, skills: [] })).toBe(2)
+    expect(levelOf({ xp: xpForLevel(3), skills: [] })).toBe(3)
     expect(levelOf({ xp: 1e9, skills: [] })).toBe(MAX_LEVEL)
-    expect(MAX_LEVEL).toBe(25)
+    expect(MAX_LEVEL).toBe(60)
     // each level asks more than the one before
     for (let level = 2; level < MAX_LEVEL; level++)
       expect(xpForLevel(level + 1) - xpForLevel(level)).toBeGreaterThan(
@@ -85,10 +85,9 @@ describe('career', () => {
     expect(learnSkill(rich(both), 'usurer').ok).toBe(true)
   })
 
-  it('has ten skills in every branch, more than the points a captain earns', () => {
+  it('has ten skills in every branch, each growing from its own branch', () => {
     for (const branch of BRANCH_IDS)
       expect(SKILL_IDS.filter((skill) => SKILLS[skill].branch === branch)).toHaveLength(10)
-    expect(SKILL_IDS.length).toBeGreaterThan(MAX_LEVEL - 1)
     for (const skill of SKILL_IDS)
       for (const needed of SKILLS[skill].requires)
         expect(SKILLS[needed].branch).toBe(SKILLS[skill].branch)
@@ -275,6 +274,6 @@ describe('saves from before the career', () => {
       removeItem: (key: string) => void store.delete(key),
     }
     storage.setItem(SAVE_KEY, JSON.stringify({ ...game, version: 17 }))
-    expect(loadGame(storage)?.career).toEqual({ xp: 0, skills: [] })
+    expect(loadGame(storage)?.career).toMatchObject({ xp: 0, skills: [] })
   })
 })

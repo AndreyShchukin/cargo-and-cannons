@@ -7,6 +7,7 @@ import { MARKET_SCALE, PORT_IDS, marketDepth, type PortId } from '../data/ports.
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
 import { rationCapacity, type Stores } from '../engine/supplies.ts'
+import { xpForLevel } from '../engine/career.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
@@ -68,6 +69,37 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   29: (old) => withNewShips(old),
   /** Version 31 thinned every market: stocks shrink to match, so prices stay put. */
   30: (old) => withThinnerMarkets(old),
+  /** Version 32 stretched the road to level 60: the captain keeps his level, and notes his ports. */
+  31: (old) => withLongerCareer(old),
+}
+
+/** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */
+const oldXpForLevel = (level: number): number =>
+  Math.round((30 * Math.max(0, level - 1) ** 2.3) / 10) * 10
+
+/**
+ * The same level, and the same share of the way to the next one, on the new
+ * curve; the ports already known count as called at, so they teach nothing twice.
+ */
+const withLongerCareer = (old: Table): Table => {
+  const career = tableOf(old.career)
+  const xp = typeof career.xp === 'number' ? career.xp : 0
+  let level = 1
+  while (level < 25 && xp >= oldXpForLevel(level + 1)) level++
+  const from = oldXpForLevel(level)
+  const share = level < 25 ? (xp - from) / (oldXpForLevel(level + 1) - from) : 0
+  const newFrom = xpForLevel(level)
+  const location = tableOf(old.location)
+  const ports = new Set(Object.keys(tableOf(old.seenMarkets)).filter(isPortId))
+  if (typeof location.portId === 'string' && isPortId(location.portId)) ports.add(location.portId)
+  return {
+    ...old,
+    career: {
+      ...career,
+      xp: Math.round(newFrom + share * (xpForLevel(level + 1) - newFrom)),
+      ports: [...ports],
+    },
+  }
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */
@@ -322,6 +354,9 @@ const looksLikeGame = (state: Table): state is GameState => {
     Number.isFinite(career.xp) &&
     Array.isArray(career.skills) &&
     career.skills.every((skill) => known(SKILLS, skill)) &&
+    (career.ports === undefined ||
+      (Array.isArray(career.ports) &&
+        career.ports.every((port) => typeof port === 'string' && isPortId(port)))) &&
     isBank(state.bank) &&
     isRecord(state.reputation) &&
     isRecord(player) &&

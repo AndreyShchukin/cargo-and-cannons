@@ -31,6 +31,7 @@ import {
   buyCannonsHere,
   buyGoods,
   buyShipHere,
+  commandBarHere,
   buyWorkshopHere,
   closeEncounter,
   collectShipHere,
@@ -331,6 +332,7 @@ const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState =
     }
     const inStock = s.yards[here].stock
       .filter((t) => shipScore(t) > cur * 1.15 && (p.allowWar || SHIP_TYPES[t].role !== 'war'))
+      .filter((t) => !commandBarHere(s, here, t))
       .filter((t) => s.player.gold - shipDeal(s.ship, t).due >= reserveFor(t))
       .sort((a, b) => shipScore(b) - shipScore(a))
     const pick = inStock[0]
@@ -347,7 +349,8 @@ const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState =
         .filter(
           (t) =>
             shipScore(t) > shipScore(s.ship.type) * 1.3 &&
-            (p.allowWar || SHIP_TYPES[t].role !== 'war'),
+            (p.allowWar || SHIP_TYPES[t].role !== 'war') &&
+            !commandBarHere(s, here, t),
         )
         .filter(
           (t) =>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CONVOY_UNPAID_DAYS, MAX_CONVOYS } from '../src/data/convoys.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
+import { xpForLevel } from '../src/engine/career.ts'
 import {
   buyConvoyShip,
   convoyCaptainInTavern,
@@ -79,7 +80,9 @@ describe('buying a convoy ship', () => {
   })
 
   it('allows only so many convoys', () => {
-    let game = rich(createGame(3, { startPort: 'gdansk' }))
+    // A hulk asks the rank of captain, level 10.
+    const fresh = rich(createGame(3, { startPort: 'gdansk' }))
+    let game = { ...fresh, career: { ...fresh.career, xp: xpForLevel(10) } }
     for (let i = 0; i < MAX_CONVOYS; i++) {
       const bought = buyConvoyShipHere(game, i === 0 ? 'flyboat' : 'hulk', '')
       if (!bought.ok) throw new Error(bought.error)
@@ -409,7 +412,10 @@ describe('warehouses on the route', () => {
     if (!convoy || !goods) throw new Error('missing convoy or warehouse')
     game.estate.warehouses.gdansk = { ...goods, wood: { ...goods.wood, smuggled: 12 } }
     game = setConvoyRouteFor(game, convoy.id, {
-      stops: [{ port: 'gdansk', load: 'wood' }, { port: 'amsterdam', unload: 'wood' }],
+      stops: [
+        { port: 'gdansk', load: 'wood' },
+        { port: 'amsterdam', unload: 'wood' },
+      ],
       sellMargin: 0.1,
     })
     for (let i = 0; i < 40 && !game.estate.warehouses.amsterdam?.wood.quantity; i++)

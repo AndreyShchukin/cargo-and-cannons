@@ -1,3 +1,4 @@
+import { titleOf } from '../../engine/titles.ts'
 /**
  * What the strip over the map shows, worked out apart from how it is drawn: the ship's
  * figures with their hints, the purse, and which arrangement fits the screen.
@@ -252,17 +253,19 @@ export const captainOf = (game: GameState): Captain => {
   const from = xpForLevel(level)
   const to = xpForLevel(level + 1)
   const typeName = SHIP_TYPES[ship.type].name
+  const title = titleOf(level).name
   return {
     shipName: captain.shipName,
     level,
     hasFreePoints: points > 0,
-    subtitle: `${typeName} · капітан ${captain.name}`,
+    subtitle: `${typeName} · ${title.toLowerCase()} ${captain.name}`,
     xpShare: isTop ? 1 : Math.min(1, Math.max(0, (career.xp - from) / Math.max(1, to - from))),
     hint: {
       title: `Капітан ${captain.name}`,
       rows: [
         { label: 'Корабель', value: `${typeName.toLowerCase()} «${captain.shipName}»` },
         { label: 'Рівень', value: String(level) },
+        { label: 'Звання', value: title },
         {
           label: 'Досвід',
           value: isTop ? `${formatAmount(career.xp)}, найвищий рівень` : `${formatAmount(career.xp)} з ${formatAmount(to)}`,
