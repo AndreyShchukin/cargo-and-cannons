@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { BRANCH_IDS, MAX_LEVEL } from '../src/data/skills.ts'
 import { xpForLevel, type Career } from '../src/engine/career.ts'
 import {
+  BRANCH_SKILLS,
   branchEdges,
+  branchRanks,
+  learntIn,
+  lockReasonOf,
+  medalCentre,
+  ranksOf,
   edgeLookOf,
   edgePath,
   firstOfInterest,
@@ -24,44 +30,119 @@ const atLevel = (level: number, skills: Career['skills'] = []): Career => ({
 })
 
 describe('skill states', () => {
-  it('shows a learnt skill, an open one, one waiting for a point and a shut one', () => {
-    const career = atLevel(3, ['haggler'])
+  it('shows a mastered skill, an open one, one waiting for a point and a shut one', () => {
+    const career = atLevel(8, Array(5).fill('haggler'))
     expect(skillStateOf(career, 'haggler')).toBe('learnt')
-    expect(skillStateOf(career, 'dealer')).toBe('open')
-    expect(skillStateOf(career, 'marketWise')).toBe('locked')
-    const spent = atLevel(2, ['haggler'])
-    expect(skillStateOf(spent, 'dealer')).toBe('ready')
+    expect(skillStateOf(career, 'masterCraft')).toBe('open')
+    expect(skillStateOf(career, 'creditworthy')).toBe('locked')
+    const spent = atLevel(6, Array(5).fill('haggler'))
+    expect(skillStateOf(spent, 'masterCraft')).toBe('ready')
   })
 
-  it('opens the crowning skill only after both lines end', () => {
-    const career = atLevel(12, ['haggler', 'dealer', 'marketWise', 'wellConnected', 'creditworthy'])
-    expect(skillStateOf(career, 'usurer')).toBe('locked')
+  it('keeps a skill open while it still has ranks to learn', () => {
+    const career = atLevel(5, ['haggler', 'haggler'])
+    expect(skillStateOf(career, 'haggler')).toBe('open')
+    expect(ranksOf(career, 'haggler')).toEqual({ now: 2, of: 5 })
+  })
+
+  it('says why a skill is shut', () => {
+    const career = atLevel(10, ['haggler', 'haggler'])
+    expect(lockReasonOf(career, 'masterCraft')).toBe('Ще 3 очки у гілці «Купець»')
+    expect(lockReasonOf(atLevel(10, Array(5).fill('dealer')), 'masterCraft')).toBe(
+      'Спершу Торгівець',
+    )
+    expect(lockReasonOf(career, 'haggler')).toBeUndefined()
+  })
+
+  it('counts every rank put into a branch', () => {
+    const career = atLevel(10, ['haggler', 'haggler', 'dealer', 'selfTaught'])
+    expect(learntIn(career, 'merchant')).toBe(3)
+    expect(learntIn(career, 'sailor')).toBe(1)
+    expect(branchRanks('merchant') + branchRanks('sailor') + branchRanks('warrior')).toBe(165)
   })
 
   it('lists what can be learnt and picks a branch’s first skill of interest', () => {
-    const career = atLevel(3, ['haggler'])
-    expect(openSkills(career)).toEqual(['dealer', 'masterCraft', 'selfTaught', 'gunner'])
-    expect(firstOfInterest(career, 'merchant')).toBe('dealer')
-    expect(firstOfInterest(atLevel(1), 'sailor')).toBe('selfTaught')
+    const career = atLevel(3)
+    expect(openSkills(career)).toEqual([
+      'haggler',
+      'dealer',
+      'customsFriend',
+      'selfTaught',
+      'sharpLookout',
+      'recruiter',
+      'gunner',
+      'boarder',
+      'slippery',
+    ])
+    expect(firstOfInterest(career, 'merchant')).toBe('haggler')
+    expect(firstOfInterest(atLevel(1, Array(5).fill('selfTaught')), 'sailor')).toBe('sharpLookout')
   })
 })
 
+/** Whether a straight piece of a line runs through the medal centred at c. */
+const crosses = (
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  c: { x: number; y: number },
+  r: number,
+): boolean => {
+  for (let step = 0; step <= 40; step++) {
+    const x = from.x + ((to.x - from.x) * step) / 40
+    const y = from.y + ((to.y - from.y) * step) / 40
+    if (Math.hypot(x - c.x, y - c.y) < r) return true
+  }
+  return false
+}
+
+/** The corners of an edge's path, read back from its «M x y V y H x V y» form. */
+const cornersOf = (path: string) => {
+  const parts = path.match(/[MVH][^MVH]+/g) ?? []
+  const points: { x: number; y: number }[] = []
+  let x = 0
+  let y = 0
+  for (const part of parts) {
+    const values = part.slice(1).trim().split(' ').map(Number)
+    if (part[0] === 'M') [x, y] = [values[0]!, values[1]!]
+    if (part[0] === 'V') y = values[0]!
+    if (part[0] === 'H') x = values[0]!
+    points.push({ x, y })
+  }
+  return points
+}
+
 describe('tree lines', () => {
-  it('joins every branch with ten lines, the crown fed by both lines', () => {
-    for (const branch of BRANCH_IDS) expect(branchEdges(branch)).toHaveLength(10)
+  it('joins each skill to what it grows from', () => {
+    expect(branchEdges('merchant')).toContainEqual(['guild', 'tradingHouse'])
+    expect(branchEdges('warrior')).toContainEqual(['tactician', 'flagship'])
   })
 
-  it('runs straight down within a column and turns at the medal’s side across columns', () => {
-    expect(edgePath('dealer', 'marketWise', DESK)).toBe('M47 147 V188')
-    expect(edgePath('haggler', 'dealer', DESK)).toBe('M116 25 H47 V93')
-    expect(edgePath('haggler', 'masterCraft', DESK)).toBe('M166 25 H235 V93')
+  it('runs straight down within a column and turns just above the row across columns', () => {
+    expect(edgePath('haggler', 'masterCraft', DESK)).toBe('M47 52 V93')
+    expect(edgePath('guild', 'tradingHouse', DESK)).toBe('M235 432 V470 H141 V473')
+  })
+
+  it('never runs a line through another medal', () => {
+    for (const branch of BRANCH_IDS) {
+      const medals = BRANCH_SKILLS[branch].map((skill) => ({ skill, at: medalCentre(skill, DESK) }))
+      for (const [from, to] of branchEdges(branch)) {
+        const corners = cornersOf(edgePath(from, to, DESK))
+        for (const { skill, at } of medals) {
+          if (skill === from || skill === to) continue
+          for (let i = 1; i < corners.length; i++)
+            expect(
+              crosses(corners[i - 1]!, corners[i]!, at, DESK.medal / 2),
+              `${from}→${to} over ${skill}`,
+            ).toBe(false)
+        }
+      }
+    }
   })
 
   it('lights walked lines and the ones that lead to an open skill', () => {
-    const career = atLevel(3, ['haggler', 'dealer'])
-    expect(edgeLookOf(career, 'haggler', 'dealer')).toBe('walked')
-    expect(edgeLookOf(career, 'dealer', 'marketWise')).toBe('next')
-    expect(edgeLookOf(career, 'marketWise', 'wellConnected')).toBe('faint')
+    const career = atLevel(12, [...Array(5).fill('haggler'), 'masterCraft'])
+    expect(edgeLookOf(career, 'haggler', 'masterCraft')).toBe('walked')
+    expect(edgeLookOf(career, 'dealer', 'marketWise')).toBe('faint')
+    expect(edgeLookOf(atLevel(12, Array(5).fill('haggler')), 'haggler', 'masterCraft')).toBe('next')
   })
 
   it('fits the desk tree in the mock-up’s 282 × 560 box', () => {

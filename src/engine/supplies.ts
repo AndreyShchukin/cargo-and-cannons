@@ -236,8 +236,11 @@ export type MealDay = { stores: Stores; crew: Crew; starved: number }
  * A day at sea: every hand eats a ration. When the barrels run dry, a share
  * of the sailors is lost to hunger that day (at least one).
  */
-export const eatDay = (stores: Stores, crew: Crew): MealDay => {
-  const mouths = mouthsOf(crew)
+export const eatDay = (stores: Stores, crew: Crew, rationFactor = 1): MealDay => {
+  // A careful purser stretches the barrels: a day's rations go further.
+  const hungry = mouthsOf(crew)
+  const mouths =
+    rationFactor === 1 ? hungry : Math.min(hungry, Math.max(1, Math.round(hungry * rationFactor)))
   if (stores.provisions >= mouths)
     return { stores: { ...stores, provisions: stores.provisions - mouths }, crew, starved: 0 }
   const starved = Math.min(crew.sailors, Math.max(1, Math.ceil(crew.sailors * HUNGER_LOSS_SHARE)))

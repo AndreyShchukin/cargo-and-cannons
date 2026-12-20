@@ -52,19 +52,31 @@ describe('the warrior branch', () => {
 
   it('slippery: getting away is likelier', () => {
     const plain = fleeChance('dunkirker', 80, { sailors: 6 })
-    expect(fleeChance('dunkirker', 80, { sailors: 6 }, prowessOf(warrior('slippery')))).toBeCloseTo(
-      plain + 0.1,
-    )
+    expect(
+      fleeChance(
+        'dunkirker',
+        80,
+        { sailors: 6 },
+        prowessOf(warrior(...Array<'slippery'>(5).fill('slippery'))),
+      ),
+    ).toBeCloseTo(plain + 0.1)
   })
 
   it('carpenter: one more patching round', () => {
-    expect(repairLimit(prowessOf(warrior('carpenter')))).toBe(repairLimit() + 1)
+    expect(repairLimit(prowessOf(warrior('carpenter', 'carpenter')))).toBe(repairLimit())
+    expect(repairLimit(prowessOf(warrior('carpenter', 'carpenter', 'carpenter')))).toBe(
+      repairLimit() + 1,
+    )
   })
 
   it('privateer: richer spoils', () => {
     const battle: Battle = { ...startBattle('dunkirker', createRng(1)), end: 'captured' }
     const plain = battleSpoils(battle, createRng(5)).gold
-    const rich = battleSpoils(battle, createRng(5), prowessOf(warrior('privateer')).plunder).gold
+    const rich = battleSpoils(
+      battle,
+      createRng(5),
+      prowessOf(warrior(...Array<'privateer'>(5).fill('privateer'))).plunder,
+    ).gold
     expect(rich).toBe(Math.round(plain * 1.3))
   })
 

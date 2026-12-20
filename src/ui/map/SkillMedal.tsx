@@ -87,6 +87,8 @@ type SkillMedalProps = {
   /** Medal diameter in pixels. */
   size: number
   isSelected?: boolean
+  /** Ranks learnt and in all, shown on the rim for a skill of several ranks. */
+  rank?: { now: number; of: number }
   /** Caption under the medal; leave out for a bare medal. */
   name?: { width: number; size: number; line: number }
   onPick?: () => void
@@ -96,7 +98,15 @@ type SkillMedalProps = {
  * A skill as a brass seal: learnt ones shine and carry a tick, one open to
  * learn pulses, a shut one is dull and padlocked.
  */
-export const SkillMedal = ({ skill, state, size, isSelected = false, name, onPick }: SkillMedalProps) => {
+export const SkillMedal = ({
+  skill,
+  state,
+  size,
+  isSelected = false,
+  rank,
+  name,
+  onPick,
+}: SkillMedalProps) => {
   const id = useId()
   const look = LOOK[state]
   const brass = `${id}-brass`
@@ -176,6 +186,30 @@ export const SkillMedal = ({ skill, state, size, isSelected = false, name, onPic
           />
         </g>
       )}
+      {rank && rank.of > 1 && (
+        <g transform="translate(-17 20)" className="skill-rank">
+          <rect
+            x="-11"
+            y="-7"
+            width="22"
+            height="14"
+            rx="7"
+            fill={rank.now > 0 ? '#5a3a1c' : '#efe1bd'}
+            stroke={rank.now > 0 ? '#f3d79b' : '#8a5a2e'}
+            strokeWidth="1.2"
+          />
+          <text
+            y="3.6"
+            textAnchor="middle"
+            fontSize="10"
+            fontWeight="700"
+            fontFamily="ui-sans-serif, system-ui, sans-serif"
+            fill={rank.now > 0 ? '#fef3c6' : '#5a3a1c'}
+          >
+            {rank.now}/{rank.of}
+          </text>
+        </g>
+      )}
       {state === 'locked' && (
         <g transform="translate(19 19)">
           <circle r="8" fill="#3a2a1c" stroke="#a8987a" strokeWidth="1.2" />
@@ -194,7 +228,7 @@ export const SkillMedal = ({ skill, state, size, isSelected = false, name, onPic
         event.stopPropagation()
         onPick()
       }}
-      aria-label={`${SKILLS[skill].name}: ${STATE_WORDS[state]}`}
+      aria-label={`${SKILLS[skill].name}${rank && rank.of > 1 ? `, ранг ${rank.now} з ${rank.of}` : ''}: ${STATE_WORDS[state]}`}
       aria-pressed={isSelected}
       className={`skill-node skill-${state} flex cursor-pointer flex-col items-center gap-1 rounded-lg border-0 bg-transparent p-0 font-serif focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#9a3412]`}
       style={name ? { width: name.width } : undefined}

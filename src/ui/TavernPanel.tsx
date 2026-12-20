@@ -17,10 +17,17 @@ import { PORT_STATE } from '../data/states.ts'
 import { passengersIn } from '../engine/passengers.ts'
 import { CONTRACT_MIN_HOLD, MAX_ERRANDS, wasTaken, type Errand } from '../engine/errands.ts'
 import { isHostile } from '../engine/reputation.ts'
-import { contractHere, errandHere, sailorPriceFor, termsIn } from '../state/game.ts'
+import {
+  contractHere,
+  errandHere,
+  rumourPriceFor,
+  sailorPriceFor,
+  termsIn,
+} from '../state/game.ts'
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
 import { freeHoldSpace } from '../engine/trade.ts'
-import { RUMOUR_PRICE, sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
+import { wageFactorOf } from '../engine/career.ts'
+import { sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
 import type { GameState } from '../state/game.ts'
 import { tavernVoyage } from '../state/tavern.ts'
 import {
@@ -121,7 +128,7 @@ export const TavernStats = ({ game }: { game: GameState }) => {
   )
 }
 
-const hintFor = (corner: CornerId, portId: PortId, sailorPrice: number): string => {
+const hintFor = (corner: CornerId, portId: PortId, sailorPrice: string): string => {
   const look = TAVERN_LOOKS[portId]
   switch (corner) {
     case 'tables':
@@ -145,7 +152,7 @@ type HallProps = {
 const Hall = ({ game, portId, onPick }: HallProps) => {
   const [pointed, setPointed] = useState<CornerId | undefined>(undefined)
   const labels = cornerLabels(portId)
-  const sailorPrice = sailorPriceFor(game)
+  const sailorPrice = formatPrice(sailorPriceFor(game))
   return (
     <section className="flex flex-col gap-2">
       {/* On a phone held sideways the whole hall stays in view, with its corners listed beside it. */}
@@ -162,7 +169,7 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
             : 'Обери, куди підійти: клацни на місце в залі.'}
         </p>
         <p className="shrink-0 font-sans text-xs whitespace-nowrap text-stone-500">
-          Матрос — {sailorPrice} дукатів · пригостити моряків — {RUMOUR_PRICE} дукатів
+          Матрос — {sailorPrice} дукатів · пригостити моряків — {rumourPriceFor(game)} дукатів
         </p>
       </div>
       <p className="rounded border border-amber-900/25 bg-[#e8d9b4] px-3 py-2 text-[15px] leading-snug text-stone-700 italic">
@@ -256,7 +263,7 @@ type SailorTableProps = {
 const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
   const sighting = game.seenMarkets[about]
   const isFresh = sighting?.day === game.day
-  const canAfford = game.player.gold >= RUMOUR_PRICE
+  const canAfford = game.player.gold >= rumourPriceFor(game)
   const voyage = tavernVoyage(game, about)
   return (
     <article className="flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm">
@@ -296,7 +303,7 @@ const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
           Пригостити й розпитати
           <span className="inline-flex items-center gap-1 text-sm font-normal opacity-90">
             <Coin className="h-4 w-4" />
-            {RUMOUR_PRICE}
+            {rumourPriceFor(game)}
           </span>
         </button>
       )}
@@ -433,7 +440,7 @@ const SailorsCard = ({ game, portId, actions }: SailorsCardProps) => {
       <header className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 className="font-serif text-lg font-semibold text-stone-900">Команда</h3>
         <p className="text-xs text-stone-500">
-          Платня {formatAmount(dailyWages(crew))} дукатів на день
+          Платня {formatAmount(dailyWages(crew, wageFactorOf(game.career)))} дукатів на день
         </p>
       </header>
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -456,14 +463,14 @@ const SailorsCard = ({ game, portId, actions }: SailorsCardProps) => {
           type="button"
           onClick={() => actions.hireSailors(1)}
           disabled={hirable < 1}
-          aria-label={`Найняти матроса за ${sailorPriceFor(game)}`}
+          aria-label={`Найняти матроса за ${formatPrice(sailorPriceFor(game))}`}
           className={SMALL_BUTTON}
         >
           +
         </button>
         <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-stone-500">
           по <Coin className="h-3.5 w-3.5" />
-          {sailorPriceFor(game)}
+          {formatPrice(sailorPriceFor(game))}
         </span>
         {isShort && hirable > 0 && (
           <button

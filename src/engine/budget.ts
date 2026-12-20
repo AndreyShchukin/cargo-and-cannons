@@ -3,7 +3,7 @@ import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import { STEWARDS } from '../data/stewards.ts'
 import type { Bank } from './bank.ts'
-import { upkeepFactorOf, type Career } from './career.ts'
+import { upkeepFactorOf, wageFactorOf, type Career } from './career.ts'
 import { convoyDailyCost, convoysOf, recentProfit, type Convoys } from './convoys.ts'
 import { dailyWages, type Crew } from './crew.ts'
 import { warehouseLevelIn, warehouseUpkeep, type Estate } from './production.ts'
@@ -44,7 +44,7 @@ export const dailyBudget = (affairs: Affairs): Budget => {
     bank.loan && day > bank.loan.dueDay ? OVERDUE_RATE_PER_MONTH : LOAN_RATE_PER_MONTH
 
   const costs: BudgetLine[] = [
-    { label: 'Команда', amount: dailyWages(crew) },
+    { label: 'Команда', amount: dailyWages(crew, wageFactorOf(career)) },
     { label: 'Утримання корабля', amount: dailyUpkeep(ship.type, upkeepFactorOf(career)) },
     { label: 'Склади', amount: warehouseUpkeep(estate) },
     {
@@ -53,7 +53,7 @@ export const dailyBudget = (affairs: Affairs): Budget => {
     },
     {
       label: 'Конвої',
-      amount: convoys.reduce((sum, convoy) => sum + convoyDailyCost(convoy), 0),
+      amount: convoys.reduce((sum, convoy) => sum + convoyDailyCost(convoy, estate.perks), 0),
       note: 'капітани, матроси й утримання',
     },
     { label: 'Відсотки боргу', amount: Math.round(((bank.loan?.owed ?? 0) * loanRate) / 30) },

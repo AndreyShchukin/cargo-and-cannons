@@ -578,12 +578,15 @@ const sail = (
   held = false,
   /** The gun crews are busy elsewhere and the reload stands still. */
   idleGuns = false,
+  /** A sharper helm turns her faster. */
+  turnFactor = 1,
 ): Vessel => {
   const sails = clamp(Math.round(helm.sails ?? ship.sails), 0, SAIL_LEVELS.length - 1)
   const rudder = held ? 0 : clamp(helm.rudder, -1, 1)
   const fullSpeed = ship.top * SPEED_SCALE
   const way = fullSpeed > 0 ? clamp(ship.speed / fullSpeed, 0, 1) : 0
-  const turn = rudder * TURN_RATE * DEG * (TURN_AT_REST + (1 - TURN_AT_REST) * way) * dt
+  const turn =
+    rudder * TURN_RATE * turnFactor * DEG * (TURN_AT_REST + (1 - TURN_AT_REST) * way) * dt
   const heading = ship.heading + turn
   const target = held ? 0 : sailingSpeed({ ...ship, heading, sails }, wind)
   const lag = held ? SPEED_LAG / 4 : SPEED_LAG
@@ -737,12 +740,14 @@ const wound = (
   ball: Ball,
   owed: number,
   floor: number,
+  /** Discipline aboard: the share of the men a hit would kill that it does. */
+  losses = 1,
 ): { ship: Vessel; killed: number; owed: number } => {
   const struck =
     ball.shot === 'round' ? ball.damage : ball.shot === 'chain' ? ball.damage * CHAIN_HULL : 0
   const hull = Math.max(floor, ship.hull - struck)
   const swept = ball.shot === 'grape' ? GRAPE_KILLS * (ball.damage / BASE_BALL) : 0
-  const men = owed + (ship.hull - hull) / HULL_PER_SAILOR + swept
+  const men = owed + ((ship.hull - hull) / HULL_PER_SAILOR + swept) * losses
   const killed = Math.min(ship.sailors, Math.floor(men))
   const rigging =
     ball.shot === 'chain'
@@ -834,7 +839,15 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     if (!afloat.includes(index)) return undefined
     return foeHelm(asSeenBy(battle, index))
   })
-  let us = sail(battle.us, helm, battle.wind, dt, false, battle.repairing !== undefined)
+  let us = sail(
+    battle.us,
+    helm,
+    battle.wind,
+    dt,
+    false,
+    battle.repairing !== undefined,
+    battle.prowess.helm,
+  )
   let next: LiveBattle = battle
   foeShips(battle).forEach((ship, index) => {
     const moved = sail(ship, helms[index] ?? { rudder: 0, sails: 0 }, battle.wind, dt)
@@ -886,7 +899,12 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   }
 
   const shot = helm.shot ?? battle.shot
-  const ourDamage = BASE_BALL * battle.prowess.gunnery
+  // Against a lead ship with escorts a flag captain's gunners lay on harder.
+  const ourDamage =
+    BASE_BALL *
+    battle.prowess.gunnery *
+    (battle.escorts.length > 0 ? battle.prowess.outnumbered : 1) *
+    (shot === 'grape' ? battle.prowess.grape : 1)
   if (helm.fire && !grapple && repairing === undefined && us.reload[helm.fire] === 0) {
     const guns = Math.min(gunsOn(us.cannons, helm.fire), Math.max(0, chargesLeft))
     const target = targetOf({ ...next, us }, helm.fire, shot)
@@ -894,7 +912,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       balls.push(...broadside(us, helm.fire, target, guns, ourDamage, 'us', shot, rng))
       chargesLeft -= guns
       chargesUsed += guns
-      us = { ...us, reload: { ...us.reload, [helm.fire]: reloadTime(us) } }
+      us = { ...us, reload: { ...us.reload, [helm.fire]: reloadTime(us) * battle.prowess.reload } }
       flashes.push(...smokeOf(us, helm.fire, time))
     }
   }
@@ -931,7 +949,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       }
     } else if (strikes(us, x, y)) {
       flashes.push({ kind: 'hit', x, y, born: time, shot: ball.shot })
-      const hit = wound(us, ball, owedUs, 1)
+      const hit = wound(us, ball, owedUs, 1, battle.prowess.losses)
       us = hit.ship
       lost += hit.killed
       owedUs = hit.owed
