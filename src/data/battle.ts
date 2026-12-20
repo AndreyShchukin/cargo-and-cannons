@@ -53,6 +53,12 @@ export const SHIP_ARMS = {
   'san-felipe': { cannons: 20, crew: 120, purse: { min: 1500, max: 3000 } },
   'santo-tomas': { cannons: 20, crew: 120, purse: { min: 1500, max: 3000 } },
   'buen-jesus': { cannons: 20, crew: 120, purse: { min: 1500, max: 3000 } },
+  rahimi: { cannons: 10, crew: 45, purse: { min: 700, max: 1400 } },
+  fath: { cannons: 2, crew: 16, purse: { min: 300, max: 650 } },
+  salama: { cannons: 2, crew: 16, purse: { min: 300, max: 650 } },
+  santiago: { cannons: 4, crew: 20, purse: { min: 400, max: 800 } },
+  'santo-antonio': { cannons: 22, crew: 140, purse: { min: 1500, max: 3000 } },
+  'sao-simao': { cannons: 22, crew: 140, purse: { min: 1500, max: 3000 } },
   'sale-rover': { cannons: 6, crew: 40, purse: { min: 300, max: 700 } },
   'algiers-corsair': { cannons: 8, crew: 50, purse: { min: 400, max: 900 } },
   dunkirker: { cannons: 14, crew: 70, purse: { min: 700, max: 1500 } },
@@ -62,6 +68,8 @@ export const SHIP_ARMS = {
   roebuck: { cannons: 8, crew: 50, purse: { min: 500, max: 1100 } },
   'la-sirene': { cannons: 10, crew: 60, purse: { min: 600, max: 1200 } },
   dragon: { cannons: 16, crew: 90, purse: { min: 900, max: 1800 } },
+  kunjali: { cannons: 12, crew: 90, purse: { min: 700, max: 1400 } },
+  'malabar-hawk': { cannons: 4, crew: 50, purse: { min: 400, max: 800 } },
   armada: { cannons: 24, crew: 150, purse: { min: 800, max: 1600 } },
   'genoa-galley': { cannons: 20, crew: 180, purse: { min: 700, max: 1400 } },
   'ottoman-squadron': { cannons: 22, crew: 140, purse: { min: 800, max: 1600 } },
@@ -71,6 +79,17 @@ export const SHIP_ARMS = {
   'portuguese-squadron': { cannons: 24, crew: 150, purse: { min: 800, max: 1600 } },
   'indies-guard': { cannons: 26, crew: 160, purse: { min: 900, max: 1800 } },
   'flota-capitana': { cannons: 30, crew: 200, purse: { min: 1200, max: 2400 } },
+  'goa-armada': { cannons: 28, crew: 180, purse: { min: 1000, max: 2000 } },
+  'jin-he': { cannons: 6, crew: 40, purse: { min: 600, max: 1200 } },
+  'shun-feng': { cannons: 6, crew: 40, purse: { min: 600, max: 1200 } },
+  'suetsugu-maru': { cannons: 10, crew: 50, purse: { min: 800, max: 1500 } },
+  kedah: { cannons: 6, crew: 40, purse: { min: 500, max: 1000 } },
+  graca: { cannons: 24, crew: 150, purse: { min: 2000, max: 3500 } },
+  'espiritu-santo': { cannons: 30, crew: 200, purse: { min: 2000, max: 4000 } },
+  'san-geronimo': { cannons: 30, crew: 200, purse: { min: 2000, max: 4000 } },
+  wokou: { cannons: 8, crew: 90, purse: { min: 700, max: 1400 } },
+  'moro-raider': { cannons: 6, crew: 80, purse: { min: 400, max: 900 } },
+  'manila-squadron': { cannons: 28, crew: 180, purse: { min: 1000, max: 2000 } },
 } as const satisfies Record<NpcId, ShipArms>
 
 export const PIRATE_IDS = [
@@ -83,6 +102,10 @@ export const PIRATE_IDS = [
   'roebuck',
   'la-sirene',
   'dragon',
+  'kunjali',
+  'malabar-hawk',
+  'wokou',
+  'moro-raider',
 ] as const
 
 export type PirateId = (typeof PIRATE_IDS)[number]

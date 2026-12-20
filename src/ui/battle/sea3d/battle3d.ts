@@ -1,0 +1,487 @@
+import {
+  Color,
+  DirectionalLight,
+  HemisphereLight,
+  InstancedMesh,
+  Matrix4,
+  MeshLambertMaterial,
+  OrthographicCamera,
+  Scene,
+  SphereGeometry,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
+import {
+  foeShips,
+  outAtOf,
+  outOf,
+  type Ball,
+  type Flash,
+  type LiveBattle,
+  type Vessel,
+} from '../../../engine/liveBattle.ts'
+import type { ShipLook } from '../../ships/shipLooks.ts'
+import {
+  SINK_SECONDS,
+  drawBallCourses,
+  drawFoeMarkers,
+  drawGrapnels,
+  drawGunneryOver,
+  drawGunneryUnder,
+  gunneryGuides,
+  type Camera,
+} from '../drawBattle.ts'
+import { createDeckCrews } from './deckCrews.ts'
+import { createPuffs, type Rgb } from './puffs.ts'
+import { buildShip, poseShip, type ShipModel } from './shipModel.ts'
+import { createWater } from './water.ts'
+
+/**
+ * The battle drawn in 3D: the same battle, the same camera that follows our
+ * ship bow-up, only seen from aloft at a slant so the ships stand up off the
+ * water. Three.js draws the sea, ships, shot and smoke on one canvas; a flat
+ * canvas over it carries the gunnery marks and the bars over the ships, laid
+ * on the water with the same slant so they sit exactly where the ships are.
+ */
+export type Battle3D = {
+  render: (frame: Frame) => void
+  /** The foe sailor on deck nearest this point of the canvas (CSS pixels), as a sea point. */
+  pickFoe: (x: number, y: number) => { x: number; y: number } | undefined
+  dispose: () => void
+}
+
+export type Frame = {
+  battle: LiveBattle
+  camera: Camera
+  width: number
+  height: number
+  ratio: number
+  looks: { ours: ShipLook; theirs: ShipLook }
+  fade: number
+}
+
+/** How far the view leans from straight down: enough to see the ships stand up. */
+const TILT = (38 * Math.PI) / 180
+const SQUASH = Math.cos(TILT)
+/** A touch closer in than the flat battle, so the models read. */
+const ZOOM = 1.5
+
+const SMOKE: Rgb = [0.91, 0.89, 0.84]
+const DARK_SMOKE: Rgb = [0.38, 0.35, 0.32]
+const FIRE: Rgb = [1, 0.72, 0.36]
+const FOAM: Rgb = [0.96, 0.95, 0.9]
+const SPLINTER: Rgb = [0.3, 0.2, 0.11]
+const CANVAS_SCRAP: Rgb = [0.94, 0.9, 0.82]
+const GILT: Rgb = [0.91, 0.77, 0.43]
+const BRICK: Rgb = [0.6, 0.27, 0.15]
+
+/** A cheap repeatable hash of a number into 0..1. */
+const hash = (n: number): number => {
+  const h = Math.sin(n * 12.9898) * 43758.5453
+  return h - Math.floor(h)
+}
+
+/** Starts the 3D view on these canvases; throws when the device has no WebGL. */
+export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasElement): Battle3D => {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.setClearColor(new Color('#5f736d'))
+  const scene = new Scene()
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 8000)
+  scene.add(new HemisphereLight('#fff4dc', '#4c6460', 1.6))
+  const sun = new DirectionalLight('#fff1d6', 2.2)
+  scene.add(sun)
+  scene.add(sun.target)
+
+  const water = createWater()
+  scene.add(water.mesh)
+  const smoke = createPuffs(1400)
+  const glow = createPuffs(300, true)
+  scene.add(smoke.points)
+  scene.add(glow.points)
+  const crews = createDeckCrews()
+  scene.add(crews.group)
+
+  const ballGeometry = new SphereGeometry(1.7, 8, 6)
+  const ballMaterial = new MeshLambertMaterial({ color: '#1d1a17' })
+  const BALLS = 400
+  const balls = new InstancedMesh(ballGeometry, ballMaterial, BALLS)
+  balls.frustumCulled = false
+  balls.count = 0
+  scene.add(balls)
+  const matrix = new Matrix4()
+
+  /** Models by ship: ours first, then the foe's ships in order. Rebuilt if a battle starts afresh. */
+  let models: ShipModel[] = []
+  let builtFor: LiveBattle['foe'] | undefined
+  /** Stern positions a ship has passed, for her wake; keyed like the models. */
+  let wakes: { x: number; y: number; t: number }[][] = []
+  let lastTime = -1
+  /** A weak phone that cannot keep up gets fewer pixels: the cap steps down and stays down. */
+  let ratioCap = Number.POSITIVE_INFINITY
+  let slowFrames = 0
+  let lastFrameAt = 0
+
+  const ctx = overlay.getContext('2d')
+  const point = new Vector3()
+
+  const build = (battle: LiveBattle, looks: Frame['looks']) => {
+    for (const model of models) {
+      scene.remove(model.root)
+      scene.remove(model.shadow)
+      model.dispose()
+    }
+    const ships: Vessel[] = [battle.us, ...foeShips(battle)]
+    models = ships.map((ship, index) => buildShip(ship, index === 0 ? looks.ours : looks.theirs))
+    for (const model of models) {
+      scene.add(model.shadow)
+      scene.add(model.root)
+    }
+    wakes = ships.map(() => [])
+    builtFor = battle.foe
+  }
+
+  /** Where a point on or above the sea lands on the screen, in CSS pixels. */
+  const project = (x: number, up: number, y: number, width: number, height: number) => {
+    point.set(x, up, y).project(camera)
+    return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height }
+  }
+
+  const render = ({ battle, camera: view, width, height, ratio, looks, fade }: Frame) => {
+    if (!builtFor || builtFor !== battle.foe || battle.time < lastTime) build(battle, looks)
+    lastTime = battle.time
+    const scale = view.scale * ZOOM
+
+    // The camera stands back from the anchor point along the screen's downward line, and up.
+    const s = Math.sin(view.turn)
+    const c = Math.cos(view.turn)
+    const downX = s
+    const downY = c
+    const distance = 3000
+    camera.position.set(
+      view.x + downX * Math.sin(TILT) * distance,
+      Math.cos(TILT) * distance,
+      view.y + downY * Math.sin(TILT) * distance,
+    )
+    camera.up.set(0, 1, 0)
+    camera.lookAt(view.x, 0, view.y)
+    camera.left = -width / 2 / scale
+    camera.right = width / 2 / scale
+    camera.top = (height * 0.55) / scale
+    camera.bottom = (-height * 0.45) / scale
+    camera.updateProjectionMatrix()
+    // Light from the upper left of the screen, as on the painted scenes.
+    sun.position.set(view.x - downX * 300 - c * 300, 600, view.y - downY * 300 + s * 300)
+    sun.target.position.set(view.x, 0, view.y)
+
+    const now = performance.now()
+    const interval = now - lastFrameAt
+    lastFrameAt = now
+    // Frames slower than about 30 a second, many in a row, step the resolution down.
+    if (interval > 34 && interval < 500) slowFrames++
+    else slowFrames = Math.max(0, slowFrames - 2)
+    if (slowFrames > 45) {
+      ratioCap = Math.max(1, Math.min(ratioCap, ratio) - 0.4)
+      slowFrames = 0
+    }
+    renderer.setPixelRatio(Math.min(ratio, ratioCap))
+    renderer.setSize(width, height, false)
+    water.update(view.x, view.y, battle.time, battle.wind)
+
+    // Ships, their shadows and fates.
+    const ships: Vessel[] = [battle.us, ...foeShips(battle)]
+    ships.forEach((ship, index) => {
+      const model = models[index]
+      if (!model) return
+      const foe = index - 1
+      const out = foe >= 0 ? outOf(battle, foe) : undefined
+      const sinkingFoe = foe >= 0 && (out === 'sunk' || (foe === 0 && battle.end === 'sunk'))
+      let sunk = 0
+      if (sinkingFoe) {
+        const at = out === 'sunk' ? (outAtOf(battle, foe) ?? battle.time) : battle.time
+        const byTime = Math.min(1, (battle.time - at) / SINK_SECONDS)
+        sunk = Math.max(byTime, foe === 0 && battle.end === 'sunk' ? 1 - fade : 0)
+      }
+      const lashed = battle.grapple !== undefined && (index === 0 || battle.grapple.with === foe)
+      poseShip(model, ship, battle.wind, battle.time, { sunk, struck: out === 'captured', lashed })
+      model.root.visible = sunk < 1
+      model.shadow.visible = sunk < 0.6
+      model.shadow.position.set(ship.x + 3.5, 0, ship.y + 4.5)
+      model.shadow.rotation.y = -ship.heading
+    })
+
+    smoke.clear()
+    glow.clear()
+    ships.forEach((ship, index) => {
+      trailWake(ship, wakes[index], battle.time)
+      if (models[index]?.root.visible) bowWave(ship, battle.time)
+    })
+    for (const wake of wakes) drawWake(wake, battle.time)
+    for (const flash of battle.flashes) drawFlash(flash, battle)
+    placeBalls(battle)
+    crews.update({
+      battle,
+      decks: models.map((model) => model.deck),
+      smoke,
+      glow,
+      project: (x, up, y) => project(x, up, y, width, height),
+    })
+    const pixels = scale * renderer.getPixelRatio()
+    smoke.commit(pixels)
+    glow.commit(pixels)
+
+    renderer.render(scene, camera)
+    drawOverlay(battle, view, scale, width, height, ratio)
+  }
+
+  /** Every so often the ship leaves a patch of foam astern; it spreads and fades. */
+  const trailWake = (ship: Vessel, wake: { x: number; y: number; t: number }[] | undefined, time: number) => {
+    if (!wake) return
+    const last = wake[wake.length - 1]
+    if (last && time - last.t < 0.08) return
+    if (ship.speed < 2) return
+    const back = ship.heading + Math.PI
+    wake.push({
+      x: ship.x + Math.cos(back) * ship.length * 0.45,
+      y: ship.y + Math.sin(back) * ship.length * 0.45,
+      t: time,
+    })
+    while (wake.length > 0 && time - (wake[0]?.t ?? time) > 3) wake.shift()
+  }
+
+  /** White water thrown off the bow and along the sides, more the faster she goes. */
+  const bowWave = (ship: Vessel, time: number) => {
+    const moving = Math.min(1, ship.speed / 30)
+    if (moving < 0.05) return
+    const c = Math.cos(ship.heading)
+    const s = Math.sin(ship.heading)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5
+        const along = ship.length * (0.5 - t * 0.8)
+        const out = ship.beam * (0.2 + 0.4 * Math.sin(Math.min(1, t * 2.2) * Math.PI * 0.5)) + 1.5 + t * 3
+        const flicker = 0.8 + 0.2 * Math.sin(time * 7 + i * 1.7 + side)
+        smoke.push(
+          ship.x + c * along - s * out * side,
+          0.4,
+          ship.y + s * along + c * out * side,
+          4 + t * 6 + moving * 3,
+          FOAM,
+          (0.5 - t * 0.25) * moving * flicker,
+        )
+      }
+    }
+  }
+
+  const drawWake = (wake: readonly { x: number; y: number; t: number }[], time: number) => {
+    for (const [i, spot] of wake.entries()) {
+      const age = time - spot.t
+      const t = Math.min(1, age / 3)
+      const wobble = (hash(i + spot.t) - 0.5) * 4
+      smoke.push(spot.x + wobble, 0.3, spot.y - wobble, 8 + t * 18, FOAM, 0.3 * (1 - t) * (1 - t))
+    }
+  }
+
+  /** Smoke from the guns, spray from misses, fire and splinters from hits. */
+  const drawFlash = (flash: Flash, battle: LiveBattle) => {
+    const age = battle.time - flash.born
+    if (age < 0) return
+    const wx = Math.cos(battle.wind)
+    const wy = Math.sin(battle.wind)
+    if (flash.kind === 'smoke') {
+      if (age > 2.4) return
+      const t = age / 2.4
+      for (let i = 0; i < 4; i++) {
+        const j = hash(flash.born * 7 + i + flash.x)
+        const drift = age * (8 + j * 6)
+        smoke.push(
+          flash.x + wx * drift + (j - 0.5) * 8,
+          4 + age * (3 + i) + j * 2,
+          flash.y + wy * drift + (hash(j * 9) - 0.5) * 8,
+          7 + t * (18 + i * 4),
+          SMOKE,
+          0.85 * (1 - t) * (1 - t * 0.3),
+        )
+      }
+      if (age < 0.14) glow.push(flash.x, 4, flash.y, 12 - age * 40, FIRE, 1 - age / 0.14)
+    } else if (flash.kind === 'splash') {
+      if (age > 1) return
+      const t = age
+      // A column of spray thrown up and falling back, and a ring spreading on the water.
+      for (let i = 0; i < 5; i++) {
+        const j = hash(flash.born * 3 + i)
+        const rise = 4 * t * (1 - t) * (10 + j * 8)
+        smoke.push(flash.x + (j - 0.5) * 3, rise, flash.y + (hash(j) - 0.5) * 3, 3 + t * 5, FOAM, 0.9 * (1 - t))
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2
+        const r = 2 + t * 10
+        smoke.push(flash.x + Math.cos(a) * r, 0.3, flash.y + Math.sin(a) * r, 2.5, FOAM, 0.7 * (1 - t))
+      }
+    } else if (flash.shot === 'chain') {
+      // Scraps of canvas whirled off and drifting downwind.
+      if (age > 1.4) return
+      const t = age / 1.4
+      for (let i = 0; i < 7; i++) {
+        const j = hash(flash.born * 11 + i)
+        const a = i * 0.9 + j * 1.4
+        const out = (6 + j * 10) * Math.sqrt(t)
+        smoke.push(
+          flash.x + Math.cos(a) * out + wx * age * 14,
+          14 + j * 8 - t * 10,
+          flash.y + Math.sin(a) * out + wy * age * 14,
+          2.5 + Math.abs(Math.cos(age * 9 + i)) * 2,
+          CANVAS_SCRAP,
+          1 - t,
+        )
+      }
+    } else if (flash.shot === 'grape') {
+      if (age > 0.5) return
+      const t = age / 0.5
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.785 + flash.born * 9
+        const r = 2 + t * 8
+        smoke.push(flash.x + Math.cos(a) * r, 5, flash.y + Math.sin(a) * r, 1.6, CANVAS_SCRAP, 1 - t)
+      }
+      smoke.push(flash.x, 5, flash.y, 4 + t * 6, SMOKE, 0.6 * (1 - t))
+    } else {
+      // Round shot into the hull: a burst of fire, splinters thrown up, then dark smoke.
+      if (age > 2) return
+      if (age < 0.3) glow.push(flash.x, 5, flash.y, 10 + age * 30, FIRE, 1 - age / 0.3)
+      if (age < 0.8) {
+        const t = age / 0.8
+        for (let i = 0; i < 6; i++) {
+          const j = hash(flash.born * 5 + i)
+          const a = i * 1.05 + j
+          const r = t * (8 + j * 8)
+          smoke.push(flash.x + Math.cos(a) * r, 5 + 20 * t * (1 - t) * (1 + j), flash.y + Math.sin(a) * r, 1.8, SPLINTER, 1 - t)
+        }
+      }
+      const t = age / 2
+      smoke.push(flash.x + wx * age * 8, 6 + age * 6, flash.y + wy * age * 8, 6 + t * 14, DARK_SMOKE, 0.6 * (1 - t))
+    }
+  }
+
+  /** The shot in flight, rising and falling on its way, with a short glowing streak behind. */
+  const placeBalls = (battle: LiveBattle) => {
+    let n = 0
+    const put = (x: number, up: number, y: number, size: number) => {
+      if (n >= BALLS) return
+      matrix.makeScale(size, size, size).setPosition(x, up, y)
+      balls.setMatrixAt(n++, matrix)
+    }
+    for (const ball of battle.balls) {
+      if (ball.wait > 0) continue
+      const flown = Math.max(0, ball.range - ball.left)
+      const f = ball.range > 0 ? Math.min(1, flown / ball.range) : 1
+      const up = ballHeight(ball, f)
+      const speed = Math.hypot(ball.vx, ball.vy) || 1
+      const ux = ball.vx / speed
+      const uy = ball.vy / speed
+      const ink = ball.by === 'us' ? GILT : BRICK
+      for (let i = 1; i <= 3; i++) {
+        const back = i * 5
+        smoke.push(ball.x - ux * back, ballHeight(ball, Math.max(0, f - back / Math.max(1, ball.range))), ball.y - uy * back, 2.6 - i * 0.5, ink, 0.55 - i * 0.15)
+      }
+      if (ball.shot === 'chain') {
+        const turn = flown * 0.11 + ball.range
+        const cx = Math.cos(turn) * 4
+        const cy = Math.sin(turn) * 4
+        put(ball.x + cx, up, ball.y + cy, 0.8)
+        put(ball.x - cx, up, ball.y - cy, 0.8)
+      } else if (ball.shot === 'grape') {
+        const open = 1.2 + f * 4
+        for (let i = 0; i < 5; i++) {
+          const j = hash(i + ball.range * 7)
+          const a = i * 1.25 + j
+          put(ball.x + Math.cos(a) * open * (0.4 + 0.6 * j), up, ball.y + Math.sin(a) * open * (0.4 + 0.6 * j), 0.45)
+        }
+      } else put(ball.x, up, ball.y, 1)
+    }
+    balls.count = n
+    balls.instanceMatrix.needsUpdate = true
+  }
+
+  /**
+   * The flat marks: gun arcs, aim fans and lines, where balls will fall, the
+   * grapnels, laid on the water with the camera's slant; then, upright on the
+   * screen, the bars over each ship and the marks for foes out of sight.
+   */
+  const drawOverlay = (
+    battle: LiveBattle,
+    view: Camera,
+    scale: number,
+    width: number,
+    height: number,
+    ratio: number,
+  ) => {
+    if (!ctx) return
+    const w = Math.round(width * ratio)
+    const h = Math.round(height * ratio)
+    if (overlay.width !== w) overlay.width = w
+    if (overlay.height !== h) overlay.height = h
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, w, h)
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    ctx.save()
+    ctx.translate(width / 2, height * 0.55)
+    ctx.scale(1, SQUASH)
+    ctx.rotate(view.turn)
+    ctx.scale(scale, scale)
+    ctx.translate(-view.x, -view.y)
+    const px = 1 / scale
+    const guides = gunneryGuides(battle)
+    drawGunneryUnder(ctx, battle, guides, px)
+    if (battle.grapple) drawGrapnels(ctx, battle)
+    drawGunneryOver(ctx, guides, px)
+    drawBallCourses(ctx, battle, px)
+    ctx.restore()
+
+    const ships: Vessel[] = [battle.us, ...foeShips(battle)]
+    ships.forEach((ship, index) => {
+      const model = models[index]
+      if (!model || !model.root.visible) return
+      const out = index > 0 ? outOf(battle, index - 1) : undefined
+      if (out === 'sunk' || out === 'fled') return
+      const at = project(ship.x, model.top + 6, ship.y, width, height)
+      drawBars(ctx, at.x, at.y, ship, index === 0)
+    })
+    drawFoeMarkers(ctx, battle, (x, y) => project(x, 0, y, width, height), width, height)
+  }
+
+  const dispose = () => {
+    for (const model of models) model.dispose()
+    water.dispose()
+    smoke.dispose()
+    glow.dispose()
+    ballGeometry.dispose()
+    ballMaterial.dispose()
+    balls.dispose()
+    crews.dispose()
+    renderer.dispose()
+  }
+
+  return { render, pickFoe: crews.pick, dispose }
+}
+
+/** How high a ball flies at this share of her flight: from the gun deck, a low arc down to the sea. */
+const ballHeight = (ball: Ball, f: number): number => 5 * (1 - f) + 4 * (3 + ball.range * 0.03) * f * (1 - f)
+
+const BAR_WIDTH = 46
+
+/** Hull and crew over a ship: gilt and olive for ours, brick for the foe. */
+const drawBars = (ctx: CanvasRenderingContext2D, x: number, y: number, ship: Vessel, ours: boolean) => {
+  const hull = Math.max(0, Math.min(1, ship.hull / ship.maxHull))
+  const crew = ship.mustered > 0 ? Math.max(0, Math.min(1, ship.sailors / ship.mustered)) : 0
+  const left = x - BAR_WIDTH / 2
+  ctx.fillStyle = 'rgba(29, 26, 23, 0.72)'
+  ctx.beginPath()
+  ctx.roundRect(left - 2, y - 2, BAR_WIDTH + 4, 12, 3)
+  ctx.fill()
+  ctx.fillStyle = ours ? '#c99a3b' : '#a5442a'
+  ctx.fillRect(left, y, BAR_WIDTH * hull, 5)
+  ctx.fillStyle = ours ? '#8a9a5b' : '#c98a5b'
+  ctx.fillRect(left, y + 6, BAR_WIDTH * crew, 2.5)
+  ctx.strokeStyle = 'rgba(244, 233, 204, 0.55)'
+  ctx.lineWidth = 0.8
+  ctx.strokeRect(left - 0.5, y - 0.5, BAR_WIDTH + 1, 6)
+}

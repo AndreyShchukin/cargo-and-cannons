@@ -4,6 +4,7 @@ import { startBattle } from '../src/engine/battle.ts'
 import {
   aimOf,
   canBoard,
+  gunsManned,
   repairsLeft,
   spreadOf,
   foeHelm,
@@ -17,6 +18,7 @@ import {
   type LiveBattle,
   type LiveSetup,
 } from '../src/engine/liveBattle.ts'
+import { DECK_ORDERS, canWithdraw, orderEdge, type DeckOrder } from '../src/engine/deckFight.ts'
 import { createRng } from '../src/engine/rng.ts'
 import { chargesOf } from '../src/engine/supplies.ts'
 import { createGame, finishLiveBattle, type GameState } from '../src/state/game.ts'
@@ -154,13 +156,24 @@ describe('boarding', () => {
     expect(canBoard(placed(startLive(SETUP), 0, 200))).toBe(false)
   })
 
+  /** Runs the fight for the deck until it is decided one way or the other. */
+  const fightOut = (battle: LiveBattle, pick?: (battle: LiveBattle) => DeckOrder): LiveBattle => {
+    let state = battle
+    for (let t = 0; t < 180 && state.grapple && !state.end; t += 1 / 30) {
+      const deck = pick?.(state)
+      state = stepLive(state, { rudder: 0, ...(deck && { deck }) }, 1 / 30)
+    }
+    return state
+  }
+
   it('locks the ships together, then the bigger crew usually carries the deck', () => {
     let carried = 0
     for (let seed = 0; seed < 20; seed++) {
       const start = { ...alongside(60), rngState: seed }
       const grappled = stepLive(start, { rudder: 0, board: true }, 1 / 60)
       expect(grappled.grapple?.by).toBe('us')
-      const done = run(grappled, 3)
+      const done = fightOut(grappled)
+      expect(done.grapple).toBeUndefined()
       if (done.end === 'captured') carried++
       else expect(done.lastBoarding?.carried).toBe(false)
     }
@@ -170,13 +183,73 @@ describe('boarding', () => {
   it('thrown back, the boarders lose men and must wait to try again', () => {
     for (let seed = 0; seed < 20; seed++) {
       const start = { ...alongside(5), rngState: seed }
-      const done = run(stepLive(start, { rudder: 0, board: true }, 1 / 60), 3)
+      const done = fightOut(stepLive(start, { rudder: 0, board: true }, 1 / 60))
       if (done.end) continue
       expect(done.us.sailors).toBeLessThan(5)
       expect(canBoard(done)).toBe(false)
       return
     }
     throw new Error('every tiny boarding party carried the deck')
+  })
+
+  it('a captain who reads the lookout and answers each order wins far more often', () => {
+    const answer = (battle: LiveBattle): DeckOrder => {
+      const hint = battle.grapple?.hint ?? 'hold'
+      return DECK_ORDERS.find((order) => order !== 'withdraw' && orderEdge(order, hint) > 0) ?? 'hold'
+    }
+    const wins = (pick?: (battle: LiveBattle) => DeckOrder) => {
+      let carried = 0
+      for (let seed = 0; seed < 40; seed++) {
+        const start = { ...placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 0, 40), rngState: seed }
+        const done = fightOut(stepLive(start, { rudder: 0, board: true }, 1 / 60), pick)
+        if (done.end === 'captured') carried++
+      }
+      return carried
+    }
+    // Thirty against the rover's forty: rushing blindly loses, answering her orders mostly wins.
+    expect(wins(answer)).toBeGreaterThan(wins() + 15)
+  })
+
+  it('half the crew boards and the other half keeps the guns firing', () => {
+    const start = placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 0, 40)
+    const all = stepLive(start, { rudder: 0, board: true }, 1 / 60)
+    expect(all.grapple?.ourMen).toBe(30)
+    const half = stepLive(start, { rudder: 0, board: true, party: 'half' }, 1 / 60)
+    expect(half.grapple?.ourMen).toBe(15)
+    expect(gunsManned(half.grapple)).toBe(true)
+    expect(gunsManned(all.grapple)).toBe(false)
+  })
+
+  it('lashed together, the crews haul the ships side by side', () => {
+    const start = placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 30, 60, 1)
+    let battle = stepLive(start, { rudder: 0, board: true }, 1 / 60)
+    for (let t = 0; t < 3 && battle.grapple; t += 1 / 30) battle = stepLive(battle, { rudder: 0, deck: 'hold' }, 1 / 30)
+    const gap = Math.hypot(battle.them.x - battle.us.x, battle.them.y - battle.us.y)
+    expect(gap).toBeLessThan((battle.us.beam + battle.them.beam) / 2 + 6)
+    expect(Math.abs(Math.sin(battle.them.heading - battle.us.heading))).toBeLessThan(0.1)
+  })
+
+  it("the captain's pistol fired into the fight takes a foe", () => {
+    const start = placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 0, 40)
+    let fired = 0
+    for (let seed = 0; seed < 20; seed++) {
+      const grappled = stepLive({ ...start, rngState: seed }, { rudder: 0, board: true }, 1 / 60)
+      const shot = stepLive(grappled, { rudder: 0, pistol: { x: 0, y: 40 } }, 1 / 60)
+      expect(shot.grapple?.pistol).toBeGreaterThan(0)
+      fired += grappled.them.sailors - shot.them.sailors
+    }
+    expect(fired).toBeGreaterThan(10)
+  })
+
+  it('the boarders can go back while the fight is still on the other deck', () => {
+    const start = placed(startLive({ ...SETUP, sailors: 30, ourAttack: true }), 0, 40)
+    const grappled = stepLive(start, { rudder: 0, board: true }, 1 / 60)
+    expect(grappled.grapple && canWithdraw(grappled.grapple, 'us')).toBe(true)
+    const done = fightOut(grappled, () => 'withdraw')
+    expect(done.end).toBeUndefined()
+    expect(done.grapple).toBeUndefined()
+    expect(done.lastBoarding?.carried).toBe(false)
+    expect(done.us.sailors).toBeLessThan(30)
   })
 
   it('a pirate who outnumbers a battered ship boards her', () => {

@@ -12,7 +12,7 @@ export const RESCUE_GOLD_BELOW = 100
 export const RESCUE_STAKE = 150
 
 /** Ducats a day per sailor. */
-export const SAILOR_WAGE = 1
+export const SAILOR_WAGE = 2
 
 /**
  * Nautical miles a day a ship short of hands drifts: too few to work the
@@ -58,6 +58,13 @@ export const SAILOR_POOL = {
   goa: 30,
   cochin: 20,
   colombo: 15,
+  malacca: 20,
+  bantam: 15,
+  ambon: 10,
+  macao: 25,
+  nagasaki: 20,
+  manila: 25,
+  acapulco: 15,
 } as const satisfies Record<PortId, number>
 
 export const OFFICER_ROLES = ['navigator', 'merchant'] as const
@@ -128,4 +135,11 @@ export const OFFICER_NAMES = {
   goa: ['Франсішку Перейра', 'Афонсу Мендеш', 'Крішна Наїк', 'Гаспар Діаш'],
   cochin: ['Кунджалі Маракар', 'Іттіра Мапіла', 'Жуан да Кошта', 'Вашку Ріберу'],
   colombo: ['Дон Жуан Перера', 'Раджасінгха Мудаліяр', 'Мануел Діаш', 'Педру Фонсека'],
+  malacca: ['Антоніу Пінту', 'Хан Ахмад', 'Жуан Лоуренсу', 'Тун Срі Ланг'],
+  bantam: ['Кіяї Мас', 'Абдул Рахман', 'Санта Маджа', 'Ґусті Путу'],
+  ambon: ['Педру Лопеш', 'Капітан Хіту', 'Мануел Рібейру', 'Салаху Тідоре'],
+  macao: ['Ліонел де Соуза', 'Лі Чжи', 'Антоніу Фонсека', 'Чен Вей'],
+  nagasaki: ['Танака Кісуке', 'Морі Ґенсаку', 'Лоренсу Ріо', 'Ямада Сабуро'],
+  manila: ['Хуан де Сальседо', 'Сантьяго Ван', 'Педро Лакандола', 'Мартін Ріос'],
+  acapulco: ['Хуан Родрігес', 'Діего Ортіс', 'Мігель Лопес', 'Франсіско Гальван'],
 } as const satisfies Record<PortId, readonly string[]>

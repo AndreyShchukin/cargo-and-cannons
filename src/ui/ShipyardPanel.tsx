@@ -23,7 +23,9 @@ import {
   tradeInValue,
 } from '../engine/shipyard.ts'
 import { cargoLoad } from '../engine/trade.ts'
-import { cannonPriceFor, type GameState } from '../state/game.ts'
+import { cannonPriceFor, commandBarHere, type GameState } from '../state/game.ts'
+import { PORT_STATE, STATES } from '../data/states.ts'
+import { titleFor } from '../engine/titles.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
 import { Gauge, SuppliesCard, type SuppliesActions } from './SuppliesPanel.tsx'
@@ -106,7 +108,17 @@ const catalogOffers = (props: ShipyardPanelProps): CatalogOffer[] => {
       actions.push(convoyAction(game, type, () => props.onBuyConvoyShip(type)))
     }
     if (built.includes(type)) actions.push(orderAction(game, type, () => props.onOrderShip(type)))
-    return { type, ready, isBuilt: built.includes(type), actions }
+    // No money opens a yard to a captain of too low a rank, or without the crown's patent.
+    const bar = commandText(game, portId, type)
+    return {
+      type,
+      ready,
+      isBuilt: built.includes(type),
+      // The reason shows once, under the first button; the others are simply shut.
+      actions: bar
+        ? actions.map((action, i) => ({ ...action, blocked: i === 0 ? bar : '' }))
+        : actions,
+    }
   })
 }
 
@@ -159,6 +171,18 @@ const CatalogDoor = ({
       </span>
     </button>
   )
+}
+
+/** Why the yard will not deal with this captain for this ship, in words; none when it will. */
+const commandText = (game: GameState, portId: PortId, type: ShipTypeId): string | undefined => {
+  const bar = commandBarHere(game, portId, type)
+  if (bar === 'rank-too-low') {
+    const title = titleFor(type)
+    return `Потрібне звання «${title.name}» (рівень ${title.level})`
+  }
+  if (bar === 'no-patent')
+    return `Потрібен патент корони: стань другом держави ${STATES[PORT_STATE[portId]].name}`
+  return undefined
 }
 
 const buyAction = (game: GameState, type: ShipTypeId, onClick: () => void): Action => {

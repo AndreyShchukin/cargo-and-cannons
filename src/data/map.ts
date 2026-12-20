@@ -35,4 +35,11 @@ export const PORT_POSITIONS = {
   goa: { lat: 15.49, lon: 73.82 },
   cochin: { lat: 9.96, lon: 76.24 },
   colombo: { lat: 6.94, lon: 79.84 },
+  malacca: { lat: 2.19, lon: 102.25 },
+  bantam: { lat: -6.02, lon: 106.15 },
+  ambon: { lat: -3.7, lon: 128.18 },
+  macao: { lat: 22.19, lon: 113.54 },
+  nagasaki: { lat: 32.74, lon: 129.87 },
+  manila: { lat: 14.59, lon: 120.97 },
+  acapulco: { lat: 16.85, lon: -99.9 },
 } as const satisfies Record<PortId, GeoPoint>

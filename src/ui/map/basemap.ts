@@ -26,7 +26,8 @@ export type BasemapTile = {
   height: number
 }
 
-const BASE = `${import.meta.env.BASE_URL}map/`
+/** Baked from public/map by scripts/bake-chart.py. */
+const BASE = `${import.meta.env.BASE_URL}chart/`
 
 export const OVERVIEW_HREF = `${BASE}overview.webp`
 
@@ -46,6 +47,13 @@ const MARGIN_UNITS = 64
 export const tilesFor = (view: MapView, pixelsPerUnit: number): BasemapTile[] => {
   if (pixelsPerUnit <= OVERVIEW_ENOUGH) return []
   const level = LEVELS.find((pixels) => pixels >= pixelsPerUnit * 0.75) ?? FINEST
+  // Coarser tiles stay mounted under the finer ones, so crossing between levels while
+  // zooming never drops to the blurry whole-sheet picture while the new tiles load.
+  const coarser = LEVELS.filter((pixels) => pixels < level)
+  return [...coarser.flatMap((pixels) => levelTiles(view, pixels)), ...levelTiles(view, level)]
+}
+
+const levelTiles = (view: MapView, level: number): BasemapTile[] => {
   const size = TILE_PIXELS / level
   const cols = Math.ceil(MAP_WIDTH / size)
   const rows = Math.ceil(MAP_HEIGHT / size)
@@ -69,3 +77,16 @@ export const tilesFor = (view: MapView, pixelsPerUnit: number): BasemapTile[] =>
   }
   return tiles
 }
+
+/**
+ * Fetch and decode the tiles `view` will need, so they are ready to paint the
+ * moment the chart is redrawn there. Settles even when a tile fails.
+ */
+export const preloadTiles = (view: MapView, pixelsPerUnit: number): Promise<void> =>
+  Promise.all(
+    tilesFor(view, pixelsPerUnit).map(({ href }) => {
+      const picture = new Image()
+      picture.src = href
+      return picture.decode().catch(() => undefined)
+    }),
+  ).then(() => undefined)

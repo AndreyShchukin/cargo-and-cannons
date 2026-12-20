@@ -1,3 +1,6 @@
+import { SHIP_TYPE_IDS, SHIP_TYPES } from '../../data/ships.ts'
+import { SHIP_LEVEL } from '../../data/titles.ts'
+import { titleOf } from '../../engine/titles.ts'
 import { useEffect, useId } from 'react'
 import { MAX_LEVEL, type SkillId } from '../../data/skills.ts'
 import type { GameState } from '../../state/game.ts'
@@ -28,6 +31,16 @@ const SPARKS = [
   { left: 52, top: 46, delay: 0.3 },
 ]
 
+/** The rank reached between two levels, if one was, and the ships it opens. */
+const promotionOf = (from: number, to: number) => {
+  const title = titleOf(to)
+  if (titleOf(from).level === title.level) return undefined
+  const ships = SHIP_TYPE_IDS.filter((type) => SHIP_LEVEL[type] === title.level).map((type) =>
+    SHIP_TYPES[type].name.toLowerCase(),
+  )
+  return { name: title.name, ships }
+}
+
 /**
  * A new level, celebrated: the number pressed in wax inside a laurel wreath,
  * the point it brings and the skills that can now be learnt. The sea clock
@@ -40,6 +53,7 @@ export const LevelUpDialog = ({ game, levelsGained, onOpenSkills, onClose }: Lev
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   const progress = levelProgressOf(game.career)
+  const promotion = promotionOf(progress.level - levelsGained, progress.level)
   const open = openSkills(game.career).slice(0, 6)
   return (
     <div
@@ -72,8 +86,15 @@ export const LevelUpDialog = ({ game, levelsGained, onOpenSkills, onClose }: Lev
           </h1>
         </div>
         <p className="m-0 shrink-0 text-center text-[clamp(15px,2.6vh,18px)] leading-6 text-[#f3e2bb] italic">
-          Капітан {game.captain.name} тепер на {progress.level} рівні з {MAX_LEVEL}
+          {progress.title} {game.captain.name} тепер на {progress.level} рівні з {MAX_LEVEL}
         </p>
+        {promotion && (
+          <p className="m-0 max-w-[600px] shrink-0 rounded border border-[#f2c45a]/50 bg-[#2a170a]/60 px-4 py-2 text-center text-[clamp(14px,2.4vh,17px)] leading-6 text-[#fef3c6]">
+            <span className="font-bold text-[#f2c45a]">Нове звання: {promotion.name}.</span>{' '}
+            {promotion.ships.length > 0 &&
+              `Тепер верфі довірять тобі: ${promotion.ships.join(', ')}.`}
+          </p>
+        )}
         <div className="box-border flex w-full max-w-[600px] shrink-0 flex-col gap-3 rounded-md border-4 border-double border-[#7b3306]/70 bg-[#f4e9cc] px-[22px] py-[min(2.4vh,18px)] text-stone-800 shadow-[0_20px_25px_-5px_rgba(0,0,0,0.5)]">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <div className="flex items-center gap-2.5 rounded border border-[#2a170a] bg-[#5a3a1c] px-3.5 py-2 text-[#fef3c6]">

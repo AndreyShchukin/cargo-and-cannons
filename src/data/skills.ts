@@ -273,18 +273,25 @@ export const SKILLS = {
 } as const satisfies Record<SkillId, Skill>
 
 /** The highest level a captain reaches. */
-export const MAX_LEVEL = 25
+export const MAX_LEVEL = 60
 
 /**
  * Experience a level asks for grows a little faster than its square:
  * LEVEL_SCALE * (level - 1) ^ LEVEL_POWER, rounded to tens. A good trader
- * reaches level 5 in about two months, 10 in four, and 25 in well over a year.
+ * reaches level 10 in two or three hours of play, 30 (the galleon's rank) in
+ * well over ten, and 60 only after forty or more.
  */
-export const LEVEL_SCALE = 30
-export const LEVEL_POWER = 2.3
+export const LEVEL_SCALE = 320
+export const LEVEL_POWER = 2.1
 
 /** Ducats of trading profit worth one point of experience. */
 export const DUCATS_PER_XP = 10
 
 /** Experience for a ship beaten in battle. */
-export const BATTLE_XP = 100
+export const BATTLE_XP = 300
+
+/** Experience for the first call at a port the captain has never been to. */
+export const NEW_PORT_XP = 250
+
+/** Experience for each piece of wreckage found and taken aboard. */
+export const WRECK_XP = 100

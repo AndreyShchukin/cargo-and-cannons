@@ -3,7 +3,7 @@ import { BANKS, FAR_BILL_OF_EXCHANGE_FEE } from '../src/data/bank.ts'
 import { GOODS } from '../src/data/goods.ts'
 import { isColonialPort } from '../src/data/licences.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
-import { PORTS, PORT_IDS, hopsFromHome, tradedGoods, type PortId } from '../src/data/ports.ts'
+import { MARKET_SCALE, PORTS, PORT_IDS, hopsFromHome, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { PORT_STATE } from '../src/data/states.ts'
 import { withdrawalFee } from '../src/engine/bank.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
@@ -113,7 +113,8 @@ describe('saves from before the Indian Ocean', () => {
     storage.setItem(SAVE_KEY, JSON.stringify(old))
     const loaded = loadGame(storage)
     expect(loaded?.version).toBe(GAME_STATE_VERSION)
-    expect(loaded?.market.genoa.wine).toBe(777)
+    // Kept, then thinned with every market at version 31.
+    expect(loaded?.market.genoa.wine).toBeCloseTo(777 * MARKET_SCALE)
     expect(loaded?.market.surat.calico).toBe(game.market.surat.calico)
     expect(loaded?.market.venice.coffee).toBe(game.market.venice.coffee)
     expect(loaded?.player.cargo.indigo.quantity).toBe(0)

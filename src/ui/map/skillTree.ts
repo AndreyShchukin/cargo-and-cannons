@@ -1,3 +1,4 @@
+import { nextTitle, titleOf } from '../../engine/titles.ts'
 import { useEffect, useState } from 'react'
 import { BRANCH_IDS, MAX_LEVEL, SKILL_IDS, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
 import {
@@ -103,6 +104,10 @@ export type LevelProgress = {
   missing: number
   /** Share of the way from this level to the next, 0–1. */
   share: number
+  /** The captain's rank: «Шкіпер», «Капітан»… */
+  title: string
+  /** The next rank and the level it comes at, if any is left. */
+  nextTitle?: { name: string; level: number }
 }
 
 export const levelProgressOf = (career: Career): LevelProgress => {
@@ -110,6 +115,7 @@ export const levelProgressOf = (career: Career): LevelProgress => {
   const isTop = level >= MAX_LEVEL
   const from = xpForLevel(level)
   const next = xpForLevel(level + 1)
+  const ahead = nextTitle(level)
   return {
     level,
     isTop,
@@ -117,6 +123,8 @@ export const levelProgressOf = (career: Career): LevelProgress => {
     next,
     missing: isTop ? 0 : Math.max(0, next - career.xp),
     share: isTop ? 1 : Math.min(1, Math.max(0, (career.xp - from) / Math.max(1, next - from))),
+    title: titleOf(level).name,
+    ...(ahead && { nextTitle: { name: ahead.name, level: ahead.level } }),
   }
 }
 

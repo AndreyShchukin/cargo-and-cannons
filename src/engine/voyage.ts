@@ -1,6 +1,6 @@
 import type { GeoPoint } from '../data/map.ts'
 import type { SeaPath } from './navigation.ts'
-import { distanceBetween } from './travel.ts'
+import { distanceBetween, onChart, wrapLongitude } from './travel.ts'
 
 /**
  * A ship under way: the path it follows and how far along it has sailed.
@@ -38,12 +38,15 @@ export const isCourseDone = (course: Course): boolean => milesLeft(course) <= 1e
 export const bearing = (from: GeoPoint, to: GeoPoint): number => {
   const meanLat = ((from.lat + to.lat) / 2) * (Math.PI / 180)
   const north = to.lat - from.lat
-  const east = (to.lon - from.lon) * Math.cos(meanLat)
+  const east = wrapLongitude(to.lon - from.lon) * Math.cos(meanLat)
   return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360
 }
 
-/** Where on the path a ship is after `miles`, and which way it is heading. */
-export const fixAlong = (path: SeaPath, miles: number): ShipFix => {
+/**
+ * Where on the path a ship is after `miles`, and which way it is heading.
+ * The point may lie past the chart's Pacific edge, as the path's turns do.
+ */
+const fixOnPath = (path: SeaPath, miles: number): ShipFix => {
   const first = path.points[0]
   if (!first) throw new Error('Sea path has no points')
   let remaining = Math.max(0, miles)
@@ -63,6 +66,12 @@ export const fixAlong = (path: SeaPath, miles: number): ShipFix => {
   return { at: path.points.at(-1) ?? first, heading }
 }
 
+/** Where on the path a ship is after `miles`, back on the chart, and which way it is heading. */
+export const fixAlong = (path: SeaPath, miles: number): ShipFix => {
+  const fix = fixOnPath(path, miles)
+  return { ...fix, at: onChart(fix.at) }
+}
+
 export const courseFix = (course: Course): ShipFix => fixAlong(course.path, course.sailed)
 
 /** Sails `miles` further along the course, stopping at its end. */
@@ -73,7 +82,7 @@ export const sailCourse = (course: Course, miles: number): Course => ({
 
 /** The stretch of a path between two distances along it, turns included. */
 export const stretchOf = (path: SeaPath, fromMiles: number, toMiles: number): GeoPoint[] => {
-  const points: GeoPoint[] = [fixAlong(path, fromMiles).at]
+  const points: GeoPoint[] = [fixOnPath(path, fromMiles).at]
   let covered = 0
   for (let i = 1; i < path.points.length; i++) {
     const a = path.points[i - 1]
@@ -82,6 +91,6 @@ export const stretchOf = (path: SeaPath, fromMiles: number, toMiles: number): Ge
     covered += distanceBetween(a, b)
     if (covered > fromMiles && covered < toMiles) points.push(b)
   }
-  points.push(fixAlong(path, toMiles).at)
-  return points
+  points.push(fixOnPath(path, toMiles).at)
+  return points.map(onChart)
 }

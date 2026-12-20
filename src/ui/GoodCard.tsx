@@ -1,3 +1,4 @@
+import { PERISHABLES } from "../data/perishables.ts";
 import { useState } from "react";
 import { ContrabandMark } from "./Licence.tsx";
 import { standingChange, type MarketOrder } from "./marketTrade.ts";
@@ -9,7 +10,7 @@ import {
   quoteBuy,
   quoteSell,
 } from "../engine/trade.ts";
-import type { PortId } from "../data/ports.ts";
+import { MARKET_SCALE, type PortId } from "../data/ports.ts";
 import { termsIn, type GameState } from "../state/game.ts";
 import {
   maxBuyableToDepot,
@@ -53,7 +54,7 @@ const STOCK_WORDS = ["немає", "мало", "є", "багато"] as const sa
 
 /** How much the port holds next to what is normal for the good. */
 const stockLevel = (goodId: GoodId, stock: number): StockLevel => {
-  const share = stock / GOODS[goodId].referenceStock;
+  const share = stock / (GOODS[goodId].referenceStock * MARKET_SCALE);
   if (stock < 1) return 0;
   if (share < 0.5) return 1;
   if (share < 1.3) return 2;
@@ -146,6 +147,7 @@ export const GoodCard = ({
   const margin =
     lot.quantity > 0 ? unitSellPrice / lot.averageCost - 1 : undefined;
   const level = stockLevel(goodId, stock);
+  const perish = PERISHABLES[goodId];
 
   const step = (by: number) =>
     setQuantityText(String(Math.max(1, quantity + by)));
@@ -167,6 +169,14 @@ export const GoodCard = ({
           >
             <Crates level={level} /> у порту {STOCK_WORDS[level]}
           </p>
+          {perish && (
+            <p
+              className="text-xs text-stone-500 italic"
+              title={`Після ${perish.freshDays} днів у морі щодня псується частина вантажу`}
+            >
+              Псується після {perish.freshDays} дн. у морі
+            </p>
+          )}
         </div>
       </div>
 

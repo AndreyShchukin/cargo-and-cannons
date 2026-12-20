@@ -5,6 +5,7 @@ import {
   RESCUE_STAKE,
   SAILOR_HIRE_PRICE,
   SAILOR_POOL,
+  SAILOR_WAGE,
   SPARE_SAILORS,
 } from '../src/data/crew.ts'
 import { PORT_IDS, type PortId } from '../src/data/ports.ts'
@@ -138,7 +139,7 @@ describe('a short-handed ship', () => {
 describe('wages', () => {
   it('are paid every day', () => {
     const crew = { sailors: 10, merchant: { role: 'merchant', name: 'Лука' } } as const
-    expect(dailyWages(crew)).toBe(10 + OFFICERS.merchant.wage)
+    expect(dailyWages(crew)).toBe(10 * SAILOR_WAGE + OFFICERS.merchant.wage)
     expect(payWages(rich(100), crew, true).player.gold).toBe(100 - dailyWages(crew))
   })
 

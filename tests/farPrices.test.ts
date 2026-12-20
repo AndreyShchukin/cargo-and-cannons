@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GOOD_IDS, GOODS } from '../src/data/goods.ts'
 import {
   PORT_IDS,
+  MARKET_SCALE,
   PORTS,
   TARGET_STOCK_FACTOR,
   goodRole,
@@ -34,7 +35,7 @@ describe('home region of a good', () => {
 
   it('changes nothing for European goods in European ports', () => {
     const goods = GOOD_IDS.filter((goodId) => GOODS[goodId].home === 'europe')
-    expect(goods).toHaveLength(GOOD_IDS.length - 9)
+    expect(goods).toHaveLength(GOOD_IDS.length - 11)
     for (const portId of PORT_IDS.filter((port) => PORTS[port].region === 'europe'))
       for (const goodId of goods) {
         expect(pricingAt(portId, goodId).markup).toBe(1)
@@ -128,7 +129,8 @@ describe('saves from before the Atlantic opened', () => {
     storage.setItem(SAVE_KEY, JSON.stringify(old))
     const loaded = loadGame(storage)
     expect(loaded?.version).toBe(GAME_STATE_VERSION)
-    expect(loaded?.market.genoa.wine).toBe(777)
+    // Kept, then thinned with every market at version 31.
+    expect(loaded?.market.genoa.wine).toBeCloseTo(777 * MARKET_SCALE)
     expect(loaded?.market.elmina.ivory).toBe(targetStock('elmina', 'ivory'))
     expect(loaded?.market.lisbon.ivory).toBe(game.market.lisbon.ivory)
     expect(loaded?.player.cargo.ivory.quantity).toBe(0)

@@ -94,6 +94,40 @@ export const zoomAt = (view: MapView, factor: number, focus: MapPoint): MapView 
   return clampToMap({ x: focus.x - fx * width, y: focus.y - fy * height, width, height })
 }
 
+/** Each zoom stage is this much closer than the one before it. */
+/**
+ * The few fixed zooms a player can be at: the whole world, the sailing chart the game
+ * opens on, and two closer looks at coasts and ports, each twice as close.
+ */
+export const zoomStages = (aspect: number): number[] => {
+  const sailing = maxZoom(aspect) / CLOSEST
+  const closer = [sailing, sailing * 2, sailing * 4]
+  return [1, ...closer.filter((stage) => stage > 1.1)]
+}
+
+/** The stage nearest to `view`'s zoom, keeping `focus` under the same screen spot. */
+export const snapToStage = (view: MapView, focus: MapPoint): MapView => {
+  const zoom = zoomOf(view)
+  const nearest = zoomStages(aspectOf(view)).reduce((best, stage) =>
+    Math.abs(Math.log(stage / zoom)) < Math.abs(Math.log(best / zoom)) ? stage : best,
+  )
+  return Math.abs(nearest / zoom - 1) < 0.001 ? view : zoomAt(view, nearest / zoom, focus)
+}
+
+/**
+ * One stage closer (+1) or farther (-1) than `view`, keeping `focus` under the
+ * same screen spot; the view itself when it is already at the end.
+ */
+export const zoomStep = (view: MapView, direction: 1 | -1, focus: MapPoint): MapView => {
+  const zoom = zoomOf(view)
+  const stages = zoomStages(aspectOf(view))
+  const next =
+    direction > 0
+      ? stages.find((stage) => stage > zoom * 1.001)
+      : stages.findLast((stage) => stage < zoom / 1.001)
+  return next === undefined ? view : zoomAt(view, next / zoom, focus)
+}
+
 /** Zoom around the middle of what is on screen (for the + and − buttons). */
 export const zoomCentre = (view: MapView, factor: number): MapView =>
   zoomAt(view, factor, { x: view.x + view.width / 2, y: view.y + view.height / 2 })
@@ -105,7 +139,7 @@ export const panBy = (view: MapView, dx: number, dy: number): MapView =>
 /** The visible rectangle and the slightly larger SVG already painted at its scale. */
 export type MapCamera = { view: MapView; sheet: MapView }
 
-const covers = (sheet: MapView, view: MapView) =>
+export const covers = (sheet: MapView, view: MapView) =>
   view.x >= sheet.x &&
   view.x + view.width <= sheet.x + sheet.width &&
   view.y >= sheet.y &&
@@ -114,17 +148,28 @@ const covers = (sheet: MapView, view: MapView) =>
 /** A settled zoom has fresh labels, hit targets and tiles at its exact scale. */
 export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): MapCamera => {
   const { sheet, view: previous } = camera
-  if (previous.width !== view.width || previous.height !== view.height) return { view, sheet: view }
+  // Keep a margin after a zoom too, so the next wheel turn out can stretch what is drawn.
+  if (previous.width !== view.width || previous.height !== view.height) {
+    return bufferedCamera(view, boxWidth)
+  }
   if (previous.x === view.x && previous.y === view.y) return camera
   if (covers(sheet, view)) return { view, sheet }
   return bufferedCamera(view, boxWidth)
 }
 
-/** At most 20% on each side and 128 CSS pixels of extra chart, including during a pinch. */
+/** Extra chart drawn on each side, so a quick flick seldom runs past it and forces a redraw. */
+const BUFFER_SHARE = 0.4
+const BUFFER_PIXELS = 320
+/** Share of the screen of extra chart on each side of a wide screen. */
+const STAGE_MARGIN = 0.21
+
+/** At most 40% on each side and 320 CSS pixels of extra chart, including during a pinch. */
 export const bufferedCamera = (view: MapView, boxWidth: number): MapCamera => {
-  const limit = (128 * view.width) / Math.max(1, boxWidth)
-  const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * 0.2, limit))
-  const height = Math.min(MAP_HEIGHT, view.height + 2 * Math.min(view.height * 0.2, limit))
+  // Wide screens keep a wider margin, so a short pan seldom needs a redraw.
+  const pixels = Math.max(BUFFER_PIXELS, boxWidth * STAGE_MARGIN)
+  const limit = (pixels * view.width) / Math.max(1, boxWidth)
+  const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * BUFFER_SHARE, limit))
+  const height = Math.min(MAP_HEIGHT, view.height + 2 * Math.min(view.height * BUFFER_SHARE, limit))
   return {
     view,
     sheet: clampToMap({
@@ -147,8 +192,8 @@ export const resizeCamera = (camera: MapCamera, view: MapView, previousWidth: nu
 
 /** Keep the current raster through a gesture while it covers the view. Limit magnification
  * so a long pinch does not keep stretching low-resolution tiles or distant labels. */
-export const canReuseSheet = (camera: MapCamera, next: MapView): boolean =>
-  camera.view.width <= next.width * 1.8 && covers(camera.sheet, next)
+export const canReuseSheet = (camera: MapCamera, next: MapView, maxStretch = 1.8): boolean =>
+  camera.view.width <= next.width * maxStretch && covers(camera.sheet, next)
 
 /** The layer's CSS size stays fixed. Offsets are fractions of its unscaled dimensions. */
 export const sheetTransform = ({ view, sheet }: MapCamera, next: MapView): string => {

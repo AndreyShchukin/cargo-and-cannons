@@ -70,7 +70,7 @@ describe('illustrated route sheet', () => {
   })
 })
 
-it('keeps the player marker actionable and uses the painted hoy only for a hoy', () => {
+it('keeps the player marker actionable and draws every type, hoy included, as a ship figure', () => {
   const marker = (type: 'hoy' | 'caravel') =>
     renderToStaticMarkup(
       createElement('svg', null, createElement(ShipMarker, {
@@ -81,8 +81,9 @@ it('keeps the player marker actionable and uses the painted hoy only for a hoy',
         docked: true,
       })),
     )
-  expect(marker('hoy')).toContain('/hoy.webp')
+  expect(marker('hoy')).not.toContain('/hoy.webp')
   expect(marker('caravel')).not.toContain('/hoy.webp')
+  expect(marker('hoy')).not.toBe(marker('caravel'))
   for (const html of [marker('hoy'), marker('caravel')]) {
     expect(html).toContain('aria-label="Мій корабель"')
     expect(html).toContain('role="button"')

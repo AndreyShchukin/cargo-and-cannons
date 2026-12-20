@@ -6,10 +6,14 @@ export type ShipRole = 'trade' | 'transport' | 'escort' | 'war' | 'corsair'
 export const SHIP_TYPE_IDS = [
   'hoy',
   'caravel',
+  'dhow',
   'flyboat',
   'pinnace',
   'fluyt',
   'galizabra',
+  'ghurab',
+  'junk',
+  'shuinsen',
   'xebec',
   'hulk',
   'frigate',
@@ -79,6 +83,45 @@ export const SHIP_TYPES = {
     price: 4200,
     oceanGoing: true,
   },
+  dhow: {
+    id: 'dhow',
+    name: 'Дау',
+    role: 'trade',
+    origin: 'Аравія, Перська затока',
+    hold: 170,
+    speed: 120,
+    hull: 75,
+    gunPorts: 4,
+    crew: { min: 10, max: 20 },
+    price: 4600,
+    oceanGoing: true,
+  },
+  junk: {
+    id: 'junk',
+    name: 'Джонка',
+    role: 'trade',
+    origin: 'Фуцзянь, Гуандун',
+    hold: 300,
+    speed: 100,
+    hull: 150,
+    gunPorts: 8,
+    crew: { min: 25, max: 50 },
+    price: 9000,
+    oceanGoing: true,
+  },
+  shuinsen: {
+    id: 'shuinsen',
+    name: 'Сюїнсен',
+    role: 'trade',
+    origin: 'Японія (Нагасакі)',
+    hold: 260,
+    speed: 105,
+    hull: 170,
+    gunPorts: 12,
+    crew: { min: 30, max: 60 },
+    price: 12000,
+    oceanGoing: true,
+  },
   flyboat: {
     id: 'flyboat',
     name: 'Флібот',
@@ -129,6 +172,19 @@ export const SHIP_TYPES = {
     gunPorts: 16,
     crew: { min: 30, max: 60 },
     price: 12500,
+    oceanGoing: true,
+  },
+  ghurab: {
+    id: 'ghurab',
+    name: 'Гураб',
+    role: 'trade',
+    origin: 'Гуджарат, Малабар',
+    hold: 280,
+    speed: 95,
+    hull: 170,
+    gunPorts: 14,
+    crew: { min: 30, max: 60 },
+    price: 11500,
     oceanGoing: true,
   },
   xebec: {
@@ -258,12 +314,19 @@ export const SHIPYARD_TYPES = {
   salvador: [],
   recife: [],
   mozambique: [],
-  mocha: [],
-  hormuz: [],
-  surat: [],
+  mocha: ['dhow'],
+  hormuz: ['dhow'],
+  surat: ['ghurab'],
   goa: ['carrack', 'galleon'],
-  cochin: ['carrack'],
+  cochin: ['carrack', 'ghurab'],
   colombo: [],
+  malacca: [],
+  bantam: ['junk'],
+  ambon: [],
+  macao: ['junk'],
+  nagasaki: ['shuinsen'],
+  manila: ['galleon', 'junk'],
+  acapulco: [],
 } as const satisfies Record<PortId, readonly ShipTypeId[]>
 
 /** The player's old barge at the start of the game. */
@@ -288,5 +351,12 @@ export const CANNON_BUYBACK_SHARE = 0.5
 /** A full repair, from a wrecked hull to new, costs this share of the ship's price. */
 export const FULL_REPAIR_SHARE = 0.25
 
-/** Each day a ship costs this share of her price in upkeep: tar, rigging, anchors, harbour dues. */
-export const DAILY_UPKEEP_SHARE = 0.001
+/** Each day a ship costs this share of her price in upkeep: tar, rigging, sails, anchors. */
+export const DAILY_UPKEEP_SHARE = 0.0025
+
+/**
+ * Anchorage and tonnage dues for each call at a port: a fee for any ship
+ * plus a share of her price, so a galleon pays some ten times a hoy.
+ * A friend of the port's country pays less, an enemy more.
+ */
+export const PORT_DUES = { base: 5, priceShare: 0.003, friend: 0.5, enemy: 1.5 } as const

@@ -21,8 +21,9 @@ import {
 } from 'react'
 import { screenFraction, viewBoxOf, type MapView } from './mapView.ts'
 import { OVERVIEW_HREF, tilesFor } from './basemap.ts'
+import { BasemapTiles } from './BasemapTiles.tsx'
 import { markScaleFor, shipScaleFor, tierOf, type MapTier } from './mapTier.ts'
-import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
+import { chartCopies, MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { WAVE_SPOTS } from './seaDecor.ts'
 import { useMapView } from './useMapView.ts'
 import { MapAmbience } from './MapAmbience.tsx'
@@ -219,6 +220,19 @@ export const SeaMap = ({
           sight={sightRadius ? sight : undefined}
           radius={sightRadius && Math.round(sightRadius / SIGHT_STEP) * SIGHT_STEP}
         />
+        {/* Waves and clouds move all the time. On their own layer they repaint
+            alone, not with every port picture and label above them. */}
+        {tier === 'near' && (
+          <svg
+            viewBox={viewBoxOf(sheet)}
+            className="pointer-events-none absolute inset-0 block h-full w-full select-none"
+            aria-hidden="true"
+          >
+            <g clipPath={`url(#${SHEET_CLIP})`}>
+              <MapAmbience waves={WAVE_SPOTS} view={sheet} />
+            </g>
+          </svg>
+        )}
         <svg
           viewBox={viewBoxOf(sheet)}
           className="absolute inset-0 block h-full w-full touch-none select-none"
@@ -235,19 +249,26 @@ export const SeaMap = ({
             </clipPath>
           </defs>
           <g clipPath={`url(#${LIVE_CLIP})`}>
-            {tier === 'near' && <MapAmbience waves={WAVE_SPOTS} view={sheet} />}
-            {route && (
-              <g pointerEvents="none" fill="none" strokeLinejoin="round">
-                <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
-                <polyline
-                  points={route}
-                  stroke={MAP_INK.red}
-                  strokeWidth="2.3"
-                  strokeDasharray="5 4"
-                  className="map-route-flow"
-                />
-              </g>
-            )}
+            {route &&
+              path &&
+              chartCopies(path).map((shift) => (
+                <g
+                  key={shift}
+                  transform={shift ? `translate(${shift} 0)` : undefined}
+                  pointerEvents="none"
+                  fill="none"
+                  strokeLinejoin="round"
+                >
+                  <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
+                  <polyline
+                    points={route}
+                    stroke={MAP_INK.red}
+                    strokeWidth="2.3"
+                    strokeDasharray="5 4"
+                    className="map-route-flow"
+                  />
+                </g>
+              ))}
             {mark && <DestinationMark at={mark} />}
             {lastSeen.map((seen) => (
               <LastSeenMark
@@ -385,30 +406,6 @@ const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: St
     fontFamily={MAP_FONT}
   >
     <defs>
-      <pattern id="chart-water" width="1200" height="1200" patternUnits="userSpaceOnUse">
-        <image id="sea-paint" href={chartArt.ocean} width="600" height="600" />
-        <use href="#sea-paint" transform="translate(1200 0) scale(-1 1)" />
-        <use href="#sea-paint" transform="translate(0 1200) scale(1 -1)" />
-        <use href="#sea-paint" transform="translate(1200 1200) scale(-1 -1)" />
-      </pattern>
-      {/* The base tiles use cool grey-green water and warm relief. Use the
-          difference between red and green for alpha to retain the original
-          coasts and shallows above the painted sea. Limit work to the view. */}
-      <filter
-        id="chart-land"
-        filterUnits="userSpaceOnUse"
-        x={view.x}
-        y={view.y}
-        width={view.width}
-        height={view.height}
-        colorInterpolationFilters="sRGB"
-      >
-        <feColorMatrix type="matrix" values="
-          1.25 0 0 0 -0.18
-          0 1.32 0 0 -0.26
-          0 0 1.3 0 -0.29
-          13 -13 0 0 0.26" />
-      </filter>
       <clipPath id={SHEET_CLIP}>
         <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
       </clipPath>
@@ -416,17 +413,15 @@ const StaticChart = memo(({ view, devicePixelsPerUnit, tier, sight, radius }: St
     {/* the sheet: nothing drawn on it spills onto the table around it */}
     <g clipPath={`url(#${SHEET_CLIP})`}>
       <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill={MAP_INK.sea} />
-      <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill="url(#chart-water)" opacity="0.57" />
-      <g filter="url(#chart-land)">
+      {/* sea texture and land colouring are baked in by scripts/bake-chart.py */}
+      <g>
         <image
           href={OVERVIEW_HREF}
           width={MAP_WIDTH}
           height={MAP_HEIGHT}
           preserveAspectRatio="none"
         />
-        {tilesFor(view, devicePixelsPerUnit).map(({ key, href, ...box }) => (
-          <image key={key} href={href} {...box} preserveAspectRatio="none" />
-        ))}
+        <BasemapTiles tiles={tilesFor(view, devicePixelsPerUnit)} />
       </g>
       <Graticule />
       <SphereLines />

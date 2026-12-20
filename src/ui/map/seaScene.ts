@@ -38,4 +38,6 @@ export const PARCEL_OF = {
   indigo: 'sack',
   coffee: 'sack',
   fineSpices: 'barrel',
+  silk: 'bale',
+  porcelain: 'barrel',
 } as const satisfies Record<GoodId, Parcel>

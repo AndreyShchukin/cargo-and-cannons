@@ -1,10 +1,10 @@
-import { chartArt } from './chartArt.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { MapPoint } from './projection.ts'
 import { PICK_CURSOR } from './cursors.ts'
 import { flipStyle, pose } from './shipPose.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { PLAYER_LOOK, SHIP_SCALE } from '../ships/shipLooks.ts'
+import { shipSize } from '../ships/shipBuilds.ts'
 
 type ShipMarkerProps = {
   type: ShipTypeId
@@ -26,6 +26,13 @@ const SCALE = 0.5
 /** The brass badge of a moored ship, about the size of the port picture beside it. */
 const BADGE_SCALE = 0.65
 const INK = '#2f1e0f'
+
+/** Fits the whole ship, bowsprit to masthead, inside the brass badge and centres her there. */
+const badgeFit = (type: ShipTypeId): string => {
+  const { half, height } = shipSize(type)
+  const fit = Math.min(28 / (2 * half + 12), 26 / height)
+  return `translate(0 ${((height - 3) / 2) * fit}) scale(${fit})`
+}
 
 /**
  * The player's ship on the map, drawn as her type. Old maps draw ships
@@ -78,14 +85,10 @@ export const ShipMarker = ({
       ) : (
         <ellipse cy="2.6" rx="18" ry="2.6" fill={INK} opacity="0.22" />
       )}
-      <g transform={docked ? 'translate(0 9) scale(0.62)' : undefined}>
+      <g transform={docked ? badgeFit(type) : undefined}>
         <g className={rocking ? 'map-ship-rock' : undefined}>
           <g style={flipStyle(facing)}>
-            {type === 'hoy' ? (
-              <image href={chartArt.hoy} x="-23" y="-36" width="46" height="42" />
-            ) : (
-              <ShipFigure type={type} look={PLAYER_LOOK} />
-            )}
+            <ShipFigure type={type} look={PLAYER_LOOK} />
           </g>
         </g>
       </g>

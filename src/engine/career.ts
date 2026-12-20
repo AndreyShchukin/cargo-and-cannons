@@ -4,15 +4,21 @@ import {
   LEVEL_POWER,
   LEVEL_SCALE,
   MAX_LEVEL,
+  NEW_PORT_XP,
   SKILLS,
   type SkillId,
 } from '../data/skills.ts'
+import type { PortId } from '../data/ports.ts'
 import type { Prowess } from './battle.ts'
+import { titlePoints } from './titles.ts'
 import type { EstatePerks } from './production.ts'
 import type { SeaLuck } from './events.ts'
 
-/** What the captain has learnt: experience gathered and skills chosen, in order. */
-export type Career = { xp: number; skills: readonly SkillId[] }
+/**
+ * What the captain has learnt: experience gathered and skills chosen, in order,
+ * and the ports he has called at (the first call at each teaches something).
+ */
+export type Career = { xp: number; skills: readonly SkillId[]; ports?: readonly PortId[] }
 
 export const createCareer = (): Career => ({ xp: 0, skills: [] })
 
@@ -26,9 +32,21 @@ export const levelOf = (career: Career): number => {
   return level
 }
 
-/** Skill points earned and not yet spent: one for every level after the first. */
+/** Skill points earned in all: one for every level after the first, and the titles' own. */
+export const earnedPoints = (level: number): number => level - 1 + titlePoints(level)
+
+/** Skill points earned and not yet spent. */
 export const freePoints = (career: Career): number =>
-  Math.max(0, levelOf(career) - 1 - career.skills.length)
+  Math.max(0, earnedPoints(levelOf(career)) - career.skills.length)
+
+export const hasCalledAt = (career: Career, portId: PortId): boolean =>
+  career.ports?.includes(portId) ?? false
+
+/** The first call at a port: noted in the log, and worth some experience. */
+export const callAt = (career: Career, portId: PortId): Career =>
+  hasCalledAt(career, portId)
+    ? career
+    : gainXp({ ...career, ports: [...(career.ports ?? []), portId] }, NEW_PORT_XP)
 
 export const hasSkill = (career: Career, skill: SkillId): boolean => career.skills.includes(skill)
 

@@ -1,19 +1,37 @@
 /* Headless balance bot: plays the real engine (src/state/game.ts) with simple policies. */
 import { GOOD_IDS, type GoodId } from '../src/data/goods.ts'
-import { PORT_IDS, pricingAt, targetStock, type PortId } from '../src/data/ports.ts'
+import {
+  OPEN_PORT_IDS,
+  PORTS,
+  PORT_IDS,
+  pricingAt,
+  targetStock,
+  tradedGoods,
+  type PortId,
+} from '../src/data/ports.ts'
+import type { RegionId } from '../src/data/regions.ts'
+import { isColonialPort } from '../src/data/licences.ts'
+import { RATIONS_PER_BARREL, BARREL_PRICE } from '../src/data/supplies.ts'
 import { SHIP_TYPES, SHIPYARD_TYPES, CANNON_PRICE, type ShipTypeId } from '../src/data/ships.ts'
 import { WORKSHOPS, WAREHOUSE_CAPACITY, type WorkshopId } from '../src/data/workshops.ts'
-import { OFFICERS } from '../src/data/crew.ts'
+import { OFFICERS, SAILOR_HIRE_PRICE, SAILOR_WAGE } from '../src/data/crew.ts'
 import { unitPrice } from '../src/engine/market.ts'
-import { tradeTerms, officerInTavern, sailorsLeft } from '../src/engine/crew.ts'
+import { tradeTerms, officerInTavern, sailorsLeft, dailyWages } from '../src/engine/crew.ts'
 import { travelDays } from '../src/engine/travel.ts'
-import { orderDeposit, tradeInValue, shipDeal, repairCost } from '../src/engine/shipyard.ts'
+import {
+  orderDeposit,
+  tradeInValue,
+  shipDeal,
+  repairCost,
+  dailyUpkeep,
+} from '../src/engine/shipyard.ts'
 import { ordersAt, type Battle, type Order } from '../src/engine/battle.ts'
 import { totalUnits } from '../src/engine/trade.ts'
 import {
   buyCannonsHere,
   buyGoods,
   buyShipHere,
+  commandBarHere,
   buyWorkshopHere,
   closeEncounter,
   collectShipHere,
@@ -60,6 +78,10 @@ export type Policy = {
   /** Plan with last-seen prices (or the port's normal stock if never seen), like a real player. */
   seen?: boolean
   myopic?: boolean
+  /** Trading regions the bot sails to (default Europe, plus the Atlantic isles for ocean-going ships). */
+  regions?: RegionId[]
+  /** Also buy warships (the galleon, the galleass) when they carry more. */
+  allowWar?: boolean
 }
 
 export type Stats = {
@@ -118,6 +140,20 @@ export const netWorth = (s: GameState): number => {
   return Math.round(v)
 }
 
+/** Ducats a day the ship costs at sea: wages, upkeep and the crew's food. */
+const runningCost = (s: GameState): number =>
+  dailyWages(s.crew) +
+  dailyUpkeep(s.ship.type, 1) +
+  (s.crew.sailors * BARREL_PRICE) / RATIONS_PER_BARREL
+
+/** Ports the bot will trade at: open, in its regions, and no closed colony. */
+const portsFor = (s: GameState, p: Policy): readonly PortId[] => {
+  if (p.ports) return p.ports
+  const regions: RegionId[] =
+    p.regions ?? (SHIP_TYPES[s.ship.type].oceanGoing ? ['europe', 'atlantic'] : ['europe'])
+  return OPEN_PORT_IDS.filter((id) => regions.includes(PORTS[id].region) && !isColonialPort(id))
+}
+
 type Plan = {
   dest: PortId
   buys: Partial<Record<GoodId, number>>
@@ -144,15 +180,20 @@ const planFor = (
   const bought: Record<string, number> = {}
   let profit = 0
   let spent = 0
-  for (let n = 0; n < space; n++) {
+  const sold = new Set(tradedGoods(dest))
+  const goods = tradedGoods(here).filter((g) => sold.has(g))
+  const lot = Math.max(1, Math.floor(space / 100))
+  for (let n = 0; n + lot <= space; n += lot) {
     let best: GoodId | undefined
     let bestGain = 0
     let bestCost = 0
-    for (const g of GOOD_IDS) {
+    for (const g of goods) {
       const k = bought[g] ?? 0
-      if (from[g] - k - 1 < 1) continue
-      const cost = unitPrice(g, from[g] - k - 1, pricingAt(here, g)) * (1 - terms.buyDiscount)
-      const gain = unitPrice(g, to[g] + k + 1, pricingAt(dest, g)) * (1 - terms.spread) - cost
+      if (from[g] - k - lot < 1) continue
+      const cost =
+        unitPrice(g, from[g] - k - lot, pricingAt(here, g)) * (1 - terms.buyDiscount) * lot
+      const gain =
+        unitPrice(g, to[g] + k + lot, pricingAt(dest, g)) * (1 - terms.spread) * lot - cost
       if (gain > bestGain) {
         bestGain = gain
         best = g
@@ -160,11 +201,12 @@ const planFor = (
       }
     }
     if (!best || spent + bestCost > budget) break
-    bought[best] = (bought[best] ?? 0) + 1
+    bought[best] = (bought[best] ?? 0) + lot
     profit += bestGain
     spent += bestCost
   }
-  return { dest, buys: bought, profit, days: daysBetween(here, dest, s.shipSpeed) }
+  const days = daysBetween(here, dest, s.shipSpeed)
+  return { dest, buys: bought, profit: profit - days * runningCost(s), days }
 }
 
 const tacticFor = (p: TacticPolicy, battle: Battle, r: () => number): Order => {
@@ -254,7 +296,10 @@ const sellAll = (s: GameState, st: Stats): GameState => {
 /** Ships the bot would like: more hold-days per ducat. */
 const shipScore = (t: ShipTypeId) => SHIP_TYPES[t].hold * SHIP_TYPES[t].speed
 
-const reserveFor = (t: ShipTypeId) => Math.max(1500, SHIP_TYPES[t].hold * 25)
+/** Gold kept after buying a ship: a cargo, and her crew hired and paid for a month at sea. */
+const reserveFor = (t: ShipTypeId) =>
+  Math.max(1500, SHIP_TYPES[t].hold * 25) +
+  SHIP_TYPES[t].crew.min * (SAILOR_HIRE_PRICE + 30 * SAILOR_WAGE)
 
 const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState => {
   // provisions, medicine and gun charges: without them the crew starves at sea
@@ -273,7 +318,12 @@ const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState =
   // upgrade
   if (p.upgrade) {
     const cur = shipScore(s.ship.type)
-    if (s.order && s.order.portId === here && s.day >= s.order.readyDay) {
+    const order = s.order
+    const affordable =
+      order &&
+      s.player.gold - (SHIP_TYPES[order.type].price - order.paid - tradeInValue(s.ship)) >=
+        reserveFor(order.type) / 2
+    if (order && order.portId === here && s.day >= order.readyDay && affordable) {
       const o = collectShipHere(s)
       if (o.ok) {
         s = o.state
@@ -281,7 +331,8 @@ const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState =
       }
     }
     const inStock = s.yards[here].stock
-      .filter((t) => shipScore(t) > cur * 1.15 && SHIP_TYPES[t].role !== 'war')
+      .filter((t) => shipScore(t) > cur * 1.15 && (p.allowWar || SHIP_TYPES[t].role !== 'war'))
+      .filter((t) => !commandBarHere(s, here, t))
       .filter((t) => s.player.gold - shipDeal(s.ship, t).due >= reserveFor(t))
       .sort((a, b) => shipScore(b) - shipScore(a))
     const pick = inStock[0]
@@ -295,7 +346,12 @@ const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState =
     if (!s.order) {
       const types: readonly ShipTypeId[] = SHIPYARD_TYPES[here]
       const want = types
-        .filter((t) => shipScore(t) > shipScore(s.ship.type) * 1.3 && SHIP_TYPES[t].role !== 'war')
+        .filter(
+          (t) =>
+            shipScore(t) > shipScore(s.ship.type) * 1.3 &&
+            (p.allowWar || SHIP_TYPES[t].role !== 'war') &&
+            !commandBarHere(s, here, t),
+        )
         .filter(
           (t) =>
             s.player.gold >= orderDeposit(t) + 1500 &&
@@ -431,12 +487,13 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
     }
     const space = s.player.holdCapacity - totalUnits(s.player.cargo)
     const budget = Math.max(0, s.player.gold - 300)
-    const ports = (p.ports ?? PORT_IDS).filter((d) => d !== here)
+    const allowed = portsFor(s, p)
+    const ports = allowed.filter((d) => d !== here)
     let plans = ports.map((d) => {
       const leg = planFor(s, here, d, budget, space, p.seen)
       if (p.myopic) return leg
       // look one leg further: what could be carried on from there
-      const next = (p.ports ?? PORT_IDS)
+      const next = allowed
         .filter((e) => e !== d)
         .map((e) => planFor(s, d, e, budget + leg.profit, s.player.holdCapacity, p.seen))
         .sort((a, b) => b.profit / b.days - a.profit / a.days)[0]
@@ -446,7 +503,8 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
     // a ready order pulls the ship to its yard
     if (s.order && s.day + 5 >= s.order.readyDay && s.order.portId !== here) {
       const due = SHIP_TYPES[s.order.type].price - s.order.paid - tradeInValue(s.ship)
-      if (s.player.gold + plans.find((x) => x.dest === s.order!.portId)!.profit >= due)
+      const toYard = plans.find((x) => x.dest === s.order!.portId)
+      if (toYard && s.player.gold + toYard.profit >= due)
         plans = plans.filter((x) => x.dest === s.order!.portId)
     }
     // workshops pull the ship home every so often
@@ -460,7 +518,13 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
         (st.goodCount[`${g}:${here}>${best.dest}`] ?? 0) + q!
     }
     st.routeCount[`${here}>${best.dest}`] = (st.routeCount[`${here}>${best.dest}`] ?? 0) + 1
+    const dayBefore = s.day
     s = voyage(s, best.dest, p, st, r)
+    // could not sail (no crew, no food): wait a day rather than spin in port
+    if (s.day === dayBefore) {
+      s = passDay(s).state
+      st.waitDays++
+    }
     if (s.player.gold <= 0 && netWorth(s) < 200) st.broke = true
   }
   record()

@@ -77,9 +77,44 @@ const Gown = ({ d, fill, children }: { d: string; fill: string; children?: React
   </g>
 )
 
+/** A head in profile, facing right: ear, eye and nose, so a walker reads as a person. */
 const Head = ({ y = -25.6, skin = SKIN }: { y?: number; skin?: string }) => (
-  <circle cx="0.4" cy={y} r="3.3" fill={skin} />
+  <>
+    <circle cx="0.4" cy={y} r="3.3" fill={skin} />
+    <path d={`M3.4 ${y - 1.2} l1.3 1.6 l-1.1 0.4`} fill={skin} />
+    <ellipse cx="-0.5" cy={y + 0.3} rx="0.7" ry="1" fill="#000" fillOpacity="0.18" />
+    <circle cx="2.2" cy={y - 0.6} r="0.45" fill={INK} />
+    <path d={`M1.4 ${y + 1.6} h1.4`} stroke="#7a3424" strokeWidth="0.45" strokeLinecap="round" />
+  </>
 )
+
+/**
+ * An arm from the shoulder at y -21. A walker's arm swings against the near
+ * leg; `reach` instead holds it still towards a point (a pike, a load).
+ */
+const Arm = ({
+  color,
+  skin = SKIN,
+  reach,
+}: {
+  color: string
+  skin?: string
+  reach?: { x: number; y: number }
+}) => {
+  const hand = reach ?? { x: 0.6, y: -13.2 }
+  const sleeve = (
+    <>
+      <path
+        d={`M0.2 -20.6 L${hand.x} ${hand.y}`}
+        stroke={color}
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      <circle cx={hand.x} cy={hand.y + (reach ? 0 : 0.4)} r="0.95" fill={skin} />
+    </>
+  )
+  return reach ? sleeve : <g className="quay-leg quay-arm">{sleeve}</g>
+}
 
 const Ruff = ({ y = -22.4 }: { y?: number }) => (
   <ellipse cx="0" cy={y} rx="3.8" ry="1.3" fill={LINEN} stroke="#b8a888" strokeWidth="0.4" />
@@ -107,6 +142,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       <path d="M-3.2 -21.8 L-5.4 -11 H-2.6 Z" fill="#6b2a22" />
       <path d="M2.4 -15 L7.6 -1" stroke="#3a2616" strokeWidth="0.8" />
       <Ruff />
+      <Arm color="#2a2622" />
       <Head />
       <path d="M-2.8 -28 H3.6 L3.2 -33 H-2.4 Z" fill={INK} />
       <ellipse cx="0.4" cy="-28.2" rx="5" ry="1.2" fill={INK} />
@@ -120,6 +156,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       </Gown>
       <path d="M-2.6 -22 H2.6 L2.2 -18 H-2.2 Z" fill="#6b2a22" />
       <Ruff y={-22.6} />
+      <Arm color="#6b2a22" />
       <Head y={-25.8} />
       <path d="M-3.6 -26 Q0.4 -31.6 4.2 -26 Q0.4 -28.4 -3.6 -26 Z" fill="#3a2616" />
       <path d="M-3.4 -27.4 Q0.4 -31 4 -27.4" stroke={LINEN} strokeWidth="1" fill="none" />
@@ -129,6 +166,7 @@ const FIGURES: Record<Kind, ReactNode> = {
     <>
       <Gown d="M-3.2 -21.6 H3.2 L4.6 0 H-4.6 Z" fill="#221c1a" />
       <path d="M-1 -21.6 H1 V-20.4 H-1 Z" fill={LINEN} />
+      <Arm color="#221c1a" />
       <Head y={-25} />
       <ellipse cx="0.4" cy="-27.8" rx="6.2" ry="1.3" fill={INK} />
       <ellipse cx="0.4" cy="-28.8" rx="3" ry="1.8" fill={INK} />
@@ -140,6 +178,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       <path d="M-3.4 -13 H3.4" stroke="#d8c39a" strokeWidth="0.9" />
       <path d="M-1 -13 L-1.6 -7" stroke="#d8c39a" strokeWidth="0.7" />
       <path d="M-4.2 -21 Q-3.6 -27 0.4 -27.4 L-0.4 -21 Z" fill="#5a3e24" />
+      <Arm color="#6a4a2c" />
       <Head y={-25} />
       <path d="M-2.4 -27.6 Q0.4 -29.6 3.2 -27.6" stroke="#5a3e24" strokeWidth="1.4" fill="none" />
     </>
@@ -150,6 +189,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       <Gown d="M-3.4 -21.6 H3.4 L4.4 -6 H-4.4 Z" fill="#3c2e26" />
       <path d="M-3.8 -21.8 H3.8 V-19.8 H-3.8 Z" fill="#8a6a4a" />
       <path d="M2.6 -17 H6.6 V-13 H2.6 Z" fill="#7a2a1e" />
+      <Arm color="#3c2e26" reach={{ x: 4.2, y: -15.4 }} />
       <Head />
       <path d="M-3.4 -27.4 H4.2 V-29.6 H-3.4 Z" fill="#2a2018" />
     </>
@@ -159,6 +199,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       <Legs color="#c9bfa4" shoe="#3a2616" />
       <path d="M-3.8 -14 H3.8 L4.2 -9 H-4.2 Z" fill="#d8ccb0" />
       <path d="M-3.2 -22 H3.2 L3.6 -13.6 H-3.6 Z" fill="#3a4a5a" />
+      <Arm color="#3a4a5a" />
       <Head y={-25.4} />
       <path d="M-3 -27.4 Q0.4 -32 3.8 -27.4 Z" fill="#8a3a1e" />
       <path d="M-5.8 -24.6 Q-1 -27.8 3 -23.6 L-0.4 -19.4 Q-5 -19 -5.8 -24.6 Z" fill="#c9b08a" />
@@ -170,6 +211,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       <path d="M-3.4 -15 H3.4 L3.8 -10.6 H-3.8 Z" fill="#a0702a" />
       <path d="M-3.4 -22 H3.4 L3 -14.6 H-3 Z" fill="#8a3a1e" />
       <path d="M-1.6 -22 H1.6 L1.2 -15 H-1.2 Z" fill="#b8b4a8" />
+      <Arm color="#8a3a1e" reach={{ x: 5.2, y: -16.4 }} />
       <Head y={-25.2} />
       <path
         d="M-4.6 -27 Q0.4 -26 5.4 -27 Q4 -29 3 -29.4 Q0.4 -33.4 -2.2 -29.4 Q-3.4 -29 -4.6 -27 Z"
@@ -183,6 +225,7 @@ const FIGURES: Record<Kind, ReactNode> = {
     <>
       <Legs color="#5a4a36" />
       <path d="M-3.2 -21.6 H3.2 L3.6 -11 H-3.6 Z" fill="#7a5a3a" />
+      <Arm color="#7a5a3a" reach={{ x: -1.6, y: -28.4 }} />
       <Head y={-24.6} />
       <path d="M-2.8 -27 Q0.4 -29.6 3.4 -27 Z" fill="#5a4a36" />
       <g transform="rotate(-8 -1 -27)">
@@ -216,6 +259,7 @@ const FIGURES: Record<Kind, ReactNode> = {
         <path d="M-1 -21.6 H1 L1.4 0 H-1.4 Z" fill="#c9a24a" opacity="0.7" />
       </Gown>
       <path d="M-4.2 -21.8 H4.2 L4 -18.6 H-4 Z" fill="#8a6a4a" />
+      <Arm color="#6b2a22" skin={DARK_SKIN} />
       <Head y={-24.6} skin={DARK_SKIN} />
       <Turban y={-29} big />
     </>
@@ -224,6 +268,7 @@ const FIGURES: Record<Kind, ReactNode> = {
     <>
       <Gown d="M-3.2 -21.6 H3.2 L4.6 0 H-4.6 Z" fill="#5f6a3a" />
       <path d="M-3.4 -21.6 H3.4 L2.6 -6 H-2.6 Z" fill="#e8dcc0" opacity="0.35" />
+      <Arm color="#5f6a3a" skin={DARK_SKIN} />
       <Head y={-24.6} skin={DARK_SKIN} />
       <Turban y={-28.4} />
     </>
@@ -233,6 +278,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       <Legs color="#8a3a1e" shoe="#c9a24a" />
       <Gown d="M-3.4 -21.6 H3.4 L4.4 -7 H-4.4 Z" fill="#2f4a5a" />
       <path d="M-3.6 -14 H3.6" stroke="#c9a24a" strokeWidth="1" />
+      <Arm color="#2f4a5a" skin={DARK_SKIN} reach={{ x: 5.2, y: -17 }} />
       <Head y={-24.8} skin={DARK_SKIN} />
       <path d="M-2.8 -27 H3.6 L2.6 -33 Q-4 -36 -5.4 -30 L-2.8 -29 Z" fill="#ece3cf" />
       <path d="M5.2 2 V-36" stroke="#5a3e24" strokeWidth="0.9" />
@@ -245,6 +291,7 @@ const FIGURES: Record<Kind, ReactNode> = {
       <path d="M-3.8 -14 H3.8 L4.6 -8 H-4.6 Z" fill="#d8ccb0" />
       <path d="M-3.2 -22 H3.2 L3.6 -13.6 H-3.6 Z" fill="#8a5a32" />
       <path d="M-3.6 -15 H3.6" stroke="#7a2a1e" strokeWidth="1.2" />
+      <Arm color="#8a5a32" skin={DARK_SKIN} />
       <Head y={-25} skin={DARK_SKIN} />
       <Turban y={-28.2} />
     </>

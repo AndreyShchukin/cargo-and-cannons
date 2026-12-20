@@ -53,3 +53,21 @@ export const unproject = ({ x, y }: MapPoint): GeoPoint => ({
  */
 export const unitsPerMileAt = (point: MapPoint): number =>
   LON_SCALE / 60 / Math.cos(unproject(point).lat * RADIANS)
+
+/**
+ * How far to move a point that has sailed past the chart's Pacific edge to
+ * bring it back on the sheet: one chart width either way, or none.
+ */
+export const chartShift = (x: number): number =>
+  x >= MAP_WIDTH ? -MAP_WIDTH : x < 0 ? MAP_WIDTH : 0
+
+/**
+ * The shifts at which a line must also be drawn so the part of it beyond
+ * an edge shows on the other side: a course across the Pacific is drawn
+ * twice, each copy cut off at the sheet's edge.
+ */
+export const chartCopies = (points: readonly MapPoint[]): number[] => [
+  0,
+  ...(points.some(({ x }) => x >= MAP_WIDTH) ? [-MAP_WIDTH] : []),
+  ...(points.some(({ x }) => x < 0) ? [MAP_WIDTH] : []),
+]

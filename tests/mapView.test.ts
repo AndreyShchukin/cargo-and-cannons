@@ -1,23 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  FULL_VIEW,
-  MAP_ASPECT,
-  fitView,
-  bufferedCamera,
-  canReuseSheet,
-  resizeCamera,
-  sheetTransform,
-  fullView,
-  type MapView,
-  maxZoom,
-  moveCamera,
-  sheetStyle,
-  openingView,
-  panBy,
-  screenFraction,
-  zoomAt,
-  zoomOf,
-} from '../src/ui/map/mapView.ts'
+import {FULL_VIEW, MAP_ASPECT, fitView, bufferedCamera, canReuseSheet, resizeCamera, sheetTransform, fullView, type MapView, maxZoom, moveCamera, sheetStyle, openingView, panBy, screenFraction, zoomAt, zoomOf, zoomStages, zoomStep, snapToStage } from '../src/ui/map/mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH } from '../src/ui/map/projection.ts'
 
 describe('map view', () => {
@@ -136,8 +118,8 @@ describe('painted map window', () => {
       const onSheet = screenFraction(sheet, port)
       expect(w * (onSheet.x + Number(x) / 100)).toBeCloseTo(width * expected.x)
       expect(h * (onSheet.y + Number(y) / 100)).toBeCloseTo(height * expected.y)
-      expect(w).toBeLessThanOrEqual(width + 256.001)
-      expect(h).toBeLessThanOrEqual(height + 256.001)
+      expect(w).toBeLessThanOrEqual(width + 640.001)
+      expect(h).toBeLessThanOrEqual(height + 640.001)
     }
   })
 
@@ -174,12 +156,12 @@ describe('painted map window', () => {
     }
   })
 
-  it('discards the margin immediately on zoom or rotation', () => {
+  it('draws a fresh margin around the new view on zoom or rotation', () => {
     const moved = moveCamera(initial, panBy(start, 20, -10), 390)
     for (const view of [zoomAt(moved.view, 1.5, { x: 1800, y: 800 }), fitView(moved.view, 2)]) {
       const next = moveCamera(moved, view, 390)
-      expect(next.sheet).toBe(view)
-      expect(sheetStyle(next)).toMatchObject({ width: '100%', aspectRatio: view.width / view.height })
+      expect(next).toEqual(bufferedCamera(view, 390))
+      expect(next.view).toBe(view)
     }
   })
 })
@@ -207,7 +189,7 @@ describe('touch gestures on a mobile chart', () => {
   it('redraws at the sheet edge and before temporary magnification gets excessive', () => {
     expect(canReuseSheet(camera, panBy(view, 20, 20))).toBe(true)
     expect(canReuseSheet(camera, panBy(view, view.width, 0))).toBe(false)
-    expect(canReuseSheet(camera, zoomAt(view, 0.6, centre))).toBe(false)
+    expect(canReuseSheet(camera, zoomAt(view, 0.5, centre))).toBe(false)
     expect(canReuseSheet(camera, zoomAt(view, 2, centre))).toBe(false)
   })
 
@@ -230,5 +212,49 @@ describe('touch gestures on a mobile chart', () => {
     const expanded = resizeCamera({ view: world, sheet: world }, world, box.width, { ...box, height: 932 })
     expect(expanded.view.height).toBeCloseTo(MAP_HEIGHT)
     expect(expanded.view.y).toBeCloseTo(0)
+  })
+})
+
+describe('zoom by stages', () => {
+  const aspect = 1440 / 900
+  const lisbon = { x: 2400, y: 700 }
+
+  it('has only four zooms: the world, the sailing chart and two closer looks', () => {
+    const stages = zoomStages(aspect)
+    expect(stages).toHaveLength(4)
+    expect(stages[0]).toBe(1)
+    expect(stages[1]).toBeCloseTo(zoomOf(openingView(aspect, lisbon)))
+    expect(stages.at(-1)).toBeCloseTo(maxZoom(aspect))
+    expect(stages[3]! / stages[2]!).toBeCloseTo(2)
+  })
+
+  it('moves one stage at a time and stops at both ends', () => {
+    const stages = zoomStages(aspect)
+    let view = fullView(aspect)
+    for (const stage of stages.slice(1)) {
+      view = zoomStep(view, 1, lisbon)
+      expect(zoomOf(view)).toBeCloseTo(stage)
+    }
+    expect(zoomStep(view, 1, lisbon)).toBe(view)
+    view = zoomStep(view, -1, lisbon)
+    expect(zoomOf(view)).toBeCloseTo(stages.at(-2)!)
+    expect(zoomStep(fullView(aspect), -1, lisbon)).toEqual(fullView(aspect))
+  })
+
+  it('snaps a pinch that ended between stages to the next stage', () => {
+    const stages = zoomStages(aspect)
+    const between = zoomAt(fullView(aspect), (stages[2]! + stages[3]!) / 2, lisbon)
+    expect(zoomOf(zoomStep(between, 1, lisbon))).toBeCloseTo(stages[3]!)
+    expect(zoomOf(zoomStep(between, -1, lisbon))).toBeCloseTo(stages[2]!)
+  })
+
+  it('snaps a finished pinch to the nearest stage', () => {
+    const stages = zoomStages(aspect)
+    const near2 = zoomAt(fullView(aspect), stages[2]! * 1.2, lisbon)
+    expect(zoomOf(snapToStage(near2, lisbon))).toBeCloseTo(stages[2]!)
+    const near3 = zoomAt(fullView(aspect), stages[3]! / 1.3, lisbon)
+    expect(zoomOf(snapToStage(near3, lisbon))).toBeCloseTo(stages[3]!)
+    const exact = zoomAt(fullView(aspect), stages[1]!, lisbon)
+    expect(snapToStage(exact, lisbon)).toBe(exact)
   })
 })

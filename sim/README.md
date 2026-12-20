@@ -12,6 +12,7 @@ npx vitest run --config sim/vitest.config.ts sim/convoy.sim.ts --silent=false  #
 npx vitest run --config sim/vitest.config.ts sim/towns.sim.ts --silent=false   # how fast towns grow with deliveries
 npx vitest run --config sim/vitest.config.ts sim/visits.sim.ts --silent=false  # which ports a trader calls at (SHIPS, SEEDS, DAYS, PORTS=genoa,...)
 npx vitest run --config sim/vitest.config.ts sim/contracts.sim.ts --silent=false  # great contracts: net ducats a day per big ship
+npx vitest run --config sim/vitest.config.ts sim/pace.sim.ts --silent=false        # days and est. real minutes to each ship and level (SEEDS=1 DAYS=500 PORT_SECONDS=45), ~2 min a seed
 npx vitest run --config sim/vitest.config.ts sim/circuits.sim.ts --silent=false   # best 2-4 port circuit per ship and region, vs Europe ±20% (SHIPS, PORTS, LEGS, STORE_DAYS)
 ```
 

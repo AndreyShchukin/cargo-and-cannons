@@ -152,7 +152,7 @@ describe('sailTo', () => {
   })
 
   it('refreshes the memory on every departure', () => {
-    const back = sailed(sailed(createGame(1), 'antwerp'), 'lisbon')
+    const back = sailed(sailed(seaworthy(createGame(1)), 'antwerp'), 'lisbon')
     const again = sailed(back, 'antwerp')
     expect(again.seenMarkets.lisbon?.day).toBe(back.day)
     expect(again.seenMarkets.antwerp?.day).toBeLessThan(back.day)
@@ -211,7 +211,8 @@ describe('sailing anywhere at sea', () => {
   })
 
   it('turns partway through a day from where the ship is, without jumping back', () => {
-    const under = sailDay(expectCourse(setCourse(createGame(1), toPort('antwerp')))).state
+    // Seed 3: two calm days, no storm card to stop her partway.
+    const under = sailDay(expectCourse(setCourse(seaworthy(createGame(3)), toPort('antwerp')))).state
     const course = under.voyage?.course
     if (!course) throw new Error('Expected a voyage')
     const milesToday = under.shipSpeed * 0.4

@@ -1,3 +1,4 @@
+import { portDues } from './dues.ts'
 import {
   CONVOY_ADVANCE_DAYS,
   CONVOY_CAPTAIN_NAMES,
@@ -20,7 +21,7 @@ import { SAILOR_WAGE } from '../data/crew.ts'
 import { SHIP_NAMES } from '../data/shipNames.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
-import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORT_IDS, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { pricingAt, setStock, unitPrice, type MarketState } from './market.ts'
 import { freeWarehouseSpace, warehouseCapacityIn, type Estate } from './production.ts'
@@ -441,7 +442,10 @@ const unitsAbove = (
   const stock = market[portId][goodId]
   const pricing = pricingAt(portId, goodId)
   let units = 0
-  while (units < available && unitPrice(goodId, stock + units + 1, pricing) * (1 - TRADE_SPREAD) >= floor) {
+  while (
+    units < available &&
+    unitPrice(goodId, stock + units + 1, pricing) * (1 - TRADE_SPREAD) >= floor
+  ) {
     units++
   }
   return units
@@ -631,7 +635,11 @@ const withLog = (convoy: Convoy, entry: ConvoyLogEntry): Convoy => ({
   log: [...convoy.log, entry].slice(-CONVOY_LOG_LENGTH),
 })
 
-/** Wages and upkeep; three days unpaid and the captain takes his men ashore. */
+/**
+ * Wages and upkeep; three days unpaid and the captain takes his men ashore.
+ * At sea he sails on to the next port and walks off there: nobody leaves a
+ * ship adrift with no one aboard to hire a new captain for her.
+ */
 const payConvoy = (
   convoy: Convoy,
   player: Player,
@@ -646,7 +654,8 @@ const payConvoy = (
   }
   if (!convoy.captain) return { convoy, player }
   const unpaid = convoy.unpaid + 1
-  if (unpaid < CONVOY_UNPAID_DAYS) return { convoy: { ...convoy, unpaid }, player }
+  const atSea = !convoy.port || convoy.course !== undefined
+  if (unpaid < CONVOY_UNPAID_DAYS || atSea) return { convoy: { ...convoy, unpaid }, player }
   const { captain: _gone, ...rest } = convoy
   const left = withLog({ ...rest, sailors: 0, unpaid: 0 }, quitEntry(day, convoy.port))
   return { convoy: left, player }
@@ -769,7 +778,9 @@ const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day
   const stop = route.stops[convoy.next % route.stops.length]
   if (!stop) return same
   const call = (docked: Convoy): Day => {
-    const mended = mendInPort(docked, world.player, day)
+    // Her captain pays the port's dues as any ship does, at the neutral rate.
+    const dues = Math.min(Math.max(0, world.player.gold), portDues(docked.ship.type, stop.port, {}))
+    const mended = mendInPort(docked, { ...world.player, gold: world.player.gold - dues }, day)
     const done = tradeAt(mended.convoy, stop, world.market, mended.player, world.estate, day)
     const next = (convoy.next + 1) % route.stops.length
     const { entry, ...rest } = done
@@ -975,6 +986,37 @@ export const freshShipName = (taken: readonly string[], day: number): string => 
     if (name && !taken.includes(name)) return name
   }
   return `${SHIP_NAMES[start] ?? 'Фортуна'} ${taken.length + 1}`
+}
+
+/**
+ * A ship an older game left at sea without a captain (he walked off unpaid
+ * mid-voyage) is brought into the port she was bound for, or the nearest
+ * open one, so the player can hire her a new captain in its tavern.
+ */
+export const withStrandedShipsInPort = (convoys: Convoys | undefined): Convoys | undefined => {
+  if (!convoys?.some(isStranded)) return convoys
+  return convoys.map((convoy) => {
+    if (!isStranded(convoy)) return convoy
+    const { course: _adrift, ...rest } = convoy
+    const port = harbourFor(convoy)
+    return { ...rest, port, at: PORT_POSITIONS[port] }
+  })
+}
+
+const isStranded = (convoy: Convoy): boolean =>
+  !convoy.captain && (!convoy.port || convoy.course !== undefined)
+
+/** The port at the end of her course, if it ends in one, else the open port nearest her. */
+const harbourFor = (convoy: Convoy): PortId => {
+  const end = convoy.course?.path.points.at(-1)
+  const bound = end && OPEN_PORT_IDS.find((id) => distanceBetween(end, PORT_POSITIONS[id]) < 1)
+  if (bound) return bound
+  let best: PortId = OPEN_PORT_IDS[0] ?? 'lisbon'
+  for (const id of OPEN_PORT_IDS) {
+    if (distanceBetween(convoy.at, PORT_POSITIONS[id]) < distanceBetween(convoy.at, PORT_POSITIONS[best]))
+      best = id
+  }
+  return best
 }
 
 /** Convoy ships an older game named «Надія 2» after the flagship get a name of their own. */

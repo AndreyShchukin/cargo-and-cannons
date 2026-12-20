@@ -73,6 +73,13 @@ const PORT_LABEL_SIDE = {
   goa: 'left',
   cochin: 'left',
   colombo: 'left',
+  malacca: 'left',
+  bantam: 'right',
+  ambon: 'right',
+  macao: 'left',
+  nagasaki: 'right',
+  manila: 'right',
+  acapulco: 'right',
 } as const satisfies Record<PortId, 'left' | 'right'>
 
 /** Which side a port's name sits on, for the ship in harbour to turn its stern that way. */
