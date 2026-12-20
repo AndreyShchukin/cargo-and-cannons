@@ -21,7 +21,10 @@ type ShipMarkerProps = {
   hitRadius?: number
 }
 
-const SCALE = 0.93
+/** Up close about a port picture in size, like the other ships, so she never hides the port. */
+const SCALE = 0.5
+/** The brass badge of a moored ship, about the size of the port picture beside it. */
+const BADGE_SCALE = 0.65
 const INK = '#2f1e0f'
 
 /**
@@ -42,7 +45,7 @@ export const ShipMarker = ({
   const { facing, tilt } = pose(heading)
   // A moored ship is a brass badge beside the port, not a vessel sailing across land.
   // Only the badge is offset. At sea the hull follows the navigation point exactly.
-  const scale = docked ? enlarge : SCALE * SHIP_SCALE[type] * enlarge
+  const scale = docked ? BADGE_SCALE * enlarge : SCALE * SHIP_SCALE[type] * enlarge
   const offsetX = docked ? facing * 16 * scale : 0
   const offsetY = docked ? -4 * scale : 0
   return (

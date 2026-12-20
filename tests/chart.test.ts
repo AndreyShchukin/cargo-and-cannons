@@ -7,7 +7,7 @@ import { createGame, hearRumour, planVoyage, toPort, type Location } from '../sr
 import { formatAmount, formatDays } from '../src/ui/format.ts'
 import { PLAGUE_TEXT } from '../src/ui/useGame.ts'
 import { openingView } from '../src/ui/map/mapView.ts'
-import { tierOf } from '../src/ui/map/mapTier.ts'
+import { markScaleFor, shipScaleFor, tierOf } from '../src/ui/map/mapTier.ts'
 import { MapAmbience } from '../src/ui/map/MapAmbience.tsx'
 import { ShipMarker } from '../src/ui/map/ShipMarker.tsx'
 import { VoyagePanel } from '../src/ui/map/VoyagePanel.tsx'
@@ -88,6 +88,20 @@ it('keeps the player marker actionable and uses the painted hoy only for a hoy',
     expect(html).toContain('role="button"')
     expect(html).toMatch(/tabindex="0"/i)
   }
+})
+
+describe("the player's ship mark", () => {
+  it('is drawn at its own size close in, so a port is not hidden under her', () => {
+    expect(shipScaleFor(4)).toBe(1)
+    expect(shipScaleFor(1.5)).toBe(1)
+  })
+
+  it('keeps one size on screen from far out, as big as before close in was shrunk', () => {
+    for (const pixelsPerUnit of [0.1, 0.3, 0.6]) {
+      expect(shipScaleFor(pixelsPerUnit) * 0.5 * pixelsPerUnit).toBeCloseTo(0.65)
+      expect(shipScaleFor(pixelsPerUnit)).toBeGreaterThan(markScaleFor(pixelsPerUnit))
+    }
+  })
 })
 
 it.each([[320, 568], [568, 320], [844, 390]])(
