@@ -96,6 +96,25 @@ export const INDIA_FLEET: readonly ScheduledLeg[] = [
   { to: 'lisbon', sailsOn: 330, cargo: 'spices' },
 ]
 
+/**
+ * The Manila galleon: she leaves Manila in high summer with China's silk,
+ * runs north-east before the westerlies and makes Acapulco by midwinter, then
+ * sails back with Mexican silver in the spring.
+ */
+export const MANILA_GALLEON: readonly ScheduledLeg[] = [
+  { to: 'manila', sailsOn: 80, cargo: 'silver' },
+  { to: 'acapulco', sailsOn: 190, cargo: 'silk' },
+]
+
+/**
+ * The Black Ship of Macao: the great carrack of the Japan voyage takes silk
+ * to Nagasaki with the summer monsoon and comes back with silver in the autumn.
+ */
+export const BLACK_SHIP: readonly ScheduledLeg[] = [
+  { to: 'nagasaki', sailsOn: 160, cargo: 'silk' },
+  { to: 'macao', sailsOn: 290, cargo: 'silver' },
+]
+
 /** New ships join at the end, so an old seed still sails its old ships the same way. */
 export const NPC_IDS = [
   'anna',
@@ -149,6 +168,16 @@ export const NPC_IDS = [
   'kunjali',
   'malabar-hawk',
   'goa-armada',
+  'jin-he',
+  'shun-feng',
+  'suetsugu-maru',
+  'kedah',
+  'graca',
+  'espiritu-santo',
+  'san-geronimo',
+  'wokou',
+  'moro-raider',
+  'manila-squadron',
 ] as const
 
 export type NpcId = (typeof NPC_IDS)[number]
@@ -171,6 +200,10 @@ export type NpcId = (typeof NPC_IDS)[number]
  * Hormuz's horses and salt, the carracks of the Carreira da Índia came out
  * from Lisbon once a year, Kunjali Marakkar's Malabar corsairs raided the
  * Portuguese coast, and the armada of Goa searched every ship for a pass.
+ * In the Far East Fujian junks brought silk to Manila and Bantam, Japanese
+ * red-seal ships sailed out of Nagasaki, the Black Ship ran yearly from
+ * Macao to Japan, the Manila galleons crossed the Pacific, wokou raided the
+ * China coast, Moro raiders the Visayas, and Manila kept its own squadron.
  */
 export const NPCS = {
   anna: {
@@ -573,6 +606,89 @@ export const NPCS = {
     station: { centre: { lat: 13.5, lon: 73.0 }, radius: 520 },
     inspects: true,
   },
+  'jin-he': {
+    kind: 'trader',
+    type: 'junk',
+    name: 'джонка «Цзінь Хе»',
+    speed: 85,
+    homePort: 'macao',
+    waters: ['farEast'],
+  },
+  'shun-feng': {
+    kind: 'trader',
+    type: 'junk',
+    name: 'джонка «Шунь Фен»',
+    speed: 85,
+    homePort: 'manila',
+    waters: ['farEast'],
+  },
+  'suetsugu-maru': {
+    kind: 'trader',
+    type: 'shuinsen',
+    name: 'сюїнсен «Суецуґу-мару»',
+    speed: 90,
+    homePort: 'nagasaki',
+    waters: ['farEast'],
+  },
+  kedah: {
+    kind: 'trader',
+    type: 'junk',
+    name: 'джонка «Кедах»',
+    speed: 85,
+    homePort: 'bantam',
+    waters: ['farEast', 'indian'],
+  },
+  graca: {
+    kind: 'trader',
+    type: 'carrack',
+    name: 'каракка «Носса-Сеньйора-да-Граса»',
+    speed: 65,
+    homePort: 'macao',
+    schedule: BLACK_SHIP,
+  },
+  'espiritu-santo': {
+    kind: 'trader',
+    type: 'galleon',
+    name: 'галеон «Еспіріту-Санто»',
+    speed: 90,
+    homePort: 'manila',
+    schedule: MANILA_GALLEON,
+    astern: 0,
+  },
+  'san-geronimo': {
+    kind: 'trader',
+    type: 'galleon',
+    name: 'галеон «Сан-Херонімо»',
+    speed: 90,
+    homePort: 'manila',
+    schedule: MANILA_GALLEON,
+    astern: 25,
+  },
+  wokou: {
+    kind: 'pirate',
+    type: 'junk',
+    name: 'джонка «Хайлун»',
+    crew: 'воко',
+    speed: 100,
+    station: { centre: { lat: 24.0, lon: 119.2 }, radius: 320 },
+  },
+  'moro-raider': {
+    kind: 'pirate',
+    type: 'xebec',
+    name: 'ланонг «Сангіль»',
+    crew: 'моро з Магінданао',
+    speed: 115,
+    station: { centre: { lat: 9.0, lon: 124.0 }, radius: 260 },
+  },
+  'manila-squadron': {
+    kind: 'navy',
+    type: 'galleon',
+    name: 'галеон «Сан-Дієго»',
+    crew: 'ескадра Маніли',
+    speed: 80,
+    station: { centre: { lat: 14.3, lon: 120.0 }, radius: 420 },
+    inspects: true,
+  },
 } as const satisfies Record<NpcId, NpcSpec>
 
 const escort = (name: string, type: ShipTypeId, cannons: number, crew: number, speed: number): Escort => ({
@@ -630,6 +746,10 @@ export const NAVY_ESCORTS = {
     escort('галеота «Сан-Жуан»', 'pinnace', 8, 40, 105),
     escort('каравела «Санта-Луція»', 'caravel', 6, 30, 100),
   ],
+  'manila-squadron': [
+    escort('галізабра «Сан-Бартоломе»', 'galizabra', 10, 50, 105),
+    escort('джонка «Сан-Педро»', 'junk', 6, 40, 95),
+  ],
 } as const satisfies Partial<Record<NpcId, readonly Escort[]>>
 
 /**
@@ -647,6 +767,7 @@ export const NAVY_STATE = {
   'portuguese-squadron': 'spain',
   'indies-guard': 'spain',
   'goa-armada': 'spain',
+  'manila-squadron': 'spain',
 } as const satisfies Partial<Record<NpcId, StateId>>
 
 /** The crown a warship serves, if she is sent after captains in bad standing. */

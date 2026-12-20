@@ -1,6 +1,6 @@
 import type { ShipTypeId } from '../../data/ships.ts'
 
-export type Rig = 'square' | 'lateen' | 'gaff'
+export type Rig = 'square' | 'lateen' | 'gaff' | 'junk'
 
 export type Mast = {
   /** Along the hull, from the stern (negative) to the bow. */
@@ -132,6 +132,34 @@ export const BUILDS = {
       { x: -6, height: 17, rig: 'lateen' },
       { x: 1, height: 22, rig: 'square', tiers: 2 },
       { x: 8, height: 15, rig: 'lateen' },
+    ],
+    bowsprit: true,
+    gunPorts: 4,
+    oars: 0,
+  },
+  junk: {
+    half: 14,
+    deck: 4,
+    stern: { height: 8, length: 5 },
+    bow: { height: 5.5, length: 3.5 },
+    masts: [
+      { x: -7, height: 14, rig: 'junk' },
+      { x: 0, height: 22, rig: 'junk' },
+      { x: 7, height: 17, rig: 'junk' },
+    ],
+    bowsprit: false,
+    gunPorts: 3,
+    oars: 0,
+  },
+  shuinsen: {
+    half: 14,
+    deck: 4,
+    stern: { height: 7.5, length: 5 },
+    bow: { height: 4.5, length: 4 },
+    masts: [
+      { x: -7, height: 15, rig: 'lateen' },
+      { x: 0, height: 22, rig: 'junk' },
+      { x: 7, height: 17, rig: 'square', tiers: 1 },
     ],
     bowsprit: true,
     gunPorts: 4,

@@ -64,6 +64,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   27: (old) => withNewShips(old),
   /** Version 29 opened the Far East (Malacca to Nagasaki, Manila, Acapulco), its silk and porcelain. */
   28: (old) => withNewPortsAndGoods(old, { deepened: true }),
+  /** Version 30 put the Far East's junks, the Black Ship, the Manila galleons, wokou, Moro raiders and Manila's squadron to sea. */
+  29: (old) => withNewShips(old),
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */

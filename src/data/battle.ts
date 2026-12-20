@@ -80,6 +80,16 @@ export const SHIP_ARMS = {
   'indies-guard': { cannons: 26, crew: 160, purse: { min: 900, max: 1800 } },
   'flota-capitana': { cannons: 30, crew: 200, purse: { min: 1200, max: 2400 } },
   'goa-armada': { cannons: 28, crew: 180, purse: { min: 1000, max: 2000 } },
+  'jin-he': { cannons: 6, crew: 40, purse: { min: 600, max: 1200 } },
+  'shun-feng': { cannons: 6, crew: 40, purse: { min: 600, max: 1200 } },
+  'suetsugu-maru': { cannons: 10, crew: 50, purse: { min: 800, max: 1500 } },
+  kedah: { cannons: 6, crew: 40, purse: { min: 500, max: 1000 } },
+  graca: { cannons: 24, crew: 150, purse: { min: 2000, max: 3500 } },
+  'espiritu-santo': { cannons: 30, crew: 200, purse: { min: 2000, max: 4000 } },
+  'san-geronimo': { cannons: 30, crew: 200, purse: { min: 2000, max: 4000 } },
+  wokou: { cannons: 8, crew: 90, purse: { min: 700, max: 1400 } },
+  'moro-raider': { cannons: 6, crew: 80, purse: { min: 400, max: 900 } },
+  'manila-squadron': { cannons: 28, crew: 180, purse: { min: 1000, max: 2000 } },
 } as const satisfies Record<NpcId, ShipArms>
 
 export const PIRATE_IDS = [
@@ -94,6 +104,8 @@ export const PIRATE_IDS = [
   'dragon',
   'kunjali',
   'malabar-hawk',
+  'wokou',
+  'moro-raider',
 ] as const
 
 export type PirateId = (typeof PIRATE_IDS)[number]

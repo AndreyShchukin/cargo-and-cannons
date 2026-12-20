@@ -45,6 +45,8 @@ export const HUNT_BOUNTY = {
   dragon: { min: 3200, max: 4200 },
   kunjali: { min: 3000, max: 4000 },
   'malabar-hawk': { min: 1800, max: 2400 },
+  wokou: { min: 3000, max: 4000 },
+  'moro-raider': { min: 2000, max: 2600 },
 } as const satisfies Record<PirateId, { min: number; max: number }>
 
 /** Days a pirate hunt allows. */

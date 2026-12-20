@@ -69,7 +69,33 @@ const GaffSail = ({ mast, deck, sail }: { mast: Mast; deck: number; sail: string
   />
 )
 
-const SAILS = { square: SquareSails, lateen: LateenSail, gaff: GaffSail } as const
+/** A Chinese lug sail of matting, stiffened by bamboo battens, set mostly aft of the mast. */
+const JunkSail = ({ mast, deck, sail }: { mast: Mast; deck: number; sail: string }) => {
+  const foot = -(deck + 1.5)
+  const head = -mast.height + 1
+  const fore = mast.x + 2
+  const aft = mast.x - mast.height * 0.32
+  const battens = 4
+  return (
+    <>
+      <path
+        d={`M ${fore} ${foot} L ${fore - 0.8} ${head} Q ${(fore + aft) / 2} ${head - 1.2} ${aft + 1.5} ${head + 1.5} L ${aft} ${foot} Z`}
+        fill={sail}
+      />
+      <path
+        d={Array.from({ length: battens }, (_, i) => {
+          const y = foot + ((head - foot) * (i + 1)) / (battens + 1)
+          const t = (y - foot) / (head - foot)
+          return `M ${fore - 0.8 * t} ${y} L ${aft + 1.5 * t} ${y + 0.6}`
+        }).join(' ')}
+        fill="none"
+        strokeWidth="0.45"
+      />
+    </>
+  )
+}
+
+const SAILS = { square: SquareSails, lateen: LateenSail, gaff: GaffSail, junk: JunkSail } as const
 
 /**
  * A ship of the given type in profile, inked like the chart. The same
