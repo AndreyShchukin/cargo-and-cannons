@@ -12,6 +12,9 @@ const ENDINGS: Record<LiveOutcome['end'], string> = {
   escaped: 'Ми відірвалися.',
 }
 
+/** ?battle3d&board starts the ships side by side, to try the fight for the deck at once. */
+const alongside = new URLSearchParams(window.location.search).has('board')
+
 /**
  * The battle on its own page (address ending in ?battle3d), for trying the 3D
  * sea without sailing out to meet a pirate: our fluyt against the Salé xebec.
@@ -45,10 +48,11 @@ export const BattlePreview = () => {
       setup={{
         foe: 'sale-rover',
         ship: { type: 'fluyt', hull: 110, cannons: 8 },
-        sailors: 22,
+        sailors: alongside ? 40 : 22,
         speed: 100,
         charges: 120,
         seed: 1600 + round * 7919,
+        alongside,
       }}
       opening="Пробний бій: твій флейт проти шебеки корсарів із Сале."
       onFinish={setOutcome}

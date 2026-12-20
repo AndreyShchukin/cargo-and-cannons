@@ -123,8 +123,52 @@ export const NO_GO = 48
 /** Ships this close (centre to centre, yards) can throw grapnels and board. */
 export const BOARD_RANGE = 80
 
-/** Seconds the crews fight hand to hand before one side carries the deck. */
-export const GRAPPLE_SECONDS = 2.5
+/**
+ * The fight for the deck, once the ships are lashed together: every beat the
+ * captains' orders clash, the front moves towards one ship's stern, and both
+ * crews bleed. The front runs from -1 (our deck carried) to 1 (theirs).
+ */
+export const DECK_BEAT = 3.5
+
+/** How far the front moves in a beat for a crew twice as strong (by men squared, as at the guns). */
+export const DECK_PUSH_EDGE = 0.16
+
+/** How far the front moves for the order that beats the other's (press beats volley, volley beats hold, hold beats press). */
+export const DECK_PUSH_ORDER = 0.24
+
+/** Share of the other side's fighting men each side cuts down in an even beat. */
+export const DECK_KILL = 0.06
+
+/** Losses for the side whose order was beaten, and for the side that beat it. */
+export const DECK_LOSS_BEATEN = 1.8
+export const DECK_LOSS_WINNER = 0.6
+
+/** A musket volley that is not rushed cuts down this many times more men. */
+export const VOLLEY_KILLS = 1.5
+
+/** Beats the muskets take to load again after a volley. */
+export const MUSKET_RELOAD_BEATS = 2
+
+/** Where the front stands as the boarders come over the rail: a step onto the other deck, a long one if they caught the crew at the guns. */
+export const BOARDERS_LAND = 0.15
+export const SURPRISE_LAND = 0.15
+
+/** The captain's pistol on deck: seconds to load it again, and the chance a shot drops the man aimed at. */
+export const PISTOL_SECONDS = 4
+export const PISTOL_HIT = 0.7
+
+/** Once lashed, the crews haul the ships together side by side: this share of the way each second. */
+export const HAUL_RATE = 1.2
+
+/** The defenders can cut the grapnels only once the boarders are thrown back this far onto their own deck. */
+export const CUT_FREE_AT = 0.25
+
+/** How a foe captain likes to fight on deck: her chances of each order. */
+export const DECK_HABITS = {
+  pirate: { press: 0.5, hold: 0.2, volley: 0.3 },
+  trader: { press: 0.2, hold: 0.55, volley: 0.25 },
+  navy: { press: 0.25, hold: 0.35, volley: 0.4 },
+} as const satisfies Record<'pirate' | 'trader' | 'navy', Record<'press' | 'hold' | 'volley', number>>
 
 /** After a boarding is beaten off, neither side tries again for this long. */
 export const BOARD_COOLDOWN = 12

@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { NPCS } from '../../data/fleet.ts'
-import { REPAIR_SECONDS, SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
+import { DECK_BEAT, REPAIR_SECONDS, SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
 import type { Side } from '../../engine/battle.ts'
+import {
+  DECK_ORDERS,
+  canOrder,
+  type Clash,
+  type DeckOrder,
+  type DeckSide,
+  type Party,
+} from '../../engine/deckFight.ts'
 import {
   BROADSIDES,
   gunsOn,
@@ -103,6 +111,8 @@ type Hud = {
   theirSeconds: Record<Broadside, number | undefined>
   canBoard: boolean
   grapple?: 'us' | 'them' | undefined
+  /** The fight for the deck, while the ships are lashed together. */
+  deck?: DeckHud | undefined
   /** How the last boarding went, while it is still news. */
   boarding?: { by: 'us' | 'them'; carried: boolean } | undefined
   canRepair: boolean
@@ -118,6 +128,29 @@ type Hud = {
 }
 
 type FlotillaShip = { hullShare: number; out?: FoeOut | undefined }
+
+type DeckHud = {
+  by: DeckSide
+  /** -1 our deck carried, 1 theirs. */
+  front: number
+  ourMen: number
+  theirMen: number
+  order: DeckOrder
+  hint: DeckOrder
+  /** Share of the beat gone, 0 to 1: at 1 the orders clash. */
+  beat: number
+  can: Record<DeckOrder, boolean>
+  /** Beats until our muskets are loaded. */
+  muskets: number
+  /** The last clash, while it is still news. */
+  last?: Clash | undefined
+  /** Seconds until the captain's pistol is loaded; 0 when ready. */
+  pistol: number
+  /** Clashes fought so far: before the first, the panel says how to use the pistol. */
+  clashes: number
+  /** The last pistol shot, while it is still news. */
+  shot?: { hit: boolean } | undefined
+}
 
 /** For this long, until the first broadside, the banner says what to do. */
 const COACH_SECONDS = 60
@@ -167,6 +200,7 @@ const hudOf = (battle: LiveBattle): Hud => {
     theirSeconds: { port: secondsOf(them, 'port'), starboard: secondsOf(them, 'starboard') },
     canBoard: canBoard(battle),
     grapple: battle.grapple?.by,
+    deck: deckHudOf(battle),
     boarding:
       battle.lastBoarding && battle.time - battle.lastBoarding.at < NEWS_SECONDS
         ? battle.lastBoarding
@@ -178,6 +212,32 @@ const hudOf = (battle: LiveBattle): Hud => {
     apartNeeded: apartNeeded(battle),
     foeRunning: isRunning(asSeenBy(battle, focus)),
     coaching: battle.chargesUsed === 0 && battle.time < COACH_SECONDS,
+  }
+}
+
+const deckHudOf = (battle: LiveBattle): DeckHud | undefined => {
+  const fight = battle.grapple
+  if (!fight) return undefined
+  const foe = foeShips(battle)[fight.with] ?? battle.them
+  return {
+    by: fight.by,
+    front: fight.front,
+    ourMen: fight.ourMen,
+    theirMen: foe.sailors,
+    order: fight.order,
+    hint: fight.hint,
+    beat: 1 - fight.beat / DECK_BEAT,
+    can: {
+      press: canOrder(fight, 'us', 'press'),
+      hold: canOrder(fight, 'us', 'hold'),
+      volley: canOrder(fight, 'us', 'volley'),
+      withdraw: canOrder(fight, 'us', 'withdraw'),
+    },
+    muskets: fight.muskets.us,
+    last: fight.last && battle.time - fight.last.at < DECK_BEAT ? fight.last : undefined,
+    pistol: fight.pistol,
+    clashes: fight.clashes,
+    shot: fight.shot && battle.time - fight.shot.at < 1.5 ? fight.shot : undefined,
   }
 }
 
@@ -236,6 +296,8 @@ const KEYS_STARBOARD = ['e', 'E', 'у', 'У']
 const KEYS_BOARD = ['b', 'B', 'и', 'И']
 const KEYS_REPAIR = ['r', 'R', 'к', 'К']
 const KEYS_SHOT: Record<string, ShotKind> = { '1': 'round', '2': 'chain', '3': 'grape' }
+/** While the ships are lashed together the number keys give the orders on deck instead. */
+const KEYS_DECK: Record<string, DeckOrder> = { '1': 'press', '2': 'hold', '3': 'volley', '4': 'withdraw' }
 
 /**
  * The battle fought at the helm, full screen: the sea on a canvas, the ship
@@ -259,7 +321,11 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     fire: undefined as Broadside | undefined,
     board: false,
     repair: false,
+    deck: undefined as DeckOrder | undefined,
+    pistol: undefined as { x: number; y: number } | undefined,
   })
+  const partyRef = useRef<Party>('all')
+  const [party, setParty] = useState<Party>('all')
   const shotRef = useRef<ShotKind>(first.shot)
   const sailsRef = useRef(first.us.sails)
   const finishedRef = useRef(false)
@@ -306,8 +372,10 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
             sails: sailsRef.current,
             shot: shotRef.current,
             ...(helm.fire && { fire: helm.fire }),
-            ...(helm.board && { board: true }),
+            ...(helm.board && { board: true, party: partyRef.current }),
             ...(helm.repair && { repair: true }),
+            ...(helm.deck && { deck: helm.deck }),
+            ...(helm.pistol && { pistol: helm.pistol }),
           },
           STEP,
         )
@@ -315,6 +383,8 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
         helm.fire = undefined
         helm.board = false
         helm.repair = false
+        helm.deck = undefined
+        helm.pistol = undefined
         if (battle.end && endedAt === undefined) endedAt = battle.time
         if (battle.end) {
           // The sea runs on a little after the end so the last shots land and smoke clears.
@@ -418,6 +488,36 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     helmRef.current.repair = true
   }, [])
 
+  const command = useCallback((order: DeckOrder) => {
+    helmRef.current.deck = order
+    setHud((hud) => (hud.deck && hud.deck.can[order] ? { ...hud, deck: { ...hud.deck, order } } : hud))
+  }, [])
+
+  /**
+   * A tap on the sea while the ships are lashed: in 3D the captain fires at the
+   * foe sailor under the finger; on the flat sea at the lashed ship's deck.
+   */
+  const aimPistol = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
+    const battle = battleRef.current
+    const fight = battle.grapple
+    if (!fight || fight.pistol > 0) return
+    const box = event.currentTarget.getBoundingClientRect()
+    const sea3d = sea3dRef.current
+    if (sea3d) {
+      const aim = sea3d.pickFoe(event.clientX - box.left, event.clientY - box.top)
+      if (aim) helmRef.current.pistol = aim
+      return
+    }
+    const ship = foeShips(battle)[fight.with] ?? battle.them
+    helmRef.current.pistol = { x: ship.x, y: ship.y }
+  }, [])
+
+  const toggleParty = useCallback(() => {
+    const next: Party = partyRef.current === 'all' ? 'half' : 'all'
+    partyRef.current = next
+    setParty(next)
+  }, [])
+
   const load = useCallback((shot: ShotKind) => {
     shotRef.current = shot
     setHud((hud) => ({ ...hud, shot }))
@@ -435,6 +535,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
         if (!event.repeat) changeSails(-1)
       } else if (KEYS_PORT.includes(key)) fire('port')
       else if (KEYS_STARBOARD.includes(key)) fire('starboard')
+      else if (battleRef.current.grapple && KEYS_DECK[key]) command(KEYS_DECK[key])
       else if (KEYS_SHOT[key]) load(KEYS_SHOT[key])
       else if (KEYS_BOARD.includes(key)) board()
       else if (KEYS_REPAIR.includes(key)) repair()
@@ -456,7 +557,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [board, changeSails, fire, load, repair, setPause])
+  }, [board, changeSails, command, fire, load, repair, setPause])
 
   const hold = (which: 'left' | 'right') => ({
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
@@ -481,12 +582,14 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     >
       <canvas
         ref={canvasRef}
+        onPointerDown={aimPistol}
         className={`absolute inset-0 h-full w-full ${sea3dReady ? 'invisible' : ''}`}
       />
       {view === '3d' && (
         <>
           <canvas
             ref={glRef}
+            onPointerDown={aimPistol}
             className={`absolute inset-0 h-full w-full ${sea3dReady ? '' : 'invisible'}`}
           />
           <canvas
@@ -509,7 +612,8 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
           extra={Number.isFinite(hud.charges) ? `Заряди ${formatAmount(hud.charges)}` : undefined}
         />
         <div className="pointer-events-auto flex flex-col items-center gap-2">
-          <WindRose windFrom={hud.windFrom} name={hud.pointName} />
+          {/* Lashed together, the wind and the view switch matter little: the fight on deck has the room. */}
+          {!hud.deck && <WindRose windFrom={hud.windFrom} name={hud.pointName} />}
           <button
             type="button"
             onClick={() => {
@@ -523,6 +627,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
           </button>
           <button
             type="button"
+            hidden={hud.deck !== undefined}
             onClick={toggleView}
             className="flex h-10 w-10 items-center justify-center rounded-full border border-amber-900/50 bg-[#f4e9cc]/90 font-sans text-xs font-bold text-stone-800 shadow"
             aria-label={view === '3d' ? 'Пласка карта бою' : 'Бій у 3D'}
@@ -561,6 +666,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
           </div>
         </div>
         <RepairButton
+          hidden={hud.deck !== undefined}
           canRepair={hud.canRepair}
           left={hud.repairsLeft}
           working={hud.repairing}
@@ -585,20 +691,34 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+9.5rem)] flex flex-col items-center gap-2 px-2 sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+8.5rem)]">
-        {hud.canBoard && (
-          <button
-            type="button"
-            onPointerDown={(event) => {
-              event.preventDefault()
-              board()
-            }}
-            className={`${SEAL_BUTTON} pointer-events-auto flex items-center gap-2 rounded-full border-2 border-amber-200 px-5 py-3 text-lg shadow-lg shadow-black/40`}
-          >
-            <BoardIcon />
-            На абордаж!
-          </button>
+        {hud.canBoard && !hud.deck && (
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleParty}
+              aria-label={party === 'all' ? 'На абордаж ідуть усі. Змінити на половину' : 'На абордаж іде половина. Змінити на всіх'}
+              title="Хто йде на абордаж: усі або половина (решта біля гармат)"
+              className={`${PARCHMENT_CARD} flex h-12 items-center gap-1 rounded-full px-3 font-sans text-sm font-semibold whitespace-nowrap text-stone-800 shadow-lg shadow-black/30 active:scale-95`}
+            >
+              <CrewIcon />
+              {party === 'all' ? 'Усі' : 'Половина'}
+            </button>
+            <button
+              type="button"
+              onPointerDown={(event) => {
+                event.preventDefault()
+                board()
+              }}
+              className={`${SEAL_BUTTON} flex items-center gap-2 rounded-full border-2 border-amber-200 px-5 py-3 text-lg whitespace-nowrap shadow-lg shadow-black/40`}
+            >
+              <BoardIcon />
+              На абордаж!
+            </button>
+          </div>
         )}
       </div>
+
+      {hud.deck && <DeckPanel deck={hud.deck} onOrder={command} />}
 
       {/* On a narrow screen the squadron's list hangs below the foe panel: the banner goes under it. */}
       <div
@@ -631,9 +751,13 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
                 сповільнюється. <b>Картеч</b> косить команду, але лише зблизька.
               </li>
               <li>
-                <b>Абордаж</b>: підійди впритул і тисни «На абордаж!». Перемагає більша команда,
-                особливо коли ворог саме перезаряджає гармати. Ворог теж може кинутися на абордаж,
-                коли тебе потріпає.
+                <b>Абордаж</b>: підійди впритул і тисни «На абордаж!». Можна послати всіх або
+                половину, тоді решта стріляє з гармат по інших кораблях. На палубі кожні кілька
+                секунд сходяться накази: <b>натиск</b> б’є мушкети, <b>мушкети</b> б’ють стрій,{' '}
+                <b>стрій</b> б’є натиск. Дозорний підказує, що готує ворог, хоч і не завжди
+                вгадує. Торкніться ворожого моряка на палубі, і капітан вистрілить у нього з
+                пістоля. Дотисни бій до їхньої корми, і корабель твій. Ворог теж може кинутися на
+                абордаж, коли тебе потріпає.
               </li>
               <li>
                 <b>Латати</b>: теслярі кілька секунд латають корпус і вітрила, гармати тим часом
@@ -645,7 +769,8 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
               </li>
               <li className="hidden text-stone-500 sm:list-item">
                 Клавіші: ← → або A D кермо, ↑ ↓ або W S вітрила, Q і E залпи, 1 2 3 заряди, B
-                абордаж, R латати, пробіл пауза.
+                абордаж, R латати, пробіл пауза. На палубі 1 2 3 4: натиск, стрій, мушкети,
+                відступ.
               </li>
             </ul>
             <button
@@ -1018,8 +1143,8 @@ const Banner = ({ hud }: { hud: Hud }) => {
 }
 
 const bannerText = (hud: Hud): string | undefined => {
-  if (hud.grapple === 'us') return 'Абордаж! Твої люди б’ються на їхній палубі…'
-  if (hud.grapple === 'them') return 'Вони йдуть на абордаж! Б’ємося на палубі…'
+  // The deck panel tells the fight for the deck itself.
+  if (hud.grapple) return undefined
   if (hud.boarding && !hud.boarding.carried)
     return hud.boarding.by === 'us' ? 'Твоїх абордажників відкинули' : 'Абордаж відбито!'
   if (hud.repairing !== undefined) return 'Теслярі латають пробоїни…'
@@ -1036,6 +1161,7 @@ const bannerText = (hud: Hud): string | undefined => {
 }
 
 type RepairButtonProps = {
+  hidden?: boolean
   canRepair: boolean
   left: number
   working: number | undefined
@@ -1043,7 +1169,7 @@ type RepairButtonProps = {
 }
 
 /** Sets the carpenters to work; shows how many patch-ups are left and how far along this one is. */
-const RepairButton = ({ canRepair, left, working, onRepair }: RepairButtonProps) => {
+const RepairButton = ({ hidden, canRepair, left, working, onRepair }: RepairButtonProps) => {
   const done = working === undefined ? 0 : Math.round((1 - working) * 360)
   return (
     <button
@@ -1052,7 +1178,7 @@ const RepairButton = ({ canRepair, left, working, onRepair }: RepairButtonProps)
       disabled={!canRepair}
       aria-label={`Латати пробоїни, лишилося ${left}`}
       title="Латати (R)"
-      className="relative mb-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-amber-950/60 bg-[#f4e9cc]/90 text-stone-800 shadow-lg shadow-black/30 active:scale-95 disabled:opacity-45"
+      className={`relative mb-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-amber-950/60 bg-[#f4e9cc]/90 text-stone-800 shadow-lg shadow-black/30 active:scale-95 disabled:opacity-45 ${hidden ? 'invisible' : ''}`}
       style={
         working === undefined
           ? undefined
@@ -1092,6 +1218,214 @@ const ReloadLine = ({ reload }: { reload: Record<Broadside, number | undefined> 
   return (
     <span className="whitespace-nowrap" title="Перезарядка лівого і правого борту">
       ◀ {mark('port')} · {mark('starboard')} ▶
+    </span>
+  )
+}
+
+const ORDER_NAMES: Record<DeckOrder, string> = {
+  press: 'Натиск',
+  hold: 'Стрій',
+  volley: 'Мушкети',
+  withdraw: 'Відступ',
+}
+
+/** What the foe did in the last clash, as the men tell it. */
+const THEIR_DEED: Record<DeckOrder, string> = {
+  press: 'кинулися в натиск',
+  hold: 'стали в стрій',
+  volley: 'дали залп з мушкетів',
+  withdraw: 'відступили',
+}
+
+/** What the lookout sees them getting ready to do. */
+const HINTS: Record<DeckOrder, string> = {
+  press: 'готують натиск',
+  hold: 'стають у стрій',
+  volley: 'набивають мушкети',
+  withdraw: 'хочуть відчепитися',
+}
+
+const ORDER_HELP: Record<DeckOrder, string> = {
+  press: 'Натиск: б’є мушкети, ламається об стрій',
+  hold: 'Стрій: б’є натиск, гине під мушкетами',
+  volley: 'Мушкети: б’ють стрій, не встигають проти натиску',
+  withdraw: 'Відступити або рубати канати й розчепитися',
+}
+
+type DeckPanelProps = {
+  deck: DeckHud
+  onOrder: (order: DeckOrder) => void
+}
+
+/**
+ * The fight for the deck: where the front stands between the two sterns,
+ * how many men each side has left, what the lookout sees coming, and the four
+ * orders. On a phone held upright it sits above the helm and guns; on a short
+ * screen it takes the middle of the bottom row.
+ */
+const DeckPanel = ({ deck, onOrder }: DeckPanelProps) => {
+  const ours = Math.round(((deck.front + 1) / 2) * 100)
+  return (
+    <section
+      aria-label="Бій на палубі"
+      className={`${PARCHMENT_CARD} absolute bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+9.5rem)] left-1/2 flex w-[min(24rem,calc(100vw-1rem))] -translate-x-1/2 flex-col gap-1.5 px-3 py-2 sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+8.5rem)] [@media(max-height:520px)]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] [@media(max-height:520px)]:w-[min(22rem,calc(100vw-20rem))]`}
+    >
+      <p className="flex items-baseline justify-between gap-2 font-sans text-xs text-stone-700 tabular-nums">
+        <span className="whitespace-nowrap">
+          Наші <b className="text-stone-900">{deck.ourMen}</b>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 font-serif text-sm font-semibold text-stone-900">
+          <span className="truncate">{deck.by === 'us' ? 'Абордаж!' : 'Вони на нашій палубі!'}</span>
+          <PistolMark seconds={deck.pistol} />
+        </span>
+        <span className="whitespace-nowrap">
+          Їхні <b className="text-stone-900">{deck.theirMen}</b>
+        </span>
+      </p>
+      <div
+        className="relative h-3 overflow-hidden rounded-full bg-[#8a3a1e]"
+        role="meter"
+        aria-label="Чия палуба"
+        aria-valuemin={-100}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(deck.front * 100)}
+      >
+        <span
+          className="absolute inset-y-0 left-0 bg-[#7a4a22] transition-[width] duration-500"
+          style={{ width: `${ours}%` }}
+        />
+        <span className="absolute inset-y-0 left-1/2 w-px bg-amber-100/70" />
+        <span
+          className="absolute -top-0.5 h-4 w-1.5 -translate-x-1/2 rounded-sm bg-amber-100 shadow transition-[left] duration-500"
+          style={{ left: `${ours}%` }}
+        />
+      </div>
+      <div className="flex justify-between font-sans text-[11px] text-stone-500">
+        <span>наша палуба</span>
+        <span className="h-1 w-16 self-center overflow-hidden rounded-full bg-stone-300" aria-hidden="true">
+          <span className="block h-full bg-stone-600" style={{ width: `${Math.round(deck.beat * 100)}%` }} />
+        </span>
+        <span>їхня палуба</span>
+      </div>
+      <p className="min-h-[1.25rem] text-center font-sans text-xs text-balance text-stone-700" role="status">
+        {deck.shot ? (
+          deck.shot.hit ? (
+            <b className={GAIN_TEXT}>Постріл капітана: ворог упав!</b>
+          ) : (
+            <>Постріл капітана: мимо</>
+          )
+        ) : deck.last ? (
+          <ClashNews clash={deck.last} />
+        ) : (
+          <>
+            Дозорний: вони {HINTS[deck.hint]}
+            {deck.clashes === 0 && deck.pistol === 0 && '. Торкніться ворога, щоб капітан вистрілив'}
+          </>
+        )}
+      </p>
+      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Наказ на палубі">
+        {DECK_ORDERS.map((order, i) => {
+          const chosen = deck.order === order
+          const name = order === 'withdraw' && deck.by === 'them' ? 'Рубати' : ORDER_NAMES[order]
+          return (
+            <button
+              key={order}
+              type="button"
+              role="radio"
+              aria-checked={chosen}
+              disabled={!deck.can[order]}
+              title={`${ORDER_HELP[order]} (${i + 1})`}
+              onClick={() => onOrder(order)}
+              className={`relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border font-sans text-xs font-semibold whitespace-nowrap active:scale-95 disabled:opacity-40 ${
+                chosen
+                  ? 'border-amber-200 bg-[#5a3a1c] text-amber-100 shadow-inner'
+                  : 'border-amber-900/40 bg-[#f4e9cc] text-stone-800'
+              }`}
+            >
+              <OrderIcon order={order} />
+              {name}
+              {order === 'volley' && deck.muskets > 0 && (
+                <span className="absolute top-0.5 right-1 text-[10px] tabular-nums" aria-label="заряджають">
+                  ⟳{deck.muskets}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+/** «Вони дали залп з мушкетів: вдало! −5 у них, −2 у нас». */
+const ClashNews = ({ clash }: { clash: Clash }) => {
+  const verdict = clash.won === 'us' ? 'вдало!' : clash.won === 'them' ? 'невдало' : 'рівно'
+  return (
+    <>
+      Вони {THEIR_DEED[clash.theirs]}:{' '}
+      <b className={clash.won === 'us' ? GAIN_TEXT : clash.won === 'them' ? 'text-[#8a3a1e]' : ''}>
+        {verdict}
+      </b>{' '}
+      <span className="whitespace-nowrap tabular-nums">
+        −{clash.killed} у них, −{clash.lost} у нас
+      </span>
+    </>
+  )
+}
+
+const OrderIcon = ({ order }: { order: DeckOrder }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+    <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {order === 'press' && (
+        <>
+          <path d="M4 20 L17 7" />
+          <path d="M14 4 L20 4 L20 10" />
+          <path d="M6 14 L10 18" />
+        </>
+      )}
+      {order === 'hold' && <path d="M12 3 L19 6 V11 C19 16 15.5 19.5 12 21 C8.5 19.5 5 16 5 11 V6 Z" />}
+      {order === 'volley' && (
+        <>
+          <path d="M3 15 L15 9 L16.5 12 L4.5 18 Z" />
+          <path d="M18 8 q2 -1 3 0 M18.5 11 q2 0 3 1.5" />
+        </>
+      )}
+      {order === 'withdraw' && (
+        <>
+          <path d="M10 6 L4 12 L10 18" />
+          <path d="M4 12 H20" />
+        </>
+      )}
+    </g>
+  </svg>
+)
+
+const CrewIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+    <g fill="currentColor">
+      <circle cx="8" cy="8" r="3" />
+      <circle cx="16" cy="8" r="3" />
+      <path d="M2.5 19 C3 14.5 13 14.5 13.5 19 Z" />
+      <path d="M10.5 19 C11 14.5 21 14.5 21.5 19 Z" />
+    </g>
+  </svg>
+)
+
+/** The captain's pistol beside the panel's title: ready, or seconds to load. */
+const PistolMark = ({ seconds }: { seconds: number }) => {
+  const ready = seconds === 0
+  return (
+    <span
+      className={`flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 font-sans text-[11px] tabular-nums ${
+        ready ? 'bg-[#5a3a1c] text-amber-100' : 'bg-stone-300/80 text-stone-600'
+      }`}
+      title="Пістоль капітана: торкніться ворожого моряка на палубі"
+      aria-label={ready ? 'Пістоль заряджено' : `Пістоль заряджають, ${Math.ceil(seconds)} с`}
+    >
+      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden="true">
+        <path d="M3 9 H17 L19 7 H21 V11 H13 L11 18 H7 L8.5 11 H3 Z" fill="currentColor" />
+      </svg>
+      {ready ? '✓' : `${Math.ceil(seconds)} с`}
     </span>
   )
 }
