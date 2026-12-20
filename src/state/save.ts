@@ -60,6 +60,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
     }
     return { ...old, player: { ...player, cargo } }
   },
+  /** Version 28 put the Indian Ocean's merchants, Malabar corsairs, the armada of Goa and the India carracks to sea. */
+  27: (old) => withNewShips(old),
 }
 
 /** Ships a fresh world has and the old save lacks join the old fleet. */

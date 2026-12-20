@@ -21,6 +21,7 @@ import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath } from './navigation.ts'
 import { randomInt, type Rng } from './rng.ts'
 import { isAtSea, isOnGrid, seaGrid, worldSeaGrid } from './seaGrid.ts'
+import { distanceBetween } from './travel.ts'
 import {
   courseFix,
   fixAlong,
@@ -79,6 +80,9 @@ const pick = <T>(rng: Rng, items: readonly T[]): T => {
 }
 
 /** A random point of open water on the station, or undefined if none turned up. */
+/** A cruiser sails to a spot only if the way there is at most this many times the straight line. */
+const STATION_DETOUR = 2.5
+
 const spotOnStation = (station: Station, rng: Rng): GeoPoint | undefined => {
   const grid = seaGrid()
   for (let i = 0; i < STATION_TRIES; i++) {
@@ -182,7 +186,10 @@ const nextLeg = (
   }
   const spot = spotOnStation(spec.station, rng)
   const path = spot && findSeaPath(ship.at, spot)
-  return path && { course: startCourse(path) }
+  // A spot behind a cape (the Pacific side of Panama) is no place to cruise.
+  if (!spot || !path || path.distance > STATION_DETOUR * distanceBetween(ship.at, spot) + 100)
+    return undefined
+  return { course: startCourse(path) }
 }
 
 const restAfterLeg = (spec: NpcSpec, rng: Rng): number => {
