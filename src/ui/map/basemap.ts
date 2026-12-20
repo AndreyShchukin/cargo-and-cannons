@@ -47,6 +47,13 @@ const MARGIN_UNITS = 64
 export const tilesFor = (view: MapView, pixelsPerUnit: number): BasemapTile[] => {
   if (pixelsPerUnit <= OVERVIEW_ENOUGH) return []
   const level = LEVELS.find((pixels) => pixels >= pixelsPerUnit * 0.75) ?? FINEST
+  // Coarser tiles stay mounted under the finer ones, so crossing between levels while
+  // zooming never drops to the blurry whole-sheet picture while the new tiles load.
+  const coarser = LEVELS.filter((pixels) => pixels < level)
+  return [...coarser.flatMap((pixels) => levelTiles(view, pixels)), ...levelTiles(view, level)]
+}
+
+const levelTiles = (view: MapView, level: number): BasemapTile[] => {
   const size = TILE_PIXELS / level
   const cols = Math.ceil(MAP_WIDTH / size)
   const rows = Math.ceil(MAP_HEIGHT / size)

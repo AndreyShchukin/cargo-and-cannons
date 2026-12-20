@@ -12,10 +12,15 @@ describe('world map tiles', () => {
 
   it('loads only the tiles on screen, at the finest level up close', () => {
     const view = openingView(390 / 844, lisbon)
-    const tiles = tilesFor(view, 3)
-    expect(tiles.every(({ href }) => href.includes('chart/2/'))).toBe(true)
+    const all = tilesFor(view, 3)
+    const tiles = all.filter(({ href }) => href.includes('chart/2/'))
+    const under = all.filter(({ href }) => href.includes('chart/1/'))
+    // the coarser tiles lie underneath, so a change of level never flashes the blurry sheet
+    expect(all).toEqual([...under, ...tiles])
+    expect(under.length).toBeGreaterThan(0)
     // a phone screen of the sailing waters needs a handful of tiles, never the whole world's 200
     expect(tiles.length).toBeLessThanOrEqual(16)
+    expect(under.length).toBeLessThanOrEqual(6)
     for (const tile of tiles) {
       expect(tile.x + tile.width).toBeGreaterThan(view.x - 64)
       expect(tile.x).toBeLessThan(view.x + view.width + 64)

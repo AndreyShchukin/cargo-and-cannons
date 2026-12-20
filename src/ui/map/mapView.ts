@@ -114,7 +114,10 @@ const covers = (sheet: MapView, view: MapView) =>
 /** A settled zoom has fresh labels, hit targets and tiles at its exact scale. */
 export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): MapCamera => {
   const { sheet, view: previous } = camera
-  if (previous.width !== view.width || previous.height !== view.height) return { view, sheet: view }
+  // Keep a margin after a zoom too, so the next wheel turn out can stretch what is drawn.
+  if (previous.width !== view.width || previous.height !== view.height) {
+    return bufferedCamera(view, boxWidth)
+  }
   if (previous.x === view.x && previous.y === view.y) return camera
   if (covers(sheet, view)) return { view, sheet }
   return bufferedCamera(view, boxWidth)
@@ -151,8 +154,8 @@ export const resizeCamera = (camera: MapCamera, view: MapView, previousWidth: nu
 
 /** Keep the current raster through a gesture while it covers the view. Limit magnification
  * so a long pinch does not keep stretching low-resolution tiles or distant labels. */
-export const canReuseSheet = (camera: MapCamera, next: MapView): boolean =>
-  camera.view.width <= next.width * 1.8 && covers(camera.sheet, next)
+export const canReuseSheet = (camera: MapCamera, next: MapView, maxStretch = 1.8): boolean =>
+  camera.view.width <= next.width * maxStretch && covers(camera.sheet, next)
 
 /** The layer's CSS size stays fixed. Offsets are fractions of its unscaled dimensions. */
 export const sheetTransform = ({ view, sheet }: MapCamera, next: MapView): string => {
