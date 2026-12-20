@@ -95,14 +95,23 @@ export const zoomAt = (view: MapView, factor: number, focus: MapPoint): MapView 
 }
 
 /** Each zoom stage is this much closer than the one before it. */
-export const ZOOM_STAGE = 1.4
-
-/** The fixed zoom stages for a screen of `aspect`, from the whole world to the closest. */
+/**
+ * The few fixed zooms a player can be at: the whole world, the sailing chart the game
+ * opens on, and two closer looks at coasts and ports, each twice as close.
+ */
 export const zoomStages = (aspect: number): number[] => {
-  const closest = maxZoom(aspect)
-  const stages = [1]
-  while (stages.at(-1)! * ZOOM_STAGE < closest / 1.05) stages.push(stages.at(-1)! * ZOOM_STAGE)
-  return [...stages, closest]
+  const sailing = maxZoom(aspect) / CLOSEST
+  const closer = [sailing, sailing * 2, sailing * 4]
+  return [1, ...closer.filter((stage) => stage > 1.1)]
+}
+
+/** The stage nearest to `view`'s zoom, keeping `focus` under the same screen spot. */
+export const snapToStage = (view: MapView, focus: MapPoint): MapView => {
+  const zoom = zoomOf(view)
+  const nearest = zoomStages(aspectOf(view)).reduce((best, stage) =>
+    Math.abs(Math.log(stage / zoom)) < Math.abs(Math.log(best / zoom)) ? stage : best,
+  )
+  return Math.abs(nearest / zoom - 1) < 0.001 ? view : zoomAt(view, nearest / zoom, focus)
 }
 
 /**
@@ -151,12 +160,12 @@ export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): 
 /** Extra chart drawn on each side, so a quick flick seldom runs past it and forces a redraw. */
 const BUFFER_SHARE = 0.4
 const BUFFER_PIXELS = 320
-/** Share of the screen each side that one stage out reveals: (ZOOM_STAGE - 1) / 2, rounded up. */
+/** Share of the screen of extra chart on each side of a wide screen. */
 const STAGE_MARGIN = 0.21
 
 /** At most 40% on each side and 320 CSS pixels of extra chart, including during a pinch. */
 export const bufferedCamera = (view: MapView, boxWidth: number): MapCamera => {
-  // Wide screens keep enough margin to show one zoom stage farther out while it animates.
+  // Wide screens keep a wider margin, so a short pan seldom needs a redraw.
   const pixels = Math.max(BUFFER_PIXELS, boxWidth * STAGE_MARGIN)
   const limit = (pixels * view.width) / Math.max(1, boxWidth)
   const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * BUFFER_SHARE, limit))

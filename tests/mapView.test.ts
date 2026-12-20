@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {FULL_VIEW, MAP_ASPECT, fitView, bufferedCamera, canReuseSheet, resizeCamera, sheetTransform, fullView, type MapView, maxZoom, moveCamera, sheetStyle, openingView, panBy, screenFraction, zoomAt, zoomOf, zoomStages, zoomStep, ZOOM_STAGE } from '../src/ui/map/mapView.ts'
+import {FULL_VIEW, MAP_ASPECT, fitView, bufferedCamera, canReuseSheet, resizeCamera, sheetTransform, fullView, type MapView, maxZoom, moveCamera, sheetStyle, openingView, panBy, screenFraction, zoomAt, zoomOf, zoomStages, zoomStep, snapToStage } from '../src/ui/map/mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH } from '../src/ui/map/projection.ts'
 
 describe('map view', () => {
@@ -219,14 +219,13 @@ describe('zoom by stages', () => {
   const aspect = 1440 / 900
   const lisbon = { x: 2400, y: 700 }
 
-  it('runs from the whole world to the closest view in even steps', () => {
+  it('has only four zooms: the world, the sailing chart and two closer looks', () => {
     const stages = zoomStages(aspect)
+    expect(stages).toHaveLength(4)
     expect(stages[0]).toBe(1)
+    expect(stages[1]).toBeCloseTo(zoomOf(openingView(aspect, lisbon)))
     expect(stages.at(-1)).toBeCloseTo(maxZoom(aspect))
-    for (let i = 1; i < stages.length - 1; i++) {
-      expect(stages[i]! / stages[i - 1]!).toBeCloseTo(ZOOM_STAGE)
-    }
-    expect(stages.at(-1)! / stages.at(-2)!).toBeGreaterThan(1.05)
+    expect(stages[3]! / stages[2]!).toBeCloseTo(2)
   })
 
   it('moves one stage at a time and stops at both ends', () => {
@@ -249,12 +248,13 @@ describe('zoom by stages', () => {
     expect(zoomOf(zoomStep(between, -1, lisbon))).toBeCloseTo(stages[2]!)
   })
 
-  it('keeps enough drawn margin on a wide screen to show one stage farther out', () => {
-    const view = zoomAt(fullView(aspect), stages(4), lisbon)
-    const camera = bufferedCamera(view, 1440)
-    const out = zoomStep(view, -1, { x: view.x + view.width / 2, y: view.y + view.height / 2 })
-    expect(canReuseSheet(camera, out)).toBe(true)
+  it('snaps a finished pinch to the nearest stage', () => {
+    const stages = zoomStages(aspect)
+    const near2 = zoomAt(fullView(aspect), stages[2]! * 1.2, lisbon)
+    expect(zoomOf(snapToStage(near2, lisbon))).toBeCloseTo(stages[2]!)
+    const near3 = zoomAt(fullView(aspect), stages[3]! / 1.3, lisbon)
+    expect(zoomOf(snapToStage(near3, lisbon))).toBeCloseTo(stages[3]!)
+    const exact = zoomAt(fullView(aspect), stages[1]!, lisbon)
+    expect(snapToStage(exact, lisbon)).toBe(exact)
   })
-
-  const stages = (n: number) => zoomStages(aspect)[n]!
 })
