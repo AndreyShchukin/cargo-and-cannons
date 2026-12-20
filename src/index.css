@@ -1655,6 +1655,21 @@
   animation-delay: -0.55s;
 }
 
+/* An arm swings forward as the opposite leg does. */
+.quay-arm {
+  animation-delay: -0.55s;
+  animation-name: quay-swing;
+}
+
+@keyframes quay-swing {
+  from {
+    transform: rotate(-16deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+
 @keyframes quay-step {
   from {
     transform: rotate(-22deg);
@@ -1688,6 +1703,7 @@
 @media (prefers-reduced-motion: reduce) {
   .quay-walker,
   .quay-leg,
+  .quay-arm,
   .quay-sway,
   .quay-wheel {
     animation: none;
