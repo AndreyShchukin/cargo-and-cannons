@@ -94,6 +94,31 @@ export const zoomAt = (view: MapView, factor: number, focus: MapPoint): MapView 
   return clampToMap({ x: focus.x - fx * width, y: focus.y - fy * height, width, height })
 }
 
+/** Each zoom stage is this much closer than the one before it. */
+export const ZOOM_STAGE = 1.4
+
+/** The fixed zoom stages for a screen of `aspect`, from the whole world to the closest. */
+export const zoomStages = (aspect: number): number[] => {
+  const closest = maxZoom(aspect)
+  const stages = [1]
+  while (stages.at(-1)! * ZOOM_STAGE < closest / 1.05) stages.push(stages.at(-1)! * ZOOM_STAGE)
+  return [...stages, closest]
+}
+
+/**
+ * One stage closer (+1) or farther (-1) than `view`, keeping `focus` under the
+ * same screen spot; the view itself when it is already at the end.
+ */
+export const zoomStep = (view: MapView, direction: 1 | -1, focus: MapPoint): MapView => {
+  const zoom = zoomOf(view)
+  const stages = zoomStages(aspectOf(view))
+  const next =
+    direction > 0
+      ? stages.find((stage) => stage > zoom * 1.001)
+      : stages.findLast((stage) => stage < zoom / 1.001)
+  return next === undefined ? view : zoomAt(view, next / zoom, focus)
+}
+
 /** Zoom around the middle of what is on screen (for the + and − buttons). */
 export const zoomCentre = (view: MapView, factor: number): MapView =>
   zoomAt(view, factor, { x: view.x + view.width / 2, y: view.y + view.height / 2 })
@@ -126,10 +151,14 @@ export const moveCamera = (camera: MapCamera, view: MapView, boxWidth: number): 
 /** Extra chart drawn on each side, so a quick flick seldom runs past it and forces a redraw. */
 const BUFFER_SHARE = 0.4
 const BUFFER_PIXELS = 320
+/** Share of the screen each side that one stage out reveals: (ZOOM_STAGE - 1) / 2, rounded up. */
+const STAGE_MARGIN = 0.21
 
 /** At most 40% on each side and 320 CSS pixels of extra chart, including during a pinch. */
 export const bufferedCamera = (view: MapView, boxWidth: number): MapCamera => {
-  const limit = (BUFFER_PIXELS * view.width) / Math.max(1, boxWidth)
+  // Wide screens keep enough margin to show one zoom stage farther out while it animates.
+  const pixels = Math.max(BUFFER_PIXELS, boxWidth * STAGE_MARGIN)
+  const limit = (pixels * view.width) / Math.max(1, boxWidth)
   const width = Math.min(MAP_WIDTH, view.width + 2 * Math.min(view.width * BUFFER_SHARE, limit))
   const height = Math.min(MAP_HEIGHT, view.height + 2 * Math.min(view.height * BUFFER_SHARE, limit))
   return {

@@ -13,20 +13,22 @@ import {
   zoomOf,
   panBy,
   pinchBy,
-  zoomAt,
-  zoomCentre,
+  zoomStep,
   type MapView,
 } from './mapView.ts'
+import { preloadTiles } from './basemap.ts'
 import type { MapPoint } from './projection.ts'
 
 /** Pixels the pointer must travel before a press counts as a drag, not a click. */
 const DRAG_THRESHOLD = { mouse: 4, touch: 10 }
-const WHEEL_STEP = 1.0015
-/** Quiet time after the last wheel step before the chart is redrawn at its new scale. */
-const WHEEL_SETTLE_MS = 180
-/** How far a wheel turn may magnify the painted chart before it must be redrawn. */
-const WHEEL_MAX_STRETCH = 3
-const BUTTON_STEP = 1.5
+/** Wheel travel (in pixels) that moves the chart one zoom stage. */
+const WHEEL_NOTCH = 50
+/** How long the chart glides from one zoom stage to the next. */
+const STAGE_MS = 220
+/** Longest wait for the next stage's tiles before the chart is redrawn anyway. */
+const TILE_WAIT_MS = 600
+/** Wheel steps right after a stage are the same turn's tail, not a new one. */
+const STAGE_REST_MS = 140
 
 type Pixel = { x: number; y: number }
 
@@ -53,9 +55,9 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
   const justDragged = useRef(false)
   const focusRef = useRef(focus)
   const pinch = useRef<{ view: MapView; start: [Pixel, Pixel] } | undefined>(undefined)
-  /** Set while wheel steps keep coming: the chart is stretched, not redrawn, until they stop. */
-  const wheeling = useRef(false)
-  const wheelTimer = useRef(0)
+  /** Set while the chart glides to the next zoom stage, and briefly after. */
+  const stepping = useRef(false)
+  const wheelTravel = useRef(0)
   const [boxWidth, setBoxWidth] = useState(1)
 
   // A gesture only moves the shared layer. React owns the raster, labels and hit targets
@@ -66,10 +68,9 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     if (!layer) return
     const next = latest.current
     const current = painted.current
-    const moving = (presses.current.size > 0 && moved.current) || wheeling.current
+    const moving = presses.current.size > 0 && moved.current
     layer.toggleAttribute('data-moving', moving)
-    // A wheel turn is short and redrawn as soon as it rests, so it may stretch the picture further.
-    if (moving && canReuseSheet(current, next, wheeling.current ? WHEEL_MAX_STRETCH : undefined)) {
+    if (moving && canReuseSheet(current, next)) {
       layer.style.transform = sheetTransform(current, next)
       return
     }
@@ -128,6 +129,44 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     return { x: event.clientX - left, y: event.clientY - top }
   }
 
+  /**
+   * Zoom one stage in (+1) or out (-1) around a spot on screen. The drawn chart
+   * glides there as one picture, the next stage's tiles load meanwhile, and the
+   * chart is redrawn once, at the new stage, so it never flickers between scales.
+   */
+  const stepZoom = useCallback((direction: 1 | -1, at?: Pixel) => {
+    const layer = layerRef.current
+    if (!layer || stepping.current || presses.current.size > 0) return
+    const { width, height } = box.current
+    if (!width || !height) return
+    const from = latest.current
+    const spot = at ?? { x: width / 2, y: height / 2 }
+    const target = zoomStep(from, direction, {
+      x: from.x + (spot.x / width) * from.width,
+      y: from.y + (spot.y / height) * from.height,
+    })
+    if (target === from) return
+    stepping.current = true
+    latest.current = target
+    const fresh = bufferedCamera(target, width)
+    const pixelsPerUnit = (width / target.width) * Math.min(2, window.devicePixelRatio || 1)
+    const tiles = preloadTiles(fresh.sheet, pixelsPerUnit)
+    layer.toggleAttribute('data-moving', true)
+    layer.style.transition = `transform ${STAGE_MS}ms ease-out`
+    layer.style.transform = sheetTransform(painted.current, target)
+    const wait = (ms: number) => new Promise((done) => window.setTimeout(done, ms))
+    void Promise.all([wait(STAGE_MS), Promise.race([tiles, wait(TILE_WAIT_MS)])]).then(() => {
+      if (layerRef.current === layer) {
+        layer.style.transition = ''
+        layer.style.transform = sheetTransform(fresh, target)
+        layer.toggleAttribute('data-moving', false)
+        painted.current = fresh
+        flushSync(() => setCamera(fresh))
+      }
+      window.setTimeout(() => (stepping.current = false), STAGE_REST_MS)
+    })
+  }, [])
+
   // React's onWheel is passive, so the page would scroll; listen natively instead.
   useEffect(() => {
     const viewport = viewportRef.current
@@ -135,27 +174,23 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     const onWheel = (event: WheelEvent) => {
       if (event.target instanceof Element && event.target.closest('.chart-controls')) return
       event.preventDefault()
-      const { left, top, width, height } = viewport.getBoundingClientRect()
-      if (!width || !height) return
-      // A wheel turn sends many small steps. Treat them as one gesture and draw the
-      // chart afresh once, when the wheel rests, instead of at every step.
-      wheeling.current = true
-      window.clearTimeout(wheelTimer.current)
-      wheelTimer.current = window.setTimeout(() => {
-        wheeling.current = false
-        change((v) => v)
-      }, WHEEL_SETTLE_MS)
-      change((v) => zoomAt(v, WHEEL_STEP ** -event.deltaY, {
-        x: v.x + ((event.clientX - left) / width) * v.width,
-        y: v.y + ((event.clientY - top) / height) * v.height,
-      }))
+      // A turn of the wheel moves the chart by whole stages, never by the many small
+      // steps a wheel or trackpad sends; steps during a stage belong to that stage.
+      if (stepping.current) {
+        wheelTravel.current = 0
+        return
+      }
+      const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : 1
+      wheelTravel.current += event.deltaY * lines
+      if (Math.abs(wheelTravel.current) < WHEEL_NOTCH) return
+      const direction = wheelTravel.current < 0 ? 1 : -1
+      wheelTravel.current = 0
+      const { left, top } = viewport.getBoundingClientRect()
+      stepZoom(direction, { x: event.clientX - left, y: event.clientY - top })
     }
     viewport.addEventListener('wheel', onWheel, { passive: false })
-    return () => {
-      viewport.removeEventListener('wheel', onWheel)
-      window.clearTimeout(wheelTimer.current)
-    }
-  }, [viewportRef, change])
+    return () => viewport.removeEventListener('wheel', onWheel)
+  }, [viewportRef, stepZoom])
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -218,7 +253,6 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     justDragged.current = false
   }
 
-  const zoomBy = (factor: number) => change((v) => zoomCentre(v, factor))
 
   return {
     view,
@@ -229,8 +263,8 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
     isZoomed: zoomOf(view) > 1.001,
     /** Map units per screen pixel, so touch targets can keep a finger's size at any zoom. */
     unitsPerPixel: view.width / Math.max(1, boxWidth),
-    zoomIn: () => zoomBy(BUTTON_STEP),
-    zoomOut: () => zoomBy(1 / BUTTON_STEP),
+    zoomIn: () => stepZoom(1),
+    zoomOut: () => stepZoom(-1),
     recenter: () => change((current) => openingView(current.width / current.height, focus, boxWidth)),
     reset: () => change((current) => fullView(current.width / current.height)),
     handlers: {

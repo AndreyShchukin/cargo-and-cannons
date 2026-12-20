@@ -1,23 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  FULL_VIEW,
-  MAP_ASPECT,
-  fitView,
-  bufferedCamera,
-  canReuseSheet,
-  resizeCamera,
-  sheetTransform,
-  fullView,
-  type MapView,
-  maxZoom,
-  moveCamera,
-  sheetStyle,
-  openingView,
-  panBy,
-  screenFraction,
-  zoomAt,
-  zoomOf,
-} from '../src/ui/map/mapView.ts'
+import {FULL_VIEW, MAP_ASPECT, fitView, bufferedCamera, canReuseSheet, resizeCamera, sheetTransform, fullView, type MapView, maxZoom, moveCamera, sheetStyle, openingView, panBy, screenFraction, zoomAt, zoomOf, zoomStages, zoomStep, ZOOM_STAGE } from '../src/ui/map/mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH } from '../src/ui/map/projection.ts'
 
 describe('map view', () => {
@@ -231,4 +213,48 @@ describe('touch gestures on a mobile chart', () => {
     expect(expanded.view.height).toBeCloseTo(MAP_HEIGHT)
     expect(expanded.view.y).toBeCloseTo(0)
   })
+})
+
+describe('zoom by stages', () => {
+  const aspect = 1440 / 900
+  const lisbon = { x: 2400, y: 700 }
+
+  it('runs from the whole world to the closest view in even steps', () => {
+    const stages = zoomStages(aspect)
+    expect(stages[0]).toBe(1)
+    expect(stages.at(-1)).toBeCloseTo(maxZoom(aspect))
+    for (let i = 1; i < stages.length - 1; i++) {
+      expect(stages[i]! / stages[i - 1]!).toBeCloseTo(ZOOM_STAGE)
+    }
+    expect(stages.at(-1)! / stages.at(-2)!).toBeGreaterThan(1.05)
+  })
+
+  it('moves one stage at a time and stops at both ends', () => {
+    const stages = zoomStages(aspect)
+    let view = fullView(aspect)
+    for (const stage of stages.slice(1)) {
+      view = zoomStep(view, 1, lisbon)
+      expect(zoomOf(view)).toBeCloseTo(stage)
+    }
+    expect(zoomStep(view, 1, lisbon)).toBe(view)
+    view = zoomStep(view, -1, lisbon)
+    expect(zoomOf(view)).toBeCloseTo(stages.at(-2)!)
+    expect(zoomStep(fullView(aspect), -1, lisbon)).toEqual(fullView(aspect))
+  })
+
+  it('snaps a pinch that ended between stages to the next stage', () => {
+    const stages = zoomStages(aspect)
+    const between = zoomAt(fullView(aspect), (stages[2]! + stages[3]!) / 2, lisbon)
+    expect(zoomOf(zoomStep(between, 1, lisbon))).toBeCloseTo(stages[3]!)
+    expect(zoomOf(zoomStep(between, -1, lisbon))).toBeCloseTo(stages[2]!)
+  })
+
+  it('keeps enough drawn margin on a wide screen to show one stage farther out', () => {
+    const view = zoomAt(fullView(aspect), stages(4), lisbon)
+    const camera = bufferedCamera(view, 1440)
+    const out = zoomStep(view, -1, { x: view.x + view.width / 2, y: view.y + view.height / 2 })
+    expect(canReuseSheet(camera, out)).toBe(true)
+  })
+
+  const stages = (n: number) => zoomStages(aspect)[n]!
 })
