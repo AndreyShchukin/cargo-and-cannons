@@ -37,7 +37,7 @@ type LiveBattleSceneProps = {
   /** What the card says as the battle opens: why it came to this. */
   opening: string
   onFinish: (outcome: LiveOutcome) => void
-  /** Which way to show the sea before the player picks: the preview page opens in 3D. */
+  /** Which way to show the sea before the player picks; 3D unless said otherwise. */
   view?: SeaView
 }
 
@@ -246,7 +246,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
-  const [view, setView] = useState<SeaView>(() => savedView() ?? initialView ?? '2d')
+  const [view, setView] = useState<SeaView>(() => savedView() ?? initialView ?? '3d')
   /** The 3D view once its code has loaded and WebGL started; undefined draws the flat sea. */
   const sea3dRef = useRef<Battle3D | undefined>(undefined)
   const [sea3dReady, setSea3dReady] = useState(false)
