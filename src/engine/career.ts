@@ -5,7 +5,9 @@ import {
   LEVEL_SCALE,
   MAX_LEVEL,
   NEW_PORT_XP,
+  ROW_POINTS,
   SKILLS,
+  type BranchId,
   type SkillId,
 } from '../data/skills.ts'
 import type { PortId } from '../data/ports.ts'
@@ -46,9 +48,19 @@ export const hasCalledAt = (career: Career, portId: PortId): boolean =>
 export const callAt = (career: Career, portId: PortId): Career =>
   hasCalledAt(career, portId)
     ? career
-    : gainXp({ ...career, ports: [...(career.ports ?? []), portId] }, NEW_PORT_XP)
+    : gainXp(
+        { ...career, ports: [...(career.ports ?? []), portId] },
+        NEW_PORT_XP * (1 + rankOf(career, 'cartographer') * CARTOGRAPHER_PER_RANK),
+      )
+
+/** Ranks of a skill the captain holds: each point spent on it is one entry in `skills`. */
+export const rankOf = (career: Career, skill: SkillId): number =>
+  career.skills.reduce((count, each) => count + (each === skill ? 1 : 0), 0)
 
 export const hasSkill = (career: Career, skill: SkillId): boolean => career.skills.includes(skill)
+
+export const isMastered = (career: Career, skill: SkillId): boolean =>
+  rankOf(career, skill) >= SKILLS[skill].ranks
 
 export const gainXp = (career: Career, xp: number): Career =>
   xp > 0 ? { ...career, xp: career.xp + Math.round(xp) } : career
@@ -56,9 +68,20 @@ export const gainXp = (career: Career, xp: number): Career =>
 /** Experience for trading profit; a loss teaches nothing worth counting. */
 export const profitXp = (profit: number): number => Math.max(0, Math.floor(profit / DUCATS_PER_XP))
 
-/** A skill opens once every skill it grows from is learnt. */
+/** Points the captain has put into a branch. */
+export const pointsIn = (career: Career, branch: BranchId): number =>
+  career.skills.filter((skill) => SKILLS[skill].branch === branch).length
+
+/** Whether the skill's row of its branch is open: enough points already put in there. */
+export const isRowOpen = (career: Career, skill: SkillId): boolean => {
+  const { branch, place } = SKILLS[skill]
+  return pointsIn(career, branch) >= (ROW_POINTS[place.row] ?? Infinity)
+}
+
+/** A rank can be learnt while the skill is short of mastery, its row is open and what it grows from is begun. */
 export const isOpenToLearn = (career: Career, skill: SkillId): boolean =>
-  !hasSkill(career, skill) &&
+  !isMastered(career, skill) &&
+  isRowOpen(career, skill) &&
   SKILLS[skill].requires.every((needed: SkillId) => hasSkill(career, needed))
 
 export type LearnError = 'no-points' | 'already-learnt' | 'locked'
@@ -67,126 +90,244 @@ export const learnSkill = (
   career: Career,
   skill: SkillId,
 ): { ok: true; career: Career } | { ok: false; error: LearnError } => {
-  if (hasSkill(career, skill)) return { ok: false, error: 'already-learnt' }
+  if (isMastered(career, skill)) return { ok: false, error: 'already-learnt' }
   if (freePoints(career) <= 0) return { ok: false, error: 'no-points' }
   if (!BRANCHES[SKILLS[skill].branch].isOpen || !isOpenToLearn(career, skill))
     return { ok: false, error: 'locked' }
   return { ok: true, career: { ...career, skills: [...career.skills, skill] } }
 }
 
+/** Speed gained per rank of the self-taught navigator, and by the master of sails. */
+export const SELF_TAUGHT_PER_RANK = 0.01
+export const SAIL_MASTER_BONUS = 0.05
+
 /** How much faster the ship sails for what her captain knows. */
 export const speedFactor = (career: Career): number =>
-  1 + (hasSkill(career, 'selfTaught') ? 0.05 : 0) + (hasSkill(career, 'sailMaster') ? 0.05 : 0)
+  1 +
+  rankOf(career, 'selfTaught') * SELF_TAUGHT_PER_RANK +
+  rankOf(career, 'sailMaster') * SAIL_MASTER_BONUS
 
-/** Share knocked off buying, and off what a port keeps when it buys. */
-export const HAGGLER_DISCOUNT = 0.02
-export const DEALER_SPREAD_CUT = 0.02
+/** Extra speed per rank of the ocean navigator, out in the open ocean only. */
+export const OCEAN_SPEED_PER_RANK = 0.03
 
-/** Loan share of assets for a captain the bankers trust. */
-export const TRUSTED_LOAN_SHARE = 0.75
+/** Days per rank of the ocean navigator before scurvy sets in. */
+export const SCURVY_DELAY_PER_RANK = 10
 
-/** Extra workshop output for a master of the craft. */
-export const MASTER_CRAFT_BONUS = 0.2
+export const oceanSpeedFactorOf = (career: Career): number =>
+  1 + rankOf(career, 'oceanNavigator') * OCEAN_SPEED_PER_RANK
 
-/** A sailor's bounty for a good recruiter. */
-export const RECRUITER_PRICE = 3
+export const scurvyDelayOf = (career: Career): number =>
+  rankOf(career, 'oceanNavigator') * SCURVY_DELAY_PER_RANK
 
-/** How much wider a sharp lookout sees. */
-export const LOOKOUT_FACTOR = 1.5
+/** Share knocked off buying, per rank of the haggler; off what a port keeps when it buys, per rank of the dealer. */
+export const HAGGLER_DISCOUNT = 0.006
+export const DEALER_SPREAD_CUT = 0.006
 
-/** Volleys hit this much harder with the gunner. */
-export const GUNNER_BONUS = 0.15
+export const haggleOf = (career: Career): number => rankOf(career, 'haggler') * HAGGLER_DISCOUNT
+export const dealOf = (career: Career): number => rankOf(career, 'dealer') * DEALER_SPREAD_CUT
 
-/** Boarders count this much more with the boarder. */
-export const BOARDER_BONUS = 0.25
+/** How much less prices move under a big order, per rank of the wholesaler. */
+export const WHOLESALER_PER_RANK = 0.05
 
-/** Added to every chance of getting away with the slippery captain. */
-export const SLIPPERY_BONUS = 0.1
+/** How far each unit of this captain's deals moves a market's stock: less for a wholesaler. */
+export const impactFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'wholesaler') * WHOLESALER_PER_RANK
 
-/** Patching in battle mends this much more with the carpenter, and once more a battle. */
-export const CARPENTER_FACTOR = 1.5
+/** Loan share of assets for any captain, and the extra per rank of the bankers' trust. */
+export const LOAN_SHARE = 0.5
+export const CREDIT_PER_RANK = 0.08
+
+export const loanShareOf = (career: Career): number =>
+  LOAN_SHARE + rankOf(career, 'creditworthy') * CREDIT_PER_RANK
+
+/** Extra workshop output per rank of the master of the craft. */
+export const MASTER_CRAFT_BONUS = 0.04
+
+export const craftBonusOf = (career: Career): number =>
+  rankOf(career, 'masterCraft') * MASTER_CRAFT_BONUS
+
+/** A sailor's bounty off per rank of the recruiter. */
+export const RECRUITER_CUT = 0.4
+
+/** Sailors' pay off per rank of the boatswain. */
+export const BOATSWAIN_CUT = 0.04
+
+export const wageFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'boatswain') * BOATSWAIN_CUT
+
+/** How much wider a sharp lookout sees, per rank. */
+export const LOOKOUT_PER_RANK = 0.15
+
+export const lookoutFactorOf = (career: Career): number =>
+  1 + rankOf(career, 'sharpLookout') * LOOKOUT_PER_RANK
+
+/** Per rank: volleys, boarders, escape, patching, plunder, reload, grape, helm and losses in battle. */
+export const GUNNER_BONUS = 0.03
+export const BOARDER_BONUS = 0.05
+export const SLIPPERY_BONUS = 0.02
+export const CARPENTER_BONUS = 0.15
+export const PRIVATEER_BONUS = 0.06
+export const LOADER_CUT = 0.1
+export const TOPMEN_BONUS = 0.1
+export const TACTICIAN_BONUS = 0.1
+export const DISCIPLINE_CUT = 0.1
+
+/** Volleys of a flag captain against more than one ship. */
+export const FLAGSHIP_BONUS = 0.15
 
 /** Pirates' chance of spotting a dreaded captain, against the usual. */
 export const DREAD_FACTOR = 0.5
 
-/** Plunder grows by this share with the privateer. */
-export const PRIVATEER_BONUS = 0.3
-
 /** What the warrior's skills bring to a fight, for the battle engine. */
 export const prowessOf = (career: Career): Prowess => ({
-  gunnery: 1 + (hasSkill(career, 'gunner') ? GUNNER_BONUS : 0),
-  boarding: 1 + (hasSkill(career, 'boarder') ? BOARDER_BONUS : 0),
-  escape: hasSkill(career, 'slippery') ? SLIPPERY_BONUS : 0,
-  repair: hasSkill(career, 'carpenter') ? CARPENTER_FACTOR : 1,
-  extraRepairs: hasSkill(career, 'carpenter') ? 1 : 0,
-  plunder: 1 + (hasSkill(career, 'privateer') ? PRIVATEER_BONUS : 0),
+  gunnery: 1 + rankOf(career, 'gunner') * GUNNER_BONUS,
+  boarding: 1 + rankOf(career, 'boarder') * BOARDER_BONUS,
+  escape: rankOf(career, 'slippery') * SLIPPERY_BONUS,
+  repair: 1 + rankOf(career, 'carpenter') * CARPENTER_BONUS,
+  extraRepairs: isMastered(career, 'carpenter') ? 1 : 0,
+  plunder: 1 + rankOf(career, 'privateer') * PRIVATEER_BONUS,
+  reload: 1 - rankOf(career, 'loader') * LOADER_CUT,
+  grape: 1 + rankOf(career, 'topmen') * TOPMEN_BONUS,
+  helm: 1 + rankOf(career, 'tactician') * TACTICIAN_BONUS,
+  losses: 1 - rankOf(career, 'ironDiscipline') * DISCIPLINE_CUT,
+  outnumbered: 1 + rankOf(career, 'flagship') * FLAGSHIP_BONUS,
 })
 
 /** How readily pirates catch sight of the captain, against the usual. */
 export const dreadOf = (career: Career): number => (hasSkill(career, 'dreaded') ? DREAD_FACTOR : 1)
 
-/** Warehouses hold this much more for the storekeeper. */
-export const STOREKEEPER_FACTOR = 1.5
+/** Per rank: warehouses hold more, houses bring more rent. */
+export const STOREKEEPER_PER_RANK = 0.1
+export const LANDLORD_PER_RANK = 0.05
 
-/** Houses bring this much more rent for the landlord. */
-export const LANDLORD_FACTOR = 1.25
+/** What stewards keep of their sales, by ranks of the good master. */
+export const GOOD_MASTER_COMMISSIONS = [0.25, 0.22, 0.19, 0.15] as const
 
-/** A good master's stewards keep this share of their sales instead of the usual. */
-export const GOOD_MASTER_COMMISSION = 0.15
+/** A trading house's convoys and stewards do this much better. */
+export const TRADING_HOUSE_BONUS = 0.1
 
-/** Standing earned with a country grows by this much for a friend of the magistrates. */
-export const CONNECTED_FACTOR = 1.5
+export const estatePerksOf = (career: Career): EstatePerks => {
+  const master = rankOf(career, 'goodMaster')
+  const admiral = hasSkill(career, 'fleetAdmiral')
+  return {
+    storeFactor: 1 + rankOf(career, 'storekeeper') * STOREKEEPER_PER_RANK,
+    rentFactor: 1 + rankOf(career, 'landlord') * LANDLORD_PER_RANK,
+    ...(master > 0 && { commission: GOOD_MASTER_COMMISSIONS[master] ?? 0.15 }),
+    ...(hasSkill(career, 'tradingHouse') && { takings: tradingHouseOf(career) }),
+    ...(admiral && {
+      convoySpeed: convoySpeedFactorOf(career),
+      convoyUpkeep: convoyUpkeepFactorOf(career),
+    }),
+  }
+}
 
-/** Hold space grows by this much with roomy stowage. */
-export const ROOMY_HOLD_FACTOR = 1.1
+/** A trading house's share added to what its convoys and stewards bring. */
+export const tradingHouseOf = (career: Career): number =>
+  hasSkill(career, 'tradingHouse') ? 1 + TRADING_HOUSE_BONUS : 1
 
-/** Chances of finding a wreck and of a fair wind, for the pilot and the wind catcher. */
-export const PILOT_FACTOR = 2
-export const WIND_CATCHER_FACTOR = 2
-
-/** The ship's daily upkeep for a thrifty skipper. */
-export const THRIFTY_FACTOR = 0.5
-
-/** Cannons cost this share of the price with a founder friend. */
-export const FOUNDER_FACTOR = 0.75
-
-/** Pirates settle for this share of the tribute with a good talker. */
-export const PARLEY_FACTOR = 0.5
-
-/** The navies hunt this share of the usual days with friends at court. */
-export const PARDON_FACTOR = 0.5
-
-/** Pirate-hunt rewards grow by this share for a bounty hunter. */
-export const BOUNTY_BONUS = 0.5
-
-export const estatePerksOf = (career: Career): EstatePerks => ({
-  storeFactor: hasSkill(career, 'storekeeper') ? STOREKEEPER_FACTOR : 1,
-  rentFactor: hasSkill(career, 'landlord') ? LANDLORD_FACTOR : 1,
-  ...(hasSkill(career, 'goodMaster') && { commission: GOOD_MASTER_COMMISSION }),
-})
+/** Per rank of the pilot and the wind catcher, a third more often. */
+export const LUCK_PER_RANK = 1 / 3
 
 export const seaLuckOf = (career: Career): SeaLuck => ({
-  wreck: hasSkill(career, 'pilot') ? PILOT_FACTOR : 1,
-  fairWind: hasSkill(career, 'windCatcher') ? WIND_CATCHER_FACTOR : 1,
+  wreck: 1 + rankOf(career, 'pilot') * LUCK_PER_RANK,
+  fairWind: 1 + rankOf(career, 'windCatcher') * LUCK_PER_RANK,
+  scurvyDelay: scurvyDelayOf(career),
 })
 
+/** Per rank: storms strike the hull less, fewer sailors fall sick. */
+export const OLD_SALT_CUT = 0.1
+export const CLEAN_HOLD_CUT = 0.15
+
+export const stormFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'oldSalt') * OLD_SALT_CUT
+export const sicknessFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'cleanHold') * CLEAN_HOLD_CUT
+
+/** Cargo lost to storms and rot, cut per rank of the insurer. */
+export const INSURER_CUT = 0.15
+
+export const cargoLossFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'insurer') * INSURER_CUT
+
+/** Provisions eaten, cut per rank of the purser. */
+export const PURSER_CUT = 0.1
+
+export const rationFactorOf = (career: Career): number => 1 - rankOf(career, 'pursers') * PURSER_CUT
+
+/** Hold space grows per rank of roomy stowage. */
+export const ROOMY_HOLD_PER_RANK = 0.02
+
 export const holdFactorOf = (career: Career): number =>
-  hasSkill(career, 'roomyHold') ? ROOMY_HOLD_FACTOR : 1
+  1 + rankOf(career, 'roomyHold') * ROOMY_HOLD_PER_RANK
+
+/** The ship's daily upkeep, cut per rank of the thrifty skipper. */
+export const THRIFTY_CUT = 0.08
 
 export const upkeepFactorOf = (career: Career): number =>
-  hasSkill(career, 'thrifty') ? THRIFTY_FACTOR : 1
+  1 - rankOf(career, 'thrifty') * THRIFTY_CUT
+
+/** A fleet admiral's convoy ships share half the captain's speed and upkeep skills. */
+export const convoySpeedFactorOf = (career: Career): number =>
+  hasSkill(career, 'fleetAdmiral') ? 1 + (speedFactor(career) - 1) / 2 : 1
+
+export const convoyUpkeepFactorOf = (career: Career): number =>
+  hasSkill(career, 'fleetAdmiral') ? 1 - (1 - upkeepFactorOf(career)) / 2 : 1
+
+/** Yard repairs, cut per rank of the shipwright. */
+export const SHIPWRIGHT_CUT = 0.1
+
+export const repairFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'shipwright') * SHIPWRIGHT_CUT
+
+/** Cannons cost less per rank of the founder friend. */
+export const FOUNDER_CUT = 0.08
 
 export const cannonPriceFactorOf = (career: Career): number =>
-  hasSkill(career, 'founder') ? FOUNDER_FACTOR : 1
+  1 - rankOf(career, 'founder') * FOUNDER_CUT
 
-export const tributeFactorOf = (career: Career): number =>
-  hasSkill(career, 'parley') ? PARLEY_FACTOR : 1
+/** Pirates settle for less tribute per rank of the good talker. */
+export const PARLEY_CUT = 0.15
+
+export const tributeFactorOf = (career: Career): number => 1 - rankOf(career, 'parley') * PARLEY_CUT
+
+/** The navies hunt fewer days per rank of friends at court. */
+export const PARDON_CUT = 0.15
 
 export const wantedFactorOf = (career: Career): number =>
-  hasSkill(career, 'pardoned') ? PARDON_FACTOR : 1
+  1 - rankOf(career, 'pardoned') * PARDON_CUT
+
+/** Pirate-hunt rewards grow per rank of the bounty hunter. */
+export const BOUNTY_PER_RANK = 0.1
 
 export const huntBonusOf = (career: Career): number =>
-  hasSkill(career, 'bountyHunter') ? 1 + BOUNTY_BONUS : 1
+  1 + rankOf(career, 'bountyHunter') * BOUNTY_PER_RANK
+
+/** Standing earned with a country grows per rank of a friend of the magistrates. */
+export const CONNECTED_PER_RANK = 0.15
 
 export const standingFactorOf = (career: Career): number =>
-  hasSkill(career, 'wellConnected') ? CONNECTED_FACTOR : 1
+  1 + rankOf(career, 'wellConnected') * CONNECTED_PER_RANK
+
+/** Port dues, cut per rank of the customs men's friend. */
+export const CUSTOMS_CUT = 0.08
+
+export const duesFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'customsFriend') * CUSTOMS_CUT
+
+/** The sailors' table in the tavern, cheaper per rank of a feel for prices. */
+export const PRICE_SENSE_CUT = 0.2
+
+export const rumourFactorOf = (career: Career): number =>
+  1 - rankOf(career, 'priceSense') * PRICE_SENSE_CUT
+
+/** Experience for a new port, more per rank of the cartographer. */
+export const CARTOGRAPHER_PER_RANK = 0.2
+
+/** Great contracts pay this much more for the merchants' guild. */
+export const GUILD_BONUS = 0.15
+
+export const contractFactorOf = (career: Career): number =>
+  hasSkill(career, 'guild') ? 1 + GUILD_BONUS : 1
+
+/** A usurer's deposit earns a third more interest per rank. */
+export const USURER_PER_RANK = 1 / 3

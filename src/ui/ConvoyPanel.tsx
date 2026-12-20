@@ -25,6 +25,7 @@ import {
 import { milesLeft } from '../engine/voyage.ts'
 import { tradeInValue } from '../engine/shipyard.ts'
 import { cannonPriceFor, type GameState } from '../state/game.ts'
+import type { EstatePerks } from '../engine/production.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
 import { RouteWizard } from './RouteWizard.tsx'
@@ -108,18 +109,18 @@ const ORDER_GOAL = {
   sell: 'щоб продати вантаж і корабель',
 } as const satisfies Record<ConvoyOrderKind, string>
 
-const statusOf = (convoy: Convoy): string => {
+const statusOf = (convoy: Convoy, perks?: EstatePerks): string => {
   if (!convoy.captain) return `Стоїть без капітана в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
   if (convoy.order) {
     const goal = ORDER_GOAL[convoy.order.kind]
     if (!convoy.course) return `За наказом іде ${portTo(convoy.order.port)}, ${goal}`
-    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy))))
+    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy, perks))))
     return `За наказом пливе ${portTo(convoy.order.port)}, ${goal}, ще ${formatDays(days)}`
   }
   if (!convoy.route) return `Без наказу в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
   if (convoy.course) {
     const stop = convoy.route.stops[convoy.next % convoy.route.stops.length]
-    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy))))
+    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy, perks))))
     return `У морі ${stop ? portTo(stop.port) : ''}, ще ${formatDays(days)}`
   }
   return `Вантажиться в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
@@ -261,7 +262,7 @@ const ConvoyEntry = ({
           </span>
         )}
       </header>
-      <p className="text-sm text-stone-800">{statusOf(convoy)}</p>
+      <p className="text-sm text-stone-800">{statusOf(convoy, game.estate.perks)}</p>
       <p className="text-xs text-stone-600">{cargoText(convoy)}</p>
       <p className="text-xs text-stone-600 tabular-nums">
         Корпус{' '}
@@ -275,7 +276,7 @@ const ConvoyEntry = ({
         <span className={convoy.earned >= 0 ? GAIN_TEXT : LOSS_TEXT}>
           {formatSignedDucats(Math.round(convoy.earned))}
         </span>{' '}
-        · утримання {formatDucats(convoyDailyCost(convoy))}/день
+        · утримання {formatDucats(convoyDailyCost(convoy, game.estate.perks))}/день
       </p>
       {convoy.route && <RouteSummary route={convoy.route} />}
       {convoy.captain && (

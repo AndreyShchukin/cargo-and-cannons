@@ -20,6 +20,37 @@ const trader: Policy = {
   cannons: 0,
   officers: true,
   workshops: [],
+  // SKILLS=1: a trader's points, rank by rank, as each row opens
+  ...(process.env.SKILLS && {
+    skills: [
+      'haggler',
+      'dealer',
+      'selfTaught',
+      'roomyHold',
+      'marketWise',
+      'customsFriend',
+      'storekeeper',
+      'priceSense',
+      'wholesaler',
+      'thrifty',
+      'recruiter',
+      'boatswain',
+      'cleanHold',
+      'pursers',
+      'oldSalt',
+      'windCatcher',
+      'pilot',
+      'creditworthy',
+      'wellConnected',
+      'guild',
+      'oceanNavigator',
+      'sailMaster',
+      'sharpLookout',
+      'cartographer',
+      'shipwright',
+      'insurer',
+    ] as const,
+  }),
 }
 
 const minutes = (seaDays: number, calls: number) =>

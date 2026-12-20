@@ -8,6 +8,7 @@ import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
 import { rationCapacity, type Stores } from '../engine/supplies.ts'
 import { xpForLevel } from '../engine/career.ts'
+import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
@@ -71,6 +72,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   30: (old) => withThinnerMarkets(old),
   /** Version 32 stretched the road to level 60: the captain keeps his level, and notes his ports. */
   31: (old) => withLongerCareer(old),
+  /** Version 33 gave skills ranks and rows: every point learnt comes back to be spent anew. */
+  32: (old) => withSkillsReturned(old),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */
@@ -99,6 +102,24 @@ const withLongerCareer = (old: Table): Table => {
       xp: Math.round(newFrom + share * (xpForLevel(level + 1) - newFrom)),
       ports: [...ports],
     },
+  }
+}
+
+/** Skills forgotten, and what they gave the ship and the estate undone. */
+const withSkillsReturned = (old: Table): Table => {
+  const ship = tableOf(old.ship)
+  const type = ship.type
+  if (typeof type !== 'string' || !Object.hasOwn(SHIP_TYPES, type)) return old
+  const shipType = type as ShipTypeId
+  const { perks: _perks, ...estate } = tableOf(old.estate)
+  const crew = tableOf(old.crew)
+  const isCrew = Number.isFinite(crew.sailors)
+  return {
+    ...old,
+    career: { ...tableOf(old.career), skills: [] },
+    estate,
+    player: { ...tableOf(old.player), holdCapacity: SHIP_TYPES[shipType].hold },
+    ...(isCrew && { shipSpeed: shipSpeedWith(crew as unknown as Crew, shipType) }),
   }
 }
 

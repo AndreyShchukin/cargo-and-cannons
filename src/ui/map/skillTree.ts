@@ -1,11 +1,24 @@
 import { nextTitle, titleOf } from '../../engine/titles.ts'
 import { useEffect, useState } from 'react'
-import { BRANCH_IDS, MAX_LEVEL, SKILL_IDS, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
+import {
+  BRANCH_IDS,
+  BRANCHES,
+  MAX_LEVEL,
+  ROW_POINTS,
+  SKILL_IDS,
+  SKILLS,
+  type BranchId,
+  type SkillId,
+} from '../../data/skills.ts'
 import {
   freePoints,
   hasSkill,
+  isMastered,
   isOpenToLearn,
+  isRowOpen,
   levelOf,
+  pointsIn,
+  rankOf,
   xpForLevel,
   type Career,
 } from '../../engine/career.ts'
@@ -16,13 +29,14 @@ import {
  */
 
 /**
- * learnt: already known. open: can be learnt now. ready: its line is reached
- * but no point is free. locked: an earlier skill is still missing.
+ * learnt: every rank known. open: a rank can be learnt now. ready: its line is
+ * reached but no point is free. locked: its row is shut or an earlier skill is
+ * still missing.
  */
 export type SkillState = 'learnt' | 'open' | 'ready' | 'locked'
 
 export const skillStateOf = (career: Career, skill: SkillId): SkillState => {
-  if (hasSkill(career, skill)) return 'learnt'
+  if (isMastered(career, skill)) return 'learnt'
   if (!isOpenToLearn(career, skill)) return 'locked'
   return freePoints(career) > 0 ? 'open' : 'ready'
 }
@@ -31,8 +45,43 @@ export const BRANCH_SKILLS = Object.fromEntries(
   BRANCH_IDS.map((branch) => [branch, SKILL_IDS.filter((skill) => SKILLS[skill].branch === branch)]),
 ) as Record<BranchId, SkillId[]>
 
-export const learntIn = (career: Career, branch: BranchId): number =>
-  BRANCH_SKILLS[branch].filter((skill) => hasSkill(career, skill)).length
+/** Points put into a branch: every rank of every skill in it. */
+export const learntIn = (career: Career, branch: BranchId): number => pointsIn(career, branch)
+
+/** Every rank a branch holds. */
+export const branchRanks = (branch: BranchId): number =>
+  BRANCH_SKILLS[branch].reduce((sum, skill) => sum + SKILLS[skill].ranks, 0)
+
+/** A skill's ranks: learnt so far and in all. */
+export const ranksOf = (career: Career, skill: SkillId) => ({
+  now: rankOf(career, skill),
+  of: SKILLS[skill].ranks,
+})
+
+/** Why a shut skill is shut: points still missing in its branch, then skills to learn first. */
+export const lockReasonOf = (career: Career, skill: SkillId): string | undefined => {
+  if (isOpenToLearn(career, skill) || isMastered(career, skill)) return undefined
+  const { branch, place, requires } = SKILLS[skill]
+  if (!isRowOpen(career, skill)) {
+    const missing = (ROW_POINTS[place.row] ?? 0) - pointsIn(career, branch)
+    return `Ще ${pointsWord(missing)} у гілці «${BRANCHES[branch].name}»`
+  }
+  const needed = requires.filter((id: SkillId) => !hasSkill(career, id))
+  return needed.length > 0 ? `Спершу ${needed.map((id) => SKILLS[id].name).join(' і ')}` : undefined
+}
+
+/** «1 очко», «3 очки», «5 очок». */
+export const pointsWord = (points: number): string => {
+  const last = points % 10
+  const tens = points % 100
+  const word =
+    last === 1 && tens !== 11
+      ? 'очко'
+      : last >= 2 && last <= 4 && (tens < 10 || tens >= 20)
+        ? 'очки'
+        : 'очок'
+  return `${points} ${word}`
+}
 
 /** Skills that can be learnt right now, branch by branch. */
 export const openSkills = (career: Career): SkillId[] =>
@@ -67,18 +116,19 @@ export const medalCentre = (skill: SkillId, geometry: TreeGeometry) => {
 
 /**
  * The line from a skill to one that grows from it: straight down within a
- * column; across from the medal's side and then down when it changes column.
+ * column; down, across just above the row it leads to, and down again when it
+ * changes column, so it never crosses a medal of its own row.
  */
 export const edgePath = (from: SkillId, to: SkillId, geometry: TreeGeometry): string => {
   const p = medalCentre(from, geometry)
   const q = medalCentre(to, geometry)
   const r = geometry.medal / 2
   if (p.x === q.x) return `M${p.x} ${p.y + r + 2} V${q.y - r - 2}`
-  const side = q.x < p.x ? -1 : 1
-  return `M${p.x + side * r} ${p.y} H${q.x} V${q.y - r - 2}`
+  const elbow = q.y - r - 5
+  return `M${p.x} ${p.y + r + 2} V${elbow} H${q.x} V${q.y - r - 2}`
 }
 
-/** walked: both ends learnt. next: leads to a skill open to learn. faint: the rest. */
+/** walked: both ends begun. next: leads to a skill open to learn. faint: the rest. */
 export type EdgeLook = 'walked' | 'next' | 'faint'
 
 export const edgeLookOf = (career: Career, from: SkillId, to: SkillId): EdgeLook =>

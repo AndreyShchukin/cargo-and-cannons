@@ -1,4 +1,5 @@
 import { convoySpeed, convoysOf, type Convoys } from '../../engine/convoys.ts'
+import type { EstatePerks } from '../../engine/production.ts'
 import { NPCS, escortsOf, type NpcId, type NpcKind, type NpcSpec } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { isOutOfSight, sailedBy, type Fleet, type NpcShip } from '../../engine/fleet.ts'
@@ -91,11 +92,12 @@ export type ConvoySighting = {
 export const convoySightings = (
   convoys: Convoys | undefined,
   dayFraction: number,
+  perks?: EstatePerks,
 ): ConvoySighting[] =>
   convoysOf(convoys).flatMap((convoy) => {
     const { course } = convoy
     if (!course) return []
-    const sailed = Math.min(course.path.distance, course.sailed + dayFraction * convoySpeed(convoy))
+    const sailed = Math.min(course.path.distance, course.sailed + dayFraction * convoySpeed(convoy, perks))
     const here = project(fixAlong(course.path, Math.max(0, sailed)).at)
     const behind = project(fixAlong(course.path, Math.max(0, sailed - 2)).at)
     const heading =

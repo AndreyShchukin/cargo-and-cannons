@@ -27,6 +27,7 @@ export const tradeRightIn = (portId: PortId, input: RightInput): TradeRight => {
 
 /** Smugglers' terms: dearer to buy, cheaper to sell. */
 export const smugglersTerms = (terms: TradeTerms): TradeTerms => ({
+  ...terms,
   smuggling: true,
   buyDiscount: terms.buyDiscount - SMUGGLER_CUT,
   spread: terms.spread + SMUGGLER_CUT,

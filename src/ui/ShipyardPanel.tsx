@@ -1,7 +1,7 @@
 import { MAX_CONVOYS } from '../data/convoys.ts'
 import { convoysOf } from '../engine/convoys.ts'
 import { HarbourFleet, type ConvoyActions } from './ConvoyPanel.tsx'
-import { upkeepFactorOf } from '../engine/career.ts'
+import { repairFactorOf, upkeepFactorOf } from '../engine/career.ts'
 import { OFFICER_ROLES, OFFICERS } from '../data/crew.ts'
 import { PORTS, type PortId } from '../data/ports.ts'
 import {
@@ -321,9 +321,10 @@ const HullRow = ({ game, onRepair }: Pick<ShipyardPanelProps, 'game' | 'onRepair
   const { ship, player } = game
   const max = SHIP_TYPES[ship.type].hull
   const missing = max - ship.hull
-  const perPoint = repairCostPerPoint(ship.type)
+  const factor = repairFactorOf(game.career)
+  const perPoint = repairCostPerPoint(ship.type, factor)
   const affordable = Math.min(missing, Math.floor(player.gold / perPoint))
-  const cost = affordable === missing ? repairCost(ship) : Math.ceil(affordable * perPoint)
+  const cost = affordable === missing ? repairCost(ship, factor) : Math.ceil(affordable * perPoint)
   const share = ship.hull / max
   return (
     <div className="flex flex-col gap-2 text-sm">
@@ -354,7 +355,7 @@ const HullRow = ({ game, onRepair }: Pick<ShipyardPanelProps, 'game' | 'onRepair
             {affordable === missing ? 'Полагодити повністю' : 'Полагодити скільки можна'}
             <span className="inline-flex items-center gap-1 text-sm font-normal opacity-90">
               <Coin className="h-4 w-4" />
-              {formatAmount(affordable > 0 ? cost : repairCost(ship))}
+              {formatAmount(affordable > 0 ? cost : repairCost(ship, factor))}
             </span>
           </button>
           <p className={`text-xs ${affordable < missing ? LOSS_TEXT : 'text-stone-500'}`}>

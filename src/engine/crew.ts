@@ -179,8 +179,8 @@ export const dismissOfficer = (player: Player, crew: Crew, role: OfficerRole): C
 }
 
 /** Ducats the whole crew is paid each day. */
-export const dailyWages = (crew: Crew): number =>
-  (crew.sailors + sickCount(crew)) * SAILOR_WAGE +
+export const dailyWages = (crew: Crew, sailorFactor = 1): number =>
+  Math.round((crew.sailors * sailorFactor + sickCount(crew)) * SAILOR_WAGE) +
   OFFICER_ROLES.reduce((sum, role) => sum + (crew[role] ? OFFICERS[role].wage : 0), 0)
 
 export type PayDay = { player: Player; crew: Crew; deserted: number }
@@ -189,8 +189,14 @@ export type PayDay = { player: Player; crew: Crew; deserted: number }
  * Wages are paid from the purse each day. When it cannot cover them, the
  * crew goes unpaid; in port a share of the sailors and every officer walk off.
  */
-export const payWages = (player: Player, crew: Crew, isInPort: boolean): PayDay => {
-  const due = dailyWages(crew)
+export const payWages = (
+  player: Player,
+  crew: Crew,
+  isInPort: boolean,
+  /** The share of the sailors' pay a good boatswain still has to find. */
+  sailorFactor = 1,
+): PayDay => {
+  const due = dailyWages(crew, sailorFactor)
   if (player.gold >= due)
     return { player: { ...player, gold: player.gold - due }, crew, deserted: 0 }
   const broke = { ...player, gold: 0 }

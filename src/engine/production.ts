@@ -61,6 +61,12 @@ export type EstatePerks = {
   rentFactor: number
   /** Stewards' share of their sales, when not the usual. */
   commission?: number
+  /** What convoys and stewards take for their sales, against the usual. */
+  takings?: number
+  /** Convoy ships' speed against the usual. */
+  convoySpeed?: number
+  /** Convoy ships' upkeep against the usual. */
+  convoyUpkeep?: number
 }
 
 export type UpgradeWorkshopError =

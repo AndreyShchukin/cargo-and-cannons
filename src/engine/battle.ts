@@ -570,9 +570,24 @@ export type Prowess = {
   extraRepairs: number
   /** Multiplies the gold and goods taken as spoils. */
   plunder: number
+  /** Multiplies the seconds a broadside takes to reload. */
+  reload: number
+  /** Multiplies what our grapeshot does to their crew. */
+  grape: number
+  /** Multiplies how fast the helm brings her round. */
+  helm: number
+  /** Multiplies the men we lose to their shot. */
+  losses: number
+  /** Multiplies our volleys while we fight more than one ship. */
+  outnumbered: number
 }
 
 export const NO_PROWESS: Prowess = {
+  reload: 1,
+  grape: 1,
+  helm: 1,
+  losses: 1,
+  outnumbered: 1,
   gunnery: 1,
   boarding: 1,
   escape: 0,
