@@ -203,6 +203,69 @@ export const SCENE_SPOTS = {
     shipyard: { x: 864, y: 174, w: 248, h: 296 },
     harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
   },
+  /** Drawn on Alexandria's quay, whitewashed, under the minaret of al-Shadhili and the Yemeni hills. */
+  mocha: {
+    tavern: { x: 57.7, y: 210, w: 108.2, h: 190 },
+    market: { x: 238.1, y: 190, w: 207.5, h: 210 },
+    bank: { x: 445.6, y: 242, w: 124, h: 158 },
+    workshops: { x: 569.6, y: 200, w: 142.1, h: 200 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Alexandria's quay, the Portuguese fortress on the red hills of the island. */
+  hormuz: {
+    tavern: { x: 57.7, y: 210, w: 108.2, h: 190 },
+    market: { x: 238.1, y: 190, w: 207.5, h: 210 },
+    bank: { x: 445.6, y: 242, w: 124, h: 158 },
+    workshops: { x: 569.6, y: 200, w: 142.1, h: 200 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Alexandria's quay in sandstone, the castle, a mosque and a temple spire behind. */
+  surat: {
+    tavern: { x: 57.7, y: 210, w: 108.2, h: 190 },
+    market: { x: 238.1, y: 190, w: 207.5, h: 210 },
+    bank: { x: 445.6, y: 242, w: 124, h: 158 },
+    workshops: { x: 569.6, y: 200, w: 142.1, h: 200 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Lisbon's quay, Bom Jesus and the Sé among the palms. */
+  goa: {
+    tavern: { x: 57.3, y: 168, w: 107.7, h: 232 },
+    market: { x: 239, y: 180, w: 208.6, h: 220 },
+    bank: { x: 447.7, y: 144, w: 125.6, h: 256 },
+    workshops: { x: 573.3, y: 186, w: 141.3, h: 214 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Lisbon's quay, baobabs and the fort of São Sebastião. */
+  mozambique: {
+    tavern: { x: 57.3, y: 168, w: 107.7, h: 232 },
+    market: { x: 239, y: 180, w: 208.6, h: 220 },
+    bank: { x: 447.7, y: 144, w: 125.6, h: 256 },
+    workshops: { x: 573.3, y: 186, w: 141.3, h: 214 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Madeira's quay, palm groves and the Chinese nets of the lagoon. */
+  cochin: {
+    tavern: { x: 57.7, y: 182, w: 108.2, h: 218 },
+    market: { x: 238.1, y: 208, w: 207.5, h: 192 },
+    bank: { x: 445.6, y: 166, w: 124, h: 234 },
+    workshops: { x: 569.6, y: 208, w: 142.1, h: 192 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
+  /** Drawn on Madeira's quay, the fort and Adam's Peak inland. */
+  colombo: {
+    tavern: { x: 57.7, y: 182, w: 108.2, h: 218 },
+    market: { x: 238.1, y: 208, w: 207.5, h: 192 },
+    bank: { x: 445.6, y: 166, w: 124, h: 234 },
+    workshops: { x: 569.6, y: 208, w: 142.1, h: 192 },
+    shipyard: { x: 864, y: 174, w: 248, h: 296 },
+    harbour: { x: 120, y: 412, w: 330, h: 128, tag: { x: 0.42, y: 98 } },
+  },
 } as const satisfies Record<PaintedPortId, Record<PlaceId, SceneSpot>>
 
 const SHIP_GROUP = '<g class="pa-b pa-b-harbour">'
