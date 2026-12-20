@@ -1,4 +1,3 @@
-import { preloadQuay } from './quayArt.ts'
 import { useEffect, useState } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { artPortOf } from './sceneStandIns.ts'
@@ -59,12 +58,15 @@ const whenIdle = (work: () => void): (() => void) => {
 }
 
 /**
- * Start fetching the harbour on approach. The tavern can wait until the player docks.
+ * Starts fetching a port's harbour and tavern while the player is still on the map,
+ * so they are there by the time the ship docks.
  */
 export const usePrefetchScenes = (portId: PortId | undefined): void => {
   useEffect(() => {
     if (!portId) return
-    return whenIdle(() => preloadQuay(portId))
+    return whenIdle(() => {
+      void loadSceneArt('port', portId).then(() => loadSceneArt('tavern', portId))
+    })
   }, [portId])
 }
 
