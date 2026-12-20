@@ -21,7 +21,7 @@ import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath } from './navigation.ts'
 import { randomInt, type Rng } from './rng.ts'
 import { isAtSea, isOnGrid, seaGrid, worldSeaGrid } from './seaGrid.ts'
-import { distanceBetween } from './travel.ts'
+import { distanceBetween, onChart } from './travel.ts'
 import {
   courseFix,
   fixAlong,
@@ -92,7 +92,7 @@ const spotOnStation = (station: Station, rng: Rng): GeoPoint | undefined => {
     const lon =
       station.centre.lon +
       (miles * Math.sin(angle)) / (60 * Math.cos((station.centre.lat * Math.PI) / 180))
-    const spot = { lat, lon }
+    const spot = onChart({ lat, lon })
     if (isAtSea(isOnGrid(grid, spot) ? grid : worldSeaGrid(), spot)) return spot
   }
   return undefined

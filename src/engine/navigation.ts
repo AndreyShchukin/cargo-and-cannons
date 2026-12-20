@@ -10,7 +10,7 @@ import {
   worldSeaGrid,
   type SeaGrid,
 } from './seaGrid.ts'
-import { distanceBetween } from './travel.ts'
+import { distanceBetween, wrapLongitude } from './travel.ts'
 
 /** A way across open water: the polyline a ship sails and its length in nautical miles. */
 export type SeaPath = {
@@ -150,7 +150,9 @@ const isClearLine = (
   ends: readonly [number, number],
 ): boolean => {
   const from = cellCentre(grid, a)
-  const to = cellCentre(grid, b)
+  const far = cellCentre(grid, b)
+  // Across the Pacific edge the line runs on past 180°; cellAt brings it back onto the chart.
+  const to = { lat: far.lat, lon: from.lon + wrapLongitude(far.lon - from.lon) }
   const span = Math.hypot(to.lat - from.lat, to.lon - from.lon)
   const steps = Math.max(1, Math.ceil(span / (grid.cellDegrees / 3)))
   const fromY = mercatorY(from.lat)
@@ -185,6 +187,20 @@ const straighten = (grid: SeaGrid, cells: readonly number[]): number[] => {
     anchor = reach
   }
   return turns
+}
+
+/**
+ * The turns of a path with their longitudes made continuous: a voyage across
+ * the Pacific edge runs on past 180° (or below -180°) instead of jumping
+ * across the chart, so the ship sails and the line is drawn straight through.
+ */
+const continuous = (points: readonly GeoPoint[]): GeoPoint[] => {
+  let shift = 0
+  return points.map((point, i) => {
+    const previous = points[i - 1]
+    if (previous) shift += Math.round((previous.lon - point.lon) / 360) * 360
+    return shift === 0 ? point : { lat: point.lat, lon: point.lon + shift }
+  })
 }
 
 const pathLength = (points: readonly GeoPoint[]): number =>
@@ -361,6 +377,6 @@ const searchWorldPath = (from: GeoPoint, to: GeoPoint): SeaPath | undefined => {
     first <= last
       ? straighten(world, cells.slice(first, last + 1)).map((c) => cellCentre(world, c))
       : []
-  const points = [...head, ...middle, ...tail]
+  const points = continuous([...head, ...middle, ...tail])
   return { points, distance: pathLength(points) }
 }

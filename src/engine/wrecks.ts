@@ -19,7 +19,7 @@ import type { Haul, Spoils } from './battle.ts'
 import { findSeaPath } from './navigation.ts'
 import { randomInt, type Rng } from './rng.ts'
 import { isAtSea, seaGrid } from './seaGrid.ts'
-import { distanceBetween } from './travel.ts'
+import { distanceBetween, onChart, wrapLongitude } from './travel.ts'
 
 /** What is left of a lost ship, drifting where it went down, until it sinks or someone takes it. */
 export type Wreck = {
@@ -92,7 +92,7 @@ const pointAway = (from: GeoPoint, bearing: number, miles: number): GeoPoint => 
   const radians = (bearing * Math.PI) / 180
   const lat = from.lat + (miles * Math.cos(radians)) / 60
   const lon = from.lon + (miles * Math.sin(radians)) / (60 * Math.cos((from.lat * Math.PI) / 180))
-  return { lat, lon }
+  return onChart({ lat, lon })
 }
 
 /** Tries to find open water within sight of the ship that she can reach without going round a cape. */
@@ -139,7 +139,8 @@ export const afloatWrecks = (wrecks: Wrecks, day: number): Wrecks =>
 /** Distance in nautical miles from a point to the straight leg between two others. */
 const milesToLeg = (point: GeoPoint, a: GeoPoint, b: GeoPoint): number => {
   const cos = Math.cos((point.lat * Math.PI) / 180)
-  const flat = ({ lat, lon }: GeoPoint) => ({ x: lon * 60 * cos, y: lat * 60 })
+  // Measured from the wreck, the short way round, so a leg across the Pacific edge still counts.
+  const flat = ({ lat, lon }: GeoPoint) => ({ x: wrapLongitude(lon - point.lon) * 60 * cos, y: lat * 60 })
   const p = flat(point)
   const s = flat(a)
   const e = flat(b)

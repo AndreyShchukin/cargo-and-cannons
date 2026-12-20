@@ -40,8 +40,8 @@ export const regionHops = (from: RegionId, to: RegionId): number => HOPS[from][t
  * trip to the Atlantic, the New World or the Indies pays within ±20% a day of
  * the best European one.
  */
-export const FAR_STOCK = [1, 0.7, 0.55, 0.4, 0.35] as const
-export const FAR_PRICE = [1, 1.5, 1.9, 3.5, 4.2] as const
+export const FAR_STOCK = [1, 0.7, 0.55, 0.4, 0.38] as const
+export const FAR_PRICE = [1, 1.5, 1.9, 3.5, 5.5] as const
 
 export const farStock = (hops: number): number => FAR_STOCK[Math.min(hops, FAR_STOCK.length - 1)] ?? 1
 export const farPrice = (hops: number): number => FAR_PRICE[Math.min(hops, FAR_PRICE.length - 1)] ?? 1

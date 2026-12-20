@@ -264,6 +264,29 @@ const DRAWINGS = {
       <path d="M36 39 V45" fill="none" stroke="#4a2a14" strokeWidth="1.6" />
     </>
   ),
+  // Two skeins of raw silk on a folded bolt.
+  silk: (
+    <>
+      <path d="M6 34 L24 27 L42 34 L24 41 Z" fill="#c9a06a" />
+      <path d="M6 34 V38 L24 45 V41 Z" fill="#b08654" />
+      <path d="M42 34 V38 L24 45 V41 Z" fill="#9e7646" />
+      <path d="M10 22 Q16 10 22 22 Q16 30 10 22 Z" fill="#e8d4a8" />
+      <path d="M26 20 Q32 8 38 20 Q32 28 26 20 Z" fill="#d8b878" />
+      <path d="M12 22 Q16 14 20 22 M28 20 Q32 12 36 20" fill="none" strokeWidth="0.7" opacity="0.6" />
+      <path d="M14 31 Q24 35 34 31" fill="none" stroke="#f0dca8" strokeWidth="0.9" />
+    </>
+  ),
+  // A blue-and-white Ming jar.
+  porcelain: (
+    <>
+      <path d="M18 8 H30 V12 Q38 16 38 28 Q38 40 30 44 H18 Q10 40 10 28 Q10 16 18 12 Z" fill={PARCHMENT} />
+      <path d="M18 12 H30" fill="none" strokeWidth="1" />
+      <path d="M13 24 Q18 20 24 24 Q30 28 35 24" fill="none" stroke="#3b4d70" strokeWidth="1.6" />
+      <path d="M14 32 Q19 36 24 32 Q29 28 34 32" fill="none" stroke="#3b4d70" strokeWidth="1.6" />
+      <circle cx="24" cy="28" r="2" fill="#3b4d70" stroke="none" />
+      <path d="M16 40 H32" fill="none" stroke="#3b4d70" strokeWidth="1" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

@@ -28,7 +28,7 @@ import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
 import type { OfficerRole } from '../../data/crew.ts'
 import { PortTooltip } from './PortTooltip.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
-import { project, unproject, type MapPoint } from './projection.ts'
+import { chartShift, project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
 import { townClassesOf } from '../../engine/towns.ts'
 import { Hud } from './Hud.tsx'
@@ -116,8 +116,11 @@ export const MapScreen = ({
     const sailed = course.sailed + sea.dayFraction * milesToday(game)
     trackSoFar = stretchOf(course.path, course.sailed, Math.min(sailed, course.path.distance))
     const progress = Math.min(1, sailed / course.path.distance)
-    ship = pointAlong(drawnCourse, progress)
-    path = remainingPath(drawnCourse, progress)
+    // Past the Pacific edge the ship comes back onto the chart from the other side, her course with her.
+    const { at, heading } = pointAlong(drawnCourse, progress)
+    const shift = chartShift(at.x)
+    ship = { at: { x: at.x + shift, y: at.y }, heading }
+    path = remainingPath(drawnCourse, progress).map(({ x, y }) => ({ x: x + shift, y }))
   } else {
     ship =
       game.location.kind === 'port'

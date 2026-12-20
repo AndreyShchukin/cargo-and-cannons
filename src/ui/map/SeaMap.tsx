@@ -22,7 +22,7 @@ import {
 import { screenFraction, viewBoxOf, type MapView } from './mapView.ts'
 import { OVERVIEW_HREF, tilesFor } from './basemap.ts'
 import { markScaleFor, tierOf, type MapTier } from './mapTier.ts'
-import { MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
+import { chartCopies, MAP_HEIGHT, MAP_WIDTH, project, type MapPoint } from './projection.ts'
 import { WAVE_SPOTS } from './seaDecor.ts'
 import { useMapView } from './useMapView.ts'
 import { MapAmbience } from './MapAmbience.tsx'
@@ -248,18 +248,26 @@ export const SeaMap = ({
             </clipPath>
           </defs>
           <g clipPath={`url(#${LIVE_CLIP})`}>
-            {route && (
-              <g pointerEvents="none" fill="none" strokeLinejoin="round">
-                <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
-                <polyline
-                  points={route}
-                  stroke={MAP_INK.red}
-                  strokeWidth="2.3"
-                  strokeDasharray="5 4"
-                  className="map-route-flow"
-                />
-              </g>
-            )}
+            {route &&
+              path &&
+              chartCopies(path).map((shift) => (
+                <g
+                  key={shift}
+                  transform={shift ? `translate(${shift} 0)` : undefined}
+                  pointerEvents="none"
+                  fill="none"
+                  strokeLinejoin="round"
+                >
+                  <polyline points={route} stroke="#ffdf96" strokeWidth="3.9" strokeOpacity="0.84" />
+                  <polyline
+                    points={route}
+                    stroke={MAP_INK.red}
+                    strokeWidth="2.3"
+                    strokeDasharray="5 4"
+                    className="map-route-flow"
+                  />
+                </g>
+              ))}
             {mark && <DestinationMark at={mark} />}
             {lastSeen.map((seen) => (
               <LastSeenMark

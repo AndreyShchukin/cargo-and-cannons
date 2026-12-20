@@ -221,6 +221,48 @@ export const TAVERN_LOOKS = {
     treat: 'араком',
     smell: 'корицею, кокосом і дощем',
   },
+  malacca: {
+    name: 'Таверна «Протока»',
+    bar: 'Шинквас',
+    treat: 'араком',
+    smell: 'перцем, смолою і мангровим мулом',
+  },
+  bantam: {
+    name: 'Заїзд «Перцевий базар»',
+    bar: 'Стійка',
+    treat: 'пальмовим вином',
+    smell: 'перцем, бетелем і димом',
+  },
+  ambon: {
+    name: 'Таверна «Гвоздика»',
+    bar: 'Шинквас',
+    treat: 'араком',
+    smell: 'гвоздикою, мускатом і дощем',
+  },
+  macao: {
+    name: 'Таверна «Чорний корабель»',
+    bar: 'Шинквас',
+    treat: 'рисовим вином',
+    smell: 'чаєм, ладаном і смолою',
+  },
+  nagasaki: {
+    name: 'Чайний дім «Біля затоки»',
+    bar: 'Стійка',
+    treat: 'саке',
+    smell: 'саке, кедром і морем',
+  },
+  manila: {
+    name: 'Таверна «Галеон»',
+    bar: 'Шинквас',
+    treat: 'пальмовим вином',
+    smell: 'шовком, тютюном і мокрим деревом',
+  },
+  acapulco: {
+    name: 'Таверна «Ярмарок»',
+    bar: 'Шинквас',
+    treat: 'какао',
+    smell: 'какао, пилом і сріблом',
+  },
 } as const satisfies Record<PortId, TavernLook>
 
 /** What each corner of the hall is called; only the counter changes from port to port. */
