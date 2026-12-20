@@ -35,6 +35,7 @@ import { Coin, GoodIcon } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { TavernSteward, type StewardActions } from './StewardSection.tsx'
 import { TavernScene } from './TavernScene.tsx'
+import { usePhoneUpright } from './useSceneScale.ts'
 import { CORNER_IDS, cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
@@ -146,6 +147,25 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
   const [pointed, setPointed] = useState<CornerId | undefined>(undefined)
   const labels = cornerLabels(portId)
   const sailorPrice = sailorPriceFor(game)
+  const isPanorama = usePhoneUpright()
+  if (isPanorama) {
+    return (
+      <section className="flex min-h-0 flex-1 flex-col gap-2">
+        <div className="min-h-72 flex-1 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
+          <TavernScene
+            portId={portId}
+            labels={labels}
+            onPick={onPick}
+            onPoint={setPointed}
+            isPanorama
+          />
+        </div>
+        <p className="text-center text-sm text-stone-600 italic">
+          Гортай залу й торкнися місця.
+        </p>
+      </section>
+    )
+  }
   return (
     <section className="flex flex-col gap-2">
       {/* On a phone held sideways the whole hall stays in view, with its corners listed beside it. */}

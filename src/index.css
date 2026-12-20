@@ -2011,3 +2011,12 @@
     transition: none;
   }
 }
+
+/* A scene the captain pans with a finger: no scrollbar over the picture. */
+.scene-panorama {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.scene-panorama::-webkit-scrollbar {
+  display: none;
+}
