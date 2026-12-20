@@ -1,5 +1,5 @@
 import type { PortId } from '../data/ports.ts'
-import { PORT_STATE } from '../data/states.ts'
+import { PORT_STATE, type StateId } from '../data/states.ts'
 
 /** Who walks along each port's quay: the kinds of people, their beats and pace (scene units). */
 export type Kind =
@@ -64,6 +64,25 @@ const OTTOMAN_CROWD = [
   'turbanSailor',
 ] as const satisfies readonly Kind[]
 
+/** Surat under the Mughals: turbaned sailors, a robed official, a visiting European sailor, no janissaries. */
+const MUGHAL_CROWD = [
+  'merchant',
+  'turbanSailor',
+  'townswoman',
+  'barrow',
+  'porter',
+  'imam',
+  'pasha',
+  'sailor',
+  'merchant',
+  'turbanSailor',
+] as const satisfies readonly Kind[]
+
+const CROWDS: Partial<Record<StateId, readonly Kind[]>> = {
+  ottoman: OTTOMAN_CROWD,
+  mughal: MUGHAL_CROWD,
+}
+
 /** A small fixed pseudo-random sequence, so each port always has the same crowd. */
 const seeded = (seed: number) => {
   let state = seed % 2147483647 || 1
@@ -79,7 +98,7 @@ const seedOf = (portId: PortId) =>
 /** Who walks the quay of this port and where. */
 export const crowdOf = (portId: PortId): Walker[] => {
   const random = seeded(seedOf(portId))
-  const crowd = PORT_STATE[portId] === 'ottoman' ? OTTOMAN_CROWD : EUROPEAN_CROWD
+  const crowd = CROWDS[PORT_STATE[portId]] ?? EUROPEAN_CROWD
   return crowd.map((kind, index) => {
     const span = 260 + random() * (QUAY_END - QUAY_START - 260)
     const start = QUAY_START + random() * (QUAY_END - QUAY_START - span)
