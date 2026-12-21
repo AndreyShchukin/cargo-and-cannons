@@ -13,13 +13,18 @@ import {
   edgeLookOf,
   edgePath,
   firstOfInterest,
+  firstShutRow,
   freePointsText,
   learntIn,
   levelProgressOf,
   lockReasonOf,
+  nodeBox,
   openSkills,
   pointsWord,
+  rankTotalsOf,
   ranksOf,
+  requirementsOf,
+  rowGatesOf,
   skillStateOf,
   treeSize,
   useSkillFit,
@@ -39,9 +44,9 @@ type SkillTreeDialogProps = {
 }
 
 const GEOMETRY: Record<SkillLayout, TreeGeometry> = {
-  desk: { column: 94, row: 95, medal: 50, nameSize: 12, nameLine: 14 },
-  tall: { column: 116, row: 68, medal: 40, nameSize: 12, nameLine: 12 },
-  wide: { column: 150, row: 56, medal: 36, nameSize: 12, nameLine: 13 },
+  desk: { column: 86, row: 95, medal: 50, nameSize: 12, nameLine: 14, gutter: 26 },
+  tall: { column: 106, row: 70, medal: 40, nameSize: 12, nameLine: 12, gutter: 26 },
+  wide: { column: 68, row: 98, medal: 36, nameSize: 11.5, nameLine: 13, gutter: 22, across: true },
 }
 
 const SANS = 'font-sans'
@@ -60,17 +65,32 @@ export const SkillTreeDialog = ({ game, onLearn, onClose, initialSkill }: SkillT
     () => initialSkill ?? openSkills(career)[0] ?? firstOfInterest(career, 'merchant'),
   )
   const [branchShown, setBranchShown] = useState<BranchId>(SKILLS[chosen].branch)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const stage = SKILL_STAGE[fit.layout]
   const showBranch = (branch: BranchId) => {
     setBranchShown(branch)
     setChosen(firstOfInterest(career, branch))
   }
+  // Keys: Esc closes, 1–3 pick a branch, arrows walk the tree, Enter learns.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') return onClose()
+      const branch = BRANCH_IDS[Number(event.key) - 1]
+      if (branch) return showBranch(branch)
+      const step = ARROW_STEPS[event.key]
+      if (step) {
+        event.preventDefault()
+        const next = neighbourOf(chosen, step, fit.layout === 'wide')
+        if (next) setChosen(next)
+        return
+      }
+      if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+        if (skillStateOf(career, chosen) === 'open') onLearn(chosen)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const stage = SKILL_STAGE[fit.layout]
   const parts: LedgerParts = {
     game,
     progress: levelProgressOf(career),
@@ -112,6 +132,41 @@ export const SkillTreeDialog = ({ game, onLearn, onClose, initialSkill }: SkillT
       </div>
     </div>
   )
+}
+
+const ARROW_STEPS: Record<string, { column: number; row: number } | undefined> = {
+  ArrowUp: { column: 0, row: -1 },
+  ArrowDown: { column: 0, row: 1 },
+  ArrowLeft: { column: -1, row: 0 },
+  ArrowRight: { column: 1, row: 0 },
+}
+
+/**
+ * The skill one step away in the same branch, the nearest one that way; on a
+ * tree lying on its side the arrows turn with it.
+ */
+const neighbourOf = (
+  skill: SkillId,
+  step: { column: number; row: number },
+  isAcross: boolean,
+): SkillId | undefined => {
+  const { column, row } = isAcross ? { column: step.row, row: step.column } : step
+  const from = SKILLS[skill].place
+  return BRANCH_SKILLS[SKILLS[skill].branch]
+    .filter((other) => {
+      const at = SKILLS[other].place
+      return (
+        other !== skill &&
+        (column === 0 || Math.sign(at.column - from.column) === column) &&
+        (row === 0 || Math.sign(at.row - from.row) === row)
+      )
+    })
+    .sort((a, b) => {
+      const far = (id: SkillId) =>
+        Math.abs(SKILLS[id].place.row - from.row) * (row === 0 ? 3 : 1) +
+        Math.abs(SKILLS[id].place.column - from.column) * (column === 0 ? 3 : 1)
+      return far(a) - far(b)
+    })[0]
 }
 
 type LedgerParts = {
@@ -252,35 +307,39 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
 )
 
 const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchShown, onShowBranch }: LedgerParts) => (
-  <div className="flex h-full gap-4 p-2.5">
-    <div className="flex w-[330px] shrink-0 flex-col gap-1.5">
-      <div className="flex items-center gap-2.5">
+  <div className="flex h-full gap-3 p-2.5">
+    <div className="flex w-[180px] shrink-0 flex-col gap-1.5">
+      <div className="flex items-center gap-2">
         <LevelSeal level={progress.level} size={44} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base leading-5 font-bold text-stone-900">{game.captain.name}</span>
-          <span className={`${SANS} truncate text-xs leading-4 text-stone-600 tabular-nums`}>
-            Рівень {progress.level} з {MAX_LEVEL} · {progress.title} ·{' '}
-            {progress.isTop
-              ? 'найвищий'
-              : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)}`}
+          <span className="truncate text-[15px] leading-5 font-bold text-stone-900">{game.captain.name}</span>
+          <span className={`${SANS} truncate text-[11px] leading-[14px] text-stone-600 tabular-nums`}>
+            Рівень {progress.level} з {MAX_LEVEL} · {progress.title}
           </span>
         </div>
       </div>
       <XpBar share={progress.share} height={8} />
-      <PointsPlaque points={points} progress={progress} size="small" />
-      <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} />
+      <span className={`${SANS} text-[11px] leading-[14px] text-stone-600 tabular-nums`}>
+        {progress.isTop
+          ? `${formatAmount(progress.xp)} · найвищий рівень`
+          : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)} досвіду`}
+      </span>
+      <PointsPlaque points={points} progress={progress} size="small" isShort />
+      <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} isStacked />
+    </div>
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex justify-center pr-8">
+        <BranchTree
+          branch={branchShown}
+          career={game.career}
+          geometry={GEOMETRY.wide}
+          chosen={chosen}
+          onChoose={onChoose}
+        />
+      </div>
       <NoteCard>
         <SkillNote career={game.career} skill={chosen} layout="wide" onLearn={onLearn} />
       </NoteCard>
-    </div>
-    <div className="flex min-w-0 flex-1 items-center justify-center pt-1">
-      <BranchTree
-        branch={branchShown}
-        career={game.career}
-        geometry={GEOMETRY.wide}
-        chosen={chosen}
-        onChoose={onChoose}
-      />
     </div>
   </div>
 )
@@ -310,10 +369,13 @@ const PointsPlaque = ({
   points,
   progress,
   size,
+  isShort = false,
 }: {
   points: number
   progress: LevelProgress
   size: 'large' | 'small'
+  /** «2 вільні очки» without «навичок», for a narrow column. */
+  isShort?: boolean
 }) => {
   const box = size === 'large' ? 'gap-2.5 px-3.5 py-[9px]' : 'gap-2 px-3 py-1.5'
   if (points > 0)
@@ -323,7 +385,7 @@ const PointsPlaque = ({
       >
         <span className="skill-star text-xl leading-5 text-[#f2c45a]">★</span>
         <span className={`${size === 'large' ? 'text-base' : 'text-[15px]'} leading-5 font-semibold`}>
-          {freePointsText(points)}
+          {isShort ? freePointsText(points).replace(' навичок', '') : freePointsText(points)}
         </span>
       </div>
     )
@@ -341,7 +403,8 @@ const PointsPlaque = ({
 
 const BranchHeading = ({ branch, career }: { branch: BranchId; career: Career }) => {
   const count = learntIn(career, branch)
-  const nextRow = ROW_POINTS.find((points) => points > count)
+  const shut = firstShutRow(career, branch)
+  const nextRow = shut === undefined ? undefined : ROW_POINTS[shut]
   return (
     <div className="flex h-[50px] items-center gap-2.5">
       <BranchCrest branch={branch} size={40} />
@@ -355,7 +418,7 @@ const BranchHeading = ({ branch, career }: { branch: BranchId; career: Career })
         <span className={`${SANS} text-[11px] leading-[14px] text-stone-600 tabular-nums`}>
           {nextRow === undefined
             ? 'Усі ряди відкрито'
-            : `Новий ряд — ще ${pointsWord(nextRow - count)}`}
+            : `${(shut ?? 0) + 1}-й ряд — ще ${pointsWord(nextRow - count)}`}
         </span>
       </div>
     </div>
@@ -366,12 +429,15 @@ const BranchTabs = ({
   career,
   shown,
   onShow,
+  isStacked = false,
 }: {
   career: Career
   shown: BranchId
   onShow: (branch: BranchId) => void
+  /** One under another, for the narrow column of a phone lying down. */
+  isStacked?: boolean
 }) => (
-  <nav aria-label="Гілки" className="grid grid-cols-3 gap-1.5">
+  <nav aria-label="Гілки" className={`grid gap-1.5 ${isStacked ? 'grid-cols-1' : 'grid-cols-3'}`}>
     {BRANCH_IDS.map((branch) => {
       const isShown = branch === shown
       return (
@@ -380,7 +446,7 @@ const BranchTabs = ({
           type="button"
           onClick={() => onShow(branch)}
           aria-pressed={isShown}
-          className={`flex min-h-11 items-baseline justify-center gap-0.5 rounded border px-0.5 pt-3.5 text-[12.5px] leading-4 font-semibold tracking-[-0.01em] whitespace-nowrap ${
+          className={`flex min-h-11 items-center ${isStacked ? 'justify-between px-3' : 'justify-center px-0.5'} gap-0.5 rounded border text-[12.5px] leading-4 font-semibold tracking-[-0.01em] whitespace-nowrap ${
             isShown
               ? 'border-[#2a170a] bg-[#5a3a1c] text-[#fef3c6]'
               : 'border-[#7b3306]/50 bg-[#efe1bd] text-stone-800'
@@ -425,6 +491,7 @@ const BranchTree = ({ branch, career, geometry, chosen, onChoose }: BranchTreePr
         strokeLinecap="round"
         strokeLinejoin="round"
       >
+        <RowGates branch={branch} career={career} geometry={geometry} width={width} height={height} />
         {branchEdges(branch).map(([from, to]) => {
           const look = EDGE_LOOK[edgeLookOf(career, from, to)]
           return (
@@ -441,13 +508,10 @@ const BranchTree = ({ branch, career, geometry, chosen, onChoose }: BranchTreePr
         })}
       </svg>
       {BRANCH_SKILLS[branch].map((skill) => {
-        const { column, row } = SKILLS[skill].place
+        const box = nodeBox(skill, geometry)
+        const nameWidth = geometry.across ? box.width - 10 : box.width
         return (
-          <div
-            key={skill}
-            className="absolute"
-            style={{ left: column * geometry.column, top: row * geometry.row, width: geometry.column }}
-          >
+          <div key={skill} className="absolute" style={{ left: box.left, top: box.top, width: box.width }}>
             <div className="flex justify-center">
               <SkillMedal
                 skill={skill}
@@ -455,7 +519,7 @@ const BranchTree = ({ branch, career, geometry, chosen, onChoose }: BranchTreePr
                 size={geometry.medal}
                 isSelected={skill === chosen}
                 rank={ranksOf(career, skill)}
-                name={{ width: geometry.column, size: geometry.nameSize, line: geometry.nameLine }}
+                name={{ width: nameWidth, size: geometry.nameSize, line: geometry.nameLine }}
                 onPick={() => onChoose(skill)}
               />
             </div>
@@ -463,6 +527,78 @@ const BranchTree = ({ branch, career, geometry, chosen, onChoose }: BranchTreePr
         )
       })}
     </div>
+  )
+}
+
+/**
+ * The points each row opens at, beside the row (or over it when the tree
+ * lies on its side); the rows still shut are shaded, behind a dashed bar.
+ */
+const RowGates = ({
+  branch,
+  career,
+  geometry,
+  width,
+  height,
+}: {
+  branch: BranchId
+  career: Career
+  geometry: TreeGeometry
+  width: number
+  height: number
+}) => {
+  const shut = firstShutRow(career, branch)
+  const half = geometry.medal / 2
+  const markAt = (row: number) =>
+    geometry.across
+      ? { x: row * geometry.row + geometry.row / 2, y: geometry.gutter / 2 }
+      : { x: geometry.gutter / 2, y: row * geometry.row + half }
+  const gap = geometry.across ? 0 : geometry.row - (geometry.medal + geometry.nameLine * 2 + 4)
+  const barAt = shut === undefined ? undefined : shut * geometry.row - Math.max(3, gap / 2)
+  return (
+    <g>
+      {barAt !== undefined &&
+        (geometry.across ? (
+          <path
+            d={`M${barAt + Math.max(3, gap / 2)} 0 V${height}`}
+            stroke="#8a5a2e"
+            strokeWidth="1.4"
+            strokeDasharray="5 4"
+            strokeOpacity="0.7"
+          />
+        ) : (
+          <path
+            d={`M0 ${barAt} H${width}`}
+            stroke="#8a5a2e"
+            strokeWidth="1.4"
+            strokeDasharray="5 4"
+            strokeOpacity="0.7"
+          />
+        ))}
+      {rowGatesOf(career, branch).map(({ row, points, isOpen }) => {
+        const { x, y } = markAt(row)
+        return (
+          <g key={row} transform={`translate(${x} ${y})`}>
+            <circle
+              r="10"
+              fill={isOpen ? '#5a3a1c' : '#efe1bd'}
+              stroke={isOpen ? '#e9b866' : '#a8987a'}
+              strokeWidth="1.2"
+            />
+            <text
+              y="3.6"
+              textAnchor="middle"
+              fontSize="10.5"
+              fontWeight="700"
+              fontFamily="ui-sans-serif, system-ui, sans-serif"
+              fill={isOpen ? '#fef3c6' : '#78716c'}
+            >
+              {points}
+            </text>
+          </g>
+        )
+      })}
+    </g>
   )
 }
 
@@ -486,58 +622,78 @@ type SkillNoteProps = {
   onLearn: () => void
 }
 
-/** The chosen skill: what it does, what it needs, and the button to learn it. */
+/** The chosen skill: what it does, what it adds up to, what it needs, and the button to learn it. */
 const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
   const { name, effect, branch } = SKILLS[skill]
   const state = skillStateOf(career, skill)
   const isDesk = layout === 'desk'
+  const isWide = layout === 'wide'
   const rank = ranksOf(career, skill)
-  const lock = lockReasonOf(career, skill)
+  const totals = rankTotalsOf(career, skill)
+  const needs = state === 'locked' ? requirementsOf(career, skill) : []
+  // The list of what is missing says the rest; the desk has room to say it twice.
   const status =
-    state === 'locked' && lock
-      ? `Закрито · ${lock.charAt(0).toLowerCase()}${lock.slice(1)}`
-      : STATUS[state].text
-  const rankLine = rank.of > 1 ? `Ранг ${rank.now} з ${rank.of}` : 'Один ранг'
+    state === 'locked' && isDesk ? (lockReasonOf(career, skill) ?? STATUS.locked.text) : STATUS[state].text
+  const rankLine = rank.of > 1 ? `Ранг ${rank.now}/${rank.of}` : 'Один ранг'
+  const heading = (
+    <div className="flex min-w-0 items-center gap-3">
+      <SkillMedal skill={skill} state={state} rank={rank} size={isDesk ? 64 : layout === 'tall' ? 52 : 40} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {isDesk && (
+          <span className={CAPTION}>
+            {BRANCH_CAPTION[branch]} · {rankLine.toUpperCase()}
+          </span>
+        )}
+        <span className={`${isDesk ? 'text-lg leading-[22px]' : 'text-[17px] leading-[21px]'} font-bold text-stone-900`}>
+          {name}
+        </span>
+        <span className={`${SANS} text-xs leading-4 font-semibold`} style={{ color: STATUS[state].colour }}>
+          {status}
+        </span>
+      </div>
+    </div>
+  )
+  const body = (
+    <div className="flex min-w-0 flex-col gap-1">
+      <p className={`m-0 ${isDesk ? 'text-base leading-[22px]' : 'text-sm leading-[18px]'} text-stone-800`}>{effect}</p>
+      {totals && (
+        <p className={`${SANS} m-0 text-xs leading-4 font-semibold text-[#5a3a1c] tabular-nums`}>{totals}</p>
+      )}
+      {needs.length > 0 && (
+        <ul className={`${SANS} m-0 flex list-none flex-col gap-0.5 p-0 text-xs leading-4`}>
+          {needs.map((need) => (
+            <li key={need.text} className={need.isMet ? 'text-[#4f6b2a]' : 'text-[#8a3a1e]'}>
+              <span aria-hidden="true">{need.isMet ? '✓ ' : '✗ '}</span>
+              <span className="sr-only">{need.isMet ? 'є: ' : 'бракує: '}</span>
+              {need.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+  const button = state === 'open' && (
+    <button
+      type="button"
+      onClick={onLearn}
+      className={`${isDesk ? 'mt-1' : ''} min-h-11 shrink-0 rounded border border-[#2a170a] bg-[#5a3a1c] px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[#fef3c6] shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[background-color,transform] hover:bg-[#6e4823] active:scale-[0.97]`}
+    >
+      {rank.of > 1 ? `Вивчити ${rank.now + 1}-й ранг · 1 очко` : 'Вивчити · 1 очко'}
+    </button>
+  )
+  if (isWide)
+    return (
+      <div className="grid grid-cols-[190px_minmax(0,1fr)_auto] items-center gap-3">
+        {heading}
+        {body}
+        {button || <span />}
+      </div>
+    )
   return (
     <>
-      <div className="flex items-center gap-3">
-        <SkillMedal
-          skill={skill}
-          state={state}
-          rank={rank}
-          size={isDesk ? 64 : layout === 'tall' ? 52 : 40}
-        />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {isDesk && (
-            <span className={CAPTION}>
-              {BRANCH_CAPTION[branch]} · {rankLine.toUpperCase()}
-            </span>
-          )}
-          <span className={`${isDesk ? 'text-lg leading-[22px]' : 'text-[17px] leading-[21px]'} font-bold text-stone-900`}>
-            {name}
-          </span>
-          <span className={`${SANS} text-xs leading-4 font-semibold`} style={{ color: STATUS[state].colour }}>
-            {status}
-          </span>
-        </div>
-      </div>
-      <p className={`m-0 ${isDesk ? 'text-base leading-[22px]' : 'text-sm leading-[19px]'} text-stone-800`}>
-        {effect}
-      </p>
-      {state !== 'learnt' && (
-        <button
-          type="button"
-          onClick={onLearn}
-          disabled={state !== 'open'}
-          className={`${isDesk ? 'mt-1' : ''} min-h-11 rounded border border-[#2a170a] bg-[#5a3a1c] px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[#fef3c6] shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[background-color,transform] hover:enabled:bg-[#6e4823] active:enabled:scale-[0.97] disabled:cursor-default disabled:opacity-40`}
-        >
-          {state === 'open' || isDesk
-            ? rank.of > 1
-              ? `Вивчити ${rank.now + 1}-й ранг · 1 очко`
-              : 'Вивчити · 1 очко'
-            : 'Поки недоступно'}
-        </button>
-      )}
+      {heading}
+      {body}
+      {button}
     </>
   )
 }

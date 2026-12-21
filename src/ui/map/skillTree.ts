@@ -8,6 +8,7 @@ import {
   SKILL_IDS,
   SKILLS,
   type BranchId,
+  type Skill,
   type SkillId,
 } from '../../data/skills.ts'
 import {
@@ -91,41 +92,138 @@ export const openSkills = (career: Career): SkillId[] =>
 export const firstOfInterest = (career: Career, branch: BranchId): SkillId =>
   BRANCH_SKILLS[branch].find((skill) => isOpenToLearn(career, skill)) ?? BRANCH_SKILLS[branch][0]!
 
-/** Sizes of one tree: column width, row height, medal size and its caption. */
+/**
+ * Sizes of one tree. Standing (`across` unset) its rows go down the page and
+ * the row marks stand in a gutter on the left; lying (`across`) the rows go
+ * left to right, each a column, with the marks in a band above. `column` is
+ * always the step between the branch's three lanes, `row` the step between rows.
+ */
 export type TreeGeometry = {
   column: number
   row: number
   medal: number
   nameSize: number
   nameLine: number
+  /** Room for the row marks: a gutter on the left, or a band on top when lying. */
+  gutter: number
+  across?: boolean
 }
 
-export const treeSize = (geometry: TreeGeometry) => ({
-  width: geometry.column * 3,
-  height: geometry.row * 5 + geometry.medal + geometry.nameLine * 2 + 4,
-})
+/** Rows in every branch. */
+export const TREE_ROWS = ROW_POINTS.length
+
+/** Height of a medal with two lines of caption under it. */
+const nodeHeight = (geometry: TreeGeometry) => geometry.medal + geometry.nameLine * 2 + 4
+
+export const treeSize = (geometry: TreeGeometry) =>
+  geometry.across
+    ? {
+        width: geometry.row * TREE_ROWS,
+        height: geometry.gutter + geometry.column * 2 + nodeHeight(geometry),
+      }
+    : {
+        width: geometry.gutter + geometry.column * 3,
+        height: geometry.row * (TREE_ROWS - 1) + nodeHeight(geometry),
+      }
+
+/** Where a skill's box sits in its tree, and how wide its caption may run. */
+export const nodeBox = (skill: SkillId, geometry: TreeGeometry) => {
+  const { column, row } = SKILLS[skill].place
+  return geometry.across
+    ? { left: row * geometry.row, top: geometry.gutter + column * geometry.column, width: geometry.row }
+    : { left: geometry.gutter + column * geometry.column, top: row * geometry.row, width: geometry.column }
+}
 
 /** The centre of a skill's medal inside its tree. */
 export const medalCentre = (skill: SkillId, geometry: TreeGeometry) => {
-  const { column, row } = SKILLS[skill].place
-  return {
-    x: geometry.column / 2 + column * geometry.column,
-    y: row * geometry.row + geometry.medal / 2,
-  }
+  const box = nodeBox(skill, geometry)
+  return { x: box.left + box.width / 2, y: box.top + geometry.medal / 2 }
 }
 
 /**
- * The line from a skill to one that grows from it: straight down within a
- * column; down, across just above the row it leads to, and down again when it
- * changes column, so it never crosses a medal of its own row.
+ * The line from a skill to one that grows from it. Standing: straight down
+ * within a lane; down, across just above the row it leads to, and down again
+ * when it changes lane, so it never crosses a medal of its own row. Lying:
+ * the same turned on its side, turning halfway between two rows, where no
+ * caption reaches.
  */
 export const edgePath = (from: SkillId, to: SkillId, geometry: TreeGeometry): string => {
   const p = medalCentre(from, geometry)
   const q = medalCentre(to, geometry)
   const r = geometry.medal / 2
+  if (geometry.across) {
+    if (p.y === q.y) return `M${p.x + r + 2} ${p.y} H${q.x - r - 2}`
+    const elbow = q.x - geometry.row / 2
+    return `M${p.x + r + 2} ${p.y} H${elbow} V${q.y} H${q.x - r - 2}`
+  }
   if (p.x === q.x) return `M${p.x} ${p.y + r + 2} V${q.y - r - 2}`
   const elbow = q.y - r - 5
   return `M${p.x} ${p.y + r + 2} V${elbow} H${q.x} V${q.y - r - 2}`
+}
+
+/** Each row of a branch: the points it opens at, and whether it is open now. */
+export const rowGatesOf = (career: Career, branch: BranchId) =>
+  ROW_POINTS.map((points, row) => ({ row, points, isOpen: pointsIn(career, branch) >= points }))
+
+/** The first shut row of a branch, if any is still shut. */
+export const firstShutRow = (career: Career, branch: BranchId): number | undefined =>
+  rowGatesOf(career, branch).find((gate) => !gate.isOpen)?.row
+
+/** «1,8%», «0,4 дук.», «2 порти»: what so many ranks add up to. */
+export const amountText = (value: number, unit: '%' | 'дук.' | 'порт'): string => {
+  const rounded = Math.round(value * 10) / 10
+  const number = Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toFixed(1).replace('.', ',')
+  if (unit === '%') return `${number}%`
+  if (unit === 'дук.') return `${number} дук.`
+  const last = rounded % 10
+  const tens = rounded % 100
+  const word =
+    last === 1 && tens !== 11 ? 'порт' : last >= 2 && last <= 4 && (tens < 10 || tens >= 20) ? 'порти' : 'портів'
+  return `${number} ${word}`
+}
+
+/**
+ * What the ranks add up to, for a skill whose every rank adds the same:
+ * «Зараз 1,8% · після рангу 2,4% · на 5/5 3%».
+ */
+export const rankTotalsOf = (career: Career, skill: SkillId): string | undefined => {
+  const spec: Skill = SKILLS[skill]
+  const { perRank, ranks } = spec
+  if (!perRank || ranks < 2) return undefined
+  const now = rankOf(career, skill)
+  const total = (count: number) => amountText(perRank.value * count, perRank.unit)
+  if (now >= ranks) return `Разом ${total(ranks)}`
+  const most = `на ${ranks}/${ranks} ${total(ranks)}`
+  return now === 0
+    ? `Перший ранг ${total(1)} · ${most}`
+    : `Зараз ${total(now)} · після рангу ${total(now + 1)} · ${most}`
+}
+
+/** What learning the next rank asks for, each with whether the captain has it. */
+export const requirementsOf = (
+  career: Career,
+  skill: SkillId,
+): { text: string; isMet: boolean }[] => {
+  const { branch, place, requires } = SKILLS[skill]
+  const needed = ROW_POINTS[place.row] ?? 0
+  const has = pointsIn(career, branch)
+  return [
+    ...(needed > 0
+      ? [
+          {
+            text: `${pointsWord(needed)} у гілці «${BRANCHES[branch].name}» (зараз ${has})`,
+            isMet: has >= needed,
+          },
+        ]
+      : []),
+    ...requires.map((id: SkillId) => ({
+      text: `«${SKILLS[id].name}», хоч один ранг`,
+      isMet: hasSkill(career, id),
+    })),
+    ...(freePoints(career) > 0 ? [] : [{ text: 'Вільне очко навичок', isMet: false }]),
+  ]
 }
 
 /** walked: both ends begun. next: leads to a skill open to learn. faint: the rest. */
@@ -209,7 +307,7 @@ export type SkillLayout = 'desk' | 'tall' | 'wide'
 
 export const SKILL_STAGE: Record<SkillLayout, { width: number; height: number; maxScale: number }> = {
   desk: { width: 1240, height: 688, maxScale: 1.25 },
-  tall: { width: 374, height: 812, maxScale: 1.6 },
+  tall: { width: 374, height: 846, maxScale: 1.6 },
   wide: { width: 820, height: 380, maxScale: 1.25 },
 }
 
