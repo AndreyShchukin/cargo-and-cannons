@@ -2044,3 +2044,46 @@
     animation: none;
   }
 }
+
+/* Bank: the freshly sealed contract rolls up and is carried to the chest; new coins drop onto the pile. */
+.bank-sealed {
+  animation: bank-sealed 2.4s ease-in-out both;
+  transform-origin: 50% 0;
+}
+@keyframes bank-sealed {
+  0%,
+  35% {
+    transform: none;
+    opacity: 1;
+  }
+  70% {
+    transform: scaleY(0.18) translateY(-12px);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scaleY(0.12) translate(40%, -40px);
+    opacity: 0;
+  }
+}
+.bank-stack > span:last-child {
+  animation: bank-coin 0.25s ease-out;
+}
+@keyframes bank-coin {
+  from {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bank-sealed {
+    animation: bank-sealed-fade 2.4s ease both;
+  }
+  @keyframes bank-sealed-fade {
+    to {
+      opacity: 0.3;
+    }
+  }
+  .bank-stack > span:last-child {
+    animation: none;
+  }
+}
