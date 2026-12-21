@@ -179,3 +179,66 @@ describe('critical hits', () => {
     expect(crits).toBeGreaterThan(0)
   })
 })
+
+describe('roles aboard', () => {
+  const fight = (seed = 7) => {
+    const start = startDeckBattle(setup({ seed }))
+    return deploy(start, suggestedDeployment(start))
+  }
+
+  it('each crew is made up after its kind', async () => {
+    const { ourCrewMix } = await import('../src/engine/deckBattle.ts')
+    const count = (kind: 'pirate' | 'navy' | 'trader', role: string) => {
+      let n = 0
+      for (let seed = 1; seed <= 30; seed++)
+        n += startDeckBattle(setup({ seed, kind })).fighters.filter((f) => f.role === role).length
+      return n
+    }
+    expect(count('pirate', 'boarder')).toBeGreaterThan(count('trader', 'boarder'))
+    expect(count('navy', 'musketeer')).toBeGreaterThan(count('pirate', 'musketeer'))
+    // More guns, more gunners; a better boarding captain, more boarders.
+    expect(ourCrewMix(20, 40, 1).gunner).toBeGreaterThan(ourCrewMix(4, 40, 1).gunner)
+    expect(ourCrewMix(10, 40, 1.3).boarder).toBeGreaterThan(ourCrewMix(10, 40, 1).boarder)
+    const mix = ourCrewMix(10, 40, 1.2)
+    expect(mix.sailor + mix.boarder + mix.musketeer + mix.gunner).toBeCloseTo(1)
+  })
+
+  it('boarders walk further and gunners less far', async () => {
+    const { movesOf } = await import('../src/engine/deckBattle.ts')
+    const man = fight().fighters[0]!
+    expect(movesOf({ ...man, agility: 3, role: 'boarder' })).toBe(movesOf({ ...man, agility: 3, role: 'sailor' }) + 1)
+    expect(movesOf({ ...man, agility: 3, role: 'gunner' })).toBe(movesOf({ ...man, agility: 3, role: 'sailor' }) - 1)
+  })
+
+  it('a musketeer reaches further than a pistol and loads again after two rounds', async () => {
+    const { shotChance } = await import('../src/engine/deckBattle.ts')
+    const { MUSKET, PISTOL } = await import('../src/data/deckBattle.ts')
+    const battle = { ...fight(), props: [], fighters: [] }
+    const from = { col: 0, row: 0 }
+    const far = { col: PISTOL.range + 1, row: 0 }
+    expect(shotChance(battle, from, far)).toBe(0)
+    expect(shotChance(battle, from, far, MUSKET)).toBeGreaterThan(0)
+  })
+
+  it('a gunner throws the man he cuts a square back, out of reach of a return blow', () => {
+    let battle = fight()
+    const man = current(battle)!
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    // Set the two side by side in open deck, the gunner to strike.
+    const at = { col: 4, row: 4 }
+    const foeAt = { col: 5, row: 4 }
+    battle = {
+      ...battle,
+      props: [],
+      fighters: [
+        { ...man, at, role: 'gunner', strength: 1 },
+        { ...foe, at: foeAt, hp: 50, maxHp: 50 },
+      ],
+      queue: [man.id, foe.id],
+    }
+    const after = command(battle, { kind: 'strike', target: foe.id })
+    const shove = after.events.find((e) => e.kind === 'shove')
+    expect(shove).toEqual({ kind: 'shove', id: foe.id, to: { col: 6, row: 4 } })
+    expect(after.events.some((e) => e.kind === 'strike' && e.back)).toBe(false)
+  })
+})

@@ -11,7 +11,7 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three'
-import { DECK_COLS, DECK_ROWS, OUR_COLS } from '../../../data/deckBattle.ts'
+import { DECK_COLS, DECK_ROWS, OUR_COLS, type Role } from '../../../data/deckBattle.ts'
 import type { DeckBattle, PropKind, Square } from '../../../engine/deckBattle.ts'
 import { foeShip, type LiveBattle, type Vessel } from '../../../engine/liveBattle.ts'
 import type { DeckView } from '../deckView.ts'
@@ -54,7 +54,7 @@ export type CrewFrame = {
 type Side = 'us' | 'them'
 
 /** A man as the overlay marks him: where on the screen, his health, whether it is his turn. */
-export type ManMark = { sx: number; sy: number; side: Side; health: number; loaded: boolean; active: boolean }
+export type ManMark = { sx: number; sy: number; side: Side; health: number; loaded: boolean; active: boolean; role: Role }
 
 /** A square as the overlay draws it: its four corners on the screen, and its centre. */
 export type SquareMark = { at: Square; corners: { x: number; y: number }[]; centre: { x: number; y: number } }
@@ -103,7 +103,11 @@ const SMOKE: Rgb = [0.92, 0.9, 0.85]
 const FIRE: Rgb = [1, 0.75, 0.38]
 const SPARK: Rgb = [1, 0.92, 0.7]
 
+/** The axis a chest belt slants about: straight out of the chest. */
+const FORWARD = new Vector3(0, 0, 1)
 const CAPTAIN_COAT = new Color('#23283a')
+/** Gunners are the big men of a crew; the rest are of a size. */
+const ROLE_SIZE: Record<Role, number> = { sailor: 1, boarder: 1, musketeer: 1, gunner: 1.1 }
 const WOOD = new Color('#7a5230')
 const HOOP = new Color('#2e2216')
 const SACKCLOTH = new Color('#cdb98e')
@@ -113,6 +117,8 @@ const MAST_BASE = new Color('#4a3019')
 type Figure = {
   id: number
   side: Side
+  /** What he is aboard: it shows in what he carries and how big he is. */
+  role: Role
   slot: number
   phase: number
   x: number
@@ -127,6 +133,8 @@ type Figure = {
   stride: number
   /** How fast he is moving now, 0 standing to 1 running. */
   pace: number
+  /** Thrown back by a gunner's blow: he stands until then, then slides back still facing the foe. */
+  shoved?: number | undefined
   /** A cut or a shot under way: when, and at which sea point. */
   action?: { kind: 'strike' | 'shoot'; at: number; x: number; y: number } | undefined
 }
@@ -151,7 +159,7 @@ export const createDeckCrews = (): DeckCrews => {
   const material = new MeshLambertMaterial()
   const cylinders = new InstancedMesh(cylinderGeometry, material, SLOTS * 9 + 40)
   const spheres = new InstancedMesh(sphereGeometry, material, SLOTS * 3 + 30)
-  const boxes = new InstancedMesh(boxGeometry, material, SLOTS * 3 + 30)
+  const boxes = new InstancedMesh(boxGeometry, material, SLOTS * 6 + 30)
   const meshes = [cylinders, spheres, boxes]
   for (const mesh of meshes) {
     mesh.frustumCulled = false
@@ -201,6 +209,7 @@ export const createDeckCrews = (): DeckCrews => {
       captain = {
         id: 0,
         side: 'us',
+        role: 'sailor',
         slot: 7,
         phase: 0,
         x: post.x,
@@ -216,6 +225,7 @@ export const createDeckCrews = (): DeckCrews => {
     // What just happened: walks to follow, cuts and shots to show, men falling.
     if (deck.events !== seenEvents) {
       seenEvents = deck.events
+      let struckAt = time
       for (const event of deck.events) {
         if (event.kind === 'move') {
           const f = figures.get(event.id)
@@ -226,6 +236,10 @@ export const createDeckCrews = (): DeckCrews => {
           // A cut comes after the walk up to the foe; a blow struck back comes after the cut.
           const wait = (f ? pathSeconds(f) : 0) + (event.kind === 'strike' && event.back ? ACTION_SECONDS * 0.8 : 0)
           if (f && target) f.action = { kind: event.kind, at: time + wait, x: target.x, y: target.y }
+          struckAt = time + wait
+        } else if (event.kind === 'shove') {
+          const f = figures.get(event.id)
+          if (f) f.shoved = struckAt + ACTION_SECONDS * 0.5
         } else if (event.kind === 'captain') {
           const target = figures.get(event.target)
           if (target) chief.action = { kind: 'shoot', at: time, x: target.x, y: target.y }
@@ -240,9 +254,9 @@ export const createDeckCrews = (): DeckCrews => {
 
     // Men on the board: new ones come up where they stand, the rest keep their places.
     const shown = [
-      ...deck.fighters.map((f) => ({ id: f.id, side: f.side, at: f.at, health: f.hp / f.maxHp, loaded: f.loaded })),
+      ...deck.fighters.map((f) => ({ id: f.id, side: f.side, at: f.at, health: f.hp / f.maxHp, loaded: f.loaded, role: f.role })),
       ...(deck.phase === 'deploy' && view
-        ? view.placed.map((at, i) => ({ id: -1 - i, side: 'us' as const, at, health: 1, loaded: true }))
+        ? view.placed.map((at, i) => ({ id: -1 - i, side: 'us' as const, at, health: 1, loaded: true, role: 'sailor' as const }))
         : []),
     ]
     const present = new Set(shown.map((m) => m.id))
@@ -258,6 +272,7 @@ export const createDeckCrews = (): DeckCrews => {
       figures.set(man.id, {
         id: man.id,
         side: man.side,
+        role: man.role,
         slot: Math.abs(man.id),
         phase: hash(man.id * 3.1) * Math.PI * 2,
         x: at.x,
@@ -310,6 +325,7 @@ export const createDeckCrews = (): DeckCrews => {
         health: man.health,
         loaded: man.loaded,
         active: view?.active === man.id,
+        role: man.role,
       })
     }
     // The captain watches the fight from aft, and fires when told.
@@ -375,6 +391,7 @@ export const createDeckCrews = (): DeckCrews => {
 
   /** One frame of a man's walk: on along his path, or settling onto his own square. */
   const walk = (f: Figure, home: { x: number; y: number }) => {
+    if (f.shoved !== undefined && clock() < f.shoved) return
     const next = f.path[0] ?? home
     const dx = next.x - f.x
     const dy = next.y - f.y
@@ -387,8 +404,9 @@ export const createDeckCrews = (): DeckCrews => {
     } else {
       f.x += (dx / d) * step
       f.y += (dy / d) * step
-      f.facing = Math.atan2(dy, dx)
+      if (f.shoved === undefined) f.facing = Math.atan2(dy, dx)
     }
+    if (d <= step && f.path.length === 0) f.shoved = undefined
     const moving = d > 0.05 ? 1 : 0
     f.stride += moving * step * 1.2
     f.pace += (moving - f.pace) * 0.2
@@ -404,17 +422,21 @@ export const createDeckCrews = (): DeckCrews => {
   const NO_TURN = new Quaternion()
 
   /** One part into the buffers: `local` placed on the man's frame, `shape` stretched to size. */
+  const slantTurn = new Quaternion()
   const put = (
     mesh: 'cylinders' | 'spheres' | 'boxes',
     base: Matrix4,
     offset: readonly [number, number, number],
     scale: readonly [number, number, number],
     color: Color,
+    /** A slant across the chest, radians, for belts worn over one shoulder. */
+    slant = 0,
   ) => {
     const target = mesh === 'cylinders' ? cylinders : mesh === 'spheres' ? spheres : boxes
     const n = counts[mesh]
     if (n >= target.instanceMatrix.count) return
-    part.compose(at.set(...offset), NO_TURN, size.set(...scale))
+    if (slant !== 0) slantTurn.setFromAxisAngle(FORWARD, slant)
+    part.compose(at.set(...offset), slant !== 0 ? slantTurn : NO_TURN, size.set(...scale))
     part.premultiply(base)
     target.setMatrixAt(n, part)
     target.setColorAt(n, color)
@@ -442,7 +464,7 @@ export const createDeckCrews = (): DeckCrews => {
       figure.fell === undefined ? 0 : Math.max(0, Math.min(1, (time - figure.fell - LIES) / 1))
     const tilt = (down * Math.PI) / 2
     const bob = pose === 'down' ? 0 : Math.abs(Math.sin(time * 6 + figure.phase)) * 0.12 + figure.pace * 0.15
-    const k = (HEIGHT / 4.7) * Math.max(0.01, 1 - gone) * (figure.id === 0 ? 1.12 : 1)
+    const k = (HEIGHT / 4.7) * Math.max(0.01, 1 - gone) * (figure.id === 0 ? 1.12 : ROLE_SIZE[figure.role])
     euler.set(-tilt, yaw, 0)
     turn.setFromEuler(euler)
     root.compose(at.set(figure.x, deck + bob - gone * 1.5, figure.y), turn, size.set(k, k, k))
@@ -470,8 +492,17 @@ export const createDeckCrews = (): DeckCrews => {
     turn.setFromEuler(euler)
     frame.compose(at.set(0, 2.0, 0), turn, size.set(1, 1, 1))
     const chest = frame.clone().premultiply(root)
-    put('cylinders', chest, [0, 0.85, 0], [0.62, 1.7, 0.46], coat)
-    put('cylinders', chest, [0, 0.12, 0], [0.66, 0.24, 0.5], figure.id === 0 ? BRASS : dress.belt)
+    const broad = figure.role === 'gunner' ? 1.25 : 1
+    put('cylinders', chest, [0, 0.85, 0], [0.62 * broad, 1.7, 0.46 * broad], coat)
+    put('cylinders', chest, [0, 0.12, 0], [0.66 * broad, 0.24, 0.5 * broad], figure.id === 0 ? BRASS : dress.belt)
+    if (figure.role === 'boarder') {
+      // A crossbelt over the coat, with a dirk at the hip.
+      put('boxes', chest, [0, 0.95, 0.25], [0.16, 2.0, 0.06], BRASS, 0.7)
+      put('boxes', chest, [-0.45, 0.0, 0.2], [0.08, 0.7, 0.1], STEEL)
+    } else if (figure.role === 'musketeer') {
+      // A bandolier of powder charges.
+      put('boxes', chest, [0, 0.95, 0.25], [0.14, 2.0, 0.06], dress.belt, -0.7)
+    }
     put('spheres', chest, [0, 2.1, 0.05], [0.44, 0.48, 0.44], skin)
     if (figure.side === 'us') {
       // A broad-brimmed hat.
@@ -498,7 +529,17 @@ export const createDeckCrews = (): DeckCrews => {
       // The musket laid along the arms, stock at the shoulder, muzzle at the enemy.
       put('boxes', chest, [0.35, 1.45, 1.3], [0.16, 0.2, 2.6], STOCK)
       put('boxes', chest, [0.35, 1.52, 2.9], [0.1, 0.1, 1.2], STEEL)
-    } else if (pose !== 'down') {
+    } else if (pose === 'down') {
+      // Nothing in hand.
+    } else if (figure.role === 'musketeer' && pose === 'stand') {
+      // The long gun shouldered, muzzle up behind his head.
+      put('boxes', chest, [0.55, 1.6, -0.2], [0.14, 3.4, 0.16], STOCK)
+      put('boxes', chest, [0.55, 3.5, -0.2], [0.09, 0.9, 0.09], STEEL)
+    } else if (figure.role === 'gunner') {
+      // A handspike from the guns: a heavy wooden bar swung like a club.
+      put('boxes', shoulderR, [0, -1.6, 0.9], [0.22, 0.22, 1.9], STOCK)
+      put('boxes', shoulderR, [0, -1.6, 1.85], [0.28, 0.28, 0.2], HOOP)
+    } else {
       // A cutlass in the right hand: guard, then a broad blade.
       put('boxes', shoulderR, [0, -1.55, 0.12], [0.45, 0.1, 0.18], BRASS)
       put('boxes', shoulderR, [0, -1.6, 0.95], [0.08, 0.26, 1.5], STEEL)

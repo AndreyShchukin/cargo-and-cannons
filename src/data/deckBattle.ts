@@ -39,6 +39,39 @@ export const CREW_MAKE = {
 
 /** Each man's one pistol shot: how far it carries, how sure it is close up, what it does. */
 export const PISTOL = { range: 6, hit: 0.85, fallOff: 0.08, damage: 6, spread: 1 } as const
+/**
+ * What each man is aboard, and what it makes of him in a fight:
+ * - sailor: a plain hand with cutlass and one pistol shot;
+ * - boarder: picked men for going over the rail, quicker and harder hitting;
+ * - musketeer: long gun, reloads every few rounds, poor with steel;
+ * - gunner: big men from the guns, slow, whose blow throws a man back a square.
+ * hp and strength multiply a sailor's; move adds to his squares.
+ */
+export const ROLES = {
+  sailor: { hp: 1, strength: 1, move: 0 },
+  boarder: { hp: 1, strength: 1.15, move: 1 },
+  musketeer: { hp: 0.9, strength: 0.8, move: 0 },
+  gunner: { hp: 1.3, strength: 1.1, move: -1 },
+} as const
+export type Role = keyof typeof ROLES
+
+/** The musketeer's long gun: further and surer than a pistol, loaded again after `reload` rounds. */
+export const MUSKET = { range: 8, hit: 0.9, fallOff: 0.06, damage: 7, spread: 1, reload: 2 } as const
+
+/** How each kind of crew is made up, as shares of its men. */
+export const ROLE_MIX = {
+  pirate: { sailor: 0.4, boarder: 0.4, musketeer: 0.1, gunner: 0.1 },
+  navy: { sailor: 0.35, boarder: 0.15, musketeer: 0.35, gunner: 0.15 },
+  trader: { sailor: 0.75, boarder: 0.05, musketeer: 0.1, gunner: 0.1 },
+} as const satisfies Record<NpcKind, Record<Role, number>>
+
+/**
+ * Our own crew: musketeers a fixed share, `gunnersPerGun` gunners for
+ * each gun (to `gunnersMost`), boarders a base share and more
+ * for every tenth of boarding edge the captain's skill gives (to `boardersMost`).
+ */
+export const OUR_MIX = { musketeer: 0.15, gunnersPerGun: 0.5, gunnersMost: 0.25, boarder: 0.1, perEdge: 0.15, boardersMost: 0.45 } as const
+
 /** A barrel or sacks between shooter and target spoil the aim by this much. */
 export const COVER = 0.3
 /** A cutlass cut does the striker's strength, give or take this share. */

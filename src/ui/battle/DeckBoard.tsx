@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { CAPTAIN_SHOT, DECK_COLS, DECK_ROWS, OUR_COLS } from '../../data/deckBattle.ts'
+import { CAPTAIN_SHOT, DECK_COLS, DECK_ROWS, MUSKET, OUR_COLS, type Role } from '../../data/deckBattle.ts'
 import {
   canDeploy,
   canWithdraw,
@@ -215,6 +215,7 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
             maxHp: 1,
             strength: 0,
             agility: 0,
+            role: 'sailor',
             loaded: true,
             guarding: false,
             retaliated: false,
@@ -319,6 +320,7 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
         <p
           className={`${PARCHMENT_CARD} max-w-full truncate rounded-full px-3 py-1 text-center font-sans text-sm text-stone-700 [@media(max-height:520px)_and_(orientation:landscape)]:hidden`}
           role="status"
+          title={ours && man ? ROLE_NAMES[man.role].note : undefined}
         >
           {status}
         </p>
@@ -343,7 +345,7 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
                 <SabreIcon />
               </IconButton>
               <IconButton
-                label="Постріл з пістоля"
+                label={man?.role === 'musketeer' ? 'Постріл з мушкета' : 'Постріл з пістоля'}
                 chosen={weapon === 'pistol'}
                 disabled={!ours || !canShoot}
                 onClick={() => setWeapon('pistol')}
@@ -398,6 +400,9 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
       playFall(0.8, 0.15 + delay)
       delay += 0.12
       add(event.at, '✝', 'fall')
+    } else if (event.kind === 'shove') {
+      playFall(0.4, 0.2)
+      add(event.to, 'відкинуто', 'guard')
     } else if (event.kind === 'guard') {
       add(where(event.id), 'захист', 'guard')
     } else if (event.kind === 'reinforce') {
@@ -429,8 +434,25 @@ const FLOAT_TONE: Record<Floater['tone'], string> = {
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
+/** What each role is called, and what is special about him, for the turn line and tips. */
+const ROLE_NAMES: Record<Role, { name: string; note: string }> = {
+  sailor: { name: 'Матрос', note: 'шабля й один постріл з пістоля' },
+  boarder: { name: 'Абордажник', note: 'ходить на клітинку далі й б’є сильніше' },
+  musketeer: { name: 'Мушкетер', note: 'мушкет б’є далеко й перезаряджається за 2 раунди, шаблею слабкий' },
+  gunner: { name: 'Канонір', note: 'повільний і міцний, удар відкидає ворога на клітинку' },
+}
+
+const gunLine = (man: Fighter): string =>
+  man.role === 'musketeer'
+    ? man.loaded
+      ? ' · мушкет'
+      : ` · мушкет за ${man.reloadIn ?? MUSKET.reload} р.`
+    : man.loaded
+      ? ' · пістоль'
+      : ''
+
 const manLine = (man: Fighter): string =>
-  `Твій хід: ❤ ${man.hp}/${man.maxHp} · сила ${man.strength.toFixed(1)} · крок ${movesOf(man)}${man.loaded ? ' · пістоль' : ''}`
+  `Хід: ${ROLE_NAMES[man.role].name.toLowerCase()} · ❤ ${man.hp}/${man.maxHp} · сила ${man.strength.toFixed(1)} · крок ${movesOf(man)}${gunLine(man)}`
 
 const squareLabel = (at: Square, prop: Prop | undefined): string =>
   `${at.col < OUR_COLS ? 'Наша' : 'Їхня'} палуба, ${at.col + 1}:${at.row + 1}${prop ? `, ${PROP_NAMES[prop.kind]}` : ''}`
@@ -485,6 +507,14 @@ const Token = ({ fighter, cell, active, target, placing }: TokenProps) => {
         </svg>
         {fighter.loaded && !placing && (
           <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-black/50 bg-amber-300" />
+        )}
+        {fighter.role !== 'sailor' && !placing && (
+          <span
+            className="absolute -bottom-0.5 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-black/50 bg-[#f4e9cc] font-sans text-[9px] font-bold leading-none text-stone-800"
+            title={ROLE_NAMES[fighter.role].name}
+          >
+            {ROLE_NAMES[fighter.role].name.charAt(0)}
+          </span>
         )}
         {fighter.guarding && (
           <span className="absolute -bottom-1 -left-1 text-[10px]" aria-hidden="true">

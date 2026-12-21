@@ -11,6 +11,11 @@ import {
   GUARD,
   MASTS,
   MOVE_SQUARES,
+  MUSKET,
+  OUR_MIX,
+  ROLE_MIX,
+  ROLES,
+  type Role,
   OUR_COLS,
   PISTOL,
   RETALIATION,
@@ -47,8 +52,12 @@ export type Fighter = {
   maxHp: number
   strength: number
   agility: number
-  /** His one pistol shot, still in the barrel. */
+  /** What he is aboard: plain sailor, boarder, musketeer or gunner. */
+  role: Role
+  /** His shot, still in the barrel: a pistol's once, a musket's again after reloading. */
   loaded: boolean
+  /** Rounds until a musketeer's gun is loaded again. */
+  reloadIn?: number | undefined
   /** On guard until his next turn. */
   guarding: boolean
   /** Has already struck back this round. */
@@ -63,6 +72,8 @@ export type DeckEvent =
   /** The captain fires from the quarterdeck: `id` is 0, for no man on the board. */
   | { kind: 'captain'; target: number; hit: boolean; damage: number; crit?: boolean }
   | { kind: 'guard'; id: number }
+  /** A gunner's blow throws a man back a square. */
+  | { kind: 'shove'; id: number; to: Square }
   | { kind: 'fall'; id: number; side: DeckSide; at: Square }
   | { kind: 'reinforce'; side: DeckSide; ids: number[] }
   | { kind: 'surrender'; side: DeckSide }
@@ -99,6 +110,8 @@ export type DeckBattle = {
   events: DeckEvent[]
   /** What the captain's boarding skill makes of each of our men. */
   ourWeight: number
+  /** How our crew is made up: shares of sailors, boarders, musketeers and gunners. */
+  ourMix: Record<Role, number>
   /** Rounds until the captain's pistols are loaded again; 0 when he may fire. */
   captainIn: number
   nextId: number
@@ -155,7 +168,33 @@ export const current = (battle: DeckBattle): Fighter | undefined =>
   battle.phase === 'fight' ? fighter(battle, battle.queue[0] ?? -1) : undefined
 
 export const movesOf = (man: Fighter): number =>
-  Math.max(MOVE_SQUARES.least, Math.min(MOVE_SQUARES.most, Math.round(man.agility)))
+  Math.max(MOVE_SQUARES.least, Math.min(MOVE_SQUARES.most, Math.round(man.agility))) + ROLES[man.role].move
+
+/** The gun a man fires: a musketeer's musket, anyone else's pistol. */
+export const gunOf = (man: Fighter) => (man.role === 'musketeer' ? MUSKET : PISTOL)
+
+/**
+ * Our crew's make-up: gunners from the guns she carries, boarders from the
+ * captain's boarding edge, a fixed share of musketeers, sailors the rest.
+ */
+export const ourCrewMix = (cannons: number, sailors: number, boarding: number): Record<Role, number> => {
+  const gunner = sailors > 0 ? Math.min(OUR_MIX.gunnersMost, (cannons * OUR_MIX.gunnersPerGun) / sailors) : 0
+  const boarder = Math.min(OUR_MIX.boardersMost, OUR_MIX.boarder + Math.max(0, boarding - 1) * OUR_MIX.perEdge * 10)
+  const musketeer = OUR_MIX.musketeer
+  return { sailor: Math.max(0, 1 - gunner - boarder - musketeer), boarder, musketeer, gunner }
+}
+
+/** A role drawn by the crew's shares. */
+const rollRole = (mix: Record<Role, number>, rng: Rng): Role => {
+  const roles = Object.keys(ROLES) as Role[]
+  const total = roles.reduce((sum, role) => sum + mix[role], 0)
+  let pick = rng() * total
+  for (const role of roles) {
+    pick -= mix[role]
+    if (pick < 0) return role
+  }
+  return 'sailor'
+}
 
 export type DeckSetup = {
   by: DeckSide
@@ -164,6 +203,8 @@ export type DeckSetup = {
   ourMen: number
   theirMen: number
   ourWeight: number
+  /** Our crew's make-up; plain sailors with a few of each kind when left out. */
+  ourMix?: Record<Role, number>
   seed: RngState
 }
 
@@ -185,6 +226,7 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       queue: [],
       events: [],
       ourWeight: setup.ourWeight,
+      ourMix: setup.ourMix ?? ourCrewMix(0, setup.ourMen, setup.ourWeight),
       captainIn: 0,
       nextId: 1,
       rngState: 0,
@@ -250,16 +292,19 @@ const bringUp = (battle: DeckBattle, side: DeckSide, squares: readonly Square[],
   if (taken.length === 0) return battle
   let nextId = battle.nextId
   const make = side === 'us' ? { hp: battle.ourWeight, strength: battle.ourWeight } : CREW_MAKE[battle.kind]
+  const mix = side === 'us' ? battle.ourMix : ROLE_MIX[battle.kind]
   const men = taken.map((at): Fighter => {
-    const hp = Math.round((SAILOR.hp + (rng() * 2 - 1) * SAILOR_SPREAD.hp) * make.hp)
+    const role = rollRole(mix, rng)
+    const hp = Math.round((SAILOR.hp + (rng() * 2 - 1) * SAILOR_SPREAD.hp) * make.hp * ROLES[role].hp)
     return {
       id: nextId++,
       side,
       at,
       hp,
       maxHp: hp,
-      strength: (SAILOR.strength + (rng() * 2 - 1) * SAILOR_SPREAD.strength) * make.strength,
+      strength: (SAILOR.strength + (rng() * 2 - 1) * SAILOR_SPREAD.strength) * make.strength * ROLES[role].strength,
       agility: SAILOR.agility + Math.floor(rng() * 3) - 1,
+      role,
       loaded: true,
       guarding: false,
       retaliated: false,
@@ -312,11 +357,20 @@ const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
   )
   return {
     ...next,
-    fighters: next.fighters.map((f) => ({ ...f, retaliated: false })),
+    fighters: next.fighters.map((f) => reload({ ...f, retaliated: false })),
     queue: order.map((f) => f.id),
     phase: 'fight',
   }
 }
+
+/** A musketeer's gun comes loaded again once enough rounds have passed. */
+const reload = (man: Fighter): Fighter => {
+  if (man.loaded || man.role !== 'musketeer') return man
+  const left = (man.reloadIn ?? MUSKET.reload) - 1
+  return left <= 0 ? { ...man, loaded: true, reloadIn: undefined } : { ...man, reloadIn: left }
+}
+
+type Gun = { range: number; hit: number; fallOff: number; damage: number; spread: number }
 
 /** Squares this man can walk to this turn, round barrels and other men. */
 export const reachable = (battle: DeckBattle, man: Fighter): Square[] => {
@@ -398,10 +452,10 @@ export const strikeTargets = (battle: DeckBattle, man: Fighter): { target: Fight
  * close up, spoilt by barrels and sacks on the way, and none at all past a
  * mast, a crate or another man.
  */
-export const shotChance = (battle: DeckBattle, from: Square, to: Square): number => {
+export const shotChance = (battle: DeckBattle, from: Square, to: Square, gun: Gun = PISTOL): number => {
   const distance = stepsBetween(from, to)
-  if (distance > PISTOL.range) return 0
-  let chance = PISTOL.hit - Math.max(0, distance - 2) * PISTOL.fallOff
+  if (distance > gun.range) return 0
+  let chance = gun.hit - Math.max(0, distance - 2) * gun.fallOff
   for (const at of lineBetween(from, to)) {
     const prop = propAt(battle, at)
     if (prop?.kind === 'mast' || prop?.kind === 'crate' || fighterAt(battle, at)) return 0
@@ -430,7 +484,7 @@ export const shotTargets = (battle: DeckBattle, man: Fighter): { target: Fighter
   const foes = enemiesOf(battle, man)
   if (foes.some((foe) => nextTo(foe.at, man.at))) return []
   return foes
-    .map((target) => ({ target, chance: shotChance(battle, man.at, target.at) }))
+    .map((target) => ({ target, chance: shotChance(battle, man.at, target.at, gunOf(man)) }))
     .filter(({ chance }) => chance > 0)
 }
 
@@ -556,9 +610,9 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     if (!target || chance <= 0) return undefined
     const hit = rng() < chance
     const { damage, crit } = hit
-      ? critical(Math.max(1, Math.round(PISTOL.damage + (rng() * 2 - 1) * PISTOL.spread)), rng)
+      ? critical(Math.max(1, Math.round(gunOf(man).damage + (rng() * 2 - 1) * gunOf(man).spread)), rng)
       : { damage: 0, crit: false }
-    next = withMan(next, man.id, (f) => ({ ...f, loaded: false }))
+    next = withMan(next, man.id, (f) => ({ ...f, loaded: false, reloadIn: f.role === 'musketeer' ? MUSKET.reload : undefined }))
     next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage, crit }] }
     if (hit) next = wound(next, target.id, damage)
     return endTurn(next, rng)
@@ -579,8 +633,9 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
   const { damage, crit } = blow(striker.strength, target.guarding, rng)
   next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage, crit }] }
   next = wound(next, target.id, damage)
+  if (striker.role === 'gunner') next = shove(next, striker, target.id)
   const standing = fighter(next, target.id)
-  if (standing && !standing.retaliated) {
+  if (standing && !standing.retaliated && nextTo(standing.at, striker.at)) {
     const { damage: back, crit: backCrit } = blow(standing.strength * RETALIATION, false, rng)
     next = withMan(next, standing.id, (f) => ({ ...f, retaliated: true }))
     next = {
@@ -590,6 +645,19 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     next = wound(next, man.id, back)
   }
   return endTurn(next, rng)
+}
+
+/** A gunner's blow throws a man still standing one square straight back, if it is free. */
+const shove = (battle: DeckBattle, striker: Fighter, id: number): DeckBattle => {
+  const man = fighter(battle, id)
+  if (!man) return battle
+  const to = {
+    col: man.at.col + Math.sign(man.at.col - striker.at.col),
+    row: man.at.row + Math.sign(man.at.row - striker.at.row),
+  }
+  if (!free(battle, to)) return battle
+  const moved = withMan(battle, id, (f) => ({ ...f, at: to }))
+  return { ...moved, events: [...moved.events, { kind: 'shove', id, to }] }
 }
 
 /** A wound as it lands: now and then a critical one, doubled. */
