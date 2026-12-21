@@ -4,6 +4,7 @@ import { SkillIcon } from './SkillIcons.tsx'
 import type { SkillState } from './skillTree.ts'
 
 /** Colours of a medal in each state: brass when learnt, light parchment when it waits, dull when shut. */
+/** Learnt in full: brass. Open to learn: lit, with a «+». Reached, no free point: plain. Shut: dull and padlocked. */
 const LOOK: Record<
   SkillState,
   {
@@ -96,7 +97,8 @@ type SkillMedalProps = {
 
 /**
  * A skill as a brass seal: learnt ones shine and carry a tick, one open to
- * learn pulses, a shut one is dull and padlocked.
+ * learn glows and carries a «+», a shut one is dull and padlocked. Its ranks
+ * sit on a pill under the seal, clear of the corner marks.
  */
 export const SkillMedal = ({
   skill,
@@ -151,7 +153,7 @@ export const SkillMedal = ({
       {state === 'open' && (
         <circle className="skill-halo" r="29.5" fill="none" stroke="#f2b46a" strokeWidth="3" />
       )}
-      {(state === 'open' || state === 'ready') && (
+      {state === 'open' && (
         <circle
           className="skill-spin"
           r="30"
@@ -186,8 +188,14 @@ export const SkillMedal = ({
           />
         </g>
       )}
-      {rank && rank.of > 1 && (
-        <g transform="translate(-17 20)" className="skill-rank">
+      {state === 'open' && (
+        <g transform="translate(19 -19)" className="skill-plus">
+          <circle r="7.5" fill="#5a3a1c" stroke="#f2c45a" strokeWidth="1.5" />
+          <path d="M-3.4 0 H3.4 M0 -3.4 V3.4" stroke="#fef3c6" strokeWidth="1.9" strokeLinecap="round" />
+        </g>
+      )}
+      {rank && rank.of > 1 && state !== 'locked' && (
+        <g transform="translate(0 27)" className="skill-rank">
           <rect
             x="-11"
             y="-7"

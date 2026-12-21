@@ -8,6 +8,12 @@ import {
   learntIn,
   lockReasonOf,
   medalCentre,
+  amountText,
+  firstShutRow,
+  nodeBox,
+  rankTotalsOf,
+  requirementsOf,
+  rowGatesOf,
   ranksOf,
   edgeLookOf,
   edgePath,
@@ -22,7 +28,7 @@ import {
   type TreeGeometry,
 } from '../src/ui/map/skillTree.ts'
 
-const DESK: TreeGeometry = { column: 94, row: 95, medal: 50, nameSize: 12, nameLine: 14 }
+const DESK: TreeGeometry = { column: 94, row: 95, medal: 50, nameSize: 12, nameLine: 14, gutter: 0 }
 
 const atLevel = (level: number, skills: Career['skills'] = []): Career => ({
   xp: xpForLevel(level),
@@ -198,5 +204,49 @@ describe('window fit', () => {
     const fit = skillFitFor(844, 390)
     expect(fit.layout).toBe('wide')
     expect(fit.scale).toBeGreaterThan(0.9)
+  })
+})
+
+describe('skill note texts', () => {
+  it('writes amounts the Ukrainian way', () => {
+    expect(amountText(1.8, '%')).toBe('1,8%')
+    expect(amountText(0.4, 'дук.')).toBe('0,4 дук.')
+    expect(amountText(1, 'порт')).toBe('1 порт')
+    expect(amountText(3, 'порт')).toBe('3 порти')
+    expect(amountText(5, 'порт')).toBe('5 портів')
+  })
+
+  it('shows rank totals now, after the next rank and at the last', () => {
+    expect(rankTotalsOf(atLevel(1), 'haggler')).toBe('Перший ранг 0,6% · на 5/5 3%')
+    expect(rankTotalsOf(atLevel(5, ['haggler', 'haggler']), 'haggler')).toBe(
+      'Зараз 1,2% · після рангу 1,8% · на 5/5 3%',
+    )
+    expect(rankTotalsOf(atLevel(8, Array(5).fill('haggler')), 'haggler')).toBe('Разом 3%')
+  })
+
+  it('lists what a shut skill still needs, ticking what is met', () => {
+    const needs = requirementsOf(atLevel(1), 'creditworthy')
+    expect(needs.some((need) => need.text.includes('«') && !need.isMet)).toBe(true)
+    expect(needs.at(-1)).toEqual({ text: 'Вільне очко навичок', isMet: false })
+    expect(requirementsOf(atLevel(3), 'haggler')).toEqual([])
+  })
+
+  it('marks which rows of a branch are open and the first shut one', () => {
+    const fresh = atLevel(1)
+    const branch = BRANCH_IDS[0]
+    expect(rowGatesOf(fresh, branch)[0]?.isOpen).toBe(true)
+    expect(firstShutRow(fresh, branch)).toBe(1)
+  })
+})
+
+describe('tree lying on its side', () => {
+  it('swaps rows and columns so rows run left to right', () => {
+    const across: TreeGeometry = { ...DESK, across: true }
+    const upright = nodeBox('marketWise', DESK)
+    const sideways = nodeBox('marketWise', across)
+    expect(sideways.left).toBeGreaterThan(nodeBox('haggler', across).left)
+    expect(upright.top).toBeGreaterThan(nodeBox('haggler', DESK).top)
+    const size = treeSize(across)
+    expect(size.width).toBeGreaterThan(size.height)
   })
 })
