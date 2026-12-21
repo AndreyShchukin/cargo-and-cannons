@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { escortsOf, NPC_IDS, NPCS } from '../src/data/fleet.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import { startBattle } from '../src/engine/battle.ts'
+import { autoBattle } from '../src/engine/deckBattle.ts'
 import {
   canBoard,
   foesAfloat,
+  onDeck,
   separation,
   startLive,
   stepLive,
@@ -59,8 +61,10 @@ const placed = (
 
 const run = (battle: LiveBattle, seconds: number, fire?: 'port' | 'starboard'): LiveBattle => {
   let state = battle
-  for (let t = 0; t < seconds && !state.end; t += 1 / 30)
-    state = stepLive(state, { rudder: 0, sails: 0, ...(fire && { fire }) }, 1 / 30)
+  for (let t = 0; t < seconds && !state.end; t += 1 / 30) {
+    if (state.grapple) state = onDeck(state, autoBattle)
+    else state = stepLive(state, { rudder: 0, sails: 0, ...(fire && { fire }) }, 1 / 30)
+  }
   return state
 }
 

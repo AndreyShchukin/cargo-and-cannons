@@ -1,0 +1,608 @@
+import {
+  ACTIVE_MOST,
+  BLOW_SPREAD,
+  CARGO_PER_DECK,
+  COVER,
+  CREW_MAKE,
+  DECK_COLS,
+  DECK_ROWS,
+  GUARD,
+  MASTS,
+  MOVE_SQUARES,
+  OUR_COLS,
+  PISTOL,
+  RETALIATION,
+  SAILOR,
+  SAILOR_SPREAD,
+  SURRENDER,
+} from '../data/deckBattle.ts'
+import type { NpcKind } from '../data/fleet.ts'
+import { withRng, type Rng, type RngState } from './rng.ts'
+
+/**
+ * The boarding fought turn by turn on a board of squares laid over both
+ * decks, after the manner of the old tactics games: each side sets out up to
+ * twelve men, every man in turn (the quickest first) walks a few squares and
+ * cuts at a foe beside him, or fires his one pistol shot, or stands on guard.
+ * Barrels, sacks, crates and masts block the way; barrels and sacks spoil a
+ * shot. Men who fall are replaced from the crew below at the start of each
+ * round. Pure functions; chance comes from the battle's own seed.
+ */
+
+export type DeckSide = 'us' | 'them'
+
+export type Square = { col: number; row: number }
+
+export type PropKind = 'mast' | 'crate' | 'barrel' | 'sacks'
+
+export type Prop = { at: Square; kind: PropKind }
+
+export type Fighter = {
+  id: number
+  side: DeckSide
+  at: Square
+  hp: number
+  maxHp: number
+  strength: number
+  agility: number
+  /** His one pistol shot, still in the barrel. */
+  loaded: boolean
+  /** On guard until his next turn. */
+  guarding: boolean
+  /** Has already struck back this round. */
+  retaliated: boolean
+}
+
+/** What happened, in order, for the scene to show and sound. */
+export type DeckEvent =
+  | { kind: 'move'; id: number; path: Square[] }
+  | { kind: 'strike'; id: number; target: number; damage: number; back?: boolean }
+  | { kind: 'shoot'; id: number; target: number; hit: boolean; damage: number }
+  | { kind: 'guard'; id: number }
+  | { kind: 'fall'; id: number; side: DeckSide; at: Square }
+  | { kind: 'reinforce'; side: DeckSide; ids: number[] }
+  | { kind: 'surrender'; side: DeckSide }
+  | { kind: 'withdraw'; side: DeckSide }
+
+/** How the fight for the decks ended. */
+export type DeckEnd =
+  /** We carried their ship. */
+  | 'ours'
+  /** They carried ours. */
+  | 'theirs'
+  /** The grapnels were cut: the ships part and the sea fight goes on. */
+  | 'apart'
+
+export type DeckBattle = {
+  phase: 'deploy' | 'fight' | 'over'
+  /** Who came over the rail. */
+  by: DeckSide
+  /** Which foe ship: 0 the lead, 1 and on her escorts. */
+  with: number
+  kind: NpcKind
+  props: Prop[]
+  fighters: Fighter[]
+  /** Men still below, waiting to come up. */
+  reserves: Record<DeckSide, number>
+  /** Men each side has lost. */
+  dead: Record<DeckSide, number>
+  /** Men each side had when the fight began. */
+  mustered: Record<DeckSide, number>
+  round: number
+  /** Ids still to act this round; the first acts now. */
+  queue: number[]
+  /** Events of the latest moves, for the scene. */
+  events: DeckEvent[]
+  /** What the captain's boarding skill makes of each of our men. */
+  ourWeight: number
+  nextId: number
+  end?: DeckEnd
+  rngState: RngState
+}
+
+/** What the man whose turn it is does. */
+export type DeckCommand =
+  | { kind: 'move'; to: Square }
+  /** Walk up to a foe (from this square, or the best one) and cut at him. */
+  | { kind: 'strike'; target: number; from?: Square }
+  | { kind: 'shoot'; target: number }
+  | { kind: 'guard' }
+
+const DIRS = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+] as const
+
+const same = (a: Square, b: Square): boolean => a.col === b.col && a.row === b.row
+
+const onBoard = (at: Square): boolean =>
+  at.col >= 0 && at.col < DECK_COLS && at.row >= 0 && at.row < DECK_ROWS
+
+/** Squares between two squares, king's moves. */
+export const stepsBetween = (a: Square, b: Square): number =>
+  Math.max(Math.abs(a.col - b.col), Math.abs(a.row - b.row))
+
+/** True for a square on this side's own deck. */
+export const ownDeck = (side: DeckSide, at: Square): boolean =>
+  side === 'us' ? at.col < OUR_COLS : at.col >= OUR_COLS
+
+const propAt = (battle: DeckBattle, at: Square): Prop | undefined =>
+  battle.props.find((prop) => same(prop.at, at))
+
+export const fighterAt = (battle: DeckBattle, at: Square): Fighter | undefined =>
+  battle.fighters.find((f) => same(f.at, at))
+
+const free = (battle: DeckBattle, at: Square): boolean =>
+  onBoard(at) && !propAt(battle, at) && !fighterAt(battle, at)
+
+export const fighter = (battle: DeckBattle, id: number): Fighter | undefined =>
+  battle.fighters.find((f) => f.id === id)
+
+/** The man whose turn it is, if the fight is on. */
+export const current = (battle: DeckBattle): Fighter | undefined =>
+  battle.phase === 'fight' ? fighter(battle, battle.queue[0] ?? -1) : undefined
+
+export const movesOf = (man: Fighter): number =>
+  Math.max(MOVE_SQUARES.least, Math.min(MOVE_SQUARES.most, Math.round(man.agility)))
+
+export type DeckSetup = {
+  by: DeckSide
+  with: number
+  kind: NpcKind
+  ourMen: number
+  theirMen: number
+  ourWeight: number
+  seed: RngState
+}
+
+/** The ships lashed together, the cargo where it lies, their men set out; ours still to place. */
+export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
+  const [battle, rngState] = withRng(setup.seed, (rng): DeckBattle => {
+    const props = scatterCargo(rng)
+    const start: DeckBattle = {
+      phase: 'deploy',
+      by: setup.by,
+      with: setup.with,
+      kind: setup.kind,
+      props,
+      fighters: [],
+      reserves: { us: setup.ourMen, them: setup.theirMen },
+      dead: { us: 0, them: 0 },
+      mustered: { us: setup.ourMen, them: setup.theirMen },
+      round: 0,
+      queue: [],
+      events: [],
+      ourWeight: setup.ourWeight,
+      nextId: 1,
+      rngState: 0,
+    }
+    return bringUp(start, 'them', foeDeployment(start), rng)
+  })
+  return { ...battle, rngState }
+}
+
+/** Masts in their places and a few barrels, sacks and crates on each deck, clear of the rail. */
+const scatterCargo = (rng: Rng): Prop[] => {
+  const props: Prop[] = MASTS.map((at) => ({ at, kind: 'mast' as const }))
+  const kinds: PropKind[] = ['barrel', 'barrel', 'sacks', 'crate']
+  for (const side of ['us', 'them'] as const) {
+    const count =
+      CARGO_PER_DECK.least + Math.floor(rng() * (CARGO_PER_DECK.most - CARGO_PER_DECK.least + 1))
+    let placed = 0
+    for (let tries = 0; placed < count && tries < 60; tries++) {
+      // Never the two columns by the rail, so the crews can always meet.
+      const across = Math.floor(rng() * (OUR_COLS - 2))
+      const col = side === 'us' ? across : DECK_COLS - 1 - across
+      const at = { col, row: Math.floor(rng() * DECK_ROWS) }
+      if (props.some((prop) => stepsBetween(prop.at, at) < 1)) continue
+      props.push({ at, kind: kinds[Math.floor(rng() * kinds.length)] ?? 'barrel' })
+      placed++
+    }
+  }
+  return props
+}
+
+/** Squares of one side's deck from the rail backwards, row by row from midships out. */
+const deckSquares = (side: DeckSide): Square[] => {
+  const cols = Array.from({ length: OUR_COLS }, (_, i) => (side === 'us' ? OUR_COLS - 1 - i : OUR_COLS + i))
+  const rows = Array.from({ length: DECK_ROWS }, (_, i) => i).sort(
+    (a, b) => Math.abs(a - (DECK_ROWS - 1) / 2) - Math.abs(b - (DECK_ROWS - 1) / 2),
+  )
+  return cols.flatMap((col) => rows.map((row) => ({ col, row })))
+}
+
+/** Where the foe sets out his men: the squares nearest the rail. */
+const foeDeployment = (battle: DeckBattle): Square[] =>
+  deckSquares('them')
+    .filter((at) => free(battle, at))
+    .slice(0, Math.min(ACTIVE_MOST, battle.reserves.them))
+
+/** Our men's squares if the player takes the suggestion: two lines along the rail. */
+export const suggestedDeployment = (battle: DeckBattle): Square[] =>
+  deckSquares('us')
+    .filter((at) => free(battle, at))
+    .slice(0, Math.min(ACTIVE_MOST, battle.reserves.us))
+
+/** How many of our men the player may set out. */
+export const deployLimit = (battle: DeckBattle): number => Math.min(ACTIVE_MOST, battle.reserves.us)
+
+/** True when we may put a man on this square as the fight begins. */
+export const canDeploy = (battle: DeckBattle, at: Square): boolean =>
+  battle.phase === 'deploy' && ownDeck('us', at) && free(battle, at)
+
+/** Men come up from below onto these squares, each a little different from the next. */
+const bringUp = (battle: DeckBattle, side: DeckSide, squares: readonly Square[], rng: Rng): DeckBattle => {
+  const room = Math.min(ACTIVE_MOST - battle.fighters.filter((f) => f.side === side).length, battle.reserves[side])
+  const taken = squares.filter((at) => free(battle, at)).slice(0, Math.max(0, room))
+  if (taken.length === 0) return battle
+  let nextId = battle.nextId
+  const make = side === 'us' ? { hp: battle.ourWeight, strength: battle.ourWeight } : CREW_MAKE[battle.kind]
+  const men = taken.map((at): Fighter => {
+    const hp = Math.round((SAILOR.hp + (rng() * 2 - 1) * SAILOR_SPREAD.hp) * make.hp)
+    return {
+      id: nextId++,
+      side,
+      at,
+      hp,
+      maxHp: hp,
+      strength: (SAILOR.strength + (rng() * 2 - 1) * SAILOR_SPREAD.strength) * make.strength,
+      agility: SAILOR.agility + Math.floor(rng() * 3) - 1,
+      loaded: true,
+      guarding: false,
+      retaliated: false,
+    }
+  })
+  return {
+    ...battle,
+    fighters: [...battle.fighters, ...men],
+    reserves: { ...battle.reserves, [side]: battle.reserves[side] - men.length },
+    nextId,
+    events: battle.phase === 'deploy' ? battle.events : [...battle.events, { kind: 'reinforce', side, ids: men.map((m) => m.id) }],
+  }
+}
+
+/** Our men set out on the chosen squares: the fight begins. */
+export const deploy = (battle: DeckBattle, squares: readonly Square[]): DeckBattle => {
+  if (battle.phase !== 'deploy') return battle
+  const unique = squares.filter(
+    (at, i) => canDeploy(battle, at) && squares.findIndex((other) => same(other, at)) === i,
+  )
+  const chosen = unique.length > 0 ? unique : suggestedDeployment(battle)
+  const [next, rngState] = withRng(battle.rngState, (rng) =>
+    newRound(bringUp(battle, 'us', chosen.slice(0, deployLimit(battle)), rng), rng),
+  )
+  return { ...next, rngState, phase: next.phase === 'over' ? 'over' : 'fight' }
+}
+
+/**
+ * A new round: men come up from below into empty places, back by their own
+ * stern, and everyone takes his turn, the quickest first; on a tie the
+ * boarders go first.
+ */
+const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
+  let next: DeckBattle = { ...battle, round: battle.round + 1 }
+  if (battle.round > 0) {
+    for (const side of ['us', 'them'] as const) {
+      const backs = deckSquares(side).reverse()
+      next = bringUp(next, side, backs, rng)
+    }
+  }
+  const order = [...next.fighters].sort(
+    (a, b) =>
+      b.agility - a.agility ||
+      (a.side === next.by ? 0 : 1) - (b.side === next.by ? 0 : 1) ||
+      a.id - b.id,
+  )
+  return {
+    ...next,
+    fighters: next.fighters.map((f) => ({ ...f, retaliated: false })),
+    queue: order.map((f) => f.id),
+    phase: 'fight',
+  }
+}
+
+/** Squares this man can walk to this turn, round barrels and other men. */
+export const reachable = (battle: DeckBattle, man: Fighter): Square[] => {
+  const far = movesOf(man)
+  const seen = new Map<string, number>([[key(man.at), 0]])
+  const out: Square[] = []
+  let edge: Square[] = [man.at]
+  for (let step = 1; step <= far; step++) {
+    const next: Square[] = []
+    for (const at of edge) {
+      for (const [dc, dr] of DIRS) {
+        const to = { col: at.col + dc, row: at.row + dr }
+        if (seen.has(key(to)) || !free(battle, to)) continue
+        seen.set(key(to), step)
+        out.push(to)
+        next.push(to)
+      }
+    }
+    edge = next
+  }
+  return out
+}
+
+/** The shortest walk to a square, or undefined when it cannot be reached this turn. */
+export const pathTo = (battle: DeckBattle, man: Fighter, to: Square): Square[] | undefined => {
+  if (same(man.at, to)) return []
+  const far = movesOf(man)
+  const back = new Map<string, Square>()
+  let edge: Square[] = [man.at]
+  const seen = new Set([key(man.at)])
+  for (let step = 1; step <= far; step++) {
+    const next: Square[] = []
+    for (const at of edge) {
+      for (const [dc, dr] of DIRS) {
+        const sq = { col: at.col + dc, row: at.row + dr }
+        if (seen.has(key(sq)) || !free(battle, sq)) continue
+        seen.add(key(sq))
+        back.set(key(sq), at)
+        if (same(sq, to)) {
+          const path = [sq]
+          let from = at
+          while (!same(from, man.at)) {
+            path.unshift(from)
+            from = back.get(key(from)) ?? man.at
+          }
+          return path
+        }
+        next.push(sq)
+      }
+    }
+    edge = next
+  }
+  return undefined
+}
+
+const key = (at: Square): string => `${at.col},${at.row}`
+
+const enemiesOf = (battle: DeckBattle, man: Fighter): Fighter[] =>
+  battle.fighters.filter((f) => f.side !== man.side)
+
+const nextTo = (a: Square, b: Square): boolean => stepsBetween(a, b) === 1
+
+/** Foes this man can reach and cut at this turn, each with the square he would strike from. */
+export const strikeTargets = (battle: DeckBattle, man: Fighter): { target: Fighter; from: Square }[] => {
+  const stands = [man.at, ...reachable(battle, man)]
+  const out: { target: Fighter; from: Square }[] = []
+  for (const foe of enemiesOf(battle, man)) {
+    // Strike from where he stands if he can; otherwise from the nearest square beside the foe.
+    const from = stands
+      .filter((at) => nextTo(at, foe.at))
+      .sort((a, b) => stepsBetween(man.at, a) - stepsBetween(man.at, b))[0]
+    if (from) out.push({ target: foe, from })
+  }
+  return out
+}
+
+/**
+ * The chance a pistol shot from one square strikes a man on another: surer
+ * close up, spoilt by barrels and sacks on the way, and none at all past a
+ * mast, a crate or another man.
+ */
+export const shotChance = (battle: DeckBattle, from: Square, to: Square): number => {
+  const distance = stepsBetween(from, to)
+  if (distance > PISTOL.range) return 0
+  let chance = PISTOL.hit - Math.max(0, distance - 2) * PISTOL.fallOff
+  for (const at of lineBetween(from, to)) {
+    const prop = propAt(battle, at)
+    if (prop?.kind === 'mast' || prop?.kind === 'crate' || fighterAt(battle, at)) return 0
+    if (prop) chance -= COVER
+  }
+  return Math.max(0, chance)
+}
+
+/** Squares a shot passes over between two squares, the ends left out. */
+const lineBetween = (a: Square, b: Square): Square[] => {
+  const n = stepsBetween(a, b)
+  const out: Square[] = []
+  for (let i = 1; i < n; i++) {
+    const at = {
+      col: Math.round(a.col + ((b.col - a.col) * i) / n),
+      row: Math.round(a.row + ((b.row - a.row) * i) / n),
+    }
+    if (!out.some((sq) => same(sq, at))) out.push(at)
+  }
+  return out
+}
+
+/** Foes this man could shoot now, with his chance of hitting; none once a foe stands beside him. */
+export const shotTargets = (battle: DeckBattle, man: Fighter): { target: Fighter; chance: number }[] => {
+  if (!man.loaded) return []
+  const foes = enemiesOf(battle, man)
+  if (foes.some((foe) => nextTo(foe.at, man.at))) return []
+  return foes
+    .map((target) => ({ target, chance: shotChance(battle, man.at, target.at) }))
+    .filter(({ chance }) => chance > 0)
+}
+
+/** True when it is our turn to give an order. */
+export const ourTurn = (battle: DeckBattle): boolean => current(battle)?.side === 'us'
+
+/** Our man whose turn it is carries out the order; the turn passes on. */
+export const command = (battle: DeckBattle, order: DeckCommand): DeckBattle => {
+  const man = current(battle)
+  if (!man || man.side !== 'us') return battle
+  const [next, rngState] = withRng(battle.rngState, (rng) => act({ ...battle, events: [] }, man, order, rng))
+  return next === undefined ? battle : { ...next, rngState }
+}
+
+/** The foe's man whose turn it is acts on his own sense: one at a time, so the scene can show each. */
+export const foeTurn = (battle: DeckBattle): DeckBattle => {
+  const man = current(battle)
+  if (!man || man.side !== 'them') return battle
+  const start = { ...battle, events: [] }
+  const [next, rngState] = withRng(battle.rngState, (rng) => act(start, man, foeOrder(start, man), rng) ?? endTurn(start, rng))
+  return { ...next, rngState }
+}
+
+/** Only boarders can go back over the rail and cut free; men defending their own deck fight on. */
+export const canWithdraw = (battle: DeckBattle): boolean => battle.phase === 'fight' && battle.by === 'us'
+
+/** We cut the grapnels and haul off: the ships part. */
+export const withdraw = (battle: DeckBattle): DeckBattle =>
+  canWithdraw(battle)
+    ? { ...battle, phase: 'over', end: 'apart', events: [{ kind: 'withdraw', side: 'us' }] }
+    : battle
+
+/** Plays the whole fight with both sides on the foe's sense: for battles without a player at the deck. */
+export const autoBattle = (battle: DeckBattle): DeckBattle => {
+  let next = battle.phase === 'deploy' ? deploy(battle, suggestedDeployment(battle)) : battle
+  for (let guard = 0; guard < 4000 && next.phase === 'fight'; guard++) {
+    const man = current(next)
+    if (!man) break
+    if (man.side === 'them') next = foeTurn(next)
+    else {
+      const after = command(next, foeOrder(next, man))
+      next = after === next ? command(next, { kind: 'guard' }) : after
+    }
+  }
+  return next
+}
+
+/**
+ * What a man does when left to his own sense: fire his pistol at a foe he can
+ * hit well while none is on him, cut at the weakest foe he can reach, or else
+ * walk towards the nearest; a man badly hurt with no foe in reach stands on guard.
+ */
+export const foeOrder = (battle: DeckBattle, man: Fighter): DeckCommand => {
+  const reach = strikeTargets(battle, man).sort((a, b) => a.target.hp - b.target.hp)
+  const shots = shotTargets(battle, man).sort((a, b) => b.chance - a.chance)
+  const best = shots[0]
+  if (best && best.chance >= 0.5 && reach.every(({ from }) => !same(from, man.at))) {
+    return { kind: 'shoot', target: best.target.id }
+  }
+  const first = reach[0]
+  if (first) return { kind: 'strike', target: first.target.id, from: first.from }
+  if (man.hp < man.maxHp * 0.3 && battle.kind === 'trader') return { kind: 'guard' }
+  const foes = enemiesOf(battle, man)
+  const steps = reachable(battle, man)
+  let to: Square | undefined
+  let bestDistance = Number.POSITIVE_INFINITY
+  for (const at of steps) {
+    const d = Math.min(...foes.map((foe) => stepsBetween(at, foe.at)))
+    if (d < bestDistance) {
+      bestDistance = d
+      to = at
+    }
+  }
+  return to ? { kind: 'move', to } : { kind: 'guard' }
+}
+
+/** Carries out one man's order; undefined when it cannot be done. */
+const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): DeckBattle | undefined => {
+  let next: DeckBattle = {
+    ...battle,
+    fighters: battle.fighters.map((f) => (f.id === man.id ? { ...f, guarding: false } : f)),
+  }
+  if (order.kind === 'guard') {
+    next = withMan(next, man.id, (f) => ({ ...f, guarding: true }))
+    next = { ...next, events: [...next.events, { kind: 'guard', id: man.id }] }
+    return endTurn(next, rng)
+  }
+  if (order.kind === 'move') {
+    const path = pathTo(next, man, order.to)
+    if (!path || path.length === 0) return undefined
+    next = withMan(next, man.id, (f) => ({ ...f, at: order.to }))
+    next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
+    return endTurn(next, rng)
+  }
+  if (order.kind === 'shoot') {
+    const target = fighter(next, order.target)
+    const chance = target ? (shotTargets(next, man).find((t) => t.target.id === target.id)?.chance ?? 0) : 0
+    if (!target || chance <= 0) return undefined
+    const hit = rng() < chance
+    const damage = hit ? Math.max(1, Math.round(PISTOL.damage + (rng() * 2 - 1) * PISTOL.spread)) : 0
+    next = withMan(next, man.id, (f) => ({ ...f, loaded: false }))
+    next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage }] }
+    if (hit) next = wound(next, target.id, damage)
+    return endTurn(next, rng)
+  }
+  // A cut: walk to the square beside him, then strike; a man left standing strikes back.
+  const target = fighter(next, order.target)
+  if (!target) return undefined
+  const options = strikeTargets(next, man).filter((t) => t.target.id === target.id)
+  const from = options.find((t) => order.from && same(t.from, order.from))?.from ?? options[0]?.from
+  if (!from) return undefined
+  if (!same(from, man.at)) {
+    const path = pathTo(next, man, from)
+    if (!path) return undefined
+    next = withMan(next, man.id, (f) => ({ ...f, at: from }))
+    next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
+  }
+  const striker = fighter(next, man.id) ?? man
+  const damage = blow(striker.strength, target.guarding, rng)
+  next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage }] }
+  next = wound(next, target.id, damage)
+  const standing = fighter(next, target.id)
+  if (standing && !standing.retaliated) {
+    const back = blow(standing.strength * RETALIATION, false, rng)
+    next = withMan(next, standing.id, (f) => ({ ...f, retaliated: true }))
+    next = {
+      ...next,
+      events: [...next.events, { kind: 'strike', id: standing.id, target: man.id, damage: back, back: true }],
+    }
+    next = wound(next, man.id, back)
+  }
+  return endTurn(next, rng)
+}
+
+const blow = (strength: number, guarded: boolean, rng: Rng): number =>
+  Math.max(1, Math.round(strength * (1 + (rng() * 2 - 1) * BLOW_SPREAD) * (guarded ? GUARD : 1)))
+
+const withMan = (battle: DeckBattle, id: number, change: (f: Fighter) => Fighter): DeckBattle => ({
+  ...battle,
+  fighters: battle.fighters.map((f) => (f.id === id ? change(f) : f)),
+})
+
+/** A man takes a wound; at nothing he falls, and his crew may lose heart. */
+const wound = (battle: DeckBattle, id: number, damage: number): DeckBattle => {
+  const man = fighter(battle, id)
+  if (!man) return battle
+  const hp = man.hp - damage
+  if (hp > 0) return withMan(battle, id, (f) => ({ ...f, hp }))
+  return {
+    ...battle,
+    fighters: battle.fighters.filter((f) => f.id !== id),
+    queue: battle.queue.filter((q) => q !== id || q === battle.queue[0]),
+    dead: { ...battle.dead, [man.side]: battle.dead[man.side] + 1 },
+    events: [...battle.events, { kind: 'fall', id, side: man.side, at: man.at }],
+  }
+}
+
+/** Men of a side still able to fight: on the board and below. */
+export const menLeft = (battle: DeckBattle, side: DeckSide): number =>
+  battle.fighters.filter((f) => f.side === side).length + battle.reserves[side]
+
+/** The turn passes to the next man; a side with no one left, or no heart left, has lost. */
+const endTurn = (battle: DeckBattle, rng: Rng): DeckBattle => {
+  const settled = settle(battle)
+  if (settled.phase === 'over') return settled
+  const queue = settled.queue.slice(1).filter((id) => fighter(settled, id))
+  return queue.length > 0 ? { ...settled, queue } : newRound({ ...settled, queue: [] }, rng)
+}
+
+const settle = (battle: DeckBattle): DeckBattle => {
+  for (const side of ['us', 'them'] as const) {
+    const other = side === 'us' ? 'them' : 'us'
+    const left = menLeft(battle, side)
+    const lostHeart =
+      battle.dead[side] >= battle.mustered[side] * SURRENDER.lost &&
+      left < menLeft(battle, other) * SURRENDER.outnumbered
+    if (left > 0 && !lostHeart) continue
+    return {
+      ...battle,
+      phase: 'over',
+      end: side === 'us' ? 'theirs' : 'ours',
+      events: left > 0 ? [...battle.events, { kind: 'surrender', side }] : battle.events,
+    }
+  }
+  return battle
+}

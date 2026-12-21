@@ -20,14 +20,25 @@ const noiseBuffer = (audio: AudioContext): AudioBuffer => {
   return buffer
 }
 
+/**
+ * The battle's shared sound desk and a buffer of white noise, or undefined
+ * when sound is muted or the browser has none. Other battle sounds use it too.
+ */
+export const battleAudio = (): { audio: AudioContext; noise: AudioBuffer } | undefined => {
+  if (music.isMuted()) return undefined
+  if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') return undefined
+  context ??= new window.AudioContext()
+  if (context.state === 'suspended') void context.resume()
+  noise ??= noiseBuffer(context)
+  return { audio: context, noise }
+}
+
 /** A broadside going off: `loudness` 1 for our own guns, less for the foe's far off. */
 export const playBoom = (loudness: number): void => {
-  if (music.isMuted() || loudness <= 0.02) return
-  if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') return
-  context ??= new window.AudioContext()
-  const audio = context
-  if (audio.state === 'suspended') void audio.resume()
-  noise ??= noiseBuffer(audio)
+  if (loudness <= 0.02) return
+  const desk = battleAudio()
+  if (!desk) return
+  const { audio, noise } = desk
   const now = audio.currentTime
   const level = Math.min(1, loudness) * 0.5
 

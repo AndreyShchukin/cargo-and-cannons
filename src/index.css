@@ -2011,3 +2011,36 @@
     transition: none;
   }
 }
+
+/* The fight for the decks: numbers rise off a wounded man, the man whose turn it is breathes. */
+@keyframes deck-float {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-60%);
+  }
+}
+
+@keyframes deck-active {
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.deck-float {
+  animation: deck-float 1.1s ease-out forwards;
+}
+
+.deck-active {
+  animation: deck-active 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-float,
+  .deck-active {
+    animation: none;
+  }
+}
