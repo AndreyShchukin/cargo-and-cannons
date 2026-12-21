@@ -1,3 +1,4 @@
+import { createBank } from '../src/engine/bank.ts'
 import { describe, expect, it } from 'vitest'
 import { SAILOR_WAGE } from '../src/data/crew.ts'
 import { dailyBudget, portsWithHoldings } from '../src/engine/budget.ts'
@@ -26,7 +27,30 @@ describe('daily budget', () => {
         warehouseLevels: { lisbon: 2 },
         holdings: { genoa: { houses: 2, hasManor: false, till: 30 } },
       },
-      bank: { deposit: 36500, loan: { owed: 3000, dueDay: 999 } },
+      bank: {
+        ...createBank(),
+        contracts: [
+          {
+            id: 1,
+            kind: 'loan' as const,
+            port: 'genoa' as const,
+            principal: 3000,
+            rate: 0.12,
+            signed: 0,
+            ends: 999,
+            owed: 3650,
+          },
+          {
+            id: 2,
+            kind: 'deposit' as const,
+            port: 'genoa' as const,
+            principal: 36500,
+            rate: 0.06,
+            signed: 0,
+            ends: 999,
+          },
+        ],
+      },
     }
     const { costs, income } = dailyBudget(game)
     expect(costs.find((line) => line.label === 'Склади')?.amount).toBe(2)

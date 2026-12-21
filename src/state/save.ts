@@ -78,6 +78,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   32: (old) => withSkillsReturned(old),
   /** Version 34 gave hired captains levels and skills: a mate, a skipper and a master become levels 4, 9 and 15. */
   33: (old) => withLevelledFleetCaptains(old),
+  /** Version 35 made banks write contracts: money on deposit stays in safekeeping, an open loan becomes a loan contract. */
+  34: (old) => withBankContracts(old),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */
@@ -138,6 +140,40 @@ const withLevelledFleetCaptains = (old: Table): Table => {
       if (typeof captain.name !== 'string' || !Number.isInteger(captain.skill)) return each
       return { ...convoy, captain: captainFromTier(captain.name, Number(captain.skill)) }
     }),
+  }
+}
+
+/**
+ * The old single deposit stays as money in safekeeping, drawable any day; an
+ * open loan becomes a loan contract with the bank in the captain's port, or
+ * Lisbon's, at the old 1% a month, due on the same day.
+ */
+const withBankContracts = (old: Table): Table => {
+  const bank = tableOf(old.bank)
+  const { loan, ...rest } = bank
+  const owed = tableOf(loan).owed
+  const dueDay = tableOf(loan).dueDay
+  const location = tableOf(old.location)
+  const port =
+    location.kind === 'port' && known(BANKS, location.portId) ? location.portId : 'lisbon'
+  const contracts =
+    typeof owed === 'number' && owed > 0 && typeof dueDay === 'number'
+      ? [
+          {
+            id: 1,
+            kind: 'loan',
+            port,
+            principal: Math.round(owed),
+            rate: 0.12,
+            signed: Math.min(Number(old.day) || 0, dueDay - 90),
+            ends: dueDay,
+            owed,
+          },
+        ]
+      : []
+  return {
+    ...old,
+    bank: { deposit: 0, ...rest, contracts, nextId: contracts.length + 1, seen: {} },
   }
 }
 
@@ -356,8 +392,23 @@ const isBank = (bank: unknown): boolean =>
         ([port, share]) =>
           known(BANKS, port) && typeof share === 'number' && Number.isFinite(share) && share > 0,
       ))) &&
-  (bank.loan === undefined ||
-    (isRecord(bank.loan) && Number.isFinite(bank.loan.owed) && Number.isInteger(bank.loan.dueDay)))
+  Array.isArray(bank.contracts) &&
+  bank.contracts.every(isContract) &&
+  Number.isInteger(bank.nextId) &&
+  isRecord(bank.seen) &&
+  Object.entries(bank.seen).every(([port, day]) => known(BANKS, port) && Number.isInteger(day)) &&
+  (bank.lateUntil === undefined || Number.isInteger(bank.lateUntil))
+
+const isContract = (contract: unknown): boolean =>
+  isRecord(contract) &&
+  Number.isInteger(contract.id) &&
+  (contract.kind === 'deposit' ||
+    (contract.kind === 'loan' && Number.isFinite(contract.owed))) &&
+  known(BANKS, contract.port) &&
+  Number.isFinite(contract.principal) &&
+  Number.isFinite(contract.rate) &&
+  Number.isInteger(contract.signed) &&
+  Number.isInteger(contract.ends)
 
 /** Check the structures used by the log book, map and first day after loading. */
 const looksLikeGame = (state: Table): state is GameState => {

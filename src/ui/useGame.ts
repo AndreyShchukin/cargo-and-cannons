@@ -128,6 +128,7 @@ import {
   type AttackError,
   type ChaseEnd,
   depositHere,
+  signDepositHere,
   withdrawHere,
   borrowHere,
   repayHere,
@@ -155,7 +156,8 @@ import type {
   SoldConvoyShip,
 } from '../engine/convoys.ts'
 import type { BankError } from '../engine/bank.ts'
-import { daysToDue, loanDue } from '../engine/bank.ts'
+import { daysToDue, loanDue, loansOf, owedOn, payoutOf } from '../engine/bank.ts'
+import { bankingNotice, formatRate } from './bankText.ts'
 import type { Seizure } from '../engine/debt.ts'
 import { WARN_DAYS } from '../data/bank.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
@@ -386,11 +388,13 @@ const CREW_ERROR_TEXT = {
 const BANK_ERROR_TEXT = {
   'invalid-amount': 'Вкажи суму: ціле число більше нуля.',
   'not-enough-gold': 'Не вистачає грошей у гаманці.',
-  'not-enough-deposit': 'На рахунку немає стільки.',
-  'loan-open': 'Спершу поверни стару позику.',
-  'over-limit': 'Стільки банк не позичить.',
-  'too-small': 'Банк не пише позик менших за 100 дукатів.',
-  'no-loan': 'Ти нічого не винен банку.',
+  'not-enough-deposit': 'На зберіганні немає стільки.',
+  'over-limit': 'Стільки банк не позичить: борг не може бути більшим за половину майна.',
+  'too-small': 'Банк не пише договорів менших за 100 дукатів.',
+  'too-many': 'Забагато відкритих договорів: дочекайся кінця одного з них.',
+  moratorium: 'Банк оголосив мораторій і цього сезону вкладів не приймає.',
+  'bad-term': 'Такого терміну банк не пише.',
+  'no-loan': 'Такої позики немає.',
   'no-bank': 'У цьому порту банку немає.',
   'at-sea': 'Банк є лише в порту.',
 } as const satisfies Record<BankError | BankHereError, string>
@@ -398,7 +402,8 @@ const BANK_ERROR_TEXT = {
 /** What the bank's men took, in the order they took it. */
 export const describeSeizure = (seized: Seizure): string => {
   const parts = [
-    seized.deposit > 0 && `з вкладу ${formatDucats(seized.deposit)}`,
+    seized.deposit > 0 && `зі зберігання ${formatDucats(seized.deposit)}`,
+    seized.contracts > 0 && `розірвані вклади ${formatDucats(seized.contracts)}`,
     seized.purse > 0 && `з гаманця ${formatDucats(seized.purse)}`,
     seized.goods.length > 0 &&
       `товар: ${seized.goods.map(({ goodId, quantity }) => `${GOODS[goodId].name.toLowerCase()} ${formatAmount(quantity)} од.`).join(', ')}`,
@@ -1066,6 +1071,7 @@ export const useGame = (initial: GameState) => {
       convoysSold,
       convoysDismissed,
       convoysPromoted,
+      banking,
     } = passDay(game)
     setGame(state, DAY_COSTS, dayParts({ seized, lapsed, convoyIncome }))
     if (seized) {
@@ -1096,6 +1102,11 @@ export const useGame = (initial: GameState) => {
     }
     if (convoysPromoted) {
       setNotice(promotionNotice(convoysPromoted))
+      return
+    }
+    const banked = banking && bankingNotice(banking)
+    if (banked) {
+      setNotice(banked)
       return
     }
     if (townChanges) {
@@ -1210,8 +1221,8 @@ export const useGame = (initial: GameState) => {
       applyBank(
         depositHere(game, amount),
         (state) =>
-          `Покладено ${formatDucats(amount)}. На рахунку: ${formatDucats(Math.floor(state.bank.deposit))}.`,
-        'Банк: вклад',
+          `Покладено на зберігання ${formatDucats(amount)}. Разом: ${formatDucats(Math.floor(state.bank.deposit))}.`,
+        'Банк: на зберігання',
       ),
     withdraw: (amount: number) =>
       applyBank(
@@ -1220,22 +1231,39 @@ export const useGame = (initial: GameState) => {
           const got = state.player.gold - game.player.gold
           return `Знято ${formatDucats(amount)}${got < amount ? `, після збору в руки ${formatDucats(got)}` : ''}.`
         },
-        'Банк: зняття з вкладу',
+        'Банк: зі зберігання',
       ),
-    borrow: (amount: number) =>
+    signDeposit: (amount: number, days: number) =>
       applyBank(
-        borrowHere(game, amount),
-        (state) =>
-          `Позичено ${formatDucats(amount)}. Повернути до дня ${state.bank.loan?.dueDay ?? ''}.`,
+        signDepositHere(game, amount, days),
+        (state) => {
+          const contract = state.bank.contracts.at(-1)
+          return contract?.kind === 'deposit'
+            ? `Договір підписано: ${formatDucats(amount)} під ${formatRate(contract.rate)} на рік. День ${contract.ends} — ${formatDucats(payoutOf(contract))}.`
+            : 'Договір підписано.'
+        },
+        'Банк: договір вкладу',
+      ),
+    borrow: (amount: number, days: number) =>
+      applyBank(
+        borrowHere(game, amount, days),
+        (state) => {
+          const contract = state.bank.contracts.at(-1)
+          return contract?.kind === 'loan'
+            ? `Позичено ${formatDucats(amount)} під ${formatRate(contract.rate)} на рік. Повернути до дня ${contract.ends}.`
+            : `Позичено ${formatDucats(amount)}.`
+        },
         'Банк: позика',
       ),
-    repay: (amount: number) =>
+    repay: (id: number, amount: number) =>
       applyBank(
-        repayHere(game, amount),
-        (state) =>
-          state.bank.loan
-            ? `Повернуто частину. Лишилось винен: ${formatDucats(loanDue(state.bank))}.`
-            : 'Борг повернуто сповна. Клерк ставить у книзі печатку.',
+        repayHere(game, id, amount),
+        (state) => {
+          const left = loansOf(state.bank).find((loan) => loan.id === id)
+          return left
+            ? `Повернуто частину. Лишилось винен: ${formatDucats(owedOn(left))}.`
+            : 'Позику повернуто сповна. Клерк ставить у книзі печатку.'
+        },
         'Банк: повернення боргу',
       ),
   }
@@ -1308,7 +1336,10 @@ export const useGame = (initial: GameState) => {
       prizesSold,
       dues,
       spoiled,
+      banking,
     } = sailDay(game)
+    const banked = banking && bankingNotice(banking)
+    if (banked) setNotice(banked)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
     if (convoysPromoted) setNotice(promotionNotice(convoysPromoted))
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))

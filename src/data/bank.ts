@@ -8,17 +8,30 @@ import type { PortId } from './ports.ts'
  * Goa's, the purse of Portuguese India.
  */
 export const BANKS = {
-  lisbon: { name: 'Дім банкірів Лісабона' },
-  antwerp: { name: 'Антверпенська біржа' },
-  genoa: { name: 'Банк Святого Георгія' },
-  gdansk: { name: 'Гданська контора' },
-  amsterdam: { name: 'Амстердамський обмінний банк' },
-  london: { name: 'Лондонська біржа' },
-  seville: { name: 'Севільські банкіри' },
-  venice: { name: 'Банк Ріальто' },
-  havana: { name: 'Гаванська скарбниця' },
-  goa: { name: 'Скарбниця Гоа' },
-} as const satisfies Partial<Record<PortId, { name: string }>>
+  lisbon: { name: 'Дім банкірів Лісабона', deposit: 0.055, loan: 0.14 },
+  antwerp: { name: 'Антверпенська біржа', deposit: 0.05, loan: 0.12 },
+  genoa: { name: 'Банк Святого Георгія', deposit: 0.055, loan: 0.1, moratorium: 0.06 },
+  gdansk: { name: 'Гданська контора', deposit: 0.05, loan: 0.15 },
+  amsterdam: { name: 'Амстердамський обмінний банк', deposit: 0.035, loan: 0.11 },
+  london: { name: 'Лондонська біржа', deposit: 0.055, loan: 0.13 },
+  seville: { name: 'Севільські банкіри', deposit: 0.065, loan: 0.16, moratorium: 0.08 },
+  venice: { name: 'Банк Ріальто', deposit: 0.035, loan: 0.11 },
+  havana: { name: 'Гаванська скарбниця', deposit: 0.075, loan: 0.19, moratorium: 0.1 },
+  goa: { name: 'Скарбниця Гоа', deposit: 0.075, loan: 0.18, moratorium: 0.08 },
+} as const satisfies Partial<Record<PortId, BankSpec>>
+
+/**
+ * A bank's character: what it pays a year on a deposit contract and asks a
+ * year on a loan in an ordinary season, and how likely it is in any season to
+ * stop paying out for a while, as the Spanish crown's bankruptcies of 1596
+ * and 1607 made Seville's and Genoa's bankers do.
+ */
+export type BankSpec = {
+  name: string
+  deposit: number
+  loan: number
+  moratorium?: number
+}
 
 export type BankPortId = keyof typeof BANKS
 
@@ -26,17 +39,58 @@ export const BANK_PORTS = Object.keys(BANKS) as BankPortId[]
 
 export const hasBank = (portId: PortId): portId is BankPortId => portId in BANKS
 
-/** A deposit grows by this share in a year of days at sea, compounded daily. */
-export const DEPOSIT_RATE_PER_YEAR = 0.06
+/** Rates are set anew every season; a contract keeps the rate of the day it was signed. */
+export const SEASON_DAYS = 90
 
-/** A loan grows by this share every 30 days while it is on time... */
-export const LOAN_RATE_PER_MONTH = 0.01
+/** How far a season's rates stray from the bank's own, either way. */
+export const SEASON_SWING = 0.2
 
-/** ...and by this much once it is overdue. */
-export const OVERDUE_RATE_PER_MONTH = 0.03
+/** Terms of a deposit contract in days; longer ones pay a little more a year. */
+export const DEPOSIT_TERMS = [
+  { days: 90, factor: 1 },
+  { days: 180, factor: 1.1 },
+  { days: 365, factor: 1.2 },
+] as const
 
-/** Days a loan runs before it must be repaid. */
-export const LOAN_DAYS = 90
+/** Terms of a loan contract in days; longer ones cost a little more a year. */
+export const LOAN_TERMS = [
+  { days: 60, factor: 1 },
+  { days: 120, factor: 1.05 },
+  { days: 240, factor: 1.1 },
+] as const
+
+/** What an overdue loan grows by in a year. */
+export const OVERDUE_RATE_PER_YEAR = 0.36
+
+/** Paying a loan off before its term costs this share of the sum borrowed. */
+export const EARLY_REPAY_FEE = 0.02
+
+/** After a late loan anywhere, every bank asks this much more a year... */
+export const LATE_LOAN_MARKUP = 0.04
+
+/** ...and pays this much less on deposits... */
+export const LATE_DEPOSIT_CUT = 0.01
+
+/** ...for this many days. */
+export const LATE_MEMORY_DAYS = 180
+
+/** A friend of the bank's crown borrows cheaper and earns more; an enemy the other way. */
+export const FRIEND_RATE = 0.01
+export const ENEMY_RATE = 0.03
+
+/** Every title (each 10 levels) takes this much off a loan's yearly rate. */
+export const TITLE_LOAN_DISCOUNT = 0.005
+
+/** The lowest rates any bank writes. */
+export const MIN_LOAN_RATE = 0.04
+export const MIN_DEPOSIT_RATE = 0.01
+
+/** Contracts open at once in all banks: this many, and one more every 20 levels. */
+export const BASE_CONTRACTS = 3
+export const LEVELS_PER_CONTRACT = 20
+
+/** Smallest deposit contract worth writing up. */
+export const MIN_DEPOSIT = 100
 
 /** Days after the due date before the bank's men come to collect. */
 export const GRACE_DAYS = 20
