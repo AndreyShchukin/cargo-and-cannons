@@ -40,8 +40,9 @@ import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
 import { BankPanel, type BankActions } from './BankPanel.tsx'
+import { BANK_SPOT_LABELS, type BankSpotId } from './bank/bankSpots.ts'
 import type { StewardActions } from './StewardSection.tsx'
-import { hasBank } from '../data/bank.ts'
+import { BANKS, hasBank } from '../data/bank.ts'
 
 type PortScreenProps = {
   game: GameState
@@ -142,7 +143,9 @@ const PortNotice = ({ notice, market }: { notice: Notice | undefined; market: bo
   return (
     <div
       className={`flex items-center rounded border font-sans ${
-        pinned ? 'sticky top-0 z-10 border-[#8a3a1e]/50 bg-[#fbf3dd] text-sm shadow-md' : NOTICE_STYLE[notice.tone]
+        pinned
+          ? 'sticky top-0 z-10 border-[#8a3a1e]/50 bg-[#fbf3dd] text-sm shadow-md'
+          : NOTICE_STYLE[notice.tone]
       }`}
     >
       <p role="status" className="flex-1 px-3 py-2">
@@ -171,17 +174,25 @@ export const PortScreen = (props: PortScreenProps) => {
   const [view, setView] = useState<View>('quay')
   // Inside the tavern: the corner of the hall the player stands at, if any.
   const [corner, setCorner] = useState<CornerId | undefined>(undefined)
+  // Inside the bank: the place in the hall the player walked up to, if any.
+  const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
   const goTo = (next: View) => {
     setCorner(undefined)
+    setBankSpot(undefined)
     setView(next)
   }
-  const isAtCorner = view === 'tavern' && corner !== undefined
+  const isAtCorner =
+    (view === 'tavern' && corner !== undefined) || (view === 'bank' && bankSpot !== undefined)
+  const leaveCorner = () => {
+    setCorner(undefined)
+    setBankSpot(undefined)
+  }
   // Each place opens at its top, not where the last one was scrolled to.
   const ledger = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ledger.current?.scrollTo({ top: 0 })
-  }, [view, corner])
-  const back = () => (isAtCorner ? setCorner(undefined) : goTo('quay'))
+  }, [view, corner, bankSpot])
+  const back = () => (isAtCorner ? leaveCorner() : goTo('quay'))
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
   const places = placesIn(hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
@@ -205,11 +216,12 @@ export const PortScreen = (props: PortScreenProps) => {
       if (event.key !== 'Escape' || isWaiting) return
       if (view === 'quay') onClose()
       else if (view === 'tavern' && corner) setCorner(undefined)
+      else if (view === 'bank' && bankSpot) setBankSpot(undefined)
       else setView('quay')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, view, corner, isWaiting])
+  }, [onClose, view, corner, bankSpot, isWaiting])
 
   return (
     <div
@@ -242,8 +254,12 @@ export const PortScreen = (props: PortScreenProps) => {
               onClick={back}
               className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
             >
-              {isAtCorner ? '← До зали' : (
-                <>←<span className={view === 'market' ? 'max-[350px]:sr-only' : ''}> До порту</span></>
+              {isAtCorner ? (
+                '← До зали'
+              ) : (
+                <>
+                  ←<span className={view === 'market' ? 'max-[350px]:sr-only' : ''}> До порту</span>
+                </>
               )}
             </button>
             <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
@@ -251,7 +267,11 @@ export const PortScreen = (props: PortScreenProps) => {
                 ? corner
                   ? cornerLabels(portId)[corner]
                   : TAVERN_LOOKS[portId].name
-                : VIEW_TITLES[view]}
+                : view === 'bank' && hasBank(portId)
+                  ? bankSpot
+                    ? BANK_SPOT_LABELS[bankSpot]
+                    : BANKS[portId].name
+                  : VIEW_TITLES[view]}
             </h2>
             {view === 'tavern' && <TavernStats game={game} />}
             {view === 'market' && (
@@ -290,7 +310,9 @@ export const PortScreen = (props: PortScreenProps) => {
           {view === 'tavern' && <TavernPanel {...props} corner={corner} onCorner={setCorner} />}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
           {view === 'fleet' && <FleetList game={game} actions={props.convoyActions} />}
-          {view === 'bank' && hasBank(portId) && <BankPanel {...props} portId={portId} />}
+          {view === 'bank' && hasBank(portId) && (
+            <BankPanel {...props} portId={portId} spot={bankSpot} onSpot={setBankSpot} />
+          )}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5!">
           <button

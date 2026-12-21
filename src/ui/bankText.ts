@@ -1,6 +1,14 @@
-import { BANKS } from '../data/bank.ts'
+import {
+  BANKS,
+  ENEMY_RATE,
+  FRIEND_RATE,
+  LATE_LOAN_MARKUP,
+  TITLE_LOAN_DISCOUNT,
+  type BankPortId,
+} from '../data/bank.ts'
 import { PORTS } from '../data/ports.ts'
-import type { BankDay } from '../engine/bank.ts'
+import { seasonRates, type Bank, type BankDay, type Customer } from '../engine/bank.ts'
+import { FRIENDLY_FROM, HOSTILE_BELOW } from '../engine/reputation.ts'
 import { formatDucats } from './format.ts'
 import type { Notice } from './useGame.ts'
 
@@ -34,4 +42,32 @@ export const bankingNotice = (banking: Omit<BankDay, 'bank'>): Notice | undefine
     tone: 'profit',
     text: `Договір вкладу дозрів: ${paid.join(', ')}. Гроші лежать на зберіганні в банку.`,
   }
+}
+
+/** Why this captain's rates at this bank are what they are, as short notes for the board. */
+export const rateReasons = (
+  bank: Bank,
+  customer: Customer,
+  port: BankPortId,
+  day: number,
+): string[] => {
+  const season = seasonRates(port, day).loan / BANKS[port].loan - 1
+  const titles = Math.floor(customer.level / 10)
+  return [
+    Math.abs(season) >= 0.01
+      ? `сезон: ${season > 0 ? '+' : '−'}${Math.round(Math.abs(season) * 100)}% від звичайних`
+      : 'сезон: звичайні ставки',
+    ...(titles > 0 ? [`звання: −${formatRate(titles * TITLE_LOAN_DISCOUNT)} на позику`] : []),
+    customer.standing >= FRIENDLY_FROM
+      ? `друг корони: −${formatRate(FRIEND_RATE)} на позику, +${formatRate(FRIEND_RATE / 2)} на вклад`
+      : customer.standing < HOSTILE_BELOW
+        ? `ворог корони: +${formatRate(ENEMY_RATE)} на позику`
+        : 'репутація: нейтральна',
+    ...(customer.usurer > 0 ? [`«Лихвар» ${customer.usurer}: вклад +${customer.usurer}/3`] : []),
+    ...((bank.lateUntil ?? -1) >= day
+      ? [
+          `запізнення пам'ятають до дня ${bank.lateUntil}: +${formatRate(LATE_LOAN_MARKUP)} на позику`,
+        ]
+      : []),
+  ]
 }
