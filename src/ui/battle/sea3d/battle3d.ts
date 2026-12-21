@@ -227,6 +227,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
       battle,
       view: deckView,
       decks: models.map((model) => model.deck),
+      plans: models.map((model) => model.plan),
       smoke,
       glow,
       project: (x, up, y) => project(x, up, y, width, height),

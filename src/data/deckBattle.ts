@@ -53,3 +53,10 @@ export const GUARD = 0.5
  * and has fewer than this share of the other side's men left.
  */
 export const SURRENDER = { lost: 0.5, outnumbered: 0.25 } as const
+
+/**
+ * The captain's own pistols, fired from the quarterdeck over the heads of
+ * his men: once every few rounds, at any foe on the board, sure and heavy.
+ * The shot is his, not a man's turn: the man whose turn it is still acts.
+ */
+export const CAPTAIN_SHOT = { every: 3, hit: 0.8, damage: 8 } as const

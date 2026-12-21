@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { DECK_COLS, DECK_ROWS, OUR_COLS } from '../../data/deckBattle.ts'
+import { CAPTAIN_SHOT, DECK_COLS, DECK_ROWS, OUR_COLS } from '../../data/deckBattle.ts'
 import {
   canDeploy,
   canWithdraw,
+  captainReady,
+  captainShot,
   command,
   current,
   deploy,
@@ -21,7 +23,7 @@ import {
   type Square,
 } from '../../engine/deckBattle.ts'
 import { playClang, playFall, playPistol, playRoar } from '../../audio/melee.ts'
-import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { PARCHMENT_CARD } from '../theme.ts'
 import type { DeckView } from './deckView.ts'
 
 type DeckBoardProps = {
@@ -48,7 +50,8 @@ const FOE_MOVE_MS = 650
 /** How long a number over a wounded man stays up. */
 const FLOAT_MS = 1100
 
-type Weapon = 'sabre' | 'pistol'
+/** What the next tap on a foe does: a man's sabre or pistol, or the captain's own shot. */
+type Weapon = 'sabre' | 'pistol' | 'captain'
 
 type Floater = { key: number; at: Square; text: string; tone: 'hurt' | 'miss' | 'fall' | 'guard' }
 
@@ -125,9 +128,23 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
 
   const deploying = deck.phase === 'deploy'
   const limit = deployLimit(deck)
+  const status = deploying
+    ? `Людей: ${placed.length} з ${limit}`
+    : ours && man
+      ? manLine(man)
+      : deck.phase === 'fight'
+        ? 'Хід ворога…'
+        : ''
   const steps = ours && man ? reachable(deck, man) : []
   const cuts = ours && man && weapon === 'sabre' ? strikeTargets(deck, man) : []
-  const shots = ours && man && weapon === 'pistol' ? shotTargets(deck, man) : []
+  const captainCan = captainReady(deck)
+  const aimed = weapon === 'captain' && !captainCan ? 'sabre' : weapon
+  const shots =
+    ours && man && aimed === 'pistol'
+      ? shotTargets(deck, man)
+      : aimed === 'captain'
+        ? deck.fighters.filter((f) => f.side === 'them').map((target) => ({ target, chance: CAPTAIN_SHOT.hit }))
+        : []
   const canShoot = ours && man ? shotTargets(deck, man).length > 0 : false
 
   const tap = (at: Square) => {
@@ -142,7 +159,10 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
     if (foe && foe.side === 'them') {
       const cut = cuts.find((t) => t.target.id === foe.id)
       if (cut) play(deck, (d) => command(d, { kind: 'strike', target: foe.id, from: cut.from }))
-      else if (shots.some((t) => t.target.id === foe.id)) play(deck, (d) => command(d, { kind: 'shoot', target: foe.id }))
+      else if (aimed === 'captain') {
+        play(deck, (d) => captainShot(d, foe.id))
+        setWeapon('sabre')
+      } else if (shots.some((t) => t.target.id === foe.id)) play(deck, (d) => command(d, { kind: 'shoot', target: foe.id }))
       return
     }
     if (steps.some((sq) => same(sq, at))) play(deck, (d) => command(d, { kind: 'move', to: at }))
@@ -217,6 +237,8 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
           {!deploying && <span className="ml-2 font-sans text-xs font-normal text-stone-600">раунд {deck.round}</span>}
         </h2>
         <MenCount label={capitalized(foeName)} board={theirMen} below={deck.reserves.them} side="them" />
+        {/* Short landscape: the side column is too narrow, so the turn line sits here. */}
+        <p className="hidden border-t border-stone-400/60 pt-2 text-center text-xs leading-snug text-stone-700 [@media(max-height:520px)_and_(orientation:landscape)]:block">{status}</p>
       </header>
 
       <div ref={areaRef} className="relative flex min-h-0 w-full flex-1 items-center justify-center">
@@ -291,44 +313,57 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
         )}
       </div>
 
-      <footer className={`${PARCHMENT_CARD} pointer-events-auto flex w-full max-w-3xl flex-col gap-1.5 px-2 py-2 [@media(max-height:520px)_and_(orientation:landscape)]:w-48 [@media(max-height:520px)_and_(orientation:landscape)]:shrink-0 [@media(max-height:520px)_and_(orientation:landscape)]:justify-center [@media(max-height:520px)_and_(orientation:landscape)]:gap-3`}>
-        <p className="truncate px-1 [@media(max-height:520px)_and_(orientation:landscape)]:whitespace-normal text-center font-sans text-sm text-stone-700" role="status">
-          {deploying
-            ? `Став або прибирай людей: ${placed.length} з ${limit}`
-            : ours && man
-              ? manLine(man)
-              : deck.phase === 'fight'
-                ? 'Хід ворога…'
-                : ''}
+      <footer className="pointer-events-auto flex w-full max-w-3xl flex-col items-center gap-2 [@media(max-height:520px)_and_(orientation:landscape)]:w-28 [@media(max-height:520px)_and_(orientation:landscape)]:shrink-0 [@media(max-height:520px)_and_(orientation:landscape)]:justify-center">
+        <p
+          className={`${PARCHMENT_CARD} max-w-full truncate rounded-full px-3 py-1 text-center font-sans text-sm text-stone-700 [@media(max-height:520px)_and_(orientation:landscape)]:hidden`}
+          role="status"
+        >
+          {status}
         </p>
-        <div className="flex items-stretch justify-center gap-2 max-sm:gap-1.5 [@media(max-height:520px)_and_(orientation:landscape)]:flex-col [@media(max-height:520px)_and_(orientation:landscape)]:items-stretch">
+        <div className="flex items-center justify-center gap-3 [@media(max-height:520px)_and_(orientation:landscape)]:flex-col">
           {deploying ? (
             <>
-              <ActionButton onClick={() => setPlaced(suggestedDeployment(deck))}>Як було</ActionButton>
-              <button
-                type="button"
+              <IconButton label="Розставити як було" onClick={() => setPlaced(suggestedDeployment(deck))}>
+                <ResetIcon />
+              </IconButton>
+              <IconButton
+                label="До бою!"
+                seal
                 disabled={placed.length === 0}
                 onClick={() => play(deck, (d) => deploy(d, placed))}
-                className={`${SEAL_BUTTON} min-h-11 rounded-full px-6 whitespace-nowrap`}
               >
-                До бою!
-              </button>
+                <SwordsIcon />
+              </IconButton>
             </>
           ) : (
             <>
-              <ActionButton chosen={weapon === 'sabre'} disabled={!ours} onClick={() => setWeapon('sabre')}>
-                <SabreIcon /> Шабля
-              </ActionButton>
-              <ActionButton chosen={weapon === 'pistol'} disabled={!ours || !canShoot} onClick={() => setWeapon('pistol')}>
-                <PistolIcon /> Постріл
-              </ActionButton>
-              <ActionButton disabled={!ours} onClick={() => play(deck, (d) => command(d, { kind: 'guard' }))}>
-                <ShieldIcon /> Захист
-              </ActionButton>
+              <IconButton label="Шабля" chosen={weapon === 'sabre'} disabled={!ours} onClick={() => setWeapon('sabre')}>
+                <SabreIcon />
+              </IconButton>
+              <IconButton
+                label="Постріл з пістоля"
+                chosen={weapon === 'pistol'}
+                disabled={!ours || !canShoot}
+                onClick={() => setWeapon('pistol')}
+              >
+                <PistolIcon />
+              </IconButton>
+              <IconButton
+                label={captainCan ? 'Постріл капітана' : `Капітан заряджає пістолі: ${deck.captainIn} р.`}
+                chosen={aimed === 'captain'}
+                disabled={!captainCan}
+                onClick={() => setWeapon(aimed === 'captain' ? 'sabre' : 'captain')}
+                badge={captainCan ? undefined : deck.captainIn}
+              >
+                <CaptainIcon />
+              </IconButton>
+              <IconButton label="Захист" disabled={!ours} onClick={() => play(deck, (d) => command(d, { kind: 'guard' }))}>
+                <ShieldIcon />
+              </IconButton>
               {deck.by === 'us' && (
-                <ActionButton disabled={!ours || !canWithdraw(deck)} onClick={() => play(deck, withdraw)}>
-                  <BackIcon /> Відступ
-                </ActionButton>
+                <IconButton label="Відступ: перерубати канати" disabled={!ours || !canWithdraw(deck)} onClick={() => play(deck, withdraw)}>
+                  <BackIcon />
+                </IconButton>
               )}
             </>
           )}
@@ -351,6 +386,9 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
     if (event.kind === 'strike') {
       playClang(event.back ? 0.6 : 1)
       add(where(event.target), `−${event.damage}`, 'hurt')
+    } else if (event.kind === 'captain') {
+      playPistol()
+      add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss')
     } else if (event.kind === 'shoot') {
       playPistol()
       add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss')
@@ -499,48 +537,102 @@ const PropMark = ({ kind }: { kind: Prop['kind'] }) => (
   </svg>
 )
 
-type ActionButtonProps = { children: ReactNode; onClick: () => void; disabled?: boolean; chosen?: boolean }
+type IconButtonProps = {
+  children: ReactNode
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  chosen?: boolean
+  /** The wax-seal button that starts the fight. */
+  seal?: boolean
+  /** A small number on the rim: rounds until it can be used again. */
+  badge?: number | undefined
+}
 
-const ActionButton = ({ children, onClick, disabled = false, chosen = false }: ActionButtonProps) => (
+/** A round brass-rimmed button with an icon; its name shows on hover and is read aloud. */
+const IconButton = ({ children, label, onClick, disabled = false, chosen = false, seal = false, badge }: IconButtonProps) => (
   <button
     type="button"
     onClick={onClick}
     disabled={disabled}
-    aria-pressed={chosen}
-    className={`flex min-h-11 items-center justify-center gap-1 rounded-full border px-3 font-sans text-sm max-sm:min-w-0 max-sm:flex-1 max-sm:flex-col max-sm:gap-0 max-sm:rounded-xl max-sm:px-1 max-sm:py-1 max-sm:text-xs font-semibold whitespace-nowrap shadow active:scale-95 disabled:opacity-40 ${
-      chosen ? 'border-amber-950 bg-[#5a3a1c] text-amber-100' : 'border-amber-900/50 bg-[#f4e9cc] text-stone-800'
+    aria-label={label}
+    title={label}
+    {...(!seal && { 'aria-pressed': chosen })}
+    className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 shadow-lg shadow-black/40 transition-transform active:scale-95 disabled:opacity-40 ${
+      seal
+        ? 'h-16 w-16 border-amber-200 bg-[#7a2e1c] text-amber-100'
+        : chosen
+          ? 'border-[#e0b75a] bg-[#5a3a1c] text-amber-100'
+          : 'border-[#8a6a3a] bg-[#f4e9cc] text-stone-800'
     }`}
   >
     {children}
+    {badge !== undefined && (
+      <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full border border-amber-950 bg-[#5a3a1c] px-1 font-sans text-[11px] font-bold text-amber-100 tabular-nums">
+        {badge}
+      </span>
+    )}
   </button>
 )
 
+/** The captain's cocked hat over a pistol: his own shot from the quarterdeck. */
+const CaptainIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-8 w-8" aria-hidden="true">
+    <path d="M3 9.5 C6 6 9 4.5 12 4.5 C15 4.5 18 6 21 9.5 C17 8.6 14.5 8.4 12 8.4 C9.5 8.4 7 8.6 3 9.5 Z" fill="currentColor" />
+    <path d="M4 15 H16 L18 13 H21 V17 H12.5 L11 21 H7.5 L8.6 17 H4 Z" fill="currentColor" />
+  </svg>
+)
+
+/** A cutlass: a curved blade, a cup guard round the grip. */
 const SabreIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-    <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M5 19 C10 15 15 9 19 3" />
-      <path d="M4 15 L9 20" />
+  <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
+    <path d="M20.5 3 C17 8.5 12.5 13 8.2 15.6 L7 14.2 C11 11.5 15.8 7 20.5 3 Z" fill="currentColor" />
+    <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+      <path d="M5.2 12.4 L10 17.4" />
+      <path d="M7.4 15 L4 18.6" />
+      <path d="M5.2 12.4 C3 14.5 3 17 4 18.6 C5.6 19.8 8 19.6 10 17.4" />
     </g>
   </svg>
 )
 
 const PistolIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
     <path d="M3 9 H17 L19 7 H21 V11 H13 L11 18 H7 L8.5 11 H3 Z" fill="currentColor" />
   </svg>
 )
 
 const ShieldIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
     <path d="M12 3 L19 6 V11 C19 16 15.5 19.5 12 21 C8.5 19.5 5 16 5 11 V6 Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
   </svg>
 )
 
 const BackIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
     <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M10 6 L4 12 L10 18" />
       <path d="M4 12 H20" />
+    </g>
+  </svg>
+)
+
+const ResetIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
+    <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 12 A8 8 0 1 0 7 5.8" />
+      <path d="M3.5 4 L7 5.8 L5.6 9.4" />
+    </g>
+  </svg>
+)
+
+/** Two sabres crossed: to battle. */
+const SwordsIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-8 w-8" aria-hidden="true">
+    <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M5 4 C9 9 13 13 18.5 17" />
+      <path d="M19 4 C15 9 11 13 5.5 17" />
+      <path d="M15 19.5 L20.5 14" />
+      <path d="M9 19.5 L3.5 14" />
     </g>
   </svg>
 )

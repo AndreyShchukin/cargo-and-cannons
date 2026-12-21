@@ -16,6 +16,7 @@ import type { DeckBattle, PropKind, Square } from '../../../engine/deckBattle.ts
 import { foeShip, type LiveBattle, type Vessel } from '../../../engine/liveBattle.ts'
 import type { DeckView } from '../deckView.ts'
 import type { Puffs, Rgb } from './puffs.ts'
+import type { DeckPlan } from './shipModel.ts'
 
 /**
  * The men fighting on the decks while the ships are lashed together, one
@@ -43,6 +44,8 @@ export type CrewFrame = {
   view?: DeckView | undefined
   /** Deck heights by ship: ours first, then the foe's ships in order. */
   decks: readonly number[]
+  /** The open waist of each ship's deck, in the same order. */
+  plans: readonly DeckPlan[]
   smoke: Puffs
   glow: Puffs
   project: (x: number, up: number, y: number) => { x: number; y: number }
@@ -100,6 +103,7 @@ const SMOKE: Rgb = [0.92, 0.9, 0.85]
 const FIRE: Rgb = [1, 0.75, 0.38]
 const SPARK: Rgb = [1, 0.92, 0.7]
 
+const CAPTAIN_COAT = new Color('#23283a')
 const WOOD = new Color('#7a5230')
 const HOOP = new Color('#2e2216')
 const SACKCLOTH = new Color('#cdb98e')
@@ -161,8 +165,10 @@ export const createDeckCrews = (): DeckCrews => {
   let seenEvents: DeckBattle['events'] | undefined
   let squares: SquareMark[] = []
   let men: ManMark[] = []
+  /** Our captain, aft of his men at the break of the quarterdeck, pistols in his belt. */
+  let captain: Figure | undefined
 
-  const update = ({ battle, view, decks, smoke, glow, project }: CrewFrame) => {
+  const update = ({ battle, view, decks, plans, smoke, glow, project }: CrewFrame) => {
     const deck = battle.grapple
     const time = clock()
     counts.cylinders = 0
@@ -177,15 +183,35 @@ export const createDeckCrews = (): DeckCrews => {
       return
     }
     const them = foeShip(battle, deck.with)
-    const board = boardGeometry(battle.us, them)
+    const ourPlan = plans[0]
+    const theirPlan = plans[deck.with + 1]
+    if (!ourPlan || !theirPlan) return
+    const board = boardGeometry(battle.us, them, ourPlan, theirPlan)
     const floorOf = (at: Square) =>
-      (at.col < OUR_COLS ? (decks[0] ?? 3) : (decks[deck.with + 1] ?? 3)) + 0.4
+      (at.col < OUR_COLS ? (decks[0] ?? 3) : (decks[deck.with + 1] ?? 3)) + 0.65
     const key = `${deck.by}:${deck.with}:${deck.mustered.us}:${deck.mustered.them}`
     if (key !== fightKey) {
       fightKey = key
       figures = new Map()
       seenEvents = deck.events
+      captain = undefined
     }
+    const post = board.point(OUR_COLS / 2, DECK_ROWS + 0.35, true)
+    if (!captain) {
+      captain = {
+        id: 0,
+        side: 'us',
+        slot: 7,
+        phase: 0,
+        x: post.x,
+        y: post.y,
+        path: [],
+        facing: board.across,
+        stride: 0,
+        pace: 0,
+      }
+    }
+    const chief = captain
 
     // What just happened: walks to follow, cuts and shots to show, men falling.
     if (deck.events !== seenEvents) {
@@ -200,6 +226,9 @@ export const createDeckCrews = (): DeckCrews => {
           // A cut comes after the walk up to the foe; a blow struck back comes after the cut.
           const wait = (f ? pathSeconds(f) : 0) + (event.kind === 'strike' && event.back ? ACTION_SECONDS * 0.8 : 0)
           if (f && target) f.action = { kind: event.kind, at: time + wait, x: target.x, y: target.y }
+        } else if (event.kind === 'captain') {
+          const target = figures.get(event.target)
+          if (target) chief.action = { kind: 'shoot', at: time, x: target.x, y: target.y }
         } else if (event.kind === 'fall') {
           const f = figures.get(event.id)
           let late = 0
@@ -283,6 +312,22 @@ export const createDeckCrews = (): DeckCrews => {
         active: view?.active === man.id,
       })
     }
+    // The captain watches the fight from aft, and fires when told.
+    {
+      const floor = (decks[0] ?? 3) + 0.65
+      walk(chief, post)
+      const acting = chief.action && time >= chief.action.at && time - chief.action.at < ACTION_SECONDS ? chief.action : undefined
+      chief.facing = acting ? Math.atan2(acting.y - chief.y, acting.x - chief.x) : board.across
+      place(chief, floor, time, acting ? 'musket' : 'stand')
+      if (acting) {
+        const age = (time - acting.at) / ACTION_SECONDS
+        const mx = chief.x + Math.cos(chief.facing) * 2.4
+        const my = chief.y + Math.sin(chief.facing) * 2.4
+        smoke.push(mx, floor + 2.6 + age * 1.5, my, 0.9 + age * 2.2, SMOKE, 0.75 * (1 - age))
+        if (age < 0.3) glow.push(mx, floor + 2.6, my, 1.1, FIRE, 1 - age * 3)
+      }
+    }
+
     // The fallen finish their last step, fall where they stand, and are carried below.
     for (const f of figures.values()) {
       if (f.fell === undefined || present.has(f.id)) continue
@@ -397,13 +442,14 @@ export const createDeckCrews = (): DeckCrews => {
       figure.fell === undefined ? 0 : Math.max(0, Math.min(1, (time - figure.fell - LIES) / 1))
     const tilt = (down * Math.PI) / 2
     const bob = pose === 'down' ? 0 : Math.abs(Math.sin(time * 6 + figure.phase)) * 0.12 + figure.pace * 0.15
-    const k = (HEIGHT / 4.7) * Math.max(0.01, 1 - gone)
+    const k = (HEIGHT / 4.7) * Math.max(0.01, 1 - gone) * (figure.id === 0 ? 1.12 : 1)
     euler.set(-tilt, yaw, 0)
     turn.setFromEuler(euler)
     root.compose(at.set(figure.x, deck + bob - gone * 1.5, figure.y), turn, size.set(k, k, k))
 
     const dress = DRESS[figure.side]
-    const coat = dress.coats[figure.slot % 3] ?? dress.coats[0]
+    // The captain stands out: a long dark coat with a gilt sash.
+    const coat = figure.id === 0 ? CAPTAIN_COAT : (dress.coats[figure.slot % 3] ?? dress.coats[0])
     const skin = SKIN[figure.slot % 3] ?? SKIN_TONE
 
     // Legs: a stride when he runs, a fighting stance at the front.
@@ -425,7 +471,7 @@ export const createDeckCrews = (): DeckCrews => {
     frame.compose(at.set(0, 2.0, 0), turn, size.set(1, 1, 1))
     const chest = frame.clone().premultiply(root)
     put('cylinders', chest, [0, 0.85, 0], [0.62, 1.7, 0.46], coat)
-    put('cylinders', chest, [0, 0.12, 0], [0.66, 0.24, 0.5], dress.belt)
+    put('cylinders', chest, [0, 0.12, 0], [0.66, 0.24, 0.5], figure.id === 0 ? BRASS : dress.belt)
     put('spheres', chest, [0, 2.1, 0.05], [0.44, 0.48, 0.44], skin)
     if (figure.side === 'us') {
       // A broad-brimmed hat.
@@ -524,55 +570,71 @@ const inside = (corners: readonly { x: number; y: number }[], x: number, y: numb
 }
 
 /**
- * The deck board laid over the two lashed ships: our columns from our far
- * rail to the rail where the hulls touch, theirs on from there to their far
- * rail; the rows along the ships, bow first, over the open waist.
+ * The deck board laid over the open waists of the two lashed ships. The rows
+ * run along the stretch where both waists lie side by side, bow first; on
+ * each ship the columns run from the far bulwark to the near one, each row
+ * as wide as the planks are at that point, so every square lies on a deck,
+ * narrowing where the hull draws in.
  */
-const boardGeometry = (us: Vessel, them: Vessel) => {
-  const across = Math.atan2(them.y - us.y, them.x - us.x)
-  const ux = Math.cos(across)
-  const uy = Math.sin(across)
+const boardGeometry = (us: Vessel, them: Vessel, ours: DeckPlan, theirs: DeckPlan) => {
   const vx = Math.cos(us.heading)
   const vy = Math.sin(us.heading)
-  const ourRail = { x: us.x + ux * us.beam * 0.5, y: us.y + uy * us.beam * 0.5 }
-  const theirRail = { x: them.x - ux * them.beam * 0.5, y: them.y - uy * them.beam * 0.5 }
-  const rail = { x: (ourRail.x + theirRail.x) / 2, y: (ourRail.y + theirRail.y) / 2 }
-  const ourWidth = Math.hypot(rail.x - us.x, rail.y - us.y) + us.beam * 0.36
-  const theirWidth = Math.hypot(them.x - rail.x, them.y - rail.y) + them.beam * 0.36
-  const length = Math.min(us.length, them.length) * 0.7
-  // The waist between the castles is a little aft of midships.
-  const waist = -0.04 * length
-  /** A point of the board in its own measure: `c` columns across from our far rail, `r` rows aft from the bow. */
-  const point = (c: number, r: number) => {
-    const out =
-      c < OUR_COLS
-        ? (-(OUR_COLS - c) / OUR_COLS) * ourWidth
-        : ((c - OUR_COLS) / (DECK_COLS - OUR_COLS)) * theirWidth
-    const along = waist + (0.5 - r / DECK_ROWS) * length
-    return { x: rail.x + ux * out + vx * along, y: rail.y + uy * out + vy * along }
+  // Which side of us she lies: across points from our keel towards hers.
+  const side = Math.sign((them.x - us.x) * -vy + (them.y - us.y) * vx) || 1
+  const ux = -vy * side
+  const uy = vx * side
+  const tx = Math.cos(them.heading)
+  const ty = Math.sin(them.heading)
+  const offset = (them.x - us.x) * vx + (them.y - us.y) * vy
+  const facing = tx * vx + ty * vy >= 0 ? 1 : -1
+  // Her waist measured along our keel, and where it overlaps ours.
+  const theirEnds = [offset + facing * theirs.aft, offset + facing * theirs.fore]
+  let lo = Math.max(ours.aft, Math.min(...theirEnds))
+  let hi = Math.min(ours.fore, Math.max(...theirEnds))
+  if (hi - lo < 12) {
+    lo = ours.aft
+    hi = ours.fore
   }
-  const centre = (at: Square) => point(at.col + 0.5, at.row + 0.5)
+  const alongAt = (r: number) => hi - (r / DECK_ROWS) * (hi - lo)
+  /** A point of the board: `c` columns across, `r` rows aft from the forward end; `mine` says whose deck. */
+  const point = (c: number, r: number, mine: boolean) => {
+    const along = alongAt(r)
+    if (mine) {
+      const half = ours.halfAt(along)
+      const out = -half + (c / OUR_COLS) * 2 * half
+      return { x: us.x + vx * along + ux * out, y: us.y + vy * along + uy * out }
+    }
+    const x = (along - offset) * facing
+    const half = theirs.halfAt(x)
+    const out = -half + ((c - OUR_COLS) / (DECK_COLS - OUR_COLS)) * 2 * half
+    return { x: them.x + tx * x + ux * out, y: them.y + ty * x + uy * out }
+  }
+  const centre = (at: Square) => point(at.col + 0.5, at.row + 0.5, at.col < OUR_COLS)
   const corners = (at: Square) => {
-    const inset = 0.05
+    const inset = 0.06
+    const mine = at.col < OUR_COLS
     return [
-      point(at.col + inset, at.row + inset),
-      point(at.col + 1 - inset, at.row + inset),
-      point(at.col + 1 - inset, at.row + 1 - inset),
-      point(at.col + inset, at.row + 1 - inset),
+      point(at.col + inset, at.row + inset, mine),
+      point(at.col + 1 - inset, at.row + inset, mine),
+      point(at.col + 1 - inset, at.row + 1 - inset, mine),
+      point(at.col + inset, at.row + 1 - inset, mine),
     ]
   }
-  /** The square under a sea point, if it lies on the board. */
+  /** The square whose middle lies nearest a sea point. */
   const toSquare = (x: number, y: number): Square | undefined => {
-    const dx = x - rail.x
-    const dy = y - rail.y
-    const out = dx * ux + dy * uy
-    const along = dx * vx + dy * vy
-    const col =
-      out < 0
-        ? Math.floor(OUR_COLS + (out / ourWidth) * OUR_COLS)
-        : Math.floor(OUR_COLS + (out / theirWidth) * (DECK_COLS - OUR_COLS))
-    const row = Math.floor((0.5 - (along - waist) / length) * DECK_ROWS)
-    return col >= 0 && col < DECK_COLS && row >= 0 && row < DECK_ROWS ? { col, row } : undefined
+    let best: Square | undefined
+    let bestD = Number.POSITIVE_INFINITY
+    for (let col = 0; col < DECK_COLS; col++) {
+      for (let row = 0; row < DECK_ROWS; row++) {
+        const c = centre({ col, row })
+        const d = Math.hypot(c.x - x, c.y - y)
+        if (d < bestD) {
+          bestD = d
+          best = { col, row }
+        }
+      }
+    }
+    return best
   }
-  return { across, centre, corners, toSquare }
+  return { across: Math.atan2(uy, ux), centre, corners, toSquare, point }
 }

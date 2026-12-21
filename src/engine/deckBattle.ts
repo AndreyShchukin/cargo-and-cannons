@@ -1,5 +1,6 @@
 import {
   ACTIVE_MOST,
+  CAPTAIN_SHOT,
   BLOW_SPREAD,
   CARGO_PER_DECK,
   COVER,
@@ -58,6 +59,8 @@ export type DeckEvent =
   | { kind: 'move'; id: number; path: Square[] }
   | { kind: 'strike'; id: number; target: number; damage: number; back?: boolean }
   | { kind: 'shoot'; id: number; target: number; hit: boolean; damage: number }
+  /** The captain fires from the quarterdeck: `id` is 0, for no man on the board. */
+  | { kind: 'captain'; target: number; hit: boolean; damage: number }
   | { kind: 'guard'; id: number }
   | { kind: 'fall'; id: number; side: DeckSide; at: Square }
   | { kind: 'reinforce'; side: DeckSide; ids: number[] }
@@ -95,6 +98,8 @@ export type DeckBattle = {
   events: DeckEvent[]
   /** What the captain's boarding skill makes of each of our men. */
   ourWeight: number
+  /** Rounds until the captain's pistols are loaded again; 0 when he may fire. */
+  captainIn: number
   nextId: number
   end?: DeckEnd
   rngState: RngState
@@ -179,6 +184,7 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       queue: [],
       events: [],
       ourWeight: setup.ourWeight,
+      captainIn: 0,
       nextId: 1,
       rngState: 0,
     }
@@ -286,7 +292,11 @@ export const deploy = (battle: DeckBattle, squares: readonly Square[]): DeckBatt
  * boarders go first.
  */
 const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
-  let next: DeckBattle = { ...battle, round: battle.round + 1 }
+  let next: DeckBattle = {
+    ...battle,
+    round: battle.round + 1,
+    captainIn: battle.round > 0 ? Math.max(0, battle.captainIn - 1) : battle.captainIn,
+  }
   if (battle.round > 0) {
     for (const side of ['us', 'them'] as const) {
       const backs = deckSquares(side).reverse()
@@ -425,6 +435,31 @@ export const shotTargets = (battle: DeckBattle, man: Fighter): { target: Fighter
 
 /** True when it is our turn to give an order. */
 export const ourTurn = (battle: DeckBattle): boolean => current(battle)?.side === 'us'
+
+/** True when the captain's pistols are loaded and it is our turn to act. */
+export const captainReady = (battle: DeckBattle): boolean =>
+  battle.phase === 'fight' && battle.captainIn === 0 && ourTurn(battle)
+
+/**
+ * The captain fires at a foe anywhere on the board. It takes no man's turn:
+ * the man whose turn it is acts after. His pistols then need reloading.
+ */
+export const captainShot = (battle: DeckBattle, target: number): DeckBattle => {
+  const foe = fighter(battle, target)
+  if (!captainReady(battle) || !foe || foe.side !== 'them') return battle
+  const [next, rngState] = withRng(battle.rngState, (rng) => {
+    const hit = rng() < CAPTAIN_SHOT.hit
+    const damage = hit ? CAPTAIN_SHOT.damage : 0
+    let after: DeckBattle = {
+      ...battle,
+      captainIn: CAPTAIN_SHOT.every,
+      events: [{ kind: 'captain', target, hit, damage }],
+    }
+    if (hit) after = wound(after, target, damage)
+    return settle(after)
+  })
+  return { ...next, rngState }
+}
 
 /** Our man whose turn it is carries out the order; the turn passes on. */
 export const command = (battle: DeckBattle, order: DeckCommand): DeckBattle => {

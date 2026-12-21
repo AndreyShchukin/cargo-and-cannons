@@ -43,6 +43,8 @@ export type ShipModel = {
   deck: number
   /** The top of the tallest mast, for the bars that hang above her. */
   top: number
+  /** The open waist of her deck between the castles, where her crew can fight. */
+  plan: DeckPlan
   look: ShipLook
   type: ShipTypeId
   dispose: () => void
@@ -163,6 +165,35 @@ const foreAftSail = (mast: Mast, height: number, reach: number): ShapeGeometry =
   return geometry
 }
 
+/**
+ * The open deck of a ship, in her own measure (x forward from her middle):
+ * from the break of the quarterdeck to the forecastle, and how far each side
+ * of the keel the planks run inside the bulwarks at any point along her.
+ */
+export type DeckPlan = { aft: number; fore: number; halfAt: (x: number) => number }
+
+/** Half the width of the planking inside the bulwarks at `x`, by the same outline the bulwark is cut from. */
+const deckHalfWidth = (length: number, beam: number, x: number): number => {
+  const l = (length * 0.9) / 2
+  const b = (beam * 0.78) / 2
+  if (x >= l) return 0
+  if (x <= -l * 0.92) return b * 0.82
+  if (x <= -l * 0.2) return b * 0.82 + ((x + l * 0.92) / (l * 0.72)) * b * 0.18
+  // Forward of the widest point the side curves in to the stem: the bulwark's own curve, followed.
+  let previous = { x: -l * 0.2, y: b }
+  for (let i = 1; i <= 24; i++) {
+    const t = i / 24
+    const px = (1 - t) * (1 - t) * (-l * 0.2) + 2 * (1 - t) * t * (l * 0.45) + t * t * l
+    const py = (1 - t) * (1 - t) * b + 2 * (1 - t) * t * (b * 1.05)
+    if (px >= x) {
+      const f = (x - previous.x) / Math.max(1e-6, px - previous.x)
+      return previous.y + (py - previous.y) * f
+    }
+    previous = { x: px, y: py }
+  }
+  return 0
+}
+
 /** Builds a ship of this type in these colours, sized to the battle's hull. */
 export const buildShip = (ship: Vessel, look: ShipLook): ShipModel => {
   const build: Build = BUILDS[ship.type]
@@ -251,6 +282,13 @@ export const buildShip = (ship: Vessel, look: ShipLook): ShipModel => {
     body.add(top)
   }
   const raise = (h: number) => Math.max(0, (h - build.deck) * k * UPRIGHT * 0.7)
+  const sternEnd = raise(build.stern.height) > 0.5 ? -length * 0.47 + build.stern.length * k : -length * 0.4
+  const bowStart = raise(build.bow.height) > 0.5 ? length * 0.42 - build.bow.length * k : length * 0.3
+  const plan: DeckPlan = {
+    aft: Math.max(-length * 0.4, sternEnd + 0.6),
+    fore: Math.min(length * 0.3, bowStart - 0.6),
+    halfAt: (x) => Math.max(0, deckHalfWidth(length, beam, x) - 0.35),
+  }
   castle(-length * 0.47, -length * 0.47 + build.stern.length * k, raise(build.stern.height), beam * 0.72)
   castle(length * 0.42 - build.bow.length * k, length * 0.42, raise(build.bow.height), beam * 0.42)
 
@@ -347,6 +385,7 @@ export const buildShip = (ship: Vessel, look: ShipLook): ShipModel => {
     shadow,
     deck,
     top,
+    plan,
     look,
     type: ship.type,
     dispose: () => {
