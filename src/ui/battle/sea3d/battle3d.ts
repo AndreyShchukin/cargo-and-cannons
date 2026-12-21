@@ -31,8 +31,8 @@ import {
   type Camera,
 } from '../drawBattle.ts'
 import type { Square } from '../../../engine/deckBattle.ts'
-import type { DeckView } from '../deckView.ts'
-import { createDeckCrews, type DeckCrews } from './deckCrews.ts'
+import type { DeckFloat, DeckView } from '../deckView.ts'
+import { createDeckCrews, type DeckCrews, type ManMark } from './deckCrews.ts'
 import { createPuffs, type Rgb } from './puffs.ts'
 import { buildShip, poseShip, type ShipModel } from './shipModel.ts'
 import { createWater } from './water.ts'
@@ -498,6 +498,48 @@ const drawBars = (ctx: CanvasRenderingContext2D, x: number, y: number, ship: Ves
   ctx.strokeRect(left - 0.5, y - 0.5, BAR_WIDTH + 1, 6)
 }
 
+/** Seconds of one pulse of the ring and bob of the arrow over the man whose turn it is. */
+const ACTIVE_BEAT = 1.1
+
+/** The man whose turn it is: a gold arrow bobbing over his head. */
+const drawActiveMark = (ctx: CanvasRenderingContext2D, man: ManMark) => {
+  const beat = ((performance.now() / 1000) % ACTIVE_BEAT) / ACTIVE_BEAT
+  const top = man.sy - 14 - (Math.sin(beat * Math.PI * 2) + 1) * 3
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(man.sx - 9, top - 11)
+  ctx.lineTo(man.sx + 9, top - 11)
+  ctx.lineTo(man.sx, top)
+  ctx.closePath()
+  ctx.fillStyle = '#f2c94c'
+  ctx.shadowColor = 'rgba(255, 220, 120, 0.9)'
+  ctx.shadowBlur = 8
+  ctx.fill()
+  ctx.shadowBlur = 0
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = '#3b2a18'
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** The square of the man whose turn it is: solid gold, with a glowing rim that breathes. */
+const drawActiveSquare = (ctx: CanvasRenderingContext2D, corners: readonly { x: number; y: number }[]) => {
+  const beat = ((performance.now() / 1000) % ACTIVE_BEAT) / ACTIVE_BEAT
+  const swell = (Math.sin(beat * Math.PI * 2) + 1) / 2
+  ctx.save()
+  ctx.beginPath()
+  corners.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)))
+  ctx.closePath()
+  ctx.fillStyle = `rgba(242, 201, 76, ${0.45 + swell * 0.2})`
+  ctx.fill()
+  ctx.lineWidth = 3
+  ctx.strokeStyle = '#ffe08a'
+  ctx.shadowColor = 'rgba(255, 210, 100, 1)'
+  ctx.shadowBlur = 8 + swell * 10
+  ctx.stroke()
+  ctx.restore()
+}
+
 const sameSquare = (a: Square, b: Square): boolean => a.col === b.col && a.row === b.row
 
 /**
@@ -535,21 +577,12 @@ const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: De
     }
     ctx.stroke()
   }
+  const mine = view?.activeAt && crews.squares.find((s) => sameSquare(s.at, view.activeAt!))
+  if (mine) drawActiveSquare(ctx, mine.corners)
   for (const man of crews.men) {
     const width = 22
     const left = man.sx - width / 2
-    if (man.active) {
-      ctx.fillStyle = '#f2c94c'
-      ctx.beginPath()
-      ctx.moveTo(man.sx - 6, man.sy - 13)
-      ctx.lineTo(man.sx + 6, man.sy - 13)
-      ctx.lineTo(man.sx, man.sy - 5)
-      ctx.closePath()
-      ctx.fill()
-      ctx.strokeStyle = '#3b2a18'
-      ctx.lineWidth = 1
-      ctx.stroke()
-    }
+    if (man.active) drawActiveMark(ctx, man)
     ctx.fillStyle = 'rgba(29, 26, 23, 0.75)'
     ctx.fillRect(left - 1, man.sy - 1, width + 2, 5)
     ctx.fillStyle = man.health > 0.5 ? '#a9b77a' : man.health > 0.25 ? '#d8b45a' : '#c4703f'
@@ -578,4 +611,37 @@ const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: De
     ctx.fillStyle = '#fbeacb'
     ctx.fillText(text, square.centre.x, y)
   }
+  drawFloats(ctx, crews, view?.floats ?? [])
+}
+
+/** When each float was first drawn, so it rises and fades from its own start. */
+const floatBorn = new Map<number, number>()
+/** Seconds a float takes to rise and fade; the deck board drops it soon after. */
+const FLOAT_SECONDS = 1.1
+const FLOAT_COLOUR = { hurt: '#ffd9b0', miss: '#f4efe6', fall: '#f4efe6', guard: '#f6e3b0' } as const
+
+/** Damage, misses and falls rising off the deck; a critical hit bigger and in hot gold. */
+const drawFloats = (ctx: CanvasRenderingContext2D, crews: DeckCrews, floats: readonly DeckFloat[]) => {
+  const now = performance.now() / 1000
+  const live = new Set(floats.map((f) => f.key))
+  for (const key of floatBorn.keys()) if (!live.has(key)) floatBorn.delete(key)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'bottom'
+  for (const float of floats) {
+    const square = crews.squares.find((s) => sameSquare(s.at, float.at))
+    if (!square) continue
+    const born = floatBorn.get(float.key) ?? now
+    floatBorn.set(float.key, born)
+    const age = Math.min(1, (now - born) / FLOAT_SECONDS)
+    const size = float.crit ? 22 : 15
+    const y = square.centre.y - 40 - age * 26
+    ctx.globalAlpha = 1 - age * age
+    ctx.font = `bold ${size}px sans-serif`
+    ctx.lineWidth = float.crit ? 4 : 3
+    ctx.strokeStyle = 'rgba(29, 26, 23, 0.9)'
+    ctx.strokeText(float.text, square.centre.x, y)
+    ctx.fillStyle = float.crit ? '#ffb347' : FLOAT_COLOUR[float.tone]
+    ctx.fillText(float.text, square.centre.x, y)
+  }
+  ctx.globalAlpha = 1
 }

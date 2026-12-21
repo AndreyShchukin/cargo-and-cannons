@@ -1,6 +1,7 @@
 import {
   ACTIVE_MOST,
   CAPTAIN_SHOT,
+  CRITICAL,
   BLOW_SPREAD,
   CARGO_PER_DECK,
   COVER,
@@ -57,10 +58,10 @@ export type Fighter = {
 /** What happened, in order, for the scene to show and sound. */
 export type DeckEvent =
   | { kind: 'move'; id: number; path: Square[] }
-  | { kind: 'strike'; id: number; target: number; damage: number; back?: boolean }
-  | { kind: 'shoot'; id: number; target: number; hit: boolean; damage: number }
+  | { kind: 'strike'; id: number; target: number; damage: number; back?: boolean; crit?: boolean }
+  | { kind: 'shoot'; id: number; target: number; hit: boolean; damage: number; crit?: boolean }
   /** The captain fires from the quarterdeck: `id` is 0, for no man on the board. */
-  | { kind: 'captain'; target: number; hit: boolean; damage: number }
+  | { kind: 'captain'; target: number; hit: boolean; damage: number; crit?: boolean }
   | { kind: 'guard'; id: number }
   | { kind: 'fall'; id: number; side: DeckSide; at: Square }
   | { kind: 'reinforce'; side: DeckSide; ids: number[] }
@@ -449,11 +450,11 @@ export const captainShot = (battle: DeckBattle, target: number): DeckBattle => {
   if (!captainReady(battle) || !foe || foe.side !== 'them') return battle
   const [next, rngState] = withRng(battle.rngState, (rng) => {
     const hit = rng() < CAPTAIN_SHOT.hit
-    const damage = hit ? CAPTAIN_SHOT.damage : 0
+    const { damage, crit } = hit ? critical(CAPTAIN_SHOT.damage, rng) : { damage: 0, crit: false }
     let after: DeckBattle = {
       ...battle,
       captainIn: CAPTAIN_SHOT.every,
-      events: [{ kind: 'captain', target, hit, damage }],
+      events: [{ kind: 'captain', target, hit, damage, crit }],
     }
     if (hit) after = wound(after, target, damage)
     return settle(after)
@@ -554,9 +555,11 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     const chance = target ? (shotTargets(next, man).find((t) => t.target.id === target.id)?.chance ?? 0) : 0
     if (!target || chance <= 0) return undefined
     const hit = rng() < chance
-    const damage = hit ? Math.max(1, Math.round(PISTOL.damage + (rng() * 2 - 1) * PISTOL.spread)) : 0
+    const { damage, crit } = hit
+      ? critical(Math.max(1, Math.round(PISTOL.damage + (rng() * 2 - 1) * PISTOL.spread)), rng)
+      : { damage: 0, crit: false }
     next = withMan(next, man.id, (f) => ({ ...f, loaded: false }))
-    next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage }] }
+    next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage, crit }] }
     if (hit) next = wound(next, target.id, damage)
     return endTurn(next, rng)
   }
@@ -573,24 +576,30 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
   }
   const striker = fighter(next, man.id) ?? man
-  const damage = blow(striker.strength, target.guarding, rng)
-  next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage }] }
+  const { damage, crit } = blow(striker.strength, target.guarding, rng)
+  next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage, crit }] }
   next = wound(next, target.id, damage)
   const standing = fighter(next, target.id)
   if (standing && !standing.retaliated) {
-    const back = blow(standing.strength * RETALIATION, false, rng)
+    const { damage: back, crit: backCrit } = blow(standing.strength * RETALIATION, false, rng)
     next = withMan(next, standing.id, (f) => ({ ...f, retaliated: true }))
     next = {
       ...next,
-      events: [...next.events, { kind: 'strike', id: standing.id, target: man.id, damage: back, back: true }],
+      events: [...next.events, { kind: 'strike', id: standing.id, target: man.id, damage: back, back: true, crit: backCrit }],
     }
     next = wound(next, man.id, back)
   }
   return endTurn(next, rng)
 }
 
-const blow = (strength: number, guarded: boolean, rng: Rng): number =>
-  Math.max(1, Math.round(strength * (1 + (rng() * 2 - 1) * BLOW_SPREAD) * (guarded ? GUARD : 1)))
+/** A wound as it lands: now and then a critical one, doubled. */
+type Wound = { damage: number; crit: boolean }
+
+const critical = (damage: number, rng: Rng): Wound =>
+  rng() < CRITICAL.chance ? { damage: Math.round(damage * CRITICAL.factor), crit: true } : { damage, crit: false }
+
+const blow = (strength: number, guarded: boolean, rng: Rng): Wound =>
+  critical(Math.max(1, Math.round(strength * (1 + (rng() * 2 - 1) * BLOW_SPREAD) * (guarded ? GUARD : 1))), rng)
 
 const withMan = (battle: DeckBattle, id: number, change: (f: Fighter) => Fighter): DeckBattle => ({
   ...battle,

@@ -42,7 +42,13 @@ export const PISTOL = { range: 6, hit: 0.85, fallOff: 0.08, damage: 6, spread: 1
 /** A barrel or sacks between shooter and target spoil the aim by this much. */
 export const COVER = 0.3
 /** A cutlass cut does the striker's strength, give or take this share. */
-export const BLOW_SPREAD = 0.2
+export const BLOW_SPREAD = 0.3
+/**
+ * Now and then a blow or a ball finds the gap: a critical hit does this many
+ * times the damage. Rolled for every cut, shot and the captain's pistol, so no
+ * exchange is ever quite sure.
+ */
+export const CRITICAL = { chance: 0.12, factor: 2 } as const
 /** A man struck hits back once a round, this hard. */
 export const RETALIATION = 0.5
 /** Standing on guard halves what a blow does. */

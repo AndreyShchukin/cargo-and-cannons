@@ -24,7 +24,7 @@ import {
 } from '../../engine/deckBattle.ts'
 import { playClang, playFall, playPistol, playRoar } from '../../audio/melee.ts'
 import { PARCHMENT_CARD } from '../theme.ts'
-import type { DeckView } from './deckView.ts'
+import type { DeckFloat, DeckView } from './deckView.ts'
 
 type DeckBoardProps = {
   deck: DeckBattle
@@ -53,7 +53,7 @@ const FLOAT_MS = 1100
 /** What the next tap on a foe does: a man's sabre or pistol, or the captain's own shot. */
 type Weapon = 'sabre' | 'pistol' | 'captain'
 
-type Floater = { key: number; at: Square; text: string; tone: 'hurt' | 'miss' | 'fall' | 'guard' }
+type Floater = DeckFloat
 
 const same = (a: Square, b: Square): boolean => a.col === b.col && a.row === b.row
 
@@ -176,6 +176,8 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
     cuts: cuts.map((t) => t.target.at),
     shots: shots.map((t) => ({ at: t.target.at, chance: t.chance })),
     active: ours ? manId : undefined,
+    activeAt: ours ? man?.at : undefined,
+    floats: floaters,
   }
   const tapLatest = useRef(tap)
   useEffect(() => {
@@ -302,8 +304,8 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
               return (
                 <span
                   key={f.key}
-                  className={`deck-float pointer-events-none absolute text-center font-sans font-bold [text-shadow:0_1px_2px_#000] ${FLOAT_TONE[f.tone]}`}
-                  style={{ left: x, top: y - cell * 0.25, width: cell, fontSize: Math.max(11, cell * 0.3) }}
+                  className={`deck-float pointer-events-none absolute whitespace-nowrap text-center font-sans font-bold [text-shadow:0_1px_2px_#000] ${f.crit ? 'text-[#ffb347]' : FLOAT_TONE[f.tone]}`}
+                  style={{ left: x - cell * 0.5, top: y - cell * 0.25, width: cell * 2, fontSize: Math.max(11, cell * (f.crit ? 0.42 : 0.3)) }}
                 >
                   {f.text}
                 </span>
@@ -379,19 +381,19 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
     (after.fighters.find((f) => f.id === id) ?? before.fighters.find((f) => f.id === id))?.at
   const out: Floater[] = []
   let delay = 0
-  const add = (at: Square | undefined, text: string, tone: Floater['tone']) => {
-    if (at) out.push({ key: nextKey(), at, text, tone })
+  const add = (at: Square | undefined, text: string, tone: Floater['tone'], crit = false) => {
+    if (at) out.push({ key: nextKey(), at, text: crit ? `Крит! ${text}` : text, tone, crit })
   }
   for (const event of after.events) {
     if (event.kind === 'strike') {
-      playClang(event.back ? 0.6 : 1)
-      add(where(event.target), `−${event.damage}`, 'hurt')
+      playClang(event.back ? 0.6 : event.crit ? 1.4 : 1)
+      add(where(event.target), `−${event.damage}`, 'hurt', event.crit)
     } else if (event.kind === 'captain') {
       playPistol()
-      add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss')
+      add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss', event.crit)
     } else if (event.kind === 'shoot') {
       playPistol()
-      add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss')
+      add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss', event.crit)
     } else if (event.kind === 'fall') {
       playFall(0.8, 0.15 + delay)
       delay += 0.12
