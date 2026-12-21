@@ -151,6 +151,7 @@ import type {
   ConvoyOrder,
   ConvoyRaid,
   ConvoyRoute,
+  Promotion,
   SoldConvoyShip,
 } from '../engine/convoys.ts'
 import type { BankError } from '../engine/bank.ts'
@@ -1064,6 +1065,7 @@ export const useGame = (initial: GameState) => {
       convoyRaids,
       convoysSold,
       convoysDismissed,
+      convoysPromoted,
     } = passDay(game)
     setGame(state, DAY_COSTS, dayParts({ seized, lapsed, convoyIncome }))
     if (seized) {
@@ -1090,6 +1092,10 @@ export const useGame = (initial: GameState) => {
     }
     if (convoysSold || convoysDismissed) {
       setNotice(fleetNotice(game, convoysSold, convoysDismissed))
+      return
+    }
+    if (convoysPromoted) {
+      setNotice(promotionNotice(convoysPromoted))
       return
     }
     if (townChanges) {
@@ -1298,11 +1304,13 @@ export const useGame = (initial: GameState) => {
       convoyRaids,
       convoysSold,
       convoysDismissed,
+      convoysPromoted,
       prizesSold,
       dues,
       spoiled,
     } = sailDay(game)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
+    if (convoysPromoted) setNotice(promotionNotice(convoysPromoted))
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
     if (convoyRaids) setNotice(raidNotice(state, convoyRaids))
     // The first rot in the hold is worth a word: the captain may still make for a nearer port.
@@ -1632,6 +1640,14 @@ const fleetNotice = (
       return `Команду «${convoy?.name ?? 'корабля'}» розпущено, корабель стоїть у порту.`
     }),
   ].join(' '),
+})
+
+/** «Капітан Нуну Велью («Чайка») досяг рівня 9.» for each hired captain promoted today. */
+const promotionNotice = (promoted: readonly Promotion[]): Notice => ({
+  tone: 'profit',
+  text: promoted
+    .map(({ captain, ship, level }) => `Капітан ${captain} («${ship}») досяг рівня ${level}.`)
+    .join(' '),
 })
 
 const RAID_TEXT = {

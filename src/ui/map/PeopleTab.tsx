@@ -3,12 +3,12 @@ import { OFFICER_ROLES, OFFICERS, SAILOR_WAGE, type OfficerRole } from '../../da
 import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { STEWARDS } from '../../data/stewards.ts'
-import { CONVOY_CAPTAINS, type ConvoySkill } from '../../data/convoys.ts'
 import { convoysOf } from '../../engine/convoys.ts'
 import { dailyWages } from '../../engine/crew.ts'
 import { wageFactorOf } from '../../engine/career.ts'
 import type { Steward } from '../../engine/stewards.ts'
 import type { GameState } from '../../state/game.ts'
+import { fleetCaptainTitle, fleetCaptainWages } from '../fleetCaptainText.ts'
 import { formatAmount, formatDucats, formatSailors } from '../format.ts'
 import { Stars } from '../StewardSection.tsx'
 import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
@@ -34,7 +34,7 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
     convoy.captain ? [{ convoy, captain: convoy.captain }] : [],
   )
   const captainWages = captains.reduce(
-    (sum, { convoy, captain }) => sum + convoyWage(captain.skill, convoy.sailors),
+    (sum, { convoy, captain }) => sum + fleetCaptainWages(captain, convoy.sailors),
     0,
   )
   const isShort = crew.sailors < min
@@ -121,12 +121,15 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
                 icon={<FleetIcon className="h-6 w-6" />}
                 title={
                   <>
-                    «{convoy.name}» <Stars skill={captain.skill} />
+                    «{convoy.name}»{' '}
+                    <span className="text-xs font-normal text-stone-600">
+                      {fleetCaptainTitle(captain)}
+                    </span>
                   </>
                 }
                 name={captain.name}
                 detail={`${SHIP_TYPES[convoy.ship.type].name}, ${formatSailors(convoy.sailors)}. Платня разом з матросами.`}
-                wage={convoyWage(captain.skill, convoy.sailors)}
+                wage={fleetCaptainWages(captain, convoy.sailors)}
               />
             ))}
           </ul>
@@ -149,9 +152,6 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
     </>
   )
 }
-
-const convoyWage = (skill: ConvoySkill, sailors: number): number =>
-  CONVOY_CAPTAINS[skill].wage + sailors * SAILOR_WAGE
 
 type RowProps = {
   icon: ReactNode

@@ -13,6 +13,7 @@ import {
   type ConvoyError,
   type ConvoyOrder,
   type ConvoyRaid,
+  type Promotion,
   type SoldConvoyShip,
   armConvoy,
   type ConvoyRoute,
@@ -328,7 +329,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 33
+export const GAME_STATE_VERSION = 34
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -477,6 +478,8 @@ export type SailDayOutcome = {
   convoysSold?: SoldConvoyShip[]
   /** Convoy ships whose captain was paid off on the player's order that day. */
   convoysDismissed?: string[]
+  /** Hired captains who rose a level that day. */
+  convoysPromoted?: Promotion[]
 }
 
 /** The ship the player hunts, and how many days the chase has lasted. */
@@ -550,6 +553,8 @@ export type DayOutcome = {
   convoysSold?: SoldConvoyShip[]
   /** Convoy ships whose captain was paid off on the player's order that day. */
   convoysDismissed?: string[]
+  /** Hired captains who rose a level that day. */
+  convoysPromoted?: Promotion[]
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -773,6 +778,7 @@ export const passDay = (state: GameState): DayOutcome => {
     ...(sent.raids.length > 0 && { convoyRaids: sent.raids }),
     ...(sent.soldShips.length > 0 && { convoysSold: sent.soldShips }),
     ...(sent.dismissed.length > 0 && { convoysDismissed: sent.dismissed }),
+    ...(sent.promoted.length > 0 && { convoysPromoted: sent.promoted }),
     ...(player.gold !== paid.player.gold && { convoyIncome: player.gold - paid.player.gold }),
     ...(grown.shortages.length > 0 && { shortages: grown.shortages }),
   }
@@ -1615,6 +1621,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ...(passed.convoyRaids && { convoyRaids: passed.convoyRaids }),
       ...(passed.convoysSold && { convoysSold: passed.convoysSold }),
       ...(passed.convoysDismissed && { convoysDismissed: passed.convoysDismissed }),
+      ...(passed.convoysPromoted && { convoysPromoted: passed.convoysPromoted }),
     }
   }
   const at = courseFix(course).at
@@ -1690,6 +1697,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     ...(passed.convoyRaids && { convoyRaids: passed.convoyRaids }),
     ...(passed.convoysSold && { convoysSold: passed.convoysSold }),
     ...(passed.convoysDismissed && { convoysDismissed: passed.convoysDismissed }),
+    ...(passed.convoysPromoted && { convoysPromoted: passed.convoysPromoted }),
   }
 }
 
@@ -2662,7 +2670,13 @@ export const collectOrderForConvoyHere = (state: GameState): ConvoyOutcome => {
 export const hireConvoyCaptainHere = (state: GameState): ConvoyOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
-  const result = hireConvoyCaptain(state.convoys, state.player, portId, state.day)
+  const result = hireConvoyCaptain(
+    state.convoys,
+    state.player,
+    portId,
+    state.day,
+    levelOf(state.career),
+  )
   if (!result.ok) return result
   return { ok: true, state: { ...state, convoys: result.convoys, player: result.player } }
 }

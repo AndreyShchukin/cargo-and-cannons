@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CONVOY_UNPAID_DAYS, MAX_CONVOYS } from '../src/data/convoys.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import { xpForLevel } from '../src/engine/career.ts'
+import { captainAt } from '../src/engine/fleetCaptains.ts'
 import {
   buyConvoyShip,
   convoyCaptainInTavern,
@@ -58,7 +59,9 @@ const withConvoy = (): GameState => {
   if (!hired.ok) throw new Error(hired.error)
   const convoy = hired.state.convoys?.[0]
   if (!convoy) throw new Error('no convoy')
-  return setConvoyRouteFor(hired.state, convoy.id, route)
+  // a seasoned skipper, whoever the tavern seated that day
+  const skipper = { ...convoy, captain: captainAt(convoy.captain?.name ?? 'X', 9, 'sailor') }
+  return setConvoyRouteFor({ ...hired.state, convoys: [skipper] }, convoy.id, route)
 }
 
 describe('buying a convoy ship', () => {

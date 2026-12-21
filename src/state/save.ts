@@ -1,4 +1,5 @@
 import { BANKS } from '../data/bank.ts'
+import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
 import { NPCS } from '../data/fleet.ts'
 import { SKILLS } from '../data/skills.ts'
 import { WORKSHOPS } from '../data/workshops.ts'
@@ -10,6 +11,7 @@ import { rationCapacity, type Stores } from '../engine/supplies.ts'
 import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
+import { captainFromTier } from '../engine/fleetCaptains.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
@@ -74,6 +76,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   31: (old) => withLongerCareer(old),
   /** Version 33 gave skills ranks and rows: every point learnt comes back to be spent anew. */
   32: (old) => withSkillsReturned(old),
+  /** Version 34 gave hired captains levels and skills: a mate, a skipper and a master become levels 4, 9 and 15. */
+  33: (old) => withLevelledFleetCaptains(old),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */
@@ -120,6 +124,20 @@ const withSkillsReturned = (old: Table): Table => {
     estate,
     player: { ...tableOf(old.player), holdCapacity: SHIP_TYPES[shipType].hold },
     ...(isCrew && { shipSpeed: shipSpeedWith(crew as unknown as Crew, shipType) }),
+  }
+}
+
+/** Hired captains of the three old grades get a level and skills by their grade. */
+const withLevelledFleetCaptains = (old: Table): Table => {
+  if (!Array.isArray(old.convoys)) return old
+  return {
+    ...old,
+    convoys: old.convoys.map((each) => {
+      const convoy = tableOf(each)
+      const captain = tableOf(convoy.captain)
+      if (typeof captain.name !== 'string' || !Number.isInteger(captain.skill)) return each
+      return { ...convoy, captain: captainFromTier(captain.name, Number(captain.skill)) }
+    }),
   }
 }
 
@@ -425,7 +443,14 @@ const looksLikeGame = (state: Table): state is GameState => {
             isPoint(convoy.at) &&
             isRecord(convoy.cargo) &&
             Object.values(convoy.cargo).every(isLot) &&
-            (convoy.course === undefined || isCourse(convoy.course)),
+            (convoy.course === undefined || isCourse(convoy.course)) &&
+            (convoy.captain === undefined ||
+              (isRecord(convoy.captain) &&
+                typeof convoy.captain.name === 'string' &&
+                Number.isFinite(convoy.captain.xp) &&
+                known(CAPTAIN_BENT_NAMES, convoy.captain.bent) &&
+                Array.isArray(convoy.captain.skills) &&
+                convoy.captain.skills.every((skill) => known(SKILLS, skill)))),
         )))
   )
 }

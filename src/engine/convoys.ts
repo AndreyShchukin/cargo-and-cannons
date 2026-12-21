@@ -1,8 +1,9 @@
 import { portDues } from './dues.ts'
 import {
   CONVOY_ADVANCE_DAYS,
+  CAPTAIN_BENTS,
   CONVOY_CAPTAIN_NAMES,
-  CONVOY_CAPTAINS,
+  FLEET_CAPTAIN_XP,
   CONVOY_LOG_LENGTH,
   CONVOY_PORT_DAYS,
   CONVOY_PROFIT_SHARE,
@@ -15,8 +16,22 @@ import {
   DEFAULT_SELL_MARGIN,
   MAX_CONVOYS,
   MAX_ROUTE_STOPS,
-  type ConvoySkill,
 } from '../data/convoys.ts'
+import { profitXp } from './career.ts'
+import {
+  captainAt,
+  captainCosts,
+  captainEscape,
+  captainFight,
+  captainPace,
+  captainSkim,
+  captainTrade,
+  captainWage,
+  fleetCaptainLevel,
+  seasoned,
+  tavernCeiling,
+  type ConvoyCaptain,
+} from './fleetCaptains.ts'
 import { SAILOR_WAGE } from '../data/crew.ts'
 import { SHIP_NAMES } from '../data/shipNames.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
@@ -74,7 +89,7 @@ export type RouteStop = {
  */
 export type ConvoyRoute = { stops: readonly RouteStop[]; sellMargin: number }
 
-export type ConvoyCaptain = { name: string; skill: ConvoySkill }
+export type { ConvoyCaptain } from './fleetCaptains.ts'
 
 export type ConvoyDeal = { goodId: GoodId; units: number; ducats: number }
 
@@ -90,6 +105,7 @@ export type ConvoyNote =
   | 'repaired'
   | 'recalled'
   | 'dismissed'
+  | 'promoted'
 
 /**
  * A standing order that overrides the route: sail to `port` and there either
@@ -114,6 +130,8 @@ export type ConvoyLogEntry = {
   /** Ducats the sales brought over what the goods had cost, after the captain's share. */
   profit: number
   note?: ConvoyNote
+  /** The level her captain reached, when the note says he was promoted. */
+  level?: number
 }
 
 export type ConvoyCargo = Partial<Record<GoodId, CargoLot>>
@@ -178,7 +196,12 @@ export const convoyCrew = (type: ShipTypeId): number => SHIP_TYPES[type].crew.mi
 export const convoyDailyCost = (convoy: Convoy, perks?: EstatePerks): number => {
   const upkeep = dailyUpkeep(convoy.ship.type, perks?.convoyUpkeep)
   if (!convoy.captain) return upkeep
-  return CONVOY_CAPTAINS[convoy.captain.skill].wage + convoy.sailors * SAILOR_WAGE + upkeep
+  const cut = captainCosts(convoy.captain)
+  return Math.round(
+    captainWage(convoy.captain) +
+      convoy.sailors * SAILOR_WAGE * cut.wages +
+      upkeep * cut.upkeep,
+  )
 }
 
 /** Miles a day she makes: her best speed, as far as her captain gets it out of her. */
@@ -186,7 +209,7 @@ export const convoySpeed = (convoy: Convoy, perks?: EstatePerks): number =>
   convoy.captain
     ? Math.round(
         SHIP_TYPES[convoy.ship.type].speed *
-          CONVOY_CAPTAINS[convoy.captain.skill].pace *
+          captainPace(convoy.captain) *
           (perks?.convoySpeed ?? 1),
       )
     : 0
@@ -293,25 +316,30 @@ export const collectOrderForConvoy = (input: CollectConvoyOrderInput): CollectCo
   }
 }
 
-/** The captain waiting in this tavern today; the same day always seats the same man. */
+/**
+ * The captain waiting in this tavern today; the same day always seats the
+ * same man. Most are young; the best of them are a few levels above the
+ * player's own, so a greater master finds greater captains.
+ */
 export const convoyCaptainInTavern = (
   portId: PortId,
   day: number,
   convoys?: Convoys,
+  playerLevel = 1,
 ): ConvoyCaptain => {
   const random = createRng(day * 6007 + PORT_IDS.indexOf(portId) * 88_811 + 401)
-  const roll = random()
-  const skill: ConvoySkill = roll < 0.45 ? 1 : roll < 0.85 ? 2 : 3
+  const level = 1 + Math.floor(random() ** 1.5 * tavernCeiling(playerLevel))
   const names = CONVOY_CAPTAIN_NAMES[portId]
   const pick = Math.floor(random() * names.length)
+  const bent = CAPTAIN_BENTS[Math.floor(random() * CAPTAIN_BENTS.length)] ?? 'sailor'
   // a man already captaining one of the player's ships is not in the tavern
   const taken = new Set(convoysOf(convoys).map((convoy) => convoy.captain?.name))
   const name = [...names.slice(pick), ...names.slice(0, pick)].find((n) => !taken.has(n))
-  return { name: name ?? names[pick] ?? names[0], skill }
+  return captainAt(name ?? names[pick] ?? names[0], level, bent)
 }
 
-export const captainAdvance = (skill: ConvoySkill): number =>
-  CONVOY_CAPTAINS[skill].wage * CONVOY_ADVANCE_DAYS
+export const captainAdvance = (captain: ConvoyCaptain): number =>
+  captainWage(captain) * CONVOY_ADVANCE_DAYS
 
 const replace = (convoys: Convoys, convoy: Convoy): Convoys =>
   convoys.map((other) => (other.id === convoy.id ? convoy : other))
@@ -326,11 +354,12 @@ export const hireConvoyCaptain = (
   player: Player,
   portId: PortId,
   day: number,
+  playerLevel = 1,
 ): HireCaptainResult => {
   const idle = idleConvoyIn(convoys, portId)
   if (!idle) return { ok: false, error: 'no-ship-here' }
-  const captain = convoyCaptainInTavern(portId, day, convoys)
-  const advance = captainAdvance(captain.skill) + convoyCrew(idle.ship.type) * SAILOR_HIRE_COST
+  const captain = convoyCaptainInTavern(portId, day, convoys, playerLevel)
+  const advance = captainAdvance(captain) + convoyCrew(idle.ship.type) * SAILOR_HIRE_COST
   if (player.gold < advance) return { ok: false, error: 'not-enough-gold' }
   const convoy: Convoy = {
     ...idle,
@@ -563,7 +592,8 @@ const tradeAt = (
   marginOverride?: number,
 ): Call => {
   const portId = stop.port
-  const skim = convoy.captain ? CONVOY_CAPTAINS[convoy.captain.skill].skim : 0
+  const skim = convoy.captain ? captainSkim(convoy.captain) : 0
+  const prices = convoy.captain ? captainTrade(convoy.captain) : { buy: 1, sell: 1 }
   const margin = marginOverride ?? convoy.route?.sellMargin ?? DEFAULT_SELL_MARGIN
   const hold = SHIP_TYPES[convoy.ship.type].hold
   let cargo: ConvoyCargo = { ...convoy.cargo }
@@ -583,10 +613,11 @@ const tradeAt = (
   for (const goodId of GOOD_IDS) {
     const lot = cargo[goodId]
     if (!lot || lot.quantity === 0 || kept.has(goodId)) continue
-    const floor = (lot.averageCost * (1 + margin)) / (1 - skim)
+    const floor = (lot.averageCost * (1 + margin)) / ((1 - skim) * prices.sell)
     const units = unitsAbove(nextMarket, portId, goodId, lot.quantity, floor)
     if (units === 0) continue
-    const takings = quoteSell(nextMarket, portId, goodId, units) * (estate.perks?.takings ?? 1)
+    const takings =
+      quoteSell(nextMarket, portId, goodId, units) * (estate.perks?.takings ?? 1) * prices.sell
     const revenue = Math.floor(takings * (1 - skim))
     const gain = revenue - units * lot.averageCost
     const share = Math.max(0, Math.round(gain * CONVOY_PROFIT_SHARE))
@@ -608,9 +639,9 @@ const tradeAt = (
   if (stop.buy) {
     const { good, maxPrice } = stop.buy
     const room = hold - convoyLoad(cargo)
-    let units = unitsBelow(nextMarket, portId, good, room, maxPrice / (1 + skim))
+    let units = unitsBelow(nextMarket, portId, good, room, maxPrice / ((1 + skim) * prices.buy))
     const priceOf = (n: number): number =>
-      Math.ceil(quoteBuy(nextMarket, portId, good, n) * (1 + skim))
+      Math.ceil(quoteBuy(nextMarket, portId, good, n) * (1 + skim) * prices.buy)
     while (units > 0 && priceOf(units) > gold) units--
     if (units === 0 && room > 0 && gold < maxPrice) note = 'no-gold'
     if (units > 0) {
@@ -700,6 +731,49 @@ export type ConvoysDay = {
   soldShips: SoldConvoyShip[]
   /** Ships whose captain was paid off today on the player's order. */
   dismissed: string[]
+  /** Captains who rose a level today. */
+  promoted: Promotion[]
+}
+
+export type Promotion = { id: string; ship: string; captain: string; level: number }
+
+/**
+ * What the day taught her captain: a day at sea, the profit of his deals, a
+ * pirate beaten off. At a new level he learns by his bent, asks a higher wage
+ * from then on, and the log notes it.
+ */
+const schooled = (
+  convoy: Convoy,
+  before: Convoy,
+  day: number,
+  raided?: ConvoyRaid,
+): { convoy: Convoy; promotion?: Promotion } => {
+  const captain = convoy.captain
+  if (!captain) return { convoy }
+  const known = new Set(before.log)
+  const profit = convoy.log
+    .filter((entry) => entry.day === day && !known.has(entry))
+    .reduce((sum, entry) => sum + Math.max(0, entry.profit), 0)
+  const xp =
+    (convoy.course ? FLEET_CAPTAIN_XP.seaDay : 0) +
+    profitXp(profit) +
+    (raided?.outcome === 'beat-pirates' ? FLEET_CAPTAIN_XP.beatPirates : 0)
+  const next = seasoned(captain, xp)
+  const level = fleetCaptainLevel(next)
+  if (level === fleetCaptainLevel(captain)) return { convoy: { ...convoy, captain: next } }
+  const entry: ConvoyLogEntry = {
+    day,
+    ...(convoy.port && !convoy.course && { port: convoy.port }),
+    sold: [],
+    bought: [],
+    profit: 0,
+    note: 'promoted',
+    level,
+  }
+  return {
+    convoy: withLog({ ...convoy, captain: next }, entry),
+    promotion: { id: convoy.id, ship: convoy.name, captain: next.name, level },
+  }
 }
 
 export type SoldConvoyShip = { id: string; name: string; port: PortId; ducats: number }
@@ -790,7 +864,11 @@ const convoyDay = (convoy: Convoy, world: Omit<Day, 'convoy'>, day: number): Day
   if (!stop) return same
   const call = (docked: Convoy): Day => {
     // Her captain pays the port's dues as any ship does, at the neutral rate.
-    const dues = Math.min(Math.max(0, world.player.gold), portDues(docked.ship.type, stop.port, {}))
+    const cut = docked.captain ? captainCosts(docked.captain).dues : 1
+    const dues = Math.min(
+      Math.max(0, world.player.gold),
+      Math.round(portDues(docked.ship.type, stop.port, {}) * cut),
+    )
     const mended = mendInPort(docked, { ...world.player, gold: world.player.gold - dues }, day)
     const done = tradeAt(mended.convoy, stop, world.market, mended.player, world.estate, day)
     const next = (convoy.next + 1) % route.stops.length
@@ -858,6 +936,7 @@ export const runConvoys = (
   const raids: ConvoyRaid[] = []
   const soldShips: SoldConvoyShip[] = []
   const dismissed: string[] = []
+  const promoted: Promotion[] = []
   const after = convoysOf(convoys).flatMap((convoy, index) => {
     const paid = payConvoy(convoy, world.player, day, world.estate.perks)
     if (convoy.captain && !paid.convoy.captain) quit.push(convoy.id)
@@ -872,18 +951,25 @@ export const runConvoys = (
     if (paid.convoy.captain && !done.captain) dismissed.push(convoy.id)
     const raided = raid(done, fleet, day, index)
     if (raided.raid) raids.push(raided.raid)
-    return [raided.convoy]
+    const taught = schooled(raided.convoy, convoy, day, raided.raid)
+    if (taught.promotion) promoted.push(taught.promotion)
+    return [taught.convoy]
   })
-  return { convoys: after, ...world, quit, raids, soldShips, dismissed }
+  return { convoys: after, ...world, quit, raids, soldShips, dismissed, promoted }
 }
 
 /** Her fighting weight, the same measure as the navies' and pirates': guns, men and timbers. */
 export const convoyWeight = (convoy: Convoy): number =>
-  Math.sqrt(convoy.ship.cannons * 4 + convoy.sailors / 2 + convoy.ship.hull / 4)
+  Math.sqrt(convoy.ship.cannons * 4 + convoy.sailors / 2 + convoy.ship.hull / 4) *
+  (convoy.captain ? captainFight(convoy.captain) : 1)
 
 /** Chance she shows a pirate her heels: a fast ship gets away from a slow corsair. */
 export const escapeChance = (convoy: Convoy, pirate: NpcId): number =>
-  Math.min(0.8, Math.max(0.15, 0.5 + (convoySpeed(convoy) - NPCS[pirate].speed) / 100))
+  Math.min(
+    0.8,
+    Math.max(0.15, 0.5 + (convoySpeed(convoy) - NPCS[pirate].speed) / 100) +
+      (convoy.captain ? captainEscape(convoy.captain) : 0),
+  )
 
 /** Chance she beats off a pirate who caught her. */
 export const fightChance = (convoy: Convoy, pirate: NpcId | NpcShip): number => {
