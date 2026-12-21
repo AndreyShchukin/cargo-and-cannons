@@ -55,14 +55,14 @@ export const followCamera = (
   const lashed = battle.grapple ? foeShip(battle, battle.grapple.with) : undefined
   const other = lashed ?? them
   const d = Math.hypot(other.x - us.x, other.y - us.y)
-  // Lashed together, the camera comes down close over the two decks.
-  const radius = lashed ? Math.max(height < 520 ? 75 : 56, d * 0.5 + 34) : Math.min(520, Math.max(150, d * 0.55 + 60))
+  // Lashed together, the camera comes down close over the two decks, with the whole board in view.
+  const radius = lashed ? Math.max(26, d * 0.5 + 12) : Math.min(520, Math.max(150, d * 0.55 + 60))
   const scale = Math.min(width, height * 0.82) / (2 * radius)
   const lead = lashed ? 0.5 : d < radius * 1.8 ? 0.4 : 0
-  // Lashed on a wide, short screen, the ships lie bow to the right so both fit above the orders.
-  const turn = lashed && width > height ? -us.heading : -(us.heading + Math.PI / 2)
-  // Lashed together, the decks are shown higher up, clear of the orders panel below.
-  const lift = lashed ? (height * (height < 520 ? 0.16 : 0.13)) / scale : 0
+  // Bow up, always: lashed side by side, the board's columns then run across the screen.
+  const turn = -(us.heading + Math.PI / 2)
+  // Lashed together, the decks sit midway between the board's title above and its orders below.
+  const lift = lashed ? (height * 0.03) / scale : 0
   const target: Camera = {
     x: us.x + (other.x - us.x) * lead + Math.sin(turn) * lift,
     y: us.y + (other.y - us.y) * lead + Math.cos(turn) * lift,

@@ -106,3 +106,34 @@ describe('turn-based deck battle', () => {
     expect(menLeft(battle, 'us')).toBe(30)
   })
 })
+
+describe("the captain's pistols", () => {
+  it('fire at any foe once, then need several rounds to load again', async () => {
+    const { captainReady, captainShot } = await import('../src/engine/deckBattle.ts')
+    const { CAPTAIN_SHOT } = await import('../src/data/deckBattle.ts')
+    let battle = deploy(startDeckBattle(setup()), suggestedDeployment(startDeckBattle(setup())))
+    expect(captainReady(battle)).toBe(true)
+    const far = [...battle.fighters].filter((f) => f.side === 'them').sort((a, b) => b.at.col - a.at.col)[0]!
+    const man = current(battle)!
+    battle = captainShot(battle, far.id)
+    expect(battle.captainIn).toBe(CAPTAIN_SHOT.every)
+    expect(captainReady(battle)).toBe(false)
+    // It took no man's turn.
+    expect(current(battle)?.id).toBe(man.id)
+    expect(battle.events[0]?.kind).toBe('captain')
+  })
+
+  it('hits about as often as it should', async () => {
+    const { captainShot } = await import('../src/engine/deckBattle.ts')
+    let hits = 0
+    for (let seed = 1; seed <= 100; seed++) {
+      const start = startDeckBattle(setup({ seed }))
+      const battle = deploy(start, suggestedDeployment(start))
+      const foe = battle.fighters.find((f) => f.side === 'them')!
+      const event = captainShot(battle, foe.id).events[0]
+      if (event?.kind === 'captain' && event.hit) hits++
+    }
+    expect(hits).toBeGreaterThan(65)
+    expect(hits).toBeLessThan(92)
+  })
+})

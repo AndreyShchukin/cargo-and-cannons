@@ -994,11 +994,18 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   return end ? { ...next, end } : next
 }
 
-/** The lashed ship drawn alongside while the crews fight; nothing else stirs. */
+/** The lashed ship drawn alongside while the crews fight; the clock runs for the sea, nothing else stirs. */
 const haulAlongside = (battle: LiveBattle, dt: number): LiveBattle => {
   const grapple = battle.grapple
   if (!grapple) return battle
-  return withFoe(battle, grapple.with, { ship: hauled(battle.us, foeShip(battle, grapple.with), dt) })
+  const time = battle.time + dt
+  // The sea still runs (the swell, the smoke drifting off) but nothing else happens: shot in the air falls short.
+  return {
+    ...withFoe(battle, grapple.with, { ship: hauled(battle.us, foeShip(battle, grapple.with), dt) }),
+    time,
+    balls: [],
+    flashes: battle.flashes.filter((flash) => time - flash.born < FLASH_SECONDS),
+  }
 }
 
 /**

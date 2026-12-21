@@ -25,13 +25,14 @@ import {
   SINK_SECONDS,
   drawBallCourses,
   drawFoeMarkers,
-  drawGrapnels,
   drawGunneryOver,
   drawGunneryUnder,
   gunneryGuides,
   type Camera,
 } from '../drawBattle.ts'
-import { createDeckCrews } from './deckCrews.ts'
+import type { Square } from '../../../engine/deckBattle.ts'
+import type { DeckView } from '../deckView.ts'
+import { createDeckCrews, type DeckCrews } from './deckCrews.ts'
 import { createPuffs, type Rgb } from './puffs.ts'
 import { buildShip, poseShip, type ShipModel } from './shipModel.ts'
 import { createWater } from './water.ts'
@@ -45,8 +46,8 @@ import { createWater } from './water.ts'
  */
 export type Battle3D = {
   render: (frame: Frame) => void
-  /** The foe sailor on deck nearest this point of the canvas (CSS pixels), as a sea point. */
-  pickFoe: (x: number, y: number) => { x: number; y: number } | undefined
+  /** The square of the deck board under this point of the canvas (CSS pixels), while the ships are lashed. */
+  pickSquare: (x: number, y: number) => Square | undefined
   dispose: () => void
 }
 
@@ -58,6 +59,8 @@ export type Frame = {
   ratio: number
   looks: { ours: ShipLook; theirs: ShipLook }
   fade: number
+  /** What the deck board wants marked on the decks, while the crews fight there. */
+  deckView?: DeckView | undefined
 }
 
 /** How far the view leans from straight down: enough to see the ships stand up. */
@@ -146,7 +149,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height }
   }
 
-  const render = ({ battle, camera: view, width, height, ratio, looks, fade }: Frame) => {
+  const render = ({ battle, camera: view, width, height, ratio, looks, fade, deckView }: Frame) => {
     if (!builtFor || builtFor !== battle.foe || battle.time < lastTime) build(battle, looks)
     lastTime = battle.time
     const scale = view.scale * ZOOM
@@ -212,15 +215,19 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     smoke.clear()
     glow.clear()
     ships.forEach((ship, index) => {
+      // Lashed together the ships lie still: no wake, no bow wave over the decks.
+      if (battle.grapple) return
       trailWake(ship, wakes[index], battle.time)
       if (models[index]?.root.visible) bowWave(ship, battle.time)
     })
-    for (const wake of wakes) drawWake(wake, battle.time)
+    if (!battle.grapple) for (const wake of wakes) drawWake(wake, battle.time)
     for (const flash of battle.flashes) drawFlash(flash, battle)
     placeBalls(battle)
     crews.update({
       battle,
+      view: deckView,
       decks: models.map((model) => model.deck),
+      plans: models.map((model) => model.plan),
       smoke,
       glow,
       project: (x, up, y) => project(x, up, y, width, height),
@@ -230,7 +237,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     glow.commit(pixels)
 
     renderer.render(scene, camera)
-    drawOverlay(battle, view, scale, width, height, ratio)
+    drawOverlay(battle, view, scale, width, height, ratio, deckView)
   }
 
   /** Every so often the ship leaves a patch of foam astern; it spreads and fades. */
@@ -413,6 +420,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     width: number,
     height: number,
     ratio: number,
+    deckView: DeckView | undefined,
   ) => {
     if (!ctx) return
     const w = Math.round(width * ratio)
@@ -431,11 +439,15 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     const px = 1 / scale
     const guides = gunneryGuides(battle)
     drawGunneryUnder(ctx, battle, guides, px)
-    if (battle.grapple) drawGrapnels(ctx, battle)
     drawGunneryOver(ctx, guides, px)
     drawBallCourses(ctx, battle, px)
     ctx.restore()
 
+    // Lashed together, the decks carry the board: its squares, the marks for this turn, each man's health.
+    if (battle.grapple) {
+      drawDeckMarks(ctx, crews, deckView)
+      return
+    }
     const ships: Vessel[] = [battle.us, ...foeShips(battle)]
     ships.forEach((ship, index) => {
       const model = models[index]
@@ -460,7 +472,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     renderer.dispose()
   }
 
-  return { render, pickFoe: crews.pick, dispose }
+  return { render, pickSquare: crews.pickSquare, dispose }
 }
 
 /** How high a ball flies at this share of her flight: from the gun deck, a low arc down to the sea. */
@@ -484,4 +496,86 @@ const drawBars = (ctx: CanvasRenderingContext2D, x: number, y: number, ship: Ves
   ctx.strokeStyle = 'rgba(244, 233, 204, 0.55)'
   ctx.lineWidth = 0.8
   ctx.strokeRect(left - 0.5, y - 0.5, BAR_WIDTH + 1, 6)
+}
+
+const sameSquare = (a: Square, b: Square): boolean => a.col === b.col && a.row === b.row
+
+/**
+ * The deck board drawn on the planks: a faint line round every square; the
+ * squares where a man may be set out or may walk, lit gold; the foes he can
+ * reach, ringed, with his chance when he would shoot; and over every man a
+ * little bar of health, with a gold bead while his pistol is still loaded.
+ */
+const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: DeckView | undefined) => {
+  const outline = (corners: readonly { x: number; y: number }[]) => {
+    ctx.beginPath()
+    corners.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)))
+    ctx.closePath()
+  }
+  const has = (list: readonly Square[] | undefined, at: Square) => list?.some((sq) => sameSquare(sq, at)) ?? false
+  ctx.lineJoin = 'round'
+  for (const { at, corners } of crews.squares) {
+    outline(corners)
+    const lit = has(view?.steps, at) || has(view?.free, at)
+    const cut = has(view?.cuts, at)
+    const shot = view?.shots.some((s) => sameSquare(s.at, at)) ?? false
+    if (lit) {
+      ctx.fillStyle = 'rgba(244, 214, 140, 0.42)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(255, 240, 200, 0.8)'
+      ctx.lineWidth = 1.2
+    } else if (cut || shot) {
+      ctx.fillStyle = 'rgba(165, 68, 42, 0.38)'
+      ctx.fill()
+      ctx.strokeStyle = '#f0c27a'
+      ctx.lineWidth = 2
+    } else {
+      ctx.strokeStyle = 'rgba(40, 28, 16, 0.28)'
+      ctx.lineWidth = 0.8
+    }
+    ctx.stroke()
+  }
+  for (const man of crews.men) {
+    const width = 22
+    const left = man.sx - width / 2
+    if (man.active) {
+      ctx.fillStyle = '#f2c94c'
+      ctx.beginPath()
+      ctx.moveTo(man.sx - 6, man.sy - 13)
+      ctx.lineTo(man.sx + 6, man.sy - 13)
+      ctx.lineTo(man.sx, man.sy - 5)
+      ctx.closePath()
+      ctx.fill()
+      ctx.strokeStyle = '#3b2a18'
+      ctx.lineWidth = 1
+      ctx.stroke()
+    }
+    ctx.fillStyle = 'rgba(29, 26, 23, 0.75)'
+    ctx.fillRect(left - 1, man.sy - 1, width + 2, 5)
+    ctx.fillStyle = man.health > 0.5 ? '#a9b77a' : man.health > 0.25 ? '#d8b45a' : '#c4703f'
+    ctx.fillRect(left, man.sy, width * Math.max(0, man.health), 3)
+    ctx.fillStyle = man.side === 'us' ? '#46525a' : '#8a3b2a'
+    ctx.fillRect(left, man.sy + 3, width, 1)
+    if (man.loaded) {
+      ctx.fillStyle = '#e8c15a'
+      ctx.beginPath()
+      ctx.arc(left + width + 4, man.sy + 1.5, 2.2, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  // The chance of each shot, over the man it would be fired at.
+  ctx.font = 'bold 12px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'bottom'
+  for (const shot of view?.shots ?? []) {
+    const square = crews.squares.find((s) => sameSquare(s.at, shot.at))
+    if (!square) continue
+    const text = `${Math.round(shot.chance * 100)}%`
+    const y = square.centre.y - 34
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(29, 26, 23, 0.85)'
+    ctx.strokeText(text, square.centre.x, y)
+    ctx.fillStyle = '#fbeacb'
+    ctx.fillText(text, square.centre.x, y)
+  }
 }

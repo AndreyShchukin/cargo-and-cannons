@@ -180,7 +180,6 @@ describe('boarding', () => {
   it('the sea battle waits while the crews fight for the decks', () => {
     const grappled = stepLive(alongside(60), { rudder: 0, board: true }, 1 / 60)
     const later = stepLive(grappled, { rudder: 1, sails: 1, fire: 'port' }, 1)
-    expect(later.time).toBe(grappled.time)
     expect(later.us).toEqual(grappled.us)
     expect(later.chargesUsed).toBe(grappled.chargesUsed)
     expect(gunsManned(later.grapple)).toBe(false)
