@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { advanceFleet, type Fleet } from '../src/engine/fleet.ts'
+import type { NpcId } from '../src/data/fleet.ts'
+import { xpForLevel } from '../src/engine/career.ts'
+import { advanceFleet, type Fleet, type NpcShip } from '../src/engine/fleet.ts'
+import { captainLevel, freshCaptain } from '../src/engine/npcCaptains.ts'
 import { navyOdds, patrol, type SeaBattle } from '../src/engine/patrol.ts'
 import { createRng } from '../src/engine/rng.ts'
 
@@ -59,8 +62,31 @@ describe('warships hunting pirates', () => {
   })
 
   it('weigh the odds by guns and men', () => {
-    expect(navyOdds('armada', 'sale-rover')).toBeGreaterThan(0.55)
-    expect(navyOdds('armada', 'sale-rover')).toBeLessThan(0.8)
-    expect(navyOdds('armada', 'dunkirker')).toBeLessThan(navyOdds('armada', 'sale-rover'))
+    const plain = (id: NpcId, level: number): NpcShip => ({
+      id,
+      at: { lat: 0, lon: 0 },
+      restDays: 0,
+      captain: { xp: xpForLevel(level), skills: [], generation: 1 },
+    })
+    expect(navyOdds(plain('armada', 10), plain('sale-rover', 10))).toBeGreaterThan(0.55)
+    expect(navyOdds(plain('armada', 10), plain('sale-rover', 10))).toBeLessThan(0.8)
+    expect(navyOdds(plain('armada', 10), plain('dunkirker', 10))).toBeLessThan(
+      navyOdds(plain('armada', 10), plain('sale-rover', 10)),
+    )
+  })
+
+  it('weigh the captains too: a seasoned corsair stands better against the same warship', () => {
+    const at = { lat: 0, lon: 0 }
+    const navy: NpcShip = { id: 'armada', at, restDays: 0 }
+    const green: NpcShip = {
+      id: 'sale-rover',
+      at,
+      restDays: 0,
+      captain: freshCaptain('sale-rover', 3),
+    }
+    const famous: NpcShip = { id: 'sale-rover', at, restDays: 0 }
+    expect(captainLevel(famous)).toBe(32)
+    expect(captainLevel(green)).toBeLessThan(32)
+    expect(navyOdds(navy, famous)).toBeLessThan(navyOdds(navy, green))
   })
 })

@@ -1,3 +1,4 @@
+import { captainOf, freshCaptain, type NpcCaptain } from './npcCaptains.ts'
 import {
   CRUISER_REST_DAYS,
   EMPTY_HOLD_CHANCE,
@@ -56,6 +57,8 @@ export type NpcShip = {
   load?: number
   /** The one good she carries this voyage, when her timetable says so: the silver fleet's silver. */
   freight?: GoodId
+  /** Her captain, once the world has kept track of him; the first one she had until then. */
+  captain?: NpcCaptain
 }
 
 /** Whom a ship is hunting: the player, or (for a warship) a pirate. */
@@ -230,10 +233,17 @@ export const sinkShip = (ship: NpcShip, rng: Rng): NpcShip => {
  */
 const replacement = (ship: NpcShip, rng: Rng): NpcShip => {
   const spec: NpcSpec = NPCS[ship.id]
+  const captain = freshCaptain(ship.id, captainOf(ship).generation + 1)
   if (spec.kind === 'trader')
-    return { id: ship.id, at: PORT_POSITIONS[spec.homePort], port: spec.homePort, restDays: 0 }
+    return {
+      id: ship.id,
+      at: PORT_POSITIONS[spec.homePort],
+      port: spec.homePort,
+      restDays: 0,
+      captain,
+    }
   const at = spotOnStation(spec.station, rng) ?? spec.station.centre
-  return { id: ship.id, at, restDays: 1 }
+  return { id: ship.id, at, restDays: 1, captain }
 }
 
 /** True while a ship lies in harbour, out of sight on the map: a merchant, or a fleet between sailings. */

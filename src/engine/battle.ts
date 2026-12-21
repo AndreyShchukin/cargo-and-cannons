@@ -321,8 +321,11 @@ export const fleeChance = (
   ourSpeed: number,
   crew: Crew,
   prowess: Prowess = NO_PROWESS,
+  /** How much faster her captain gets her to sail than the usual. */
+  foeSpeedFactor = 1,
 ): number => {
-  const raw = FLEE_BASE + (ourSpeed - NPCS[foe].speed) * FLEE_PER_MILE + escapeBonus(crew, prowess)
+  const theirSpeed = NPCS[foe].speed * foeSpeedFactor
+  const raw = FLEE_BASE + (ourSpeed - theirSpeed) * FLEE_PER_MILE + escapeBonus(crew, prowess)
   return Math.min(FLEE_BOUNDS.max, Math.max(FLEE_BOUNDS.min, raw))
 }
 

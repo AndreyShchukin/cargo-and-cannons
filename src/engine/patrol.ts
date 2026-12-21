@@ -19,6 +19,7 @@ import {
   type Fleet,
   type NpcShip,
 } from './fleet.ts'
+import { captainEdge, victor } from './npcCaptains.ts'
 import type { Rng } from './rng.ts'
 import { distanceBetween } from './travel.ts'
 import { fixAlong } from './voyage.ts'
@@ -50,19 +51,22 @@ const weightOf = (id: NpcId): number => {
   return Math.sqrt(arms.cannons * 4 + arms.crew / 2 + SHIP_TYPES[NPCS[id].type].hull / 4)
 }
 
-/** A pirate's fighting weight, for convoy ships that meet her. */
-export const pirateWeight = (id: NpcId): number => weightOf(id)
+/** A ship's fighting weight with her captain's skill counted in. */
+const commanded = (ship: NpcShip): number => weightOf(ship.id) * captainEdge(ship)
 
-/** Chance the warship wins against the pirate. */
-export const navyOdds = (navy: NpcId, pirate: NpcId): number => {
-  const ours = weightOf(navy)
-  return ours / (ours + weightOf(pirate))
+/** A pirate's fighting weight, her captain's skill counted, for convoy ships that meet her. */
+export const pirateWeight = (ship: NpcShip): number => commanded(ship)
+
+/** Chance the warship wins against the pirate: ships, guns, men and the captains' skill. */
+export const navyOdds = (navy: NpcShip, pirate: NpcShip): number => {
+  const ours = commanded(navy)
+  return ours / (ours + commanded(pirate))
 }
 
-/** The winner drops her chase and drifts a day where the fight was. */
+/** The winner drops her chase and drifts a day where the fight was; her captain is a level wiser. */
 const victorious = (ship: NpcShip): NpcShip => {
   const { chase: _over, ...rest } = ship
-  return { ...rest, restDays: 1 }
+  return { ...rest, restDays: 1, captain: victor(ship) }
 }
 
 /** The nearest pirate a warship can see, out on the hunt and not chased by another. */
@@ -97,7 +101,7 @@ export const patrol = (start: Fleet, rng: Rng): PatrolOutcome => {
       }
       const miles = distanceBetween(navy.at, pirate.at)
       if (miles <= NAVY_CATCH_RANGE) {
-        const navyWins = rng() < navyOdds(navy.id, pirate.id)
+        const navyWins = rng() < navyOdds(navy, pirate)
         const [winner, loser] = navyWins ? [navy, pirate] : [pirate, navy]
         battles.push({ winner: winner.id, loser: loser.id, at: navy.at })
         replace(victorious(winner))

@@ -56,6 +56,8 @@ export type CruiserSpec = NpcBase & {
   station: Station
   /** Stops and searches a captain carrying goods bought from smugglers. */
   inspects?: true
+  /** A captain known in every port: his name, and the level he commands at. */
+  captain?: { name: string; level: number }
 }
 
 export type NpcSpec = TraderSpec | CruiserSpec
@@ -441,6 +443,7 @@ export const NPCS = {
     crew: 'корсари з Сале',
     speed: 105,
     station: { centre: { lat: 35.2, lon: -10.5 }, radius: 330 },
+    captain: { name: 'Ян Янсзон, Мурат-реїс', level: 32 },
   },
   'algiers-corsair': {
     kind: 'pirate',
@@ -449,6 +452,7 @@ export const NPCS = {
     crew: 'корсари з Алжиру',
     speed: 105,
     station: { centre: { lat: 37.8, lon: 4 }, radius: 280 },
+    captain: { name: 'Сімон Дансекер', level: 30 },
   },
   dunkirker: {
     kind: 'pirate',
@@ -457,6 +461,7 @@ export const NPCS = {
     crew: 'дюнкеркські капери',
     speed: 100,
     station: { centre: { lat: 50.4, lon: 0.2 }, radius: 170 },
+    captain: { name: 'Ян Якобсен', level: 28 },
   },
   'sea-hawk': {
     kind: 'pirate',
@@ -465,6 +470,7 @@ export const NPCS = {
     crew: 'англійські капери',
     speed: 100,
     station: { centre: { lat: 48.8, lon: -6.5 }, radius: 220 },
+    captain: { name: 'Пітер Істон', level: 26 },
   },
   'maltese-corsair': {
     kind: 'pirate',
@@ -481,6 +487,7 @@ export const NPCS = {
     crew: 'англійські капери',
     speed: 100,
     station: { centre: { lat: 38.0, lon: -25.0 }, radius: 320 },
+    captain: { name: 'Джордж Кліффорд, граф Камберленд', level: 38 },
   },
   roebuck: {
     kind: 'pirate',
@@ -513,6 +520,7 @@ export const NPCS = {
     crew: 'малабарські корсари',
     speed: 95,
     station: { centre: { lat: 11.8, lon: 74.6 }, radius: 280 },
+    captain: { name: 'Кунхалі Маракар', level: 36 },
   },
   'malabar-hawk': {
     kind: 'pirate',
@@ -671,6 +679,7 @@ export const NPCS = {
     crew: 'воко',
     speed: 100,
     station: { centre: { lat: 24.0, lon: 119.2 }, radius: 320 },
+    captain: { name: 'Лі Дань', level: 30 },
   },
   'moro-raider': {
     kind: 'pirate',

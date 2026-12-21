@@ -407,7 +407,13 @@ const looksLikeGame = (state: Table): state is GameState => {
         isRecord(npc) &&
         known(NPCS, npc.id) &&
         isPoint(npc.at) &&
-        (npc.course === undefined || isCourse(npc.course)),
+        (npc.course === undefined || isCourse(npc.course)) &&
+        (npc.captain === undefined ||
+          (isRecord(npc.captain) &&
+            Number.isFinite(npc.captain.xp) &&
+            Number.isInteger(npc.captain.generation) &&
+            Array.isArray(npc.captain.skills) &&
+            npc.captain.skills.every((skill) => known(SKILLS, skill)))),
     ) &&
     (convoys === undefined ||
       (Array.isArray(convoys) &&

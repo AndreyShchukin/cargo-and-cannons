@@ -2,7 +2,8 @@ import { SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
 import { LADEN_LOAD, NPCS, type NpcId } from '../../data/fleet.ts'
 import { GOODS } from '../../data/goods.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
-import { sailingSpeed, type GameState } from '../../state/game.ts'
+import { foeOf, sailingSpeed, type GameState } from '../../state/game.ts'
+import { CaptainNote } from './CaptainNote.tsx'
 import { INK_BUTTON, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { Compare } from './EncounterCard.tsx'
 import { capitalized } from './fleetView.ts'
@@ -62,6 +63,7 @@ export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptP
             ['Швидкість', sailingSpeed(game), spec.speed],
           ]}
         />
+        <CaptainNote game={game} ship={ship ?? foeOf(game, target)} />
         {lookout && <p className="text-center text-stone-700 italic">{lookout}</p>}
         {isCrime && (
           <p

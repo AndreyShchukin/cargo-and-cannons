@@ -41,7 +41,7 @@ import {
   type Yard,
 } from './shipyard.ts'
 import { NPCS, type NpcId } from '../data/fleet.ts'
-import { isGone, type Fleet } from './fleet.ts'
+import { isGone, type Fleet, type NpcShip } from './fleet.ts'
 import { pirateWeight } from './patrol.ts'
 import { distanceBetween } from './travel.ts'
 import type { ShipOrder } from './shipyard.ts'
@@ -886,9 +886,11 @@ export const escapeChance = (convoy: Convoy, pirate: NpcId): number =>
   Math.min(0.8, Math.max(0.15, 0.5 + (convoySpeed(convoy) - NPCS[pirate].speed) / 100))
 
 /** Chance she beats off a pirate who caught her. */
-export const fightChance = (convoy: Convoy, pirate: NpcId): number => {
+export const fightChance = (convoy: Convoy, pirate: NpcId | NpcShip): number => {
   const ours = convoyWeight(convoy)
-  return ours / (ours + pirateWeight(pirate))
+  const ship = typeof pirate === 'string' ? { id: pirate, at: convoy.at, restDays: 0 } : pirate
+  const theirs = pirateWeight(ship)
+  return ours / (ours + theirs)
 }
 
 /**
@@ -934,7 +936,7 @@ const raid = (
     raid: { id: convoy.id, pirate: pirate.id, outcome },
   })
   if (random() < escapeChance(convoy, pirate.id)) return done(quiet, 'escaped')
-  if (random() < fightChance(convoy, pirate.id)) {
+  if (random() < fightChance(convoy, pirate)) {
     const hull = Math.max(1, Math.round(convoy.ship.hull - maxHull * RAID_HULL_LOSS.won))
     return done({ ...quiet, ship: { ...convoy.ship, hull } }, 'beat-pirates')
   }
