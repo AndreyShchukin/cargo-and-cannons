@@ -242,3 +242,89 @@ describe('roles aboard', () => {
     expect(after.events.some((e) => e.kind === 'strike' && e.back)).toBe(false)
   })
 })
+
+describe('heart and prisoners', () => {
+  const opening = () => {
+    const start = startDeckBattle(setup())
+    return deploy(start, suggestedDeployment(start))
+  }
+
+  it('a man falling shakes his mates near him and heartens the foes about him', () => {
+    let battle = opening()
+    const man = current(battle)!
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    const mate = battle.fighters.find((f) => f.side === 'them' && f.id !== foe.id)!
+    battle = {
+      ...battle,
+      props: [],
+      fighters: [
+        { ...man, at: { col: 4, row: 4 }, role: 'sailor', strength: 50 },
+        { ...foe, at: { col: 5, row: 4 }, hp: 1, maxHp: 10 },
+        { ...mate, at: { col: 6, row: 5 }, hp: 10, maxHp: 10 },
+      ],
+      queue: [man.id, foe.id, mate.id],
+    }
+    const after = command(battle, { kind: 'strike', target: foe.id })
+    expect(after.events.some((e) => e.kind === 'fall')).toBe(true)
+    expect(after.fighters.find((f) => f.id === mate.id)?.heart).toBe('shaken')
+    expect(after.fighters.find((f) => f.id === man.id)?.heart).toBe('bold')
+  })
+
+  it('a shaken foe badly hurt runs, and can be taken prisoner', () => {
+    let battle = opening()
+    const man = current(battle)!
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    battle = {
+      ...battle,
+      props: [],
+      fighters: [
+        { ...man, at: { col: 4, row: 4 }, role: 'sailor' },
+        { ...foe, at: { col: 5, row: 4 }, hp: 2, maxHp: 10, heart: 'shaken', heartTill: 9, fleeing: true },
+      ],
+      queue: [man.id, foe.id],
+    }
+    const before = battle.dead.them
+    const after = command(battle, { kind: 'capture', target: foe.id })
+    expect(after.prisoners).toBe(1)
+    expect(after.dead.them).toBe(before + 1)
+    expect(after.fighters.some((f) => f.id === foe.id)).toBe(false)
+    expect(after.events.some((e) => e.kind === 'capture')).toBe(true)
+  })
+
+  it('only a running foe can be taken', () => {
+    const battle = opening()
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    expect(command(battle, { kind: 'capture', target: foe.id })).toBe(battle)
+  })
+
+  it('a running foe at his own stern slips below', () => {
+    let battle = opening()
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    battle = {
+      ...battle,
+      props: [],
+      fighters: [{ ...foe, at: { col: 9, row: 3 }, fleeing: true }, ...battle.fighters.filter((f) => f.side === 'us')],
+      queue: [foe.id, ...battle.fighters.filter((f) => f.side === 'us').map((f) => f.id)],
+    }
+    const after = foeTurn(battle)
+    expect(after.events[0]).toEqual({ kind: 'flee', id: foe.id, at: { col: 9, row: 3 } })
+    expect(after.fighters.some((f) => f.id === foe.id)).toBe(false)
+  })
+
+  it('men do run and get taken in whole fights', () => {
+    let panics = 0
+    let taken = 0
+    for (let seed = 1; seed <= 20; seed++) {
+      const start = startDeckBattle(setup({ seed, ourMen: 40, theirMen: 30 }))
+      let battle = deploy(start, suggestedDeployment(start))
+      for (let turn = 0; turn < 400 && battle.phase === 'fight'; turn++) {
+        const man = current(battle)!
+        battle = man.side === 'us' ? command(battle, foeOrder(battle, man)) : foeTurn(battle)
+        panics += battle.events.filter((e) => e.kind === 'panic').length
+      }
+      taken += battle.prisoners
+    }
+    expect(panics).toBeGreaterThan(0)
+    expect(taken).toBeGreaterThan(0)
+  })
+})

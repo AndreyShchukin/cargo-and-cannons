@@ -10,6 +10,7 @@ import {
   DECK_ROWS,
   GUARD,
   MASTS,
+  MORALE,
   MOVE_SQUARES,
   MUSKET,
   OUR_MIX,
@@ -58,6 +59,11 @@ export type Fighter = {
   loaded: boolean
   /** Rounds until a musketeer's gun is loaded again. */
   reloadIn?: number | undefined
+  /** Shaken by a mate falling near him, or made bold by a foe falling; lasts through round `heartTill`. */
+  heart?: 'shaken' | 'bold' | undefined
+  heartTill?: number | undefined
+  /** Lost his nerve: runs for his own stern and may be taken prisoner. */
+  fleeing?: boolean | undefined
   /** On guard until his next turn. */
   guarding: boolean
   /** Has already struck back this round. */
@@ -72,6 +78,12 @@ export type DeckEvent =
   /** The captain fires from the quarterdeck: `id` is 0, for no man on the board. */
   | { kind: 'captain'; target: number; hit: boolean; damage: number; crit?: boolean }
   | { kind: 'guard'; id: number }
+  /** A foe loses his nerve and runs. */
+  | { kind: 'panic'; id: number }
+  /** A running foe reaches his stern and slips below, out of the fight. */
+  | { kind: 'flee'; id: number; at: Square }
+  /** Our man lays hold of a running foe: a prisoner. */
+  | { kind: 'capture'; id: number; target: number; at: Square }
   /** A gunner's blow throws a man back a square. */
   | { kind: 'shove'; id: number; to: Square }
   | { kind: 'fall'; id: number; side: DeckSide; at: Square }
@@ -114,6 +126,8 @@ export type DeckBattle = {
   ourMix: Record<Role, number>
   /** Rounds until the captain's pistols are loaded again; 0 when he may fire. */
   captainIn: number
+  /** Foes taken prisoner. */
+  prisoners: number
   nextId: number
   end?: DeckEnd
   rngState: RngState
@@ -126,6 +140,10 @@ export type DeckCommand =
   | { kind: 'strike'; target: number; from?: Square }
   | { kind: 'shoot'; target: number }
   | { kind: 'guard' }
+  /** Walk up to a running foe and take him prisoner. */
+  | { kind: 'capture'; target: number; from?: Square }
+  /** A running foe at his own stern slips below. */
+  | { kind: 'flee' }
 
 const DIRS = [
   [-1, -1],
@@ -228,6 +246,7 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       ourWeight: setup.ourWeight,
       ourMix: setup.ourMix ?? ourCrewMix(0, setup.ourMen, setup.ourWeight),
       captainIn: 0,
+      prisoners: 0,
       nextId: 1,
       rngState: 0,
     }
@@ -357,10 +376,39 @@ const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
   )
   return {
     ...next,
-    fighters: next.fighters.map((f) => reload({ ...f, retaliated: false })),
+    fighters: next.fighters.map((f) => calm(reload({ ...f, retaliated: false }), next.round)),
     queue: order.map((f) => f.id),
     phase: 'fight',
   }
+}
+
+/** A man's heart settles once the rounds it lasts have passed; a man running keeps running. */
+const calm = (man: Fighter, round: number): Fighter =>
+  man.heart && (man.heartTill ?? 0) < round ? { ...man, heart: undefined, heartTill: undefined } : man
+
+/** How hard a man hits for his heart. */
+const heartOf = (man: Fighter): number =>
+  man.heart === 'shaken' ? MORALE.shaken : man.heart === 'bold' ? MORALE.bold : 1
+
+/** Men of a side within reach of a square, to be shaken or heartened. */
+const near = (battle: DeckBattle, side: DeckSide, at: Square): Fighter[] =>
+  battle.fighters.filter((f) => f.side === side && stepsBetween(f.at, at) <= MORALE.near)
+
+/** These men take heart, or lose it, till the end of the next round; a shaken foe badly hurt runs. */
+const hearten = (battle: DeckBattle, men: readonly Fighter[], heart: 'shaken' | 'bold'): DeckBattle => {
+  if (men.length === 0) return battle
+  const ids = new Set(men.map((m) => m.id))
+  let next: DeckBattle = {
+    ...battle,
+    fighters: battle.fighters.map((f) => (ids.has(f.id) ? { ...f, heart, heartTill: battle.round + 1 } : f)),
+  }
+  for (const f of next.fighters) {
+    if (!ids.has(f.id) || f.side !== 'them' || f.fleeing || heart !== 'shaken') continue
+    if (f.hp >= f.maxHp * MORALE.flee) continue
+    next = withMan(next, f.id, (m) => ({ ...m, fleeing: true, guarding: false }))
+    next = { ...next, events: [...next.events, { kind: 'panic', id: f.id }] }
+  }
+  return next
 }
 
 /** A musketeer's gun comes loaded again once enough rounds have passed. */
@@ -511,6 +559,7 @@ export const captainShot = (battle: DeckBattle, target: number): DeckBattle => {
       events: [{ kind: 'captain', target, hit, damage, crit }],
     }
     if (hit) after = wound(after, target, damage)
+    if (hit) after = hearten(after, near(after, 'them', foe.at), 'shaken')
     return settle(after)
   })
   return { ...next, rngState }
@@ -558,12 +607,15 @@ export const autoBattle = (battle: DeckBattle): DeckBattle => {
 }
 
 /**
- * What a man does when left to his own sense: fire his pistol at a foe he can
- * hit well while none is on him, cut at the weakest foe he can reach, or else
+ * What a man does when left to his own sense: run if his nerve has gone, lay
+ * hold of a running foe he can reach, fire at a foe he can hit well while none is on him, cut at the weakest foe he can reach, or else
  * walk towards the nearest; a man badly hurt with no foe in reach stands on guard.
  */
 export const foeOrder = (battle: DeckBattle, man: Fighter): DeckCommand => {
+  if (man.fleeing) return fleeOrder(battle, man)
   const reach = strikeTargets(battle, man).sort((a, b) => a.target.hp - b.target.hp)
+  const runner = reach.find(({ target }) => target.fleeing)
+  if (runner) return { kind: 'capture', target: runner.target.id, from: runner.from }
   const shots = shotTargets(battle, man).sort((a, b) => b.chance - a.chance)
   const best = shots[0]
   if (best && best.chance >= 0.5 && reach.every(({ from }) => !same(from, man.at))) {
@@ -580,6 +632,23 @@ export const foeOrder = (battle: DeckBattle, man: Fighter): DeckCommand => {
     const d = Math.min(...foes.map((foe) => stepsBetween(at, foe.at)))
     if (d < bestDistance) {
       bestDistance = d
+      to = at
+    }
+  }
+  return to ? { kind: 'move', to } : { kind: 'guard' }
+}
+
+/** A man running: at his own stern-most column he slips below; else as far from his foes as he can. */
+const fleeOrder = (battle: DeckBattle, man: Fighter): DeckCommand => {
+  const home = man.side === 'them' ? DECK_COLS - 1 : 0
+  if (man.at.col === home) return { kind: 'flee' }
+  const foes = enemiesOf(battle, man)
+  let to: Square | undefined
+  let best = Number.NEGATIVE_INFINITY
+  for (const at of reachable(battle, man)) {
+    const away = Math.abs(at.col - home) * -2 + Math.min(...foes.map((foe) => stepsBetween(at, foe.at)), 9)
+    if (away > best) {
+      best = away
       to = at
     }
   }
@@ -615,7 +684,36 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     next = withMan(next, man.id, (f) => ({ ...f, loaded: false, reloadIn: f.role === 'musketeer' ? MUSKET.reload : undefined }))
     next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage, crit }] }
     if (hit) next = wound(next, target.id, damage)
+    if (crit) next = hearten(next, near(next, man.side, man.at).filter((f) => f.id !== man.id), 'bold')
     return endTurn(next, rng)
+  }
+  if (order.kind === 'flee') {
+    if (!man.fleeing) return undefined
+    const gone = leave(next, man)
+    return endTurn({ ...gone, events: [...gone.events, { kind: 'flee', id: man.id, at: man.at }] }, rng)
+  }
+  if (order.kind === 'capture') {
+    const target = fighter(next, order.target)
+    if (!target?.fleeing) return undefined
+    const options = strikeTargets(next, man).filter((t) => t.target.id === target.id)
+    const from = options.find((t) => order.from && same(t.from, order.from))?.from ?? options[0]?.from
+    if (!from) return undefined
+    if (!same(from, man.at)) {
+      const path = pathTo(next, man, from)
+      if (!path) return undefined
+      next = withMan(next, man.id, (f) => ({ ...f, at: from }))
+      next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
+    }
+    const gone = leave(next, target)
+    return endTurn(
+      {
+        ...gone,
+        prisoners: gone.prisoners + (target.side === 'them' ? 1 : 0),
+        dead: { ...gone.dead, [target.side]: gone.dead[target.side] + 1 },
+        events: [...gone.events, { kind: 'capture', id: man.id, target: target.id, at: target.at }],
+      },
+      rng,
+    )
   }
   // A cut: walk to the square beside him, then strike; a man left standing strikes back.
   const target = fighter(next, order.target)
@@ -630,13 +728,14 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
   }
   const striker = fighter(next, man.id) ?? man
-  const { damage, crit } = blow(striker.strength, target.guarding, rng)
+  const { damage, crit } = blow(striker.strength * heartOf(striker), target.guarding, rng)
   next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage, crit }] }
   next = wound(next, target.id, damage)
+  if (crit) next = hearten(next, near(next, striker.side, striker.at).filter((f) => f.id !== striker.id), 'bold')
   if (striker.role === 'gunner') next = shove(next, striker, target.id)
   const standing = fighter(next, target.id)
   if (standing && !standing.retaliated && nextTo(standing.at, striker.at)) {
-    const { damage: back, crit: backCrit } = blow(standing.strength * RETALIATION, false, rng)
+    const { damage: back, crit: backCrit } = blow(standing.strength * heartOf(standing) * RETALIATION, false, rng)
     next = withMan(next, standing.id, (f) => ({ ...f, retaliated: true }))
     next = {
       ...next,
@@ -679,15 +778,27 @@ const wound = (battle: DeckBattle, id: number, damage: number): DeckBattle => {
   const man = fighter(battle, id)
   if (!man) return battle
   const hp = man.hp - damage
-  if (hp > 0) return withMan(battle, id, (f) => ({ ...f, hp }))
-  return {
-    ...battle,
-    fighters: battle.fighters.filter((f) => f.id !== id),
-    queue: battle.queue.filter((q) => q !== id || q === battle.queue[0]),
-    dead: { ...battle.dead, [man.side]: battle.dead[man.side] + 1 },
-    events: [...battle.events, { kind: 'fall', id, side: man.side, at: man.at }],
+  if (hp > 0) {
+    const hurt = withMan(battle, id, (f) => ({ ...f, hp }))
+    // Already shaken, a fresh wound may be the one that breaks him.
+    return man.heart === 'shaken' ? hearten(hurt, [{ ...man, hp }], 'shaken') : hurt
   }
+  const gone = leave(battle, man)
+  const fallen: DeckBattle = {
+    ...gone,
+    dead: { ...gone.dead, [man.side]: gone.dead[man.side] + 1 },
+    events: [...gone.events, { kind: 'fall', id, side: man.side, at: man.at }],
+  }
+  const other = man.side === 'us' ? 'them' : 'us'
+  return hearten(hearten(fallen, near(fallen, man.side, man.at), 'shaken'), near(fallen, other, man.at), 'bold')
 }
+
+/** A man leaves the board: fallen, taken or slipped below. */
+const leave = (battle: DeckBattle, man: Fighter): DeckBattle => ({
+  ...battle,
+  fighters: battle.fighters.filter((f) => f.id !== man.id),
+  queue: battle.queue.filter((q) => q !== man.id || q === battle.queue[0]),
+})
 
 /** Men of a side still able to fight: on the board and below. */
 export const menLeft = (battle: DeckBattle, side: DeckSide): number =>

@@ -185,6 +185,8 @@ export type LiveBattle = {
   /** Sailors each side has lost. */
   lost: number
   killed: number
+  /** Foes taken prisoner on decks we carried: they sign on with us after the battle. */
+  prisoners?: number | undefined
   /** Fractions of a sailor owed to the next hit, so small hits add up. */
   owed: { us: number; them: number }
   /** Seconds the ships have spent out of gunshot of each other. */
@@ -1055,7 +1057,10 @@ export const onDeck = (battle: LiveBattle, change: (deck: DeckBattle) => DeckBat
     boardWait: BOARD_COOLDOWN,
     lastBoarding: { by: deck.by, carried: end !== 'apart', at: battle.time, with: index },
   }
-  if (end === 'ours') next = withFoe(next, index, { out: 'captured' })
+  if (end === 'ours') {
+    next = withFoe(next, index, { out: 'captured' })
+    if (after.prisoners > 0) next = { ...next, prisoners: (next.prisoners ?? 0) + after.prisoners }
+  }
   if (end === 'theirs') return { ...next, end: 'beaten' }
   const over = endOf(next)
   return over ? { ...next, end: over } : next
