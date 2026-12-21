@@ -11,46 +11,36 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three'
+import { DECK_COLS, DECK_ROWS, OUR_COLS } from '../../../data/deckBattle.ts'
+import type { DeckBattle, PropKind, Square } from '../../../engine/deckBattle.ts'
 import { foeShip, type LiveBattle, type Vessel } from '../../../engine/liveBattle.ts'
+import type { DeckView } from '../deckView.ts'
 import type { Puffs, Rgb } from './puffs.ts'
 
 /**
- * The men fighting on the decks while the ships are lashed together: little
- * figures in our colours and theirs, packed behind the front the engine
- * keeps, rushing, standing in line, firing muskets or falling back as their
- * captain orders. A man who falls stays down a while. The figures only show
- * what the battle already decided; the scene keeps their places between
- * frames so they run rather than jump.
+ * The men fighting on the decks while the ships are lashed together, one
+ * figure for every man on the deck board, standing on his square: ours in
+ * slate coats and black hats, theirs in brick. They walk square to square,
+ * cut, fire their pistols and fall as the deck battle says, and the barrels,
+ * sacks and crates of the board stand on the planks among them. The figures
+ * only show what the battle already decided.
  */
 export type DeckCrews = {
   group: Group
   update: (frame: CrewFrame) => void
-  /** The foe man nearest this screen point, as a sea point, or undefined when none is close. */
-  pick: (x: number, y: number) => { x: number; y: number } | undefined
+  /** The square of the board under this screen point (CSS pixels), if any. */
+  pickSquare: (x: number, y: number) => Square | undefined
+  /** The board's squares on the screen, as of the last update. */
+  readonly squares: readonly SquareMark[]
+  /** The men on the screen, as of the last update. */
+  readonly men: readonly ManMark[]
   dispose: () => void
-}
-
-/** How the crews stand in a beat of the fight: rushing, holding, firing, falling back. */
-export type DeckOrder = 'press' | 'hold' | 'volley' | 'withdraw'
-
-/**
- * The fight as the figures show it. The turn-based deck battle hands nothing
- * here yet: until the figures learn to stand on its squares (step 2) the
- * decks show no men, and the board is drawn over the sea instead.
- */
-export type CrewFight = {
-  by: 'us' | 'them'
-  with: number
-  front: number
-  ourMen: number
-  order: DeckOrder
-  last?: { at: number; won: 'us' | 'them' | 'even'; ours: DeckOrder; theirs: DeckOrder } | undefined
-  shot?: { at: number; hit: boolean; x: number; y: number } | undefined
 }
 
 export type CrewFrame = {
   battle: LiveBattle
-  fight?: CrewFight | undefined
+  /** What the board wants marked on the decks: placed men, walks, targets. */
+  view?: DeckView | undefined
   /** Deck heights by ship: ours first, then the foe's ships in order. */
   decks: readonly number[]
   smoke: Puffs
@@ -58,15 +48,24 @@ export type CrewFrame = {
   project: (x: number, up: number, y: number) => { x: number; y: number }
 }
 
-/** Most figures a side shows; a bigger crew has each stand for several men. */
-const MOST_FIGURES = 26
-const SLOTS = MOST_FIGURES * 2 + 40
+type Side = 'us' | 'them'
+
+/** A man as the overlay marks him: where on the screen, his health, whether it is his turn. */
+export type ManMark = { sx: number; sy: number; side: Side; health: number; loaded: boolean; active: boolean }
+
+/** A square as the overlay draws it: its four corners on the screen, and its centre. */
+export type SquareMark = { at: Square; corners: { x: number; y: number }[]; centre: { x: number; y: number } }
+
+/** Most men on the board at once, both sides, with room for the fallen still lying there. */
+const SLOTS = 64
 /** How tall a man stands, in sea yards: taller than life, so he reads at this distance. */
-const HEIGHT = 4.7
+const HEIGHT = 4.2
 /** Seconds a fallen man lies on deck before he is carried off. */
-const LIES = 5
-/** How close, in screen pixels, a tap must come to a foe to aim at him. */
-const PICK_PIXELS = 34
+const LIES = 4
+/** How fast a man crosses the deck, yards a second. */
+const WALK = 14
+/** How long a cut or a shot shows. */
+const ACTION_SECONDS = 0.6
 
 /**
  * How each crew dresses: ours in slate coats, dark breeches and black hats;
@@ -101,14 +100,21 @@ const SMOKE: Rgb = [0.92, 0.9, 0.85]
 const FIRE: Rgb = [1, 0.75, 0.38]
 const SPARK: Rgb = [1, 0.92, 0.7]
 
-type Side = 'us' | 'them'
+const WOOD = new Color('#7a5230')
+const HOOP = new Color('#2e2216')
+const SACKCLOTH = new Color('#cdb98e')
+const CRATE = new Color('#a07a4a')
+const MAST_BASE = new Color('#4a3019')
 
 type Figure = {
+  id: number
   side: Side
   slot: number
   phase: number
   x: number
   y: number
+  /** Squares still to walk through, as sea points. */
+  path: { x: number; y: number }[]
   /** When he fell, or undefined while he fights. */
   fell?: number
   /** Which way he faces, radians in the sea plane. */
@@ -117,32 +123,31 @@ type Figure = {
   stride: number
   /** How fast he is moving now, 0 standing to 1 running. */
   pace: number
+  /** A cut or a shot under way: when, and at which sea point. */
+  action?: { kind: 'strike' | 'shoot'; at: number; x: number; y: number } | undefined
 }
-
-/** Men in a rank and how far back each rank stands, by order: a wedge to rush, a long line to hold. */
-const FORMATION: Record<DeckOrder, { perRank: number; spread: number; flare: number }> = {
-  press: { perRank: 5, spread: 0.6, flare: 0.1 },
-  hold: { perRank: 8, spread: 0.95, flare: 0 },
-  volley: { perRank: 7, spread: 0.85, flare: 0 },
-  withdraw: { perRank: 5, spread: 0.6, flare: 0.05 },
-}
-const RANK_DEPTH = 0.17
 
 const hash = (n: number): number => {
   const h = Math.sin(n * 78.233) * 43758.5453
   return h - Math.floor(h)
 }
 
+/** The wall clock in seconds: the sea battle's own clock stands still while the decks are fought over. */
+const clock = (): number => performance.now() / 1000
+
+/** A frame's step for walking, in seconds. */
+const STEP = 1 / 60
+
 export const createDeckCrews = (): DeckCrews => {
   const group = new Group()
-  // Three shapes make every part: cylinders for legs, arms, body and hats; spheres for heads; boxes for steel and wood.
-  const cylinderGeometry = new CylinderGeometry(1, 1, 1, 8)
+  // Three shapes make every part: cylinders for legs, arms, body, hats and barrels; spheres for heads and sacks; boxes for steel and wood.
+  const cylinderGeometry = new CylinderGeometry(1, 1, 1, 10)
   const sphereGeometry = new SphereGeometry(1, 10, 8)
   const boxGeometry = new BoxGeometry(1, 1, 1)
   const material = new MeshLambertMaterial()
-  const cylinders = new InstancedMesh(cylinderGeometry, material, SLOTS * 9)
-  const spheres = new InstancedMesh(sphereGeometry, material, SLOTS * 3)
-  const boxes = new InstancedMesh(boxGeometry, material, SLOTS * 3)
+  const cylinders = new InstancedMesh(cylinderGeometry, material, SLOTS * 9 + 40)
+  const spheres = new InstancedMesh(sphereGeometry, material, SLOTS * 3 + 30)
+  const boxes = new InstancedMesh(boxGeometry, material, SLOTS * 3 + 30)
   const meshes = [cylinders, spheres, boxes]
   for (const mesh of meshes) {
     mesh.frustumCulled = false
@@ -151,147 +156,156 @@ export const createDeckCrews = (): DeckCrews => {
   }
   const counts = { cylinders: 0, spheres: 0, boxes: 0 }
 
-  let figures: Figure[] = []
-  /** Men each figure stands for, per side, fixed as the fight begins. */
-  let menPer = { us: 1, them: 1 }
+  let figures = new Map<number, Figure>()
   let fightKey: string | undefined
-  let shownFront = 0
-  let lastTime = 0
-  let seenShot: number | undefined
-  let foeScreen: { x: number; y: number; sx: number; sy: number }[] = []
+  let seenEvents: DeckBattle['events'] | undefined
+  let squares: SquareMark[] = []
+  let men: ManMark[] = []
 
-  const begin = (fight: CrewFight, ourMen: number, theirMen: number) => {
-    menPer = {
-      us: Math.max(1, Math.ceil(ourMen / MOST_FIGURES)),
-      them: Math.max(1, Math.ceil(theirMen / MOST_FIGURES)),
-    }
-    const made = (side: Side, count: number): Figure[] =>
-      Array.from({ length: count }, (_, slot) => ({
-        side,
-        slot,
-        phase: hash(slot * 3.1 + (side === 'us' ? 0 : 50)) * Math.PI * 2,
-        x: Number.NaN,
-        y: Number.NaN,
-        facing: 0,
-        stride: 0,
-        pace: 0,
-      }))
-    figures = [
-      ...made('us', Math.ceil(ourMen / menPer.us)),
-      ...made('them', Math.ceil(theirMen / menPer.them)),
-    ]
-    shownFront = fight.front
-    seenShot = fight.shot?.at
-  }
-
-  const update = ({ battle, fight, decks, smoke, glow, project }: CrewFrame) => {
-    const time = battle.time
-    const dt = Math.max(0, Math.min(0.1, time - lastTime))
-    lastTime = time
-    if (!fight) {
-      fightKey = undefined
-      figures = []
-      for (const mesh of meshes) mesh.count = 0
-      foeScreen = []
-      return
-    }
-    const them = foeShip(battle, fight.with)
-    const key = `${fight.by}:${fight.with}:${battle.lastBoarding?.at ?? -1}`
-    if (key !== fightKey) {
-      fightKey = key
-      begin(fight, fight.ourMen, them.sailors)
-    }
-
-    const geometry = deckGeometry(battle.us, them)
-    shownFront += (fight.front - shownFront) * Math.min(1, dt * 2.5)
-
-    // Men who fell: the captain's pistol takes the foe he aimed at, the rest fall where the fight is hottest.
-    const shot = fight.shot
-    if (shot && shot.at !== seenShot) {
-      seenShot = shot.at
-      if (shot.hit) fell('them', time, { x: shot.x, y: shot.y })
-    }
-    const standing = (side: Side) => figures.filter((f) => f.side === side && f.fell === undefined).length
-    while (standing('us') > Math.ceil(fight.ourMen / menPer.us)) fell('us', time)
-    while (standing('them') > Math.ceil(Math.max(0, them.sailors) / menPer.them)) fell('them', time)
-    figures = figures.filter((f) => f.fell === undefined || time - f.fell < LIES + 1)
-
-    const last = fight.last && time - fight.last.at < 0.7 ? fight.last : undefined
-    const orders: Record<Side, DeckOrder> = {
-      us: fight.order,
-      // Their men show what they did last, never what they are about to do: that is the lookout's guess.
-      them: fight.last?.theirs ?? 'hold',
-    }
-    const ranks: Record<Side, number> = { us: 0, them: 0 }
+  const update = ({ battle, view, decks, smoke, glow, project }: CrewFrame) => {
+    const deck = battle.grapple
+    const time = clock()
     counts.cylinders = 0
     counts.spheres = 0
     counts.boxes = 0
-    foeScreen = []
-    for (const figure of figures) {
-      const side = figure.side
-      const dir = side === 'us' ? 1 : -1
-      if (figure.fell === undefined) {
-        const order = orders[side]
-        const form = FORMATION[order]
-        const index = ranks[side]++
-        const rank = Math.floor(index / form.perRank)
-        const file = index % form.perRank
-        const lunge = rank === 0 ? Math.sin(time * 8 + figure.phase) * 0.035 : 0
-        const surge = last && last.won === side && rank < 2 ? 0.05 : 0
-        const backing = order === 'withdraw' ? 0.25 : 0
-        const p = clampP(shownFront - dir * (0.05 + rank * RANK_DEPTH + backing - lunge - surge))
-        const lateral = ((file + 0.5) / form.perRank) * 2 - 1
-        const spread = form.spread + rank * form.flare
-        const at = geometry.point(p, lateral * spread + (hash(index + 7) - 0.5) * 0.08)
-        if (Number.isNaN(figure.x)) {
-          figure.x = at.x
-          figure.y = at.y
-        } else {
-          const ease = Math.min(1, dt * (order === 'press' ? 5 : 3.5))
-          const dx = (at.x - figure.x) * ease
-          const dy = (at.y - figure.y) * ease
-          figure.x += dx
-          figure.y += dy
-          const moved = Math.hypot(dx, dy)
-          figure.stride += moved * 1.4
-          const pace = dt > 0 ? Math.min(1, moved / dt / 6) : 0
-          figure.pace += (pace - figure.pace) * Math.min(1, dt * 8)
+    squares = []
+    men = []
+    if (!deck) {
+      fightKey = undefined
+      figures = new Map()
+      for (const mesh of meshes) mesh.count = 0
+      return
+    }
+    const them = foeShip(battle, deck.with)
+    const board = boardGeometry(battle.us, them)
+    const floorOf = (at: Square) =>
+      (at.col < OUR_COLS ? (decks[0] ?? 3) : (decks[deck.with + 1] ?? 3)) + 0.4
+    const key = `${deck.by}:${deck.with}:${deck.mustered.us}:${deck.mustered.them}`
+    if (key !== fightKey) {
+      fightKey = key
+      figures = new Map()
+      seenEvents = deck.events
+    }
+
+    // What just happened: walks to follow, cuts and shots to show, men falling.
+    if (deck.events !== seenEvents) {
+      seenEvents = deck.events
+      for (const event of deck.events) {
+        if (event.kind === 'move') {
+          const f = figures.get(event.id)
+          if (f) f.path = event.path.map((at) => board.centre(at))
+        } else if (event.kind === 'strike' || event.kind === 'shoot') {
+          const f = figures.get(event.id)
+          const target = figures.get(event.target)
+          // A cut comes after the walk up to the foe; a blow struck back comes after the cut.
+          const wait = (f ? pathSeconds(f) : 0) + (event.kind === 'strike' && event.back ? ACTION_SECONDS * 0.8 : 0)
+          if (f && target) f.action = { kind: event.kind, at: time + wait, x: target.x, y: target.y }
+        } else if (event.kind === 'fall') {
+          const f = figures.get(event.id)
+          let late = 0
+          for (const g of figures.values()) late = Math.max(late, pathSeconds(g))
+          if (f) f.fell = time + late + ACTION_SECONDS * 0.6
         }
-        figure.facing = geometry.across + (dir > 0 ? 0 : Math.PI)
-        const deck = deckAt(p, decks, fight.with)
-        const fighting = rank === 0
-        const aiming = order === 'volley' && rank < 2
-        place(figure, deck, time, aiming ? 'musket' : fighting ? 'fight' : 'stand')
-        // A volley: smoke and fire along the two front ranks.
-        if (last && rank < 2 && (side === 'us' ? last.ours : last.theirs) === 'volley') {
-          const age = (time - last.at) / 0.7
-          const fx = figure.x + Math.cos(figure.facing) * 2.5
-          const fy = figure.y + Math.sin(figure.facing) * 2.5
-          smoke.push(fx, deck + 3.2 + age * 3, fy, 3 + age * 7, SMOKE, 0.75 * (1 - age))
-          if (age < 0.25) glow.push(fx, deck + 3.2, fy, 2.2, FIRE, 1 - age * 4)
-        }
-        // Steel on steel where the front ranks meet.
-        if (fighting && side === 'us' && hash(Math.floor(time * 6) + figure.slot) > 0.86) {
-          const tip = geometry.point(shownFront, lateral * spread)
-          glow.push(tip.x, deck + 3, tip.y, 1.4, SPARK, 0.9)
-        }
-        if (side === 'them') {
-          const screen = project(figure.x, deck + HEIGHT * 0.6, figure.y)
-          foeScreen.push({ x: figure.x, y: figure.y, sx: screen.x, sy: screen.y })
-        }
-      } else {
-        const deck = deckAt(geometry.toP(figure.x, figure.y), decks, fight.with)
-        place(figure, deck, time, 'down')
       }
     }
 
-    // The captain's pistol: a flash on our quarterdeck and a puff where the ball struck.
-    if (shot && time - shot.at < 0.6) {
-      const age = (time - shot.at) / 0.6
-      const from = geometry.captain
-      glow.push(from.x, (decks[0] ?? 3) + 4, from.y, 2.4, FIRE, 1 - age)
-      smoke.push(from.x, (decks[0] ?? 3) + 4 + age * 2, from.y, 2 + age * 4, SMOKE, 0.7 * (1 - age))
-      if (shot.hit) glow.push(shot.x, deckAt(0.5, decks, fight.with) + 3, shot.y, 1.6, SPARK, 1 - age)
+    // Men on the board: new ones come up where they stand, the rest keep their places.
+    const shown = [
+      ...deck.fighters.map((f) => ({ id: f.id, side: f.side, at: f.at, health: f.hp / f.maxHp, loaded: f.loaded })),
+      ...(deck.phase === 'deploy' && view
+        ? view.placed.map((at, i) => ({ id: -1 - i, side: 'us' as const, at, health: 1, loaded: true }))
+        : []),
+    ]
+    const present = new Set(shown.map((m) => m.id))
+    for (const [id, f] of figures) {
+      if (present.has(id)) continue
+      if (id < 0) figures.delete(id)
+      else if (f.fell === undefined) f.fell = time
+      else if (time - f.fell > LIES + 1) figures.delete(id)
+    }
+    for (const man of shown) {
+      if (figures.has(man.id)) continue
+      const at = board.centre(man.at)
+      figures.set(man.id, {
+        id: man.id,
+        side: man.side,
+        slot: Math.abs(man.id),
+        phase: hash(man.id * 3.1) * Math.PI * 2,
+        x: at.x,
+        y: at.y,
+        path: [],
+        facing: board.across + (man.side === 'us' ? 0 : Math.PI),
+        stride: 0,
+        pace: 0,
+      })
+    }
+
+    const standing = [...figures.values()].filter((f) => f.fell === undefined)
+    for (const man of shown) {
+      const f = figures.get(man.id)
+      if (!f) continue
+      walk(f, board.centre(man.at))
+      const acting = f.action && time >= f.action.at && time - f.action.at < ACTION_SECONDS ? f.action : undefined
+      // Face the foe he is fighting, or else the nearest one.
+      if (acting) f.facing = Math.atan2(acting.y - f.y, acting.x - f.x)
+      else if (f.path.length === 0) {
+        let best = Number.POSITIVE_INFINITY
+        for (const foe of standing) {
+          if (foe.side === f.side) continue
+          const d = Math.hypot(foe.x - f.x, foe.y - f.y)
+          if (d < best) {
+            best = d
+            f.facing = Math.atan2(foe.y - f.y, foe.x - f.x)
+          }
+        }
+      }
+      const pose: Pose = acting?.kind === 'shoot' ? 'musket' : acting ? 'fight' : 'stand'
+      const floor = floorOf(man.at)
+      place(f, floor, time, pose)
+      if (acting) {
+        const age = (time - acting.at) / ACTION_SECONDS
+        if (acting.kind === 'shoot') {
+          const mx = f.x + Math.cos(f.facing) * 2.4
+          const my = f.y + Math.sin(f.facing) * 2.4
+          smoke.push(mx, floor + 2.6 + age * 1.5, my, 0.8 + age * 2, SMOKE, 0.7 * (1 - age))
+          if (age < 0.3) glow.push(mx, floor + 2.6, my, 1, FIRE, 1 - age * 3)
+        } else if (age > 0.3 && age < 0.55) {
+          glow.push((f.x + acting.x) / 2, floor + 2.4, (f.y + acting.y) / 2, 0.8, SPARK, 0.9)
+        }
+      }
+      const screen = project(f.x, floor + HEIGHT * 1.05, f.y)
+      men.push({
+        sx: screen.x,
+        sy: screen.y,
+        side: man.side,
+        health: man.health,
+        loaded: man.loaded,
+        active: view?.active === man.id,
+      })
+    }
+    // The fallen finish their last step, fall where they stand, and are carried below.
+    for (const f of figures.values()) {
+      if (f.fell === undefined || present.has(f.id)) continue
+      walk(f, f.path[f.path.length - 1] ?? { x: f.x, y: f.y })
+      const at = board.toSquare(f.x, f.y)
+      place(f, at ? floorOf(at) : (decks[0] ?? 3) + 0.4, time, time < f.fell ? 'stand' : 'down')
+    }
+
+    // Barrels, sacks, crates and the mast bitts, where the board has them.
+    for (const prop of deck.props) {
+      const at = board.centre(prop.at)
+      placeProp(prop.kind, at.x, floorOf(prop.at), at.y, board.across, prop.at.col * 7 + prop.at.row)
+    }
+
+    // The board's squares on the screen, for the overlay to mark and for taps to find.
+    for (let col = 0; col < DECK_COLS; col++) {
+      for (let row = 0; row < DECK_ROWS; row++) {
+        const at = { col, row }
+        const up = floorOf(at)
+        const corners = board.corners(at).map((c) => project(c.x, up, c.y))
+        const c = board.centre(at)
+        squares.push({ at, corners, centre: project(c.x, up, c.y) })
+      }
     }
 
     cylinders.count = counts.cylinders
@@ -303,22 +317,36 @@ export const createDeckCrews = (): DeckCrews => {
     }
   }
 
-  /** The figure of one side who falls: the one nearest the aim, or a man in the front rank. */
-  const fell = (side: Side, time: number, near?: { x: number; y: number }) => {
-    const standing = figures.filter((f) => f.side === side && f.fell === undefined)
-    if (standing.length === 0) return
-    let pickedFigure = standing[Math.floor(hash(time * 13.7) * Math.min(4, standing.length))]
-    if (near) {
-      let best = Number.POSITIVE_INFINITY
-      for (const f of standing) {
-        const d = Math.hypot(f.x - near.x, f.y - near.y)
-        if (d < best) {
-          best = d
-          pickedFigure = f
-        }
-      }
+  /** Seconds a man still needs to finish his walk. */
+  const pathSeconds = (f: Figure): number => {
+    let total = 0
+    let from = { x: f.x, y: f.y }
+    for (const p of f.path) {
+      total += Math.hypot(p.x - from.x, p.y - from.y) / WALK
+      from = p
     }
-    if (pickedFigure) pickedFigure.fell = time
+    return total
+  }
+
+  /** One frame of a man's walk: on along his path, or settling onto his own square. */
+  const walk = (f: Figure, home: { x: number; y: number }) => {
+    const next = f.path[0] ?? home
+    const dx = next.x - f.x
+    const dy = next.y - f.y
+    const d = Math.hypot(dx, dy)
+    const step = WALK * STEP
+    if (d <= step) {
+      f.x = next.x
+      f.y = next.y
+      if (f.path.length > 0) f.path.shift()
+    } else {
+      f.x += (dx / d) * step
+      f.y += (dy / d) * step
+      f.facing = Math.atan2(dy, dx)
+    }
+    const moving = d > 0.05 ? 1 : 0
+    f.stride += moving * step * 1.2
+    f.pace += (moving - f.pace) * 0.2
   }
 
   const root = new Matrix4()
@@ -431,18 +459,32 @@ export const createDeckCrews = (): DeckCrews => {
     }
   }
 
-  const pick = (x: number, y: number) => {
-    let best: { x: number; y: number } | undefined
-    let bestD = PICK_PIXELS
-    for (const f of foeScreen) {
-      const d = Math.hypot(f.sx - x, f.sy - y)
-      if (d < bestD) {
-        bestD = d
-        best = { x: f.x, y: f.y }
-      }
+  /** A thing on deck: a hooped barrel, a heap of sacks, a lashed crate, the bitts round a mast. */
+  const placeProp = (kind: PropKind, x: number, floor: number, y: number, across: number, seed: number) => {
+    euler.set(0, -across + hash(seed) * 0.6, 0)
+    turn.setFromEuler(euler)
+    root.compose(at.set(x, floor, y), turn, size.set(1, 1, 1))
+    if (kind === 'barrel') {
+      put('cylinders', root, [0, 1.3, 0], [1.05, 2.6, 1.05], WOOD)
+      put('cylinders', root, [0, 0.55, 0], [1.1, 0.16, 1.1], HOOP)
+      put('cylinders', root, [0, 2.05, 0], [1.1, 0.16, 1.1], HOOP)
+    } else if (kind === 'sacks') {
+      put('spheres', root, [-0.6, 0.6, 0.2], [1.1, 0.7, 0.85], SACKCLOTH)
+      put('spheres', root, [0.6, 0.6, -0.2], [1.05, 0.7, 0.85], SACKCLOTH)
+      put('spheres', root, [0, 1.2, 0], [1, 0.65, 0.8], SACKCLOTH)
+    } else if (kind === 'crate') {
+      put('boxes', root, [0, 1.1, 0], [2.3, 2.2, 2.3], CRATE)
+      put('boxes', root, [0, 1.1, 0], [2.4, 0.25, 2.4], HOOP)
+    } else {
+      // The mast's bitts: a stout post with a rail of belaying pins round it.
+      put('cylinders', root, [0, 2, 0], [0.9, 4, 0.9], MAST_BASE)
+      put('boxes', root, [0, 1.4, 1.25], [2.8, 0.3, 0.3], MAST_BASE)
+      put('boxes', root, [0, 1.4, -1.25], [2.8, 0.3, 0.3], MAST_BASE)
     }
-    return best
   }
+
+  const pickSquare = (x: number, y: number): Square | undefined =>
+    squares.find(({ corners }) => inside(corners, x, y))?.at
 
   const dispose = () => {
     cylinderGeometry.dispose()
@@ -452,53 +494,85 @@ export const createDeckCrews = (): DeckCrews => {
     for (const mesh of meshes) mesh.dispose()
   }
 
-  return { group, update, pick, dispose }
+  return {
+    group,
+    update,
+    pickSquare,
+    get squares() {
+      return squares
+    },
+    get men() {
+      return men
+    },
+    dispose,
+  }
 }
 
-const clampP = (p: number): number => Math.max(-1, Math.min(1, p))
-
-/** The deck under a point of the fight: ours behind the rail, theirs beyond it. */
-const deckAt = (p: number, decks: readonly number[], foe: number): number => {
-  const ours = decks[0] ?? 3
-  const theirs = decks[foe + 1] ?? 3
-  if (Math.abs(p) < 0.08) return Math.max(ours, theirs) + 0.6
-  return (p < 0 ? ours : theirs) + 0.6
+/** True when a point lies inside a convex outline. */
+const inside = (corners: readonly { x: number; y: number }[], x: number, y: number): boolean => {
+  let sign = 0
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i]
+    const b = corners[(i + 1) % corners.length]
+    if (!a || !b) return false
+    const cross = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
+    if (cross === 0) continue
+    if (sign === 0) sign = Math.sign(cross)
+    else if (Math.sign(cross) !== sign) return false
+  }
+  return true
 }
 
 /**
- * The line of the fight across both decks: from our far rail (-1) through the
- * two rails where the hulls touch (0) to theirs (1), and sideways along the
- * ships' length.
+ * The deck board laid over the two lashed ships: our columns from our far
+ * rail to the rail where the hulls touch, theirs on from there to their far
+ * rail; the rows along the ships, bow first, over the open waist.
  */
-const deckGeometry = (us: Vessel, them: Vessel) => {
+const boardGeometry = (us: Vessel, them: Vessel) => {
   const across = Math.atan2(them.y - us.y, them.x - us.x)
   const ux = Math.cos(across)
   const uy = Math.sin(across)
   const vx = Math.cos(us.heading)
   const vy = Math.sin(us.heading)
-  const ourFar = { x: us.x - ux * us.beam * 0.4, y: us.y - uy * us.beam * 0.4 }
-  const theirFar = { x: them.x + ux * them.beam * 0.4, y: them.y + uy * them.beam * 0.4 }
   const ourRail = { x: us.x + ux * us.beam * 0.5, y: us.y + uy * us.beam * 0.5 }
   const theirRail = { x: them.x - ux * them.beam * 0.5, y: them.y - uy * them.beam * 0.5 }
   const rail = { x: (ourRail.x + theirRail.x) / 2, y: (ourRail.y + theirRail.y) / 2 }
-  const length = Math.min(us.length, them.length) * 0.42
+  const ourWidth = Math.hypot(rail.x - us.x, rail.y - us.y) + us.beam * 0.36
+  const theirWidth = Math.hypot(them.x - rail.x, them.y - rail.y) + them.beam * 0.36
+  const length = Math.min(us.length, them.length) * 0.7
   // The waist between the castles is a little aft of midships.
-  const waist = -0.12
-  const point = (p: number, lateral: number) => {
-    const end = p < 0 ? ourFar : theirFar
-    const k = Math.abs(p)
-    return {
-      x: rail.x + (end.x - rail.x) * k + vx * (lateral + waist) * length,
-      y: rail.y + (end.y - rail.y) * k + vy * (lateral + waist) * length,
-    }
+  const waist = -0.04 * length
+  /** A point of the board in its own measure: `c` columns across from our far rail, `r` rows aft from the bow. */
+  const point = (c: number, r: number) => {
+    const out =
+      c < OUR_COLS
+        ? (-(OUR_COLS - c) / OUR_COLS) * ourWidth
+        : ((c - OUR_COLS) / (DECK_COLS - OUR_COLS)) * theirWidth
+    const along = waist + (0.5 - r / DECK_ROWS) * length
+    return { x: rail.x + ux * out + vx * along, y: rail.y + uy * out + vy * along }
   }
-  /** Back from a sea point to where it lies on the line of the fight. */
-  const toP = (x: number, y: number): number => {
-    const along = (x - rail.x) * ux + (y - rail.y) * uy
-    const reach = along < 0 ? Math.hypot(ourFar.x - rail.x, ourFar.y - rail.y) : Math.hypot(theirFar.x - rail.x, theirFar.y - rail.y)
-    return clampP(reach > 0 ? along / reach : 0)
+  const centre = (at: Square) => point(at.col + 0.5, at.row + 0.5)
+  const corners = (at: Square) => {
+    const inset = 0.05
+    return [
+      point(at.col + inset, at.row + inset),
+      point(at.col + 1 - inset, at.row + inset),
+      point(at.col + 1 - inset, at.row + 1 - inset),
+      point(at.col + inset, at.row + 1 - inset),
+    ]
   }
-  // The captain stands on our quarterdeck, aft of the fight.
-  const captain = { x: us.x - vx * us.length * 0.32, y: us.y - vy * us.length * 0.32 }
-  return { across, point, toP, captain }
+  /** The square under a sea point, if it lies on the board. */
+  const toSquare = (x: number, y: number): Square | undefined => {
+    const dx = x - rail.x
+    const dy = y - rail.y
+    const out = dx * ux + dy * uy
+    const along = dx * vx + dy * vy
+    const col =
+      out < 0
+        ? Math.floor(OUR_COLS + (out / ourWidth) * OUR_COLS)
+        : Math.floor(OUR_COLS + (out / theirWidth) * (DECK_COLS - OUR_COLS))
+    const row = Math.floor((0.5 - (along - waist) / length) * DECK_ROWS)
+    return col >= 0 && col < DECK_COLS && row >= 0 && row < DECK_ROWS ? { col, row } : undefined
+  }
+  return { across, centre, corners, toSquare }
 }

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { NPCS } from '../../data/fleet.ts'
 import { REPAIR_SECONDS, SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
 import type { Side } from '../../engine/battle.ts'
-import type { DeckBattle } from '../../engine/deckBattle.ts'
+import type { DeckBattle, Square } from '../../engine/deckBattle.ts'
 import {
   BROADSIDES,
   gunsOn,
@@ -34,6 +34,7 @@ import { formatAmount } from '../format.ts'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { DeckBoard } from './DeckBoard.tsx'
+import type { DeckView } from './deckView.ts'
 import { drawBattle, followCamera, type Camera } from './drawBattle.ts'
 import type { Battle3D } from './sea3d/battle3d.ts'
 
@@ -290,6 +291,16 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
   /** The fight for the decks, while the ships are lashed: the board is drawn over the sea. */
   const [deck, setDeck] = useState<DeckBattle | undefined>(undefined)
   const shownDeckRef = useRef<DeckBattle | undefined>(undefined)
+  /** In 3D the board's marks are drawn on the decks, and taps on the decks go back to the board. */
+  const deckViewRef = useRef<DeckView | undefined>(undefined)
+  const deckTapRef = useRef<((at: Square) => void) | undefined>(undefined)
+  const showDeckView = useCallback((view: DeckView | undefined) => {
+    deckViewRef.current = view
+  }, [])
+  const listenDeck = useCallback((tap: ((at: Square) => void) | undefined) => {
+    deckTapRef.current = tap
+  }, [])
+  const onDecks = useMemo(() => ({ show: showDeckView, listen: listenDeck }), [showDeckView, listenDeck])
   const onFinishRef = useRef(onFinish)
   useEffect(() => {
     onFinishRef.current = onFinish
@@ -360,6 +371,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
           ratio: Math.min(1.75, window.devicePixelRatio || 1),
           looks,
           fade,
+          deckView: deckViewRef.current,
         })
       } else if (canvas) {
         const ctx = canvas.getContext('2d')
@@ -459,6 +471,16 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     return changed
   }, [])
 
+  /** A tap on the 3D decks while the crews fight: the square under the finger goes to the board. */
+  const tapDeck = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
+    const sea3d = sea3dRef.current
+    const tap = deckTapRef.current
+    if (!sea3d || !tap) return
+    const box = event.currentTarget.getBoundingClientRect()
+    const at = sea3d.pickSquare(event.clientX - box.left, event.clientY - box.top)
+    if (at) tap(at)
+  }, [])
+
   const toggleParty = useCallback(() => {
     const next: Party = partyRef.current === 'all' ? 'half' : 'all'
     partyRef.current = next
@@ -534,6 +556,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
         <>
           <canvas
             ref={glRef}
+            onPointerDown={tapDeck}
             className={`absolute inset-0 h-full w-full ${sea3dReady ? '' : 'invisible'}`}
           />
           <canvas
@@ -545,7 +568,9 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
         </>
       )}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] ${deck ? 'invisible' : ''}`}
+      >
         <ShipPanel
           title="Твій корабель"
           hull={hud.hull}
@@ -597,7 +622,9 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
         </div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div
+        className={`absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${deck ? 'invisible' : ''}`}
+      >
         <div className="flex flex-col items-center gap-2">
           <SailControl level={hud.sails} onChange={changeSails} />
           <div className="flex gap-2">
@@ -668,6 +695,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
           deck={deck}
           foeName={foeNames[deck.with] ?? foeName}
           onDeck={playDeck}
+          decks={sea3dReady ? onDecks : undefined}
         />
       )}
 

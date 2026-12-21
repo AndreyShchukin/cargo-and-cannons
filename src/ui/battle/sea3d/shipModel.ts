@@ -390,6 +390,8 @@ export const poseShip = (
   const set = fate.struck || fate.lashed ? 0.05 : ([0.12, 0.6, 1][ship.sails] ?? 1)
   const torn = 0.45 + 0.55 * ship.rigging
   for (const rig of model.rigs) {
+    // Lashed for the fight on deck, the yards are sent down so the decks lie open to view.
+    rig.pivot.visible = !fate.lashed
     rig.pivot.rotation.y = rig.square ? -trim : -trim * 0.9
     for (const sail of rig.sails) {
       if (rig.square) {
@@ -408,6 +410,6 @@ export const poseShip = (
     if (material instanceof MeshLambertMaterial) material.opacity = 0.55 + 0.45 * ship.rigging
   }
   model.pennant.rotation.y = -windHere + Math.sin(time * 6 + seed) * 0.15
-  model.pennant.visible = !fate.struck
+  model.pennant.visible = !fate.struck && !fate.lashed
 
 }

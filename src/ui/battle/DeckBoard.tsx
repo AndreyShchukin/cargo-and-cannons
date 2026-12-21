@@ -22,12 +22,25 @@ import {
 } from '../../engine/deckBattle.ts'
 import { playClang, playFall, playPistol, playRoar } from '../../audio/melee.ts'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import type { DeckView } from './deckView.ts'
 
 type DeckBoardProps = {
   deck: DeckBattle
   foeName: string
   /** Hands the deck battle to a change and takes the result back into the sea battle; returns the deck after it. */
   onDeck: (change: (deck: DeckBattle) => DeckBattle) => DeckBattle | undefined
+  /**
+   * The fight drawn in 3D on the decks themselves: the board then draws no
+   * squares of its own, hands its marks to the scene and takes taps on the
+   * decks through `listen`.
+   */
+  decks?:
+    | {
+        show: (view: DeckView | undefined) => void
+        /** Where taps on the decks are sent: the board's handler, or none once it closes. */
+        listen: (tap: ((at: Square) => void) | undefined) => void
+      }
+    | undefined
 }
 
 /** A pause after each foe's move, so the eye can follow who did what. */
@@ -47,7 +60,7 @@ const same = (a: Square, b: Square): boolean => a.col === b.col && a.row === b.r
  * First the captain sets out his men, then each man in turn walks, cuts or
  * fires his one pistol shot, while the foe's men answer one by one.
  */
-export const DeckBoard = ({ deck, foeName, onDeck }: DeckBoardProps) => {
+export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
   const areaRef = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState({ width: 0, height: 0 })
   const [placed, setPlaced] = useState<Square[]>(() => suggestedDeployment(deck))
@@ -135,6 +148,35 @@ export const DeckBoard = ({ deck, foeName, onDeck }: DeckBoardProps) => {
     if (steps.some((sq) => same(sq, at))) play(deck, (d) => command(d, { kind: 'move', to: at }))
   }
 
+  // In 3D the marks go onto the decks and taps on the decks come back here.
+  const view: DeckView = {
+    placed: deploying ? placed : [],
+    free: deploying && placed.length < limit ? ownFree(deck, placed) : [],
+    steps,
+    cuts: cuts.map((t) => t.target.at),
+    shots: shots.map((t) => ({ at: t.target.at, chance: t.chance })),
+    active: ours ? manId : undefined,
+  }
+  const tapLatest = useRef(tap)
+  useEffect(() => {
+    tapLatest.current = tap
+  })
+  const showMarks = decks?.show
+  const listen = decks?.listen
+  const viewKey = JSON.stringify(view)
+  useEffect(() => {
+    if (!showMarks) return
+    showMarks(JSON.parse(viewKey) as DeckView)
+  }, [showMarks, viewKey])
+  useEffect(() => {
+    if (!listen) return
+    listen((at) => tapLatest.current(at))
+    return () => {
+      listen(undefined)
+      showMarks?.(undefined)
+    }
+  }, [listen, showMarks])
+
   const squares: Square[] = []
   for (let col = 0; col < DECK_COLS; col++) for (let row = 0; row < DECK_ROWS; row++) squares.push({ col, row })
   const ourMen = deck.fighters.filter((f) => f.side === 'us').length
@@ -161,16 +203,16 @@ export const DeckBoard = ({ deck, foeName, onDeck }: DeckBoardProps) => {
 
   return (
     <div
-      className="absolute inset-0 z-40 flex flex-col items-center gap-2 bg-stone-950/70 p-2 [@media(max-height:520px)_and_(orientation:landscape)]:flex-row [@media(max-height:520px)_and_(orientation:landscape)]:items-stretch [@media(max-height:520px)_and_(orientation:landscape)]:px-[max(0.5rem,env(safe-area-inset-left))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] font-serif"
+      className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center gap-2 p-2 ${decks ? '' : 'pointer-events-auto bg-stone-950/70'} [@media(max-height:520px)_and_(orientation:landscape)]:flex-row [@media(max-height:520px)_and_(orientation:landscape)]:items-stretch [@media(max-height:520px)_and_(orientation:landscape)]:px-[max(0.5rem,env(safe-area-inset-left))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] font-serif`}
       role="dialog"
       aria-modal="true"
       aria-label="Бій на палубах"
     >
       <header
-        className={`${PARCHMENT_CARD} flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-3 py-1.5 font-sans text-sm [@media(max-height:520px)_and_(orientation:landscape)]:w-44 [@media(max-height:520px)_and_(orientation:landscape)]:shrink-0 [@media(max-height:520px)_and_(orientation:landscape)]:flex-col [@media(max-height:520px)_and_(orientation:landscape)]:items-stretch [@media(max-height:520px)_and_(orientation:landscape)]:justify-center [@media(max-height:520px)_and_(orientation:landscape)]:gap-3`}
+        className={`${PARCHMENT_CARD} pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-3 py-1.5 font-sans text-sm [@media(max-height:520px)_and_(orientation:landscape)]:w-44 [@media(max-height:520px)_and_(orientation:landscape)]:shrink-0 [@media(max-height:520px)_and_(orientation:landscape)]:flex-nowrap [@media(max-height:520px)_and_(orientation:landscape)]:flex-col [@media(max-height:520px)_and_(orientation:landscape)]:items-stretch [@media(max-height:520px)_and_(orientation:landscape)]:justify-center [@media(max-height:520px)_and_(orientation:landscape)]:gap-3`}
       >
         <MenCount label="Наші" board={deploying ? placed.length : ourMen} below={deck.reserves.us - (deploying ? placed.length : 0)} side="us" />
-        <h2 className="shrink-0 text-center font-serif max-sm:order-first max-sm:basis-full [@media(max-height:520px)_and_(orientation:landscape)]:order-first text-base font-bold text-stone-900">
+        <h2 className="shrink-0 text-center font-serif [@media(max-height:520px)_and_(orientation:landscape)]:shrink max-sm:order-first max-sm:basis-full [@media(max-height:520px)_and_(orientation:landscape)]:order-first text-base font-bold text-stone-900">
           {deploying ? 'Розстановка' : deck.by === 'us' ? 'Абордаж!' : 'Вони на нашій палубі!'}
           {!deploying && <span className="ml-2 font-sans text-xs font-normal text-stone-600">раунд {deck.round}</span>}
         </h2>
@@ -178,9 +220,9 @@ export const DeckBoard = ({ deck, foeName, onDeck }: DeckBoardProps) => {
       </header>
 
       <div ref={areaRef} className="relative flex min-h-0 w-full flex-1 items-center justify-center">
-        {cell > 0 && (
+        {cell > 0 && !decks && (
           <div
-            className="relative overflow-hidden rounded-sm shadow-2xl shadow-black/50 ring-2 ring-[#3b2a18]"
+            className="pointer-events-auto relative overflow-hidden rounded-sm shadow-2xl shadow-black/50 ring-2 ring-[#3b2a18]"
             style={{ width: cell * across, height: cell * down }}
           >
             {squares.map((at) => {
@@ -249,7 +291,7 @@ export const DeckBoard = ({ deck, foeName, onDeck }: DeckBoardProps) => {
         )}
       </div>
 
-      <footer className={`${PARCHMENT_CARD} flex w-full max-w-3xl flex-col gap-1.5 px-2 py-2 [@media(max-height:520px)_and_(orientation:landscape)]:w-48 [@media(max-height:520px)_and_(orientation:landscape)]:shrink-0 [@media(max-height:520px)_and_(orientation:landscape)]:justify-center [@media(max-height:520px)_and_(orientation:landscape)]:gap-3`}>
+      <footer className={`${PARCHMENT_CARD} pointer-events-auto flex w-full max-w-3xl flex-col gap-1.5 px-2 py-2 [@media(max-height:520px)_and_(orientation:landscape)]:w-48 [@media(max-height:520px)_and_(orientation:landscape)]:shrink-0 [@media(max-height:520px)_and_(orientation:landscape)]:justify-center [@media(max-height:520px)_and_(orientation:landscape)]:gap-3`}>
         <p className="truncate px-1 [@media(max-height:520px)_and_(orientation:landscape)]:whitespace-normal text-center font-sans text-sm text-stone-700" role="status">
           {deploying
             ? `Став або прибирай людей: ${placed.length} з ${limit}`
@@ -327,6 +369,17 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
   return out
 }
 
+/** Our deck's squares still free to set a man on. */
+const ownFree = (deck: DeckBattle, placed: readonly Square[]): Square[] => {
+  const out: Square[] = []
+  for (let col = 0; col < OUR_COLS; col++)
+    for (let row = 0; row < DECK_ROWS; row++) {
+      const at = { col, row }
+      if (canDeploy(deck, at) && !placed.some((sq) => same(sq, at))) out.push(at)
+    }
+  return out
+}
+
 const FLOAT_TONE: Record<Floater['tone'], string> = {
   hurt: 'text-[#ffd9b0]',
   miss: 'text-stone-100',
@@ -352,7 +405,7 @@ const PROP_NAMES: Record<Prop['kind'], string> = {
 const MenCount = ({ label, board, below, side }: { label: string; board: number; below: number; side: 'us' | 'them' }) => (
   <span className={`flex min-w-0 items-center gap-1.5 ${side === 'them' ? 'flex-row-reverse text-right' : ''}`}>
     <span className={`h-3 w-3 shrink-0 rounded-full ${side === 'us' ? 'bg-[#46525a]' : 'bg-[#8a3b2a]'}`} />
-    <span className="truncate">{label}</span>
+    <span className="min-w-0 truncate">{label}</span>
     <span className="shrink-0 whitespace-nowrap">
       <b className="tabular-nums text-stone-900">{board}</b>
       <span className="text-stone-500 tabular-nums" title="У резерві, вийдуть на заміну">
