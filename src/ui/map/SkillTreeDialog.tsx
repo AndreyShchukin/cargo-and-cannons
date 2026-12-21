@@ -129,7 +129,7 @@ const shipLine = (game: GameState) => `«${game.captain.shipName}» · ${SHIP_TY
 
 const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: LedgerParts) => (
   <div className="flex h-full gap-[22px] px-[22px] py-[18px]">
-    <aside className="flex w-[290px] shrink-0 flex-col gap-3">
+    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col gap-3 overflow-y-auto">
       <div className="flex flex-col gap-0.5">
         <span className={CAPTION}>РАХУНКОВА КНИГА · АРКУШ ВМІНЬ</span>
         <h1 className="m-0 text-2xl leading-[30px] font-bold text-[#5a3a1c]">Навички капітана</h1>
@@ -159,23 +159,37 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
         </div>
       </div>
       <PointsPlaque points={points} progress={progress} size="large" />
-      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-md border border-[#7b3306]/40 bg-[#fbf5e4]/75 p-3.5">
+      <div className="flex shrink-0 flex-col gap-2 rounded-md border border-[#7b3306]/40 bg-[#fbf5e4]/75 p-3.5">
         <SkillNote career={game.career} skill={chosen} layout="desk" onLearn={onLearn} />
       </div>
-      <div className="flex flex-col gap-[3px] text-[13px] leading-[17px] text-stone-700">
-        <span className={CAPTION}>ДОСВІД ДАЮТЬ</span>
-        <span>Торгівля — 1 за кожні {DUCATS_PER_XP} дукатів прибутку</span>
-        <span>Доручення магістрату й пасажири</span>
-        <span>Виграний бій — {BATTLE_XP}</span>
-        <span>Перший захід у новий порт — {NEW_PORT_XP}</span>
-        <span>Знайдені уламки — {WRECK_XP}</span>
-        {progress.nextTitle && (
-          <span className="mt-1 italic">
-            Звання «{progress.nextTitle.name}» — на {progress.nextTitle.level} рівні: відкриє
-            більші кораблі на верфях
+      {progress.nextTitle && (
+        <span className="mt-auto text-[13px] leading-[17px] text-stone-700 italic">
+          Звання «{progress.nextTitle.name}» — на {progress.nextTitle.level} рівні: відкриє більші
+          кораблі на верфях
+        </span>
+      )}
+      <details
+        className={`group ${progress.nextTitle ? '' : 'mt-auto'} shrink-0 text-[13px] leading-[17px] text-stone-700`}
+        onToggle={(event) => {
+          if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' })
+        }}
+      >
+        <summary
+          className={`${CAPTION} flex min-h-8 cursor-pointer list-none items-center gap-1.5 select-none [&::-webkit-details-marker]:hidden`}
+        >
+          <span aria-hidden="true" className="transition-transform group-open:rotate-90">
+            ▸
           </span>
-        )}
-      </div>
+          ЗВІДКИ БЕРЕТЬСЯ ДОСВІД
+        </summary>
+        <div className="flex flex-col gap-[3px] pt-1">
+          <span>Торгівля — 1 за кожні {DUCATS_PER_XP} дукатів прибутку</span>
+          <span>Доручення магістрату й пасажири</span>
+          <span>Виграний бій — {BATTLE_XP}</span>
+          <span>Перший захід у новий порт — {NEW_PORT_XP}</span>
+          <span>Знайдені уламки — {WRECK_XP}</span>
+        </div>
+      </details>
     </aside>
     <main className="grid min-w-0 flex-1 grid-cols-3 gap-3">
       {BRANCH_IDS.map((branch) => (
@@ -479,7 +493,10 @@ const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
   const isDesk = layout === 'desk'
   const rank = ranksOf(career, skill)
   const lock = lockReasonOf(career, skill)
-  const status = state === 'locked' && lock ? `Закрито · ${lock.toLowerCase()}` : STATUS[state].text
+  const status =
+    state === 'locked' && lock
+      ? `Закрито · ${lock.charAt(0).toLowerCase()}${lock.slice(1)}`
+      : STATUS[state].text
   const rankLine = rank.of > 1 ? `Ранг ${rank.now} з ${rank.of}` : 'Один ранг'
   return (
     <>
@@ -512,7 +529,7 @@ const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
           type="button"
           onClick={onLearn}
           disabled={state !== 'open'}
-          className={`${isDesk ? 'mt-auto' : ''} min-h-11 rounded border border-[#2a170a] bg-[#5a3a1c] px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[#fef3c6] shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[background-color,transform] hover:enabled:bg-[#6e4823] active:enabled:scale-[0.97] disabled:cursor-default disabled:opacity-40`}
+          className={`${isDesk ? 'mt-1' : ''} min-h-11 rounded border border-[#2a170a] bg-[#5a3a1c] px-4 py-2 text-[15px] font-semibold whitespace-nowrap text-[#fef3c6] shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[background-color,transform] hover:enabled:bg-[#6e4823] active:enabled:scale-[0.97] disabled:cursor-default disabled:opacity-40`}
         >
           {state === 'open' || isDesk
             ? rank.of > 1
