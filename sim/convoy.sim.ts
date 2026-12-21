@@ -1,7 +1,7 @@
 import { test } from 'vitest'
 import { createGame, passDay, type GameState } from '../src/state/game.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
-import type { ConvoySkill } from '../src/data/convoys.ts'
+import { captainAt } from '../src/engine/fleetCaptains.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import type { Convoy, RouteStop } from '../src/engine/convoys.ts'
 import { DEFAULT_SELL_MARGIN } from '../src/data/convoys.ts'
@@ -10,7 +10,7 @@ const DAYS = Number(process.env.DAYS ?? 365)
 
 const convoyGame = (
   type: ShipTypeId,
-  skill: ConvoySkill,
+  level: number,
   stops: RouteStop[],
   seed: number,
 ): GameState => {
@@ -19,7 +19,7 @@ const convoyGame = (
     id: 'c1',
     name: 'Test',
     ship: { type, hull: SHIP_TYPES[type].hull, cannons: Number(process.env.GUNS ?? 0) },
-    captain: { name: 'X', skill },
+    captain: captainAt('X', level, 'merchant'),
     sailors: SHIP_TYPES[type].crew.min,
     cargo: {},
     at: PORT_POSITIONS[stops[0]!.port],
@@ -57,11 +57,11 @@ const routes: Record<string, RouteStop[]> = {
 test('convoy income', () => {
   for (const [name, stops] of Object.entries(routes)) {
     for (const type of (process.env.TYPES ?? 'hoy,fluyt').split(',') as ShipTypeId[]) {
-      for (const skill of [2] as ConvoySkill[]) {
+      for (const level of [Number(process.env.LEVEL ?? 8)]) {
         const per: number[] = []
         const raids: Record<string, number> = {}
         for (const seed of [1, 2, 3]) {
-          let g = convoyGame(type, skill, stops, seed)
+          let g = convoyGame(type, level, stops, seed)
           const base = createGame(seed, { startPort: stops[0]!.port })
           let b: GameState = {
             ...base,
@@ -78,7 +78,7 @@ test('convoy income', () => {
         }
         const avg = per.reduce((a, x) => a + x, 0) / per.length
         console.log(
-          `${name} | ${type} skill${skill} guns${process.env.GUNS ?? 0}: ${avg.toFixed(0)}/day raids(3 seeds) ${JSON.stringify(raids)}`,
+          `${name} | ${type} L${level} guns${process.env.GUNS ?? 0}: ${avg.toFixed(0)}/day raids(3 seeds) ${JSON.stringify(raids)}`,
         )
       }
     }

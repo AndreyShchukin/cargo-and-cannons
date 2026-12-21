@@ -3,27 +3,42 @@ import type { PortId } from './ports.ts'
 /** Most ships the player may send out under hired captains at once. */
 export const MAX_CONVOYS = 2
 
-export const CONVOY_SKILLS = [1, 2, 3] as const
+/** The branch a hired captain spends his skill points in, by his own bent. */
+export const CAPTAIN_BENTS = ['merchant', 'sailor', 'warrior'] as const
 
-export type ConvoySkill = (typeof CONVOY_SKILLS)[number]
+export type CaptainBent = (typeof CAPTAIN_BENTS)[number]
 
-export type ConvoyCaptainSpec = {
-  /** What such a captain was called. */
-  title: string
-  /** Ducats a day, on top of the sailors' pay. */
-  wage: number
-  /** Share of the ship's best speed he gets out of her. */
-  pace: number
-  /** Share of every deal that sticks to his fingers. */
-  skim: number
-}
+/** What a captain of each bent is called in the tavern and on the fleet card. */
+export const BENT_NAMES = {
+  merchant: 'торговець',
+  sailor: 'мореплавець',
+  warrior: 'вояк',
+} as const satisfies Record<CaptainBent, string>
 
-/** A mate is cheap, slow and light-fingered; a master mariner costs more and sails hard. */
-export const CONVOY_CAPTAINS = {
-  1: { title: 'Боцман', wage: 8, pace: 0.75, skim: 0.06 },
-  2: { title: 'Шкіпер', wage: 12, pace: 0.8, skim: 0.03 },
-  3: { title: 'Капітан', wage: 18, pace: 0.85, skim: 0 },
-} as const satisfies Record<ConvoySkill, ConvoyCaptainSpec>
+/** Ducats a day a captain asks, on top of the sailors' pay: more for every level. */
+export const FLEET_CAPTAIN_PAY = { base: 6, perLevel: 0.8 } as const
+
+/**
+ * Share of the ship's best speed his years get out of her: a novice 74%, a
+ * little more each level up to 90%; the sailor's skills add to that.
+ */
+export const FLEET_CAPTAIN_PACE = { base: 0.74, perLevel: 0.006, most: 0.9 } as const
+
+/** Share of every deal that sticks to his fingers: 6% at first, nothing from level 21. */
+export const FLEET_CAPTAIN_SKIM = { base: 0.06, perLevel: 0.003 } as const
+
+/** Experience a hired captain gathers: each day at sea, and for beating off pirates; trade teaches as the player's does. */
+export const FLEET_CAPTAIN_XP = { seaDay: 6, beatPirates: 200 } as const
+
+/** The highest level a hired captain climbs to. */
+export const FLEET_CAPTAIN_MAX_LEVEL = 50
+
+/**
+ * The best captain a tavern may seat: a few levels above the player's own,
+ * never below `least` and never above `most`. Seasoned men look for a ship
+ * from a master they respect.
+ */
+export const TAVERN_CAPTAIN_LEVELS = { least: 6, ahead: 4, most: 40 } as const
 
 /** A captain asks this many days' wages in advance to take the ship. */
 export const CONVOY_ADVANCE_DAYS = 5

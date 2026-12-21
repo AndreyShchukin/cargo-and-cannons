@@ -1,6 +1,7 @@
 import { NPCS } from '../data/fleet.ts'
 import { useState } from 'react'
-import { CONVOY_CAPTAINS, CONVOY_SKILLS, MAX_CONVOYS } from '../data/convoys.ts'
+import { CONVOY_PROFIT_SHARE, MAX_CONVOYS } from '../data/convoys.ts'
+import { SAILOR_WAGE } from '../data/crew.ts'
 import { GOOD_IDS, GOODS } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
@@ -23,6 +24,16 @@ import {
   type ConvoyRoute,
 } from '../engine/convoys.ts'
 import { milesLeft } from '../engine/voyage.ts'
+import { levelOf } from '../engine/career.ts'
+import {
+  captainPace,
+  captainSkim,
+  captainWage,
+  fleetCaptainLevel,
+  tavernCeiling,
+  type ConvoyCaptain,
+} from '../engine/fleetCaptains.ts'
+import { fleetCaptainProgress, fleetCaptainSkills, fleetCaptainTitle } from './fleetCaptainText.ts'
 import { tradeInValue } from '../engine/shipyard.ts'
 import { cannonPriceFor, type GameState } from '../state/game.ts'
 import type { EstatePerks } from '../engine/production.ts'
@@ -51,8 +62,22 @@ export type ConvoyActions = {
 
 const CARD = 'flex flex-col gap-2 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
 
-const stars = (skill: number): string =>
-  '★'.repeat(skill) + '☆'.repeat(CONVOY_SKILLS.length - skill)
+/** A hair-thin bar of how far the captain is toward his next level. */
+const CaptainProgress = ({ captain }: { captain: ConvoyCaptain }) => (
+  <span
+    className="block h-1 w-full overflow-hidden rounded-full bg-amber-900/15"
+    role="progressbar"
+    aria-label={`Досвід до рівня ${fleetCaptainLevel(captain) + 1}`}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-valuenow={Math.round(fleetCaptainProgress(captain) * 100)}
+  >
+    <span
+      className="block h-full rounded-full bg-amber-700/70"
+      style={{ width: `${Math.round(fleetCaptainProgress(captain) * 100)}%` }}
+    />
+  </span>
+)
 
 /** In the tavern: a captain looking for a ship, when the player has one waiting here. */
 export const TavernConvoyCaptain = ({
@@ -66,22 +91,30 @@ export const TavernConvoyCaptain = ({
 }) => {
   const idle = idleConvoyIn(game.convoys, portId)
   if (!idle) return null
-  const captain = convoyCaptainInTavern(portId, game.day, game.convoys)
-  const spec = CONVOY_CAPTAINS[captain.skill]
+  const playerLevel = levelOf(game.career)
+  const captain = convoyCaptainInTavern(portId, game.day, game.convoys, playerLevel)
+  const skim = captainSkim(captain)
   const crew = convoyCrew(idle.ship.type)
-  const advance = captainAdvance(captain.skill) + crew * SAILOR_HIRE_COST
+  const advance = captainAdvance(captain) + crew * SAILOR_HIRE_COST
   const canPay = game.player.gold >= advance
   return (
     <article className={CARD}>
       <h3 className="font-serif text-lg font-semibold text-stone-900">Капітан шукає корабель</h3>
       <p className="text-sm text-stone-800">
-        {captain.name} <span className="text-amber-800">{stars(captain.skill)}</span> · {spec.title}
+        <span className="font-semibold">{captain.name}</span> · {fleetCaptainTitle(captain)}
       </p>
+      <p className="text-sm text-stone-700">{fleetCaptainSkills(captain)}</p>
       <p className="text-sm text-stone-600">
-        Візьме «{idle.name}» і сам набере {crew} матросів. Платня {spec.wage} дук. на день, матросам
-        по 1, бере собі третину прибутку з кожного рейсу.
-        {spec.skim > 0 && ` Прилипає до рук ${Math.round(spec.skim * 100)}%.`} Швидкість{' '}
-        {Math.round(spec.pace * 100)}% від найкращої.
+        Візьме «{idle.name}» і сам набере {crew} матросів. Платня {captainWage(captain)} дук. на
+        день, матросам по {SAILOR_WAGE}, бере собі {Math.round(CONVOY_PROFIT_SHARE * 100)}% прибутку
+        з кожного рейсу.
+        {skim > 0 && ` Прилипає до рук ${Math.round(skim * 100)}%.`} Швидкість{' '}
+        {Math.round(captainPace(captain) * 100)}% від найкращої. З кожним рейсом росте в рівні й
+        просить більшу платню.
+      </p>
+      <p className="text-xs text-stone-500">
+        Сюди сідають капітани до рівня {tavernCeiling(playerLevel)}: досвідченіші йдуть лише до
+        славетніших господарів.
       </p>
       <button
         type="button"
@@ -159,6 +192,7 @@ const NOTE_TEXT = {
   repaired: 'полагодив корпус на верфі',
   recalled: 'прибув за наказом, чекає',
   dismissed: 'команду розпущено, корабель стоїть у порту',
+  promoted: 'капітан піднявся в рівні',
 } as const satisfies Record<ConvoyNote, string>
 
 const logLine = (entry: ConvoyLogEntry): string => {
@@ -172,7 +206,11 @@ const logLine = (entry: ConvoyLogEntry): string => {
     entry.bought.length > 0 ? `купив ${dealsText(entry.bought)}` : '',
     entry.stored ? `здав на склад ${unitsText(entry.stored)}` : '',
     entry.loaded ? `узяв зі складу ${unitsText(entry.loaded)}` : '',
-    entry.note ? NOTE_TEXT[entry.note] : '',
+    entry.note === 'promoted' && entry.level
+      ? `капітан досяг рівня ${entry.level}`
+      : entry.note
+        ? NOTE_TEXT[entry.note]
+        : '',
   ].filter(Boolean)
   return `${where}${parts.length > 0 ? parts.join('; ') : 'нічого не вигідно'}`
 }
@@ -257,11 +295,16 @@ const ConvoyEntry = ({
         </h4>
         {convoy.captain && (
           <span className="text-xs text-stone-600">
-            {convoy.captain.name}{' '}
-            <span className="text-amber-800">{stars(convoy.captain.skill)}</span>
+            {convoy.captain.name} · {fleetCaptainTitle(convoy.captain)}
           </span>
         )}
       </header>
+      {convoy.captain && (
+        <>
+          <CaptainProgress captain={convoy.captain} />
+          <p className="text-xs text-stone-600">{fleetCaptainSkills(convoy.captain)}</p>
+        </>
+      )}
       <p className="text-sm text-stone-800">{statusOf(convoy, game.estate.perks)}</p>
       <p className="text-xs text-stone-600">{cargoText(convoy)}</p>
       <p className="text-xs text-stone-600 tabular-nums">
