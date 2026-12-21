@@ -165,6 +165,8 @@ export type LiveBattle = {
   chargesUsed: number
   /** What the captain's fighting skills add: gunnery, boarding, escape, repair. */
   prowess: Prowess
+  /** What the foe captain's skills add to his own ship: unset for a captain of no note. */
+  theirProwess?: Prowess | undefined
   /**
    * Crews locked hand to hand: the fight for the decks, turn by turn. While
    * it lasts the sea battle waits; the scene plays it through `onDeck`.
@@ -216,6 +218,8 @@ export type LiveSetup = {
   speed: number
   charges?: number
   prowess?: Prowess
+  /** The foe captain's skills, for his own ship; her escorts' captains are plain men. */
+  theirProwess?: Prowess
   /** Ships sailing with the foe, who join the fight beside her. */
   escorts?: readonly Escort[]
   /** Start with the foe lying close abeam, near enough to board: for the trial page. */
@@ -339,6 +343,7 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
     chargesLeft: setup.charges ?? Infinity,
     chargesUsed: 0,
     prowess: setup.prowess ?? NO_PROWESS,
+    ...(setup.theirProwess && { theirProwess: setup.theirProwess }),
     boardWait: 0,
     repairs: 0,
     lost: 0,
@@ -632,8 +637,13 @@ const outnumbers = (battle: LiveBattle): boolean => {
   const softened = us.hull < us.maxHull * HULL_SOFT[battle.kind] || us.rigging < RIGGING_SOFT
   if (!softened) return false
   const ours = battle.us.sailors * battle.prowess.boarding
-  return battle.them.sailors ** 2 >= FOE_BOARDS_AT[battle.kind] * ours ** 2
+  const theirs = battle.them.sailors * theirs_(battle).boarding
+  return theirs ** 2 >= FOE_BOARDS_AT[battle.kind] * ours ** 2
 }
+
+/** The foe captain's skills, as they work for the ship at `index`: the lead's alone. */
+const theirs_ = (battle: LiveBattle, index: FoeIndex = 0): Prowess =>
+  index === 0 ? (battle.theirProwess ?? NO_PROWESS) : NO_PROWESS
 
 /** Patch-ups still allowed this battle. */
 export const repairsLeft = (battle: LiveBattle): number =>
@@ -850,7 +860,8 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
   )
   let next: LiveBattle = battle
   foeShips(battle).forEach((ship, index) => {
-    const moved = sail(ship, helms[index] ?? { rudder: 0, sails: 0 }, battle.wind, dt)
+    const turn = theirs_(battle, index).helm
+    const moved = sail(ship, helms[index] ?? { rudder: 0, sails: 0 }, battle.wind, dt, false, false, turn)
     next = withFoe(next, index, { ship: moved })
   })
   const balls: Ball[] = []
@@ -892,7 +903,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       kind: battle.kind,
       ourMen: across,
       theirMen: foeShip(next, index).sailors,
-      ourWeight: battle.prowess.boarding,
+      ourWeight: battle.prowess.boarding / theirs_(battle, index).boarding,
       seed: Math.floor(rng() * 2 ** 31),
     })
     repairing = undefined
@@ -923,8 +934,11 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     const side = theirHelm.fire
     const theirShot = theirHelm.shot ?? 'round'
     const ship = foeShip(next, index)
-    balls.push(...broadside(ship, side, us, gunsOn(ship.cannons, side), BASE_BALL, 'them', theirShot, rng))
-    next = withFoe(next, index, { ship: { ...ship, reload: { ...ship.reload, [side]: reloadTime(ship) } } })
+    const skill = theirs_(battle, index)
+    const damage = BASE_BALL * skill.gunnery * (theirShot === 'grape' ? skill.grape : 1)
+    balls.push(...broadside(ship, side, us, gunsOn(ship.cannons, side), damage, 'them', theirShot, rng))
+    const reload = reloadTime(ship) * skill.reload
+    next = withFoe(next, index, { ship: { ...ship, reload: { ...ship.reload, [side]: reload } } })
     flashes.push(...smokeOf(ship, side, time))
   }
 
@@ -942,7 +956,8 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       const struck = afloat.find((index) => strikes(foeShip(next, index), x, y))
       if (struck !== undefined) {
         flashes.push({ kind: 'hit', x, y, born: time, shot: ball.shot })
-        const hit = wound(foeShip(next, struck), ball, owedBy(next, struck), 0)
+        const losses = theirs_(battle, struck).losses
+        const hit = wound(foeShip(next, struck), ball, owedBy(next, struck), 0, losses)
         next = withFoe(next, struck, { ship: hit.ship, owed: hit.owed })
         killed += hit.killed
         continue

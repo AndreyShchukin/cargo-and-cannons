@@ -5,13 +5,14 @@ import { STATES } from '../../data/states.ts'
 import { standingWith } from '../../engine/reputation.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import {
-  fleeChance,
   kindOf,
   type Battle,
   type Encounter,
   type EscortFate,
 } from '../../engine/battle.ts'
 import { prowessOf } from '../../engine/career.ts'
+import { npcProwess } from '../../engine/npcCaptains.ts'
+import { CaptainNote } from './CaptainNote.tsx'
 import { chargesOf } from '../../engine/supplies.ts'
 import { GOODS } from '../../data/goods.ts'
 import { RATIONS_PER_BARREL } from '../../data/supplies.ts'
@@ -20,6 +21,8 @@ import { TOW_LIMIT } from '../../data/prizes.ts'
 import { prizeValue, towFactor } from '../../engine/prizes.ts'
 import {
   contrabandAboard,
+  fleeOddsHere,
+  foeOf,
   sailingSpeed,
   trophyRepair,
   tributeFor,
@@ -80,6 +83,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
           speed: game.shipSpeed,
           charges: chargesOf(game.stores, game.ship.cannons),
           prowess: prowessOf(game.career),
+          theirProwess: npcProwess(foeOf(game, battle.foe)),
           ...(encounter.escorts && { escorts: encounter.escorts }),
           seed: game.rngState,
         }}
@@ -146,7 +150,7 @@ type ChallengeProps = { game: GameState; encounter: Encounter; actions: PirateAc
 const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   const spec = NPCS[encounter.foe]
   const isNavy = spec.kind === 'navy'
-  const chance = fleeChance(encounter.foe, sailingSpeed(game), game.crew, prowessOf(game.career))
+  const chance = fleeOddsHere(game, encounter.foe)
   const due = tributeFor(game)
   const crew = 'crew' in spec ? spec.crew : FOE_WORDS[spec.kind].they.toLowerCase()
   const inspection = encounter.inspection === true
@@ -187,6 +191,7 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
         </p>
       </header>
       <BattleScene ours={ourShip(game)} theirs={theirShip(undefined, encounter.foe)} range="near" />
+      {!inspection && <CaptainNote game={game} ship={foeOf(game, encounter.foe)} />}
       <Compare
         foe={FOE_WORDS[spec.kind].they}
         rows={[

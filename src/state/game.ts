@@ -186,6 +186,7 @@ import {
   type Fleet,
   type NpcShip,
 } from '../engine/fleet.ts'
+import { npcSpeedFactor, victor } from '../engine/npcCaptains.ts'
 import {
   advanceYards,
   buyCannons,
@@ -2104,12 +2105,26 @@ const withoutEncounter = (state: GameState): GameState => {
   return rest
 }
 
+/** The world's ship of that name, as she is today; a stand-in for one the sea has not seen yet. */
+export const foeOf = (state: GameState, foe: NpcId): NpcShip =>
+  state.fleet.find(({ id }) => id === foe) ?? { id: foe, at: shipPosition(state), restDays: 0 }
+
+/** The player's chance of outsailing this foe, her captain's seamanship counted. */
+export const fleeOddsHere = (state: GameState, foe: NpcId): number =>
+  fleeChance(
+    foe,
+    sailingSpeed(state),
+    state.crew,
+    prowessOf(state.career),
+    npcSpeedFactor(foeOf(state, foe)),
+  )
+
 /** Try to outsail the pirate. Fail, and she brings you to battle. */
 export const fleeEncounter = (state: GameState): EncounterOutcome => {
   const { encounter } = state
   if (!encounter) return { ok: false, error: 'no-encounter' }
   if (encounter.battle) return { ok: false, error: 'already-fighting' }
-  const chance = fleeChance(encounter.foe, sailingSpeed(state), state.crew, prowessOf(state.career))
+  const chance = fleeOddsHere(state, encounter.foe)
   const [outcome, rngState] = withRng(state.rngState, (rng) =>
     rng() < chance ? undefined : startBattle(encounter.foe, rng),
   )
@@ -2277,7 +2292,13 @@ const concludeRound = (
     return {
       // Only what fits in the hold and the store room is taken; the card shows what was.
       spoils: won && stowSpoils(won, state.player, spent, ship),
-      fleet: isBeaten ? sendBeatenAway(state.fleet, battle.foe, rng) : state.fleet,
+      fleet: isBeaten
+        ? sendBeatenAway(state.fleet, battle.foe, rng)
+        : battle.end === 'beaten'
+          ? state.fleet.map((ship) =>
+              ship.id === battle.foe ? { ...ship, captain: victor(ship) } : ship,
+            )
+          : state.fleet,
     }
   })
   const taken = spoils

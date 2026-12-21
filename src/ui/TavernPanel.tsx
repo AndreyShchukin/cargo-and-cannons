@@ -27,6 +27,8 @@ import {
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
 import { freeHoldSpace } from '../engine/trade.ts'
 import { wageFactorOf } from '../engine/career.ts'
+import { pirateGossip } from './map/captainText.ts'
+import { PORT_POSITIONS } from '../data/map.ts'
 import { sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
 import type { GameState } from '../state/game.ts'
 import { tavernVoyage } from '../state/tavern.ts'
@@ -265,6 +267,7 @@ const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
   const isFresh = sighting?.day === game.day
   const canAfford = game.player.gold >= rumourPriceFor(game)
   const voyage = tavernVoyage(game, about)
+  const gossip = pirateGossip(game.fleet, PORT_POSITIONS[about])
   return (
     <article className="flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm">
       <header className="flex items-center gap-3">
@@ -293,7 +296,9 @@ const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
             2,
           )}
         />
-      ) : (
+      ) : null}
+      {isFresh && gossip && <p className="m-0 text-sm text-stone-700 italic">{gossip}</p>}
+      {isFresh && sighting ? null : (
         <button
           type="button"
           onClick={onHear}
