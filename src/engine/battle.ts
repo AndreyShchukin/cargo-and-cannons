@@ -1,3 +1,4 @@
+import { NO_DECK_PERKS, type DeckPerks } from '../data/deckBattle.ts'
 import {
   AIM_FACTOR,
   ARREST_CHASE_DAYS,
@@ -583,6 +584,8 @@ export type Prowess = {
   losses: number
   /** Multiplies our volleys while we fight more than one ship. */
   outnumbered: number
+  /** What the captain brings to a fight on the decks; none when left out. */
+  deck?: DeckPerks
 }
 
 export const NO_PROWESS: Prowess = {
@@ -597,6 +600,7 @@ export const NO_PROWESS: Prowess = {
   repair: 1,
   extraRepairs: 0,
   plunder: 1,
+  deck: NO_DECK_PERKS,
 }
 
 /** Patching rounds a captain may order in one battle. */

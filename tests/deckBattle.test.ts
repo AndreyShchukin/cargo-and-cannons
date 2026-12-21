@@ -328,3 +328,49 @@ describe('heart and prisoners', () => {
     expect(taken).toBeGreaterThan(0)
   })
 })
+
+describe("the captain's skills on deck", () => {
+  it('come from the warrior branch', async () => {
+    const { deckPerksOf } = await import('../src/engine/career.ts')
+    const { NO_DECK_PERKS } = await import('../src/data/deckBattle.ts')
+    expect(deckPerksOf({ xp: 0, skills: [] })).toEqual(NO_DECK_PERKS)
+    const skilled = deckPerksOf({
+      xp: 0,
+      skills: [...Array(5).fill('boarder'), ...Array(3).fill('topmen'), ...Array(3).fill('loader'), 'bountyHunter', 'dreaded'],
+    })
+    expect(skilled.crit).toBeGreaterThan(0)
+    expect(skilled.aim).toBeGreaterThan(0)
+    expect(skilled.captainEvery).toBeLessThan(NO_DECK_PERKS.captainEvery)
+    expect(skilled.flee).toBeGreaterThan(NO_DECK_PERKS.flee)
+  })
+
+  it('a master loader has the captain fire a round sooner, a topman captain surer', async () => {
+    const { captainShot } = await import('../src/engine/deckBattle.ts')
+    const { NO_DECK_PERKS } = await import('../src/data/deckBattle.ts')
+    const perks = { ...NO_DECK_PERKS, captainEvery: 2, aim: 0.15 }
+    const start = startDeckBattle(setup({ perks }))
+    const battle = deploy(start, suggestedDeployment(start))
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    expect(captainShot(battle, foe.id).captainIn).toBe(2)
+    let hits = 0
+    for (let seed = 1; seed <= 100; seed++) {
+      const s = startDeckBattle(setup({ seed, perks }))
+      const b = deploy(s, suggestedDeployment(s))
+      const event = captainShot(b, b.fighters.find((f) => f.side === 'them')!.id).events[0]
+      if (event?.kind === 'captain' && event.hit) hits++
+    }
+    expect(hits).toBeGreaterThan(85)
+  })
+
+  it('a skilled captain wins more even fights than a green one', async () => {
+    const { NO_DECK_PERKS } = await import('../src/data/deckBattle.ts')
+    const perks = { crit: 0.05, aim: 0.09, captainEvery: 2, steady: 0.12, flee: 0.5 }
+    const wins = (p: typeof NO_DECK_PERKS) => {
+      let n = 0
+      for (let seed = 1; seed <= 30; seed++)
+        if (autoBattle(startDeckBattle(setup({ seed, ourMen: 30, theirMen: 30, perks: p }))).end === 'ours') n++
+      return n
+    }
+    expect(wins(perks)).toBeGreaterThan(wins(NO_DECK_PERKS))
+  })
+})

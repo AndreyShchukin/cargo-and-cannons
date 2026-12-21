@@ -108,3 +108,24 @@ export const SURRENDER = { lost: 0.5, outnumbered: 0.25 } as const
  * The shot is his, not a man's turn: the man whose turn it is still acts.
  */
 export const CAPTAIN_SHOT = { every: 3, hit: 0.8, damage: 8 } as const
+
+/**
+ * What the captain's own skills bring to the fight on the decks, for our side
+ * only: a better chance of critical blows and of hitting with a shot, his
+ * pistols loaded again sooner, men who keep their heart when mates fall, and a
+ * name that makes the foe run sooner.
+ */
+export type DeckPerks = {
+  /** Added to the chance of a critical hit. */
+  crit: number
+  /** Added to every shot's chance of hitting. */
+  aim: number
+  /** Rounds between the captain's shots. */
+  captainEvery: number
+  /** Taken off what a mate's fall does to a man's blows. */
+  steady: number
+  /** Share of his health below which a shaken foe runs. */
+  flee: number
+}
+
+export const NO_DECK_PERKS: DeckPerks = { crit: 0, aim: 0, captainEvery: CAPTAIN_SHOT.every, steady: 0, flee: MORALE.flee }

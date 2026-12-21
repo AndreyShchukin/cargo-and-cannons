@@ -11,6 +11,8 @@ import {
   GUARD,
   MASTS,
   MORALE,
+  NO_DECK_PERKS,
+  type DeckPerks,
   MOVE_SQUARES,
   MUSKET,
   OUR_MIX,
@@ -124,6 +126,8 @@ export type DeckBattle = {
   ourWeight: number
   /** How our crew is made up: shares of sailors, boarders, musketeers and gunners. */
   ourMix: Record<Role, number>
+  /** What the captain's skills bring to our side of the fight. */
+  perks: DeckPerks
   /** Rounds until the captain's pistols are loaded again; 0 when he may fire. */
   captainIn: number
   /** Foes taken prisoner. */
@@ -223,6 +227,8 @@ export type DeckSetup = {
   ourWeight: number
   /** Our crew's make-up; plain sailors with a few of each kind when left out. */
   ourMix?: Record<Role, number>
+  /** The captain's skills on deck; none when left out. */
+  perks?: DeckPerks
   seed: RngState
 }
 
@@ -245,6 +251,7 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       events: [],
       ourWeight: setup.ourWeight,
       ourMix: setup.ourMix ?? ourCrewMix(0, setup.ourMen, setup.ourWeight),
+      perks: setup.perks ?? NO_DECK_PERKS,
       captainIn: 0,
       prisoners: 0,
       nextId: 1,
@@ -310,7 +317,9 @@ const bringUp = (battle: DeckBattle, side: DeckSide, squares: readonly Square[],
   const taken = squares.filter((at) => free(battle, at)).slice(0, Math.max(0, room))
   if (taken.length === 0) return battle
   let nextId = battle.nextId
-  const make = side === 'us' ? { hp: battle.ourWeight, strength: battle.ourWeight } : CREW_MAKE[battle.kind]
+  // The captain's edge is spread over a man's health and his blows, and softened: a long fight of many men turns a small edge into a sure win.
+  const edge = Math.sqrt(Math.sqrt(battle.ourWeight))
+  const make = side === 'us' ? { hp: edge, strength: edge } : CREW_MAKE[battle.kind]
   const mix = side === 'us' ? battle.ourMix : ROLE_MIX[battle.kind]
   const men = taken.map((at): Fighter => {
     const role = rollRole(mix, rng)
@@ -386,9 +395,13 @@ const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
 const calm = (man: Fighter, round: number): Fighter =>
   man.heart && (man.heartTill ?? 0) < round ? { ...man, heart: undefined, heartTill: undefined } : man
 
-/** How hard a man hits for his heart. */
-const heartOf = (man: Fighter): number =>
-  man.heart === 'shaken' ? MORALE.shaken : man.heart === 'bold' ? MORALE.bold : 1
+/** How hard a man hits for his heart; our captain's discipline takes the edge off a fright. */
+const heartOf = (battle: DeckBattle, man: Fighter): number =>
+  man.heart === 'shaken'
+    ? Math.min(1, MORALE.shaken + (man.side === 'us' ? battle.perks.steady : 0))
+    : man.heart === 'bold'
+      ? MORALE.bold
+      : 1
 
 /** Men of a side within reach of a square, to be shaken or heartened. */
 const near = (battle: DeckBattle, side: DeckSide, at: Square): Fighter[] =>
@@ -404,7 +417,7 @@ const hearten = (battle: DeckBattle, men: readonly Fighter[], heart: 'shaken' | 
   }
   for (const f of next.fighters) {
     if (!ids.has(f.id) || f.side !== 'them' || f.fleeing || heart !== 'shaken') continue
-    if (f.hp >= f.maxHp * MORALE.flee) continue
+    if (f.hp >= f.maxHp * battle.perks.flee) continue
     next = withMan(next, f.id, (m) => ({ ...m, fleeing: true, guarding: false }))
     next = { ...next, events: [...next.events, { kind: 'panic', id: f.id }] }
   }
@@ -526,13 +539,17 @@ const lineBetween = (a: Square, b: Square): Square[] => {
   return out
 }
 
+/** Our men shoot surer for the captain's drilling; a shot that cannot be made stays impossible. */
+const aimed = (battle: DeckBattle, man: Fighter, chance: number): number =>
+  chance > 0 && man.side === 'us' ? Math.min(0.95, chance + battle.perks.aim) : chance
+
 /** Foes this man could shoot now, with his chance of hitting; none once a foe stands beside him. */
 export const shotTargets = (battle: DeckBattle, man: Fighter): { target: Fighter; chance: number }[] => {
   if (!man.loaded) return []
   const foes = enemiesOf(battle, man)
   if (foes.some((foe) => nextTo(foe.at, man.at))) return []
   return foes
-    .map((target) => ({ target, chance: shotChance(battle, man.at, target.at, gunOf(man)) }))
+    .map((target) => ({ target, chance: aimed(battle, man, shotChance(battle, man.at, target.at, gunOf(man))) }))
     .filter(({ chance }) => chance > 0)
 }
 
@@ -551,11 +568,11 @@ export const captainShot = (battle: DeckBattle, target: number): DeckBattle => {
   const foe = fighter(battle, target)
   if (!captainReady(battle) || !foe || foe.side !== 'them') return battle
   const [next, rngState] = withRng(battle.rngState, (rng) => {
-    const hit = rng() < CAPTAIN_SHOT.hit
-    const { damage, crit } = hit ? critical(CAPTAIN_SHOT.damage, rng) : { damage: 0, crit: false }
+    const hit = rng() < Math.min(0.95, CAPTAIN_SHOT.hit + battle.perks.aim)
+    const { damage, crit } = hit ? critical(CAPTAIN_SHOT.damage, rng, battle.perks.crit) : { damage: 0, crit: false }
     let after: DeckBattle = {
       ...battle,
-      captainIn: CAPTAIN_SHOT.every,
+      captainIn: battle.perks.captainEvery,
       events: [{ kind: 'captain', target, hit, damage, crit }],
     }
     if (hit) after = wound(after, target, damage)
@@ -679,7 +696,7 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     if (!target || chance <= 0) return undefined
     const hit = rng() < chance
     const { damage, crit } = hit
-      ? critical(Math.max(1, Math.round(gunOf(man).damage + (rng() * 2 - 1) * gunOf(man).spread)), rng)
+      ? critical(Math.max(1, Math.round(gunOf(man).damage + (rng() * 2 - 1) * gunOf(man).spread)), rng, critBonus(next, man))
       : { damage: 0, crit: false }
     next = withMan(next, man.id, (f) => ({ ...f, loaded: false, reloadIn: f.role === 'musketeer' ? MUSKET.reload : undefined }))
     next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage, crit }] }
@@ -728,14 +745,14 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
   }
   const striker = fighter(next, man.id) ?? man
-  const { damage, crit } = blow(striker.strength * heartOf(striker), target.guarding, rng)
+  const { damage, crit } = blow(striker.strength * heartOf(next, striker), target.guarding, rng, critBonus(next, striker))
   next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage, crit }] }
   next = wound(next, target.id, damage)
   if (crit) next = hearten(next, near(next, striker.side, striker.at).filter((f) => f.id !== striker.id), 'bold')
   if (striker.role === 'gunner') next = shove(next, striker, target.id)
   const standing = fighter(next, target.id)
   if (standing && !standing.retaliated && nextTo(standing.at, striker.at)) {
-    const { damage: back, crit: backCrit } = blow(standing.strength * heartOf(standing) * RETALIATION, false, rng)
+    const { damage: back, crit: backCrit } = blow(standing.strength * heartOf(next, standing) * RETALIATION, false, rng, critBonus(next, standing))
     next = withMan(next, standing.id, (f) => ({ ...f, retaliated: true }))
     next = {
       ...next,
@@ -762,11 +779,14 @@ const shove = (battle: DeckBattle, striker: Fighter, id: number): DeckBattle => 
 /** A wound as it lands: now and then a critical one, doubled. */
 type Wound = { damage: number; crit: boolean }
 
-const critical = (damage: number, rng: Rng): Wound =>
-  rng() < CRITICAL.chance ? { damage: Math.round(damage * CRITICAL.factor), crit: true } : { damage, crit: false }
+const critical = (damage: number, rng: Rng, bonus = 0): Wound =>
+  rng() < CRITICAL.chance + bonus ? { damage: Math.round(damage * CRITICAL.factor), crit: true } : { damage, crit: false }
 
-const blow = (strength: number, guarded: boolean, rng: Rng): Wound =>
-  critical(Math.max(1, Math.round(strength * (1 + (rng() * 2 - 1) * BLOW_SPREAD) * (guarded ? GUARD : 1))), rng)
+/** Our men's extra chance of a critical hit, from the captain's skill. */
+const critBonus = (battle: DeckBattle, man: Fighter): number => (man.side === 'us' ? battle.perks.crit : 0)
+
+const blow = (strength: number, guarded: boolean, rng: Rng, bonus = 0): Wound =>
+  critical(Math.max(1, Math.round(strength * (1 + (rng() * 2 - 1) * BLOW_SPREAD) * (guarded ? GUARD : 1))), rng, bonus)
 
 const withMan = (battle: DeckBattle, id: number, change: (f: Fighter) => Fighter): DeckBattle => ({
   ...battle,
