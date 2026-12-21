@@ -82,6 +82,15 @@ export const BLOW_SPREAD = 0.3
  * exchange is ever quite sure.
  */
 export const CRITICAL = { chance: 0.12, factor: 2 } as const
+/**
+ * Heart in a fight. When a man falls, his mates within `near` squares are
+ * shaken (their blows `shaken` as hard) and the foes about him take heart
+ * (`bold`), till the end of the next round. A critical hit heartens the
+ * striker's mates; the captain's hit shakes the victim's. A foe both shaken
+ * and hurt below `flee` of his health runs for his own stern: he can be
+ * taken prisoner, and if he gets there he slips below and fights no more.
+ */
+export const MORALE = { near: 2, shaken: 0.8, bold: 1.15, flee: 0.4 } as const
 /** A man struck hits back once a round, this hard. */
 export const RETALIATION = 0.5
 /** Standing on guard halves what a blow does. */

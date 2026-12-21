@@ -502,6 +502,39 @@ const drawBars = (ctx: CanvasRenderingContext2D, x: number, y: number, ship: Ves
 /** A letter by the health bar for men who are more than plain sailors: boarder, musketeer, gunner. */
 const ROLE_BADGE: Record<Role, string | undefined> = { sailor: undefined, boarder: 'А', musketeer: 'М', gunner: 'К' }
 
+/**
+ * A man's nerve over his bar: a white flag for a man running, a pale arrow
+ * down for one shaken, a gold arrow up for one made bold.
+ */
+const drawHeart = (ctx: CanvasRenderingContext2D, x: number, y: number, heart: NonNullable<ManMark['heart']>) => {
+  ctx.save()
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = '#1d1a17'
+  if (heart === 'running') {
+    ctx.fillStyle = '#5a4630'
+    ctx.fillRect(x - 0.8, y - 12, 1.6, 13)
+    ctx.beginPath()
+    ctx.moveTo(x + 0.8, y - 12)
+    ctx.lineTo(x + 9, y - 10)
+    ctx.lineTo(x + 0.8, y - 6)
+    ctx.closePath()
+    ctx.fillStyle = '#f7f3e8'
+    ctx.fill()
+    ctx.stroke()
+  } else {
+    const up = heart === 'bold'
+    ctx.beginPath()
+    ctx.moveTo(x - 4.5, up ? y - 3 : y - 9)
+    ctx.lineTo(x + 4.5, up ? y - 3 : y - 9)
+    ctx.lineTo(x, up ? y - 10 : y - 2)
+    ctx.closePath()
+    ctx.fillStyle = up ? '#f2c94c' : '#b9b2a4'
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
 /** Seconds of one pulse of the ring and bob of the arrow over the man whose turn it is. */
 const ACTIVE_BEAT = 1.1
 
@@ -564,12 +597,19 @@ const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: De
     outline(corners)
     const lit = has(view?.steps, at) || has(view?.free, at)
     const cut = has(view?.cuts, at)
+    const take = has(view?.captures, at)
     const shot = view?.shots.some((s) => sameSquare(s.at, at)) ?? false
     if (lit) {
       ctx.fillStyle = 'rgba(244, 214, 140, 0.42)'
       ctx.fill()
       ctx.strokeStyle = 'rgba(255, 240, 200, 0.8)'
       ctx.lineWidth = 1.2
+    } else if (take) {
+      // A running foe in reach: olive, to take alive rather than cut down.
+      ctx.fillStyle = 'rgba(122, 132, 72, 0.45)'
+      ctx.fill()
+      ctx.strokeStyle = '#e9e2b0'
+      ctx.lineWidth = 2
     } else if (cut || shot) {
       ctx.fillStyle = 'rgba(165, 68, 42, 0.38)'
       ctx.fill()
@@ -600,9 +640,10 @@ const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: De
       ctx.fill()
     }
   }
-  // Role letters last, so a neighbour's bead never hides them.
+  // Role letters and heart marks last, so a neighbour's bead never hides them.
   for (const man of crews.men) {
     const left = man.sx - 11
+    if (man.heart) drawHeart(ctx, man.sx + 23, man.sy - 2, man.heart)
     const badge = ROLE_BADGE[man.role]
     if (badge) {
       ctx.beginPath()

@@ -54,7 +54,17 @@ export type CrewFrame = {
 type Side = 'us' | 'them'
 
 /** A man as the overlay marks him: where on the screen, his health, whether it is his turn. */
-export type ManMark = { sx: number; sy: number; side: Side; health: number; loaded: boolean; active: boolean; role: Role }
+export type ManMark = {
+  sx: number
+  sy: number
+  side: Side
+  health: number
+  loaded: boolean
+  active: boolean
+  role: Role
+  /** His nerve: shaken, bold, running, or steady (undefined). */
+  heart?: 'shaken' | 'bold' | 'running' | undefined
+}
 
 /** A square as the overlay draws it: its four corners on the screen, and its centre. */
 export type SquareMark = { at: Square; corners: { x: number; y: number }[]; centre: { x: number; y: number } }
@@ -254,9 +264,25 @@ export const createDeckCrews = (): DeckCrews => {
 
     // Men on the board: new ones come up where they stand, the rest keep their places.
     const shown = [
-      ...deck.fighters.map((f) => ({ id: f.id, side: f.side, at: f.at, health: f.hp / f.maxHp, loaded: f.loaded, role: f.role })),
+      ...deck.fighters.map((f) => ({
+        id: f.id,
+        side: f.side,
+        at: f.at,
+        health: f.hp / f.maxHp,
+        loaded: f.loaded,
+        role: f.role,
+        heart: f.fleeing ? ('running' as const) : f.heart,
+      })),
       ...(deck.phase === 'deploy' && view
-        ? view.placed.map((at, i) => ({ id: -1 - i, side: 'us' as const, at, health: 1, loaded: true, role: 'sailor' as const }))
+        ? view.placed.map((at, i) => ({
+            id: -1 - i,
+            side: 'us' as const,
+            at,
+            health: 1,
+            loaded: true,
+            role: 'sailor' as const,
+            heart: undefined,
+          }))
         : []),
     ]
     const present = new Set(shown.map((m) => m.id))
@@ -326,6 +352,7 @@ export const createDeckCrews = (): DeckCrews => {
         loaded: man.loaded,
         active: view?.active === man.id,
         role: man.role,
+        heart: man.heart,
       })
     }
     // The captain watches the fight from aft, and fires when told.

@@ -14,6 +14,8 @@ export type DeckView = {
   steps: readonly Square[]
   /** Foes he can reach with his sabre. */
   cuts: readonly Square[]
+  /** Running foes he can reach and take prisoner. */
+  captures?: readonly Square[]
   /** Foes he can shoot, and his chance of hitting each. */
   shots: readonly { at: Square; chance: number }[]
   /** The man whose turn it is. */

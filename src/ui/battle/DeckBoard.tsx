@@ -158,7 +158,9 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
     const foe = fighterAt(deck, at)
     if (foe && foe.side === 'them') {
       const cut = cuts.find((t) => t.target.id === foe.id)
-      if (cut) play(deck, (d) => command(d, { kind: 'strike', target: foe.id, from: cut.from }))
+      // A running foe in reach is taken alive: a prisoner signs on with us after the battle.
+      if (cut && foe.fleeing) play(deck, (d) => command(d, { kind: 'capture', target: foe.id, from: cut.from }))
+      else if (cut) play(deck, (d) => command(d, { kind: 'strike', target: foe.id, from: cut.from }))
       else if (aimed === 'captain') {
         play(deck, (d) => captainShot(d, foe.id))
         setWeapon('sabre')
@@ -173,7 +175,8 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
     placed: deploying ? placed : [],
     free: deploying && placed.length < limit ? ownFree(deck, placed) : [],
     steps,
-    cuts: cuts.map((t) => t.target.at),
+    cuts: cuts.filter((t) => !t.target.fleeing).map((t) => t.target.at),
+    captures: cuts.filter((t) => t.target.fleeing).map((t) => t.target.at),
     shots: shots.map((t) => ({ at: t.target.at, chance: t.chance })),
     active: ours ? manId : undefined,
     activeAt: ours ? man?.at : undefined,
@@ -240,6 +243,11 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
           {!deploying && <span className="ml-2 font-sans text-xs font-normal text-stone-600">раунд {deck.round}</span>}
         </h2>
         <MenCount label={capitalized(foeName)} board={theirMen} below={deck.reserves.them} side="them" />
+        {deck.prisoners > 0 && (
+          <span className="shrink-0 font-sans text-xs text-stone-700" title="Полонені після бою стануть до нашої команди">
+            ⛓ {deck.prisoners}
+          </span>
+        )}
         {/* Short landscape: the side column is too narrow, so the turn line sits here. */}
         <p className="hidden border-t border-stone-400/60 pt-2 text-center text-xs leading-snug text-stone-700 [@media(max-height:520px)_and_(orientation:landscape)]:block">{status}</p>
       </header>
@@ -400,6 +408,13 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
       playFall(0.8, 0.15 + delay)
       delay += 0.12
       add(event.at, '✝', 'fall')
+    } else if (event.kind === 'panic') {
+      add(where(event.id), 'тікає!', 'miss')
+    } else if (event.kind === 'flee') {
+      add(event.at, 'втік у трюм', 'miss')
+    } else if (event.kind === 'capture') {
+      playRoar(0.3)
+      add(event.at, 'у полон!', 'guard')
     } else if (event.kind === 'shove') {
       playFall(0.4, 0.2)
       add(event.to, 'відкинуто', 'guard')
@@ -514,6 +529,11 @@ const Token = ({ fighter, cell, active, target, placing }: TokenProps) => {
             title={ROLE_NAMES[fighter.role].name}
           >
             {ROLE_NAMES[fighter.role].name.charAt(0)}
+          </span>
+        )}
+        {fighter.fleeing && (
+          <span className="absolute -top-1.5 -left-1 text-[11px]" title="Тікає: можна взяти в полон" aria-hidden="true">
+            🏳
           </span>
         )}
         {fighter.guarding && (

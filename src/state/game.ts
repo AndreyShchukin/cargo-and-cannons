@@ -2227,6 +2227,8 @@ export type LiveOutcome = {
   /** What is left of the other ship. */
   enemy: Side
   seconds: number
+  /** Foes taken prisoner on her decks, who sign on with us (as far as our ship has hammocks). */
+  prisoners?: number
   /** How each of her escorts came out of it, in order, and what was left of their hulls. */
   escorts?: readonly EscortFate[]
   escortHulls?: readonly number[]
@@ -2240,7 +2242,9 @@ export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): Encoun
   if (!battle || battle.end) return { ok: false, error: 'not-fighting' }
   const maxHull = SHIP_TYPES[state.ship.type].hull
   const hull = Math.round(Math.min(maxHull, Math.max(1, outcome.hull)))
-  const sailors = Math.max(0, Math.min(state.crew.sailors, Math.round(outcome.sailors)))
+  const left = Math.max(0, Math.min(state.crew.sailors, Math.round(outcome.sailors)))
+  const hammocks = SHIP_TYPES[state.ship.type].crew.max
+  const sailors = Math.max(left, Math.min(hammocks, left + Math.max(0, Math.round(outcome.prisoners ?? 0))))
   const { intent: _spent, hint: _read, ...settled } = battle
   const fates = outcome.escorts
   const trophies =
@@ -2264,7 +2268,7 @@ export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): Encoun
       ...settled,
       enemy: outcome.enemy,
       end: outcome.end,
-      live: { seconds: Math.round(outcome.seconds), lost: state.crew.sailors - sailors },
+      live: { seconds: Math.round(outcome.seconds), lost: Math.max(0, state.crew.sailors - left) },
     },
     ship: { ...state.ship, hull: Math.min(maxHull, hull) },
     crew: { ...state.crew, sailors },
