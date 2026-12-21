@@ -31,6 +31,7 @@ import {
   type Camera,
 } from '../drawBattle.ts'
 import type { Square } from '../../../engine/deckBattle.ts'
+import type { Role } from '../../../data/deckBattle.ts'
 import type { DeckFloat, DeckView } from '../deckView.ts'
 import { createDeckCrews, type DeckCrews, type ManMark } from './deckCrews.ts'
 import { createPuffs, type Rgb } from './puffs.ts'
@@ -498,6 +499,9 @@ const drawBars = (ctx: CanvasRenderingContext2D, x: number, y: number, ship: Ves
   ctx.strokeRect(left - 0.5, y - 0.5, BAR_WIDTH + 1, 6)
 }
 
+/** A letter by the health bar for men who are more than plain sailors: boarder, musketeer, gunner. */
+const ROLE_BADGE: Record<Role, string | undefined> = { sailor: undefined, boarder: 'А', musketeer: 'М', gunner: 'К' }
+
 /** Seconds of one pulse of the ring and bob of the arrow over the man whose turn it is. */
 const ACTIVE_BEAT = 1.1
 
@@ -594,6 +598,25 @@ const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: De
       ctx.beginPath()
       ctx.arc(left + width + 4, man.sy + 1.5, 2.2, 0, Math.PI * 2)
       ctx.fill()
+    }
+  }
+  // Role letters last, so a neighbour's bead never hides them.
+  for (const man of crews.men) {
+    const left = man.sx - 11
+    const badge = ROLE_BADGE[man.role]
+    if (badge) {
+      ctx.beginPath()
+      ctx.arc(left - 7, man.sy + 1.5, 5.5, 0, Math.PI * 2)
+      ctx.fillStyle = '#f4e9cc'
+      ctx.fill()
+      ctx.lineWidth = 1
+      ctx.strokeStyle = man.side === 'us' ? '#1f272c' : '#4a1d12'
+      ctx.stroke()
+      ctx.fillStyle = '#2b2118'
+      ctx.font = 'bold 8px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(badge, left - 7, man.sy + 2)
     }
   }
   // The chance of each shot, over the man it would be fired at.

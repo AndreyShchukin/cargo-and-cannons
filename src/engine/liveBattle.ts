@@ -53,7 +53,7 @@ import {
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { NO_PROWESS, repairLimit, type BattleEnd, type Prowess } from './battle.ts'
 import { withRng, type Rng, type RngState } from './rng.ts'
-import { startDeckBattle, type DeckBattle } from './deckBattle.ts'
+import { ourCrewMix, startDeckBattle, type DeckBattle } from './deckBattle.ts'
 
 /** How many go across when we board: all hands, or half while the rest keep our own deck. */
 export type Party = 'all' | 'half'
@@ -904,6 +904,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       ourMen: across,
       theirMen: foeShip(next, index).sailors,
       ourWeight: battle.prowess.boarding / theirs_(battle, index).boarding,
+      ourMix: ourCrewMix(us.cannons, across, battle.prowess.boarding),
       seed: Math.floor(rng() * 2 ** 31),
     })
     repairing = undefined
