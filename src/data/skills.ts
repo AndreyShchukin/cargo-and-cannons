@@ -385,7 +385,7 @@ export const SKILLS = {
   boarder: {
     branch: 'warrior',
     name: 'Абордажник',
-    effect: 'Абордажна команда сильніша на 5% за ранг',
+    effect: 'Абордажна команда сильніша на 5% за ранг, а на палубі твої моряки на 1% частіше б’ють критично',
     perRank: { value: 5, unit: '%' },
     ranks: 5,
     requires: [],
@@ -412,7 +412,7 @@ export const SKILLS = {
   loader: {
     branch: 'warrior',
     name: 'Заряджальник',
-    effect: 'Перезарядка в бою швидша на 10% за ранг',
+    effect: 'Перезарядка в бою швидша на 10% за ранг; на третьому ранзі капітан стріляє на палубі на раунд частіше',
     perRank: { value: 10, unit: '%' },
     ranks: 3,
     requires: ['gunner'],
@@ -439,7 +439,7 @@ export const SKILLS = {
   topmen: {
     branch: 'warrior',
     name: 'Стрільці на марсах',
-    effect: 'Картеч б’є по команді на 10% сильніше за ранг',
+    effect: 'Картеч б’є по команді на 10% сильніше за ранг, а постріли на палубі влучають на 3% частіше',
     perRank: { value: 10, unit: '%' },
     ranks: 3,
     requires: ['loader'],
@@ -484,7 +484,7 @@ export const SKILLS = {
   ironDiscipline: {
     branch: 'warrior',
     name: 'Залізна дисципліна',
-    effect: 'У бою гине на 10% менше команди за ранг',
+    effect: 'У бою гине на 10% менше команди за ранг, а на палубі моряки менше падають духом, коли гинуть товариші',
     perRank: { value: 10, unit: '%' },
     ranks: 3,
     requires: [],
@@ -493,7 +493,7 @@ export const SKILLS = {
   dreaded: {
     branch: 'warrior',
     name: 'Грізна слава',
-    effect: 'Пірати помічають тебе вдвічі рідше',
+    effect: 'Пірати помічають тебе вдвічі рідше, а на палубі вороги раніше кидаються тікати',
     ranks: 1,
     requires: ['bountyHunter'],
     place: { column: 2, row: 4 },

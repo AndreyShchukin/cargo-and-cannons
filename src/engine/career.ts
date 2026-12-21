@@ -1,3 +1,4 @@
+import { NO_DECK_PERKS, type DeckPerks } from '../data/deckBattle.ts'
 import {
   BRANCHES,
   DUCATS_PER_XP,
@@ -172,6 +173,15 @@ export const TOPMEN_BONUS = 0.1
 export const TACTICIAN_BONUS = 0.1
 export const DISCIPLINE_CUT = 0.1
 
+/** On the decks, per rank: boarder's critical hits, topmen's aim, discipline's steadiness under a fright. */
+export const DECK_CRIT_PER_BOARDER = 0.01
+export const DECK_AIM_PER_TOPMEN = 0.03
+export const DECK_STEADY_PER_DISCIPLINE = 0.04
+/** A master loader reloads the captain's own pistols a round sooner. */
+export const LOADER_CAPTAIN_ROUNDS = 1
+/** A dreaded captain's foes run once shaken and below this share of their health. */
+export const DREAD_FLEE = 0.5
+
 /** Volleys of a flag captain against more than one ship. */
 export const FLAGSHIP_BONUS = 0.15
 
@@ -191,6 +201,16 @@ export const prowessOf = (career: Career): Prowess => ({
   helm: 1 + rankOf(career, 'tactician') * TACTICIAN_BONUS,
   losses: 1 - rankOf(career, 'ironDiscipline') * DISCIPLINE_CUT,
   outnumbered: 1 + rankOf(career, 'flagship') * FLAGSHIP_BONUS,
+  deck: deckPerksOf(career),
+})
+
+/** What the warrior's skills bring to the fight on the decks. */
+export const deckPerksOf = (career: Career): DeckPerks => ({
+  crit: rankOf(career, 'boarder') * DECK_CRIT_PER_BOARDER,
+  aim: rankOf(career, 'topmen') * DECK_AIM_PER_TOPMEN,
+  captainEvery: NO_DECK_PERKS.captainEvery - (isMastered(career, 'loader') ? LOADER_CAPTAIN_ROUNDS : 0),
+  steady: rankOf(career, 'ironDiscipline') * DECK_STEADY_PER_DISCIPLINE,
+  flee: hasSkill(career, 'dreaded') ? DREAD_FLEE : NO_DECK_PERKS.flee,
 })
 
 /** How readily pirates catch sight of the captain, against the usual. */

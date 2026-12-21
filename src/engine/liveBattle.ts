@@ -907,6 +907,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       theirMen: foeShip(next, index).sailors,
       ourWeight: battle.prowess.boarding / theirs_(battle, index).boarding,
       ourMix: ourCrewMix(us.cannons, across, battle.prowess.boarding),
+      ...(battle.prowess.deck && { perks: battle.prowess.deck }),
       seed: Math.floor(rng() * 2 ** 31),
     })
     repairing = undefined

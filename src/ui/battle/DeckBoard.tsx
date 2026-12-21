@@ -143,7 +143,7 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
     ours && man && aimed === 'pistol'
       ? shotTargets(deck, man)
       : aimed === 'captain'
-        ? deck.fighters.filter((f) => f.side === 'them').map((target) => ({ target, chance: CAPTAIN_SHOT.hit }))
+        ? deck.fighters.filter((f) => f.side === 'them').map((target) => ({ target, chance: Math.min(0.95, CAPTAIN_SHOT.hit + deck.perks.aim) }))
         : []
   const canShoot = ours && man ? shotTargets(deck, man).length > 0 : false
 
