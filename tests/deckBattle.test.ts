@@ -7,6 +7,7 @@ import {
   current,
   deploy,
   foeOrder,
+  foeTurn,
   menLeft,
   ourTurn,
   reachable,
@@ -135,5 +136,46 @@ describe("the captain's pistols", () => {
     }
     expect(hits).toBeGreaterThan(65)
     expect(hits).toBeLessThan(92)
+  })
+})
+
+describe('critical hits', () => {
+  it('now and then a hit does double, never on a miss', async () => {
+    const { captainShot } = await import('../src/engine/deckBattle.ts')
+    const { CAPTAIN_SHOT, CRITICAL } = await import('../src/data/deckBattle.ts')
+    let crits = 0
+    let hits = 0
+    for (let seed = 1; seed <= 300; seed++) {
+      const start = startDeckBattle(setup({ seed }))
+      const battle = deploy(start, suggestedDeployment(start))
+      const foe = battle.fighters.find((f) => f.side === 'them')!
+      const event = captainShot(battle, foe.id).events[0]
+      if (event?.kind !== 'captain') continue
+      if (!event.hit) {
+        expect(event.crit).toBeFalsy()
+        continue
+      }
+      hits++
+      if (event.crit) {
+        crits++
+        expect(event.damage).toBe(CAPTAIN_SHOT.damage * CRITICAL.factor)
+      } else expect(event.damage).toBe(CAPTAIN_SHOT.damage)
+    }
+    expect(crits / hits).toBeGreaterThan(CRITICAL.chance / 2)
+    expect(crits / hits).toBeLessThan(CRITICAL.chance * 2)
+  })
+
+  it('turn up in whole fights, on cuts and shots alike', () => {
+    let crits = 0
+    for (let seed = 1; seed <= 5; seed++) {
+      const start = startDeckBattle(setup({ seed }))
+      let battle = deploy(start, suggestedDeployment(start))
+      for (let turn = 0; turn < 200 && battle.phase === 'fight'; turn++) {
+        const man = current(battle)!
+        battle = man.side === 'us' ? command(battle, foeOrder(battle, man)) : foeTurn(battle)
+        crits += battle.events.filter((e) => (e.kind === 'strike' || e.kind === 'shoot') && e.crit).length
+      }
+    }
+    expect(crits).toBeGreaterThan(0)
   })
 })

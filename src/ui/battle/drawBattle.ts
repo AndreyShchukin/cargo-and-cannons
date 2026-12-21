@@ -43,6 +43,9 @@ const CANVAS = '#efe6d4'
 /** Seconds a ship sunk in the middle of the fight takes to go from sight. */
 export const SINK_SECONDS = 2
 
+/** Share of the longer hull the lashed camera's radius takes in: above 0.5 leaves sea at bow and stern. */
+const LASHED_VIEW = 0.62
+
 /** The camera this frame: our bow up, the foe in view, eased towards so it never jumps. */
 export const followCamera = (
   battle: LiveBattle,
@@ -56,8 +59,12 @@ export const followCamera = (
   const other = lashed ?? them
   const d = Math.hypot(other.x - us.x, other.y - us.y)
   // Lashed together, the camera comes down close over the two decks, with the whole board in view.
+  // Both hulls whole from bow to stern, so the fight on the two decks is seen at a glance.
+  const longest = lashed ? Math.max(us.length, lashed.length) : 0
+  // Bow up, the two beams run across the screen and the hulls' length up it.
   const radius = lashed ? Math.max(26, d * 0.5 + 12) : Math.min(520, Math.max(150, d * 0.55 + 60))
-  const scale = Math.min(width, height * 0.82) / (2 * radius)
+  const along = lashed ? Math.max(radius, longest * LASHED_VIEW) : radius
+  const scale = Math.min(width / (2 * radius), (height * 0.82) / (2 * along))
   const lead = lashed ? 0.5 : d < radius * 1.8 ? 0.4 : 0
   // Bow up, always: lashed side by side, the board's columns then run across the screen.
   const turn = -(us.heading + Math.PI / 2)

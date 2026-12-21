@@ -18,4 +18,11 @@ export type DeckView = {
   shots: readonly { at: Square; chance: number }[]
   /** The man whose turn it is. */
   active?: number | undefined
+  /** His square, lit so he stands out from across the board. */
+  activeAt?: Square | undefined
+  /** Wounds, misses and falls just dealt, to float up off the deck a moment. */
+  floats?: readonly DeckFloat[]
 }
+
+/** A word or number floating up off a square: damage, a miss, a fall; a critical hit shows bigger. */
+export type DeckFloat = { key: number; at: Square; text: string; tone: 'hurt' | 'miss' | 'fall' | 'guard'; crit?: boolean }
