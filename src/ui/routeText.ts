@@ -17,7 +17,10 @@ export const stopDuties = (stop: RouteStop): string => {
   const parts = [
     stop.unload ? `здасть на склад ${lower(stop.unload)}` : '',
     stop.load ? `візьме зі складу ${lower(stop.load)}` : '',
-    stop.buy ? `купить ${lower(stop.buy.good)} не дорожче ${stop.buy.maxPrice}` : '',
+    (stop.buys ?? [])
+      .map(({ good, maxPrice }) => `${lower(good)} не дорожче ${maxPrice}`)
+      .join(', ')
+      .replace(/^./, (first) => `купить ${first}`),
   ].filter(Boolean)
   return parts.length > 0
     ? `продасть, що вигідно, і ${parts.join(', ')}`

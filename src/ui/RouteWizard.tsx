@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { MAX_ROUTE_STOPS } from '../data/convoys.ts'
+import { BUYS_PER_STOP, MAX_ROUTE_STOPS } from '../data/convoys.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORT_FROM, PORTS, tradedGoods, type PortId } from '../data/ports.ts'
 import { REGION_IDS, REGIONS } from '../data/regions.ts'
 import { PORT_STATE } from '../data/states.ts'
-import type { Convoy, ConvoyRoute, RouteStop } from '../engine/convoys.ts'
+import type { Convoy, ConvoyRoute, Purchase, RouteStop } from '../engine/convoys.ts'
 import { buyCost, pricingAt } from '../engine/market.ts'
 import type { GameState } from '../state/game.ts'
 import { formatDays } from './format.ts'
@@ -379,15 +379,30 @@ const DutiesStep = ({
   )
 }
 
-const without = (stop: RouteStop, key: 'buy' | 'load' | 'unload'): RouteStop => {
-  const { buy, load, unload, ...rest } = stop
+const without = (stop: RouteStop, key: 'buys' | 'load' | 'unload'): RouteStop => {
+  const { buys, load, unload, ...rest } = stop
   return {
     ...rest,
-    ...(key !== 'buy' && buy && { buy }),
+    ...(key !== 'buys' && buys && buys.length > 0 && { buys }),
     ...(key !== 'load' && load && { load }),
     ...(key !== 'unload' && unload && { unload }),
   }
 }
+
+/** Picks a good to buy here, or drops it if picked; past the limit the oldest pick gives way. */
+const toggledBuy = (stop: RouteStop, purchase: Purchase): RouteStop => {
+  const buys = stop.buys ?? []
+  if (buys.some(({ good }) => good === purchase.good)) {
+    const rest = buys.filter(({ good }) => good !== purchase.good)
+    return rest.length > 0 ? { ...stop, buys: rest } : without(stop, 'buys')
+  }
+  return { ...stop, buys: [...buys, purchase].slice(-BUYS_PER_STOP) }
+}
+
+const withPrice = (stop: RouteStop, goodId: GoodId, maxPrice: number): RouteStop => ({
+  ...stop,
+  buys: (stop.buys ?? []).map((each) => (each.good === goodId ? { ...each, maxPrice } : each)),
+})
 
 const StopCard = ({
   game,
@@ -402,8 +417,7 @@ const StopCard = ({
 }) => {
   const seen = seenPrices(game, stop.port)
   const goods = tradedGoods(stop.port)
-  const buy = stop.buy
-  const step = buy ? Math.max(1, Math.round(GOODS[buy.good].basePrice / 20)) : 1
+  const buys = stop.buys ?? []
   return (
     <article className="flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm">
       <header className="flex items-center gap-2">
@@ -419,71 +433,45 @@ const StopCard = ({
       </header>
 
       <div className="flex flex-col gap-1.5">
-        <h4 className="text-sm font-semibold text-stone-800">Купити тут</h4>
+        <h4 className="text-sm font-semibold text-stone-800">
+          Купити тут{' '}
+          <span className="font-normal text-stone-500">
+            · до {BUYS_PER_STOP} товарів, трюм ділиться між ними
+          </span>
+        </h4>
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
           <GoodChoice
-            isOn={!buy}
+            isOn={buys.length === 0}
             label="Нічого"
-            onClick={() => onChange(without(stop, 'buy'))}
+            onClick={() => onChange(without(stop, 'buys'))}
           />
           {goods.map((goodId) => (
             <GoodChoice
               key={goodId}
               goodId={goodId}
-              isOn={buy?.good === goodId}
+              isOn={buys.some(({ good }) => good === goodId)}
               label={GOODS[goodId].name}
               sub={seen ? `по ${seen.price(goodId)}` : undefined}
               onClick={() =>
-                onChange({
-                  ...stop,
-                  buy: {
+                onChange(
+                  toggledBuy(stop, {
                     good: goodId,
                     maxPrice: seen ? seen.price(goodId) : defaultMaxPrice(goodId),
-                  },
-                })
+                  }),
+                )
               }
             />
           ))}
         </div>
-        {buy && (
-          <div className="flex flex-wrap items-center gap-2 rounded bg-amber-900/5 p-2">
-            <span className="text-sm text-stone-800">
-              {GOODS[buy.good].name}: не дорожче
-            </span>
-            <span className="flex items-center gap-1">
-              <IconButton
-                label="Дешевше"
-                onClick={() =>
-                  onChange({ ...stop, buy: { ...buy, maxPrice: Math.max(1, buy.maxPrice - step) } })
-                }
-              >
-                −
-              </IconButton>
-              <input
-                className="h-10 w-16 rounded border border-amber-900/40 bg-[#fbf5e4] px-2 text-center text-base font-semibold tabular-nums"
-                inputMode="numeric"
-                aria-label="Найвища ціна"
-                value={buy.maxPrice}
-                onChange={(event) => {
-                  const value = Number(event.target.value)
-                  if (Number.isFinite(value) && value > 0)
-                    onChange({ ...stop, buy: { ...buy, maxPrice: Math.round(value) } })
-                }}
-              />
-              <IconButton
-                label="Дорожче"
-                onClick={() => onChange({ ...stop, buy: { ...buy, maxPrice: buy.maxPrice + step } })}
-              >
-                +
-              </IconButton>
-            </span>
-            <span className="w-full text-xs text-stone-500">
-              Звичайна ціна {GOODS[buy.good].basePrice}
-              {seen ? `, ти бачив тут ${seen.price(buy.good)}` : ''}. Дорожче капітан не
-              купуватиме.
-            </span>
-          </div>
-        )}
+        {buys.map((buy, index) => (
+          <PriceCap
+            key={buy.good}
+            order={index + 1}
+            buy={buy}
+            seen={seen?.price(buy.good)}
+            onPrice={(price) => onChange(withPrice(stop, buy.good, price))}
+          />
+        ))}
       </div>
 
       {hasWarehouse && (
@@ -510,6 +498,50 @@ const StopCard = ({
         Тут {stopDuties(stop)}.
       </p>
     </article>
+  )
+}
+
+/** The dearest a captain may pay for one good, with steps of a twentieth of its usual price. */
+const PriceCap = ({
+  order,
+  buy,
+  seen,
+  onPrice,
+}: {
+  order: number
+  buy: Purchase
+  seen: number | undefined
+  onPrice: (price: number) => void
+}) => {
+  const step = Math.max(1, Math.round(GOODS[buy.good].basePrice / 20))
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded bg-amber-900/5 p-2">
+      <span className="text-sm text-stone-800">
+        {order}. {GOODS[buy.good].name}: не дорожче
+      </span>
+      <span className="flex items-center gap-1">
+        <IconButton label="Дешевше" onClick={() => onPrice(Math.max(1, buy.maxPrice - step))}>
+          −
+        </IconButton>
+        <input
+          className="h-10 w-16 rounded border border-amber-900/40 bg-[#fbf5e4] px-2 text-center text-base font-semibold tabular-nums"
+          inputMode="numeric"
+          aria-label={`Найвища ціна: ${GOODS[buy.good].name}`}
+          value={buy.maxPrice}
+          onChange={(event) => {
+            const value = Number(event.target.value)
+            if (Number.isFinite(value) && value > 0) onPrice(Math.round(value))
+          }}
+        />
+        <IconButton label="Дорожче" onClick={() => onPrice(buy.maxPrice + step)}>
+          +
+        </IconButton>
+      </span>
+      <span className="w-full text-xs text-stone-500">
+        Звичайна ціна {GOODS[buy.good].basePrice}
+        {seen !== undefined ? `, ти бачив тут ${seen}` : ''}. Дорожче капітан не купуватиме.
+      </span>
+    </div>
   )
 }
 

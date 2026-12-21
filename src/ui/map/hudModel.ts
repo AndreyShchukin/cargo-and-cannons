@@ -4,7 +4,6 @@ import { titleOf } from '../../engine/titles.ts'
  * figures with their hints, the purse, and which arrangement fits the screen.
  */
 import { PORTS, portTo } from '../../data/ports.ts'
-import { MAX_CONVOYS } from '../../data/convoys.ts'
 import { OFFICER_ROLES, OFFICERS } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { MAX_LEVEL } from '../../data/skills.ts'
@@ -30,7 +29,7 @@ import {
   mouthsOf,
 } from '../../engine/supplies.ts'
 import { cargoLoad } from '../../engine/trade.ts'
-import { isWanted, type GameState, type Location } from '../../state/game.ts'
+import { fleetLimitOf, isWanted, type GameState, type Location } from '../../state/game.ts'
 import { daysLeftText, URGENT_DAYS } from '../errandReport.ts'
 import {
   formatAmount,
@@ -378,7 +377,7 @@ export const purseOf = (game: GameState): Purse => {
       tone: convoys === 0 ? 'muted' : 'plain',
       hint: {
         title: 'Флот',
-        rows: [{ label: 'Кораблів під капітанами', value: `${convoys} з ${MAX_CONVOYS}` }],
+        rows: [{ label: 'Кораблів під капітанами', value: `${convoys} з ${fleetLimitOf(game)}` }],
         note:
           convoys === 0
             ? 'Натисни, щоб побачити, як завести другий корабель'

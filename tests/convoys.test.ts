@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONVOY_UNPAID_DAYS, MAX_CONVOYS } from '../src/data/convoys.ts'
+import { CONVOY_UNPAID_DAYS } from '../src/data/convoys.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import { xpForLevel } from '../src/engine/career.ts'
 import { captainAt } from '../src/engine/fleetCaptains.ts'
@@ -21,10 +21,12 @@ import {
   freshShipName,
   withPlainShipNames,
   withStrandedShipsInPort,
+  convoysAllowed,
 } from '../src/engine/convoys.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { createMarket } from '../src/engine/market.ts'
 import { emptyCargo } from '../src/engine/trade.ts'
+import { loadGame, SAVE_KEY } from '../src/state/save.ts'
 import {
   armConvoyHere,
   buyConvoyShipHere,
@@ -34,6 +36,7 @@ import {
   passDay,
   setConvoyRouteFor,
   type GameState,
+  fleetLimitOf,
 } from '../src/state/game.ts'
 
 const rich = (game: GameState, gold = 100_000): GameState => ({
@@ -45,8 +48,8 @@ const rich = (game: GameState, gold = 100_000): GameState => ({
 
 const route: ConvoyRoute = {
   stops: [
-    { port: 'gdansk', buy: { good: 'grain', maxPrice: 8 } },
-    { port: 'amsterdam', buy: { good: 'cloth', maxPrice: 26 } },
+    { port: 'gdansk', buys: [{ good: 'grain', maxPrice: 8 }] },
+    { port: 'amsterdam', buys: [{ good: 'cloth', maxPrice: 26 }] },
   ],
   sellMargin: 0.1,
 }
@@ -75,6 +78,7 @@ describe('buying a convoy ship', () => {
       type: 'flyboat',
       name: 'Чайка',
       day: 1,
+      limit: 2,
     })
     if (!result.ok) throw new Error(result.error)
     expect(result.player.gold).toBe(game.player.gold - SHIP_TYPES.flyboat.price)
@@ -83,16 +87,34 @@ describe('buying a convoy ship', () => {
   })
 
   it('allows only so many convoys', () => {
-    // A hulk asks the rank of captain, level 10.
+    // At level 10, the first title, the fleet holds three ships.
     const fresh = rich(createGame(3, { startPort: 'gdansk' }))
     let game = { ...fresh, career: { ...fresh.career, xp: xpForLevel(10) } }
-    for (let i = 0; i < MAX_CONVOYS; i++) {
-      const bought = buyConvoyShipHere(game, i === 0 ? 'flyboat' : 'hulk', '')
+    expect(fleetLimitOf(game)).toBe(3)
+    for (let i = 0; i < fleetLimitOf(game); i++) {
+      // the yard builds a fresh flyboat for each, so stock never runs short
+      const stocked = {
+        ...game,
+        yards: { ...game.yards, gdansk: { ...game.yards.gdansk, stock: ['flyboat' as const] } },
+      }
+      const bought = buyConvoyShipHere(stocked, 'flyboat', '')
       if (!bought.ok) throw new Error(bought.error)
       game = bought.state
     }
-    const third = buyConvoyShipHere(game, 'flyboat', '')
-    expect(third.ok).toBe(false)
+    const restocked = {
+      ...game,
+      yards: { ...game.yards, gdansk: { ...game.yards.gdansk, stock: ['flyboat' as const] } },
+    }
+    expect(buyConvoyShipHere(restocked, 'flyboat', '')).toEqual({ ok: false, error: 'too-many' })
+  })
+})
+
+describe('fleet size', () => {
+  it('grows by one ship with every title', () => {
+    expect(convoysAllowed(1)).toBe(2)
+    expect(convoysAllowed(9)).toBe(2)
+    expect(convoysAllowed(10)).toBe(3)
+    expect(convoysAllowed(60)).toBe(8)
   })
 })
 
@@ -142,7 +164,7 @@ describe('sending an ordered ship to the fleet', () => {
 
   it('refuses when the fleet is full or the purse is short', () => {
     let full = ordered(0)
-    for (let i = 0; i < MAX_CONVOYS; i++) {
+    for (let i = 0; i < fleetLimitOf(full); i++) {
       const bought = buyConvoyShipHere(full, 'flyboat', '')
       if (!bought.ok) throw new Error(bought.error)
       full = bought.state
@@ -261,6 +283,57 @@ describe('sailing a route', () => {
     plain = { ...plain, player: { ...plain.player, gold: start } }
     for (let day = 0; day < 60; day++) plain = passDay(plain).state
     expect(game.player.gold).toBeGreaterThan(plain.player.gold)
+  })
+
+  it('shares the hold among the goods it buys in one port', () => {
+    const game = withConvoy()
+    const convoy = game.convoys?.[0]
+    if (!convoy) throw new Error('no convoy')
+    const twoGoods = {
+      ...convoy,
+      route: {
+        ...convoy.route!,
+        stops: [
+          {
+            port: 'gdansk' as const,
+            buys: [
+              { good: 'grain' as const, maxPrice: 50 },
+              { good: 'wood' as const, maxPrice: 50 },
+            ],
+          },
+          { port: 'amsterdam' as const },
+        ],
+      },
+    }
+    const result = runConvoys([twoGoods], createMarket(), game.player, game.estate, 5)
+    const cargo = result.convoys[0]!.cargo
+    const hold = SHIP_TYPES[convoy.ship.type].hold
+    expect(cargo.grain?.quantity).toBe(Math.floor(hold / 2))
+    expect(cargo.wood?.quantity).toBe(hold - Math.floor(hold / 2))
+  })
+
+  it('opens old routes with their one good as a list of one', () => {
+    const game = withConvoy()
+    const old = {
+      ...game,
+      convoys: game.convoys!.map((convoy) => ({
+        ...convoy,
+        route: {
+          sellMargin: 0.1,
+          stops: [{ port: 'gdansk', buy: { good: 'grain', maxPrice: 8 } }, { port: 'amsterdam' }],
+        },
+      })),
+    }
+    const data = new Map([[SAVE_KEY, JSON.stringify({ ...old, version: 35 })]])
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    }
+    expect(loadGame(storage)?.convoys?.[0]?.route?.stops).toEqual([
+      { port: 'gdansk', buys: [{ good: 'grain', maxPrice: 8 }] },
+      { port: 'amsterdam' },
+    ])
   })
 
   it('sells only above the margin over what it paid', () => {
@@ -433,7 +506,7 @@ describe('warehouses on the route', () => {
     if (!convoy) throw new Error('no convoy')
     game = setConvoyRouteFor(game, convoy.id, {
       stops: [
-        { port: 'gdansk', load: 'wood', buy: { good: 'grain', maxPrice: 8 } },
+        { port: 'gdansk', load: 'wood', buys: [{ good: 'grain', maxPrice: 8 }] },
         { port: 'amsterdam', unload: 'grain' },
       ],
       sellMargin: 0.1,

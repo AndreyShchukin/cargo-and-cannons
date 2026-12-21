@@ -7,9 +7,20 @@ describe('route wording', () => {
   })
 
   it('reads back what to buy and at most for how much', () => {
-    expect(stopDuties({ port: 'lisbon', buy: { good: 'wine', maxPrice: 45 } })).toContain(
+    expect(stopDuties({ port: 'lisbon', buys: [{ good: 'wine', maxPrice: 45 }] })).toContain(
       'купить вино не дорожче 45',
     )
+  })
+
+  it('lists every good it buys there', () => {
+    const stop = {
+      port: 'gdansk' as const,
+      buys: [
+        { good: 'grain' as const, maxPrice: 8 },
+        { good: 'wood' as const, maxPrice: 12 },
+      ],
+    }
+    expect(stopDuties(stop)).toContain('купить зерно не дорожче 8, дерево не дорожче 12')
   })
 
   it('catches the same port twice in a row, round the end too', () => {

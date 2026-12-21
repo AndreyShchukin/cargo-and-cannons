@@ -1,7 +1,10 @@
 import type { PortId } from './ports.ts'
 
-/** Most ships the player may send out under hired captains at once. */
-export const MAX_CONVOYS = 2
+/** Ships the player may send out under hired captains at once, at the start. */
+export const BASE_CONVOYS = 2
+
+/** One more ship in the fleet for every title: every ten captain's levels. */
+export const LEVELS_PER_CONVOY = 10
 
 /** The branch a hired captain spends his skill points in, by his own bent. */
 export const CAPTAIN_BENTS = ['merchant', 'sailor', 'warrior'] as const
@@ -48,6 +51,9 @@ export const CONVOY_ADVANCE_DAYS = 5
  * top of the wages: a ship sent out pays, but less than one the player sails.
  */
 export const CONVOY_PROFIT_SHARE = 0.35
+
+/** Goods a captain may buy in one port; the hold is shared out among them. */
+export const BUYS_PER_STOP = 3
 
 /** Days a convoy lies in each port to load and unload. */
 export const CONVOY_PORT_DAYS = 1
