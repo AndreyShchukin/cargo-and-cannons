@@ -11,7 +11,7 @@ import {
 } from '../src/data/licences.ts'
 import { MARKET_SCALE, PORTS, PORT_IDS, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { PORT_STATE } from '../src/data/states.ts'
-import { withdrawalFee } from '../src/engine/bank.ts'
+import { createBank, withdrawalFee } from '../src/engine/bank.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { licencePrice } from '../src/engine/licences.ts'
@@ -159,7 +159,7 @@ describe('licences and smuggling', () => {
 describe('the bank at Havana', () => {
   it('draws a deposit across the ocean at a dearer bill of exchange', () => {
     expect(BANKS.havana).toBeDefined()
-    const fromSeville = { deposit: 1000, depositPort: 'seville' as const }
+    const fromSeville = { ...createBank(), deposit: 1000, depositPort: 'seville' as const }
     expect(withdrawalFee(fromSeville, 'havana', 1000)).toBe(1000 * FAR_BILL_OF_EXCHANGE_FEE)
     expect(withdrawalFee(fromSeville, 'lisbon', 1000)).toBe(1000 * BILL_OF_EXCHANGE_FEE)
     expect(withdrawalFee(fromSeville, 'seville', 1000)).toBe(0)

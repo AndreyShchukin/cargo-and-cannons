@@ -3,7 +3,7 @@ import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
 import { CANNON_BUYBACK_SHARE, CANNON_PRICE, SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
-import { loanDue, type Bank } from './bank.ts'
+import { defaultedLoans, depositsOf, lockedIn, loanDue, owedOn, type Bank } from './bank.ts'
 import type { Estate } from './production.ts'
 import { createShip, tradeInValue, type OwnedShip } from './shipyard.ts'
 import { removeFromLot, type Cargo, type Player } from './trade.ts'
@@ -18,9 +18,11 @@ export type SeizedGoods = { from: GoodsPlace; goodId: GoodId; quantity: number }
 
 /** What the bank's men took for an unpaid loan, step by step. */
 export type Seizure = {
-  /** The whole loan they came for. */
+  /** The overdue loans they came for. */
   debt: number
   deposit: number
+  /** Deposit contracts broken and taken, as they were put in. */
+  contracts: number
   purse: number
   goods: readonly SeizedGoods[]
   workshops: readonly WorkshopId[]
@@ -44,6 +46,7 @@ const workshopWorth = (workshopId: WorkshopId): number =>
 /** What the player owns besides the purse, as the bank values it. */
 export const assetsWorth = ({ bank, estate, ship, player }: Holdings): number =>
   bank.deposit +
+  lockedIn(bank) +
   shipWorth(ship) +
   estate.workshops.reduce((sum, id) => sum + workshopWorth(id), 0) +
   Object.values(estate.warehouses).reduce(
@@ -52,17 +55,21 @@ export const assetsWorth = ({ bank, estate, ship, player }: Holdings): number =>
   ) +
   cargoWorth(player.cargo)
 
-/** The most the bank will lend: half of what the player owns, less any loan already open. */
+/** The most the banks will lend: half of what the player owns, less every loan already open. */
 export const loanLimit = (holdings: Holdings, share = LOAN_SHARE): number =>
-  holdings.bank.loan ? 0 : Math.max(0, Math.floor(assetsWorth(holdings) * share))
+  Math.max(0, Math.floor(assetsWorth(holdings) * share) - loanDue(holdings.bank))
 
 /**
- * The bank collects an unpaid loan in the order the player was told:
- * the deposit, the purse, goods in the warehouses and the hold, the
+ * The bank collects the long overdue loans in the order the player was told:
+ * money in safekeeping, deposit contracts broken without interest, the purse, goods in the warehouses and the hold, the
  * workshops, and last the ship, sold at auction for an old hoy.
  */
-export const collectDebt = (holdings: Holdings): { holdings: Holdings; seizure: Seizure } => {
-  const debt = loanDue(holdings.bank)
+export const collectDebt = (
+  holdings: Holdings,
+  day: number,
+): { holdings: Holdings; seizure: Seizure } => {
+  const overdue = defaultedLoans(holdings.bank, day)
+  const debt = overdue.reduce((sum, loan) => sum + owedOn(loan), 0)
   let due = debt
   let change = 0
   const pay = (value: number) => {
@@ -73,6 +80,14 @@ export const collectDebt = (holdings: Holdings): { holdings: Holdings; seizure: 
 
   const deposit = Math.min(due, Math.floor(holdings.bank.deposit))
   due -= deposit
+  const broken = new Set<number>()
+  let contracts = 0
+  for (const contract of depositsOf(holdings.bank)) {
+    if (due <= 0) break
+    broken.add(contract.id)
+    contracts += contract.principal
+    pay(contract.principal)
+  }
   const purse = Math.min(due, Math.floor(holdings.player.gold))
   due -= purse
 
@@ -113,7 +128,13 @@ export const collectDebt = (holdings: Holdings): { holdings: Holdings; seizure: 
     holdCapacity = SHIP_TYPES[ship.type].hold
   }
   const forgiven = Math.max(0, Math.round(due))
-  const { loan: _settled, ...bank } = holdings.bank
+  const settled = new Set(overdue.map((loan) => loan.id))
+  const bank: Bank = {
+    ...holdings.bank,
+    contracts: holdings.bank.contracts.filter(
+      (contract) => !settled.has(contract.id) && !broken.has(contract.id),
+    ),
+  }
 
   return {
     holdings: {
@@ -131,6 +152,15 @@ export const collectDebt = (holdings: Holdings): { holdings: Holdings; seizure: 
       },
       ship,
     },
-    seizure: { debt, deposit, purse, goods, workshops, forgiven, ...(sold && { ship: sold }) },
+    seizure: {
+      debt,
+      deposit,
+      contracts,
+      purse,
+      goods,
+      workshops,
+      forgiven,
+      ...(sold && { ship: sold }),
+    },
   }
 }

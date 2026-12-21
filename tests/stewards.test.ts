@@ -86,7 +86,7 @@ describe('a steward at work', () => {
     const day = runStewards(
       placed(estate, steward({ grain: order })),
       createMarket(),
-      { deposit: 5000 },
+      { ...createBank(), deposit: 5000 },
       1,
     )
     expect(day.estate.warehouses.gdansk?.grain.quantity).toBe(40)
@@ -95,7 +95,7 @@ describe('a steward at work', () => {
     const cheap = runStewards(
       placed(estate, steward({ grain: { ...order, price: 1 } })),
       createMarket(),
-      { deposit: 5000 },
+      { ...createBank(), deposit: 5000 },
       1,
     )
     expect(cheap.estate.warehouses.gdansk?.grain.quantity).toBe(0)
@@ -208,7 +208,7 @@ describe('in the game', () => {
     if (!bought.ok) throw new Error(bought.error)
     const hired = hireStewardHere({ ...game, estate: bought.estate, player: bought.player })
     if (!hired.ok) throw new Error(hired.error)
-    const withMoney = { ...hired.state, bank: { deposit: 1000 } }
+    const withMoney = { ...hired.state, bank: { ...createBank(), deposit: 1000 } }
     const next = passDay(withMoney).state
     expect(stewardIn(next.estate, 'gdansk')?.last?.day).toBe(day + 1)
   })

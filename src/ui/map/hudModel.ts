@@ -17,6 +17,7 @@ import {
   PATIENTS_PER_CHEST,
 } from '../../data/supplies.ts'
 import { dailyBudget } from '../../engine/budget.ts'
+import { loanDue, lockedIn } from '../../engine/bank.ts'
 import { freePoints, levelOf, xpForLevel } from '../../engine/career.ts'
 import { convoysOf } from '../../engine/convoys.ts'
 import { sickCount } from '../../engine/crew.ts'
@@ -311,9 +312,14 @@ export const purseOf = (game: GameState): Purse => {
         title: 'Гаманець',
         rows: [
           { label: 'Готівкою', value: formatDucats(player.gold) },
-          ...(bank.deposit > 0 ? [{ label: 'У банку', value: formatDucats(bank.deposit) }] : []),
-          ...(bank.loan
-            ? [{ label: 'Борг', value: formatDucats(bank.loan.owed), tone: 'loss' as const }]
+          ...(bank.deposit > 0
+            ? [{ label: 'На зберіганні', value: formatDucats(bank.deposit) }]
+            : []),
+          ...(lockedIn(bank) > 0
+            ? [{ label: 'За договорами', value: formatDucats(lockedIn(bank)) }]
+            : []),
+          ...(loanDue(bank) > 0
+            ? [{ label: 'Борг', value: formatDucats(loanDue(bank)), tone: 'loss' as const }]
             : []),
         ],
         note: 'Натисни, щоб відкрити рахункову книгу',

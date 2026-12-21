@@ -1,3 +1,4 @@
+import { createBank, type Bank } from '../src/engine/bank.ts'
 import { it } from 'vitest'
 import { createMarket, advanceMarketDay } from '../src/engine/market.ts'
 import { createRng } from '../src/engine/rng.ts'
@@ -20,7 +21,7 @@ const run = (label: string, estate0: Estate, cost: number) => {
       },
     },
   }
-  let bank = { deposit: 3000 }
+  let bank: Bank = { ...createBank(), deposit: 3000 }
   const start = bank.deposit
   let upkeep = 0
   const tot: Record<string, number> = {}

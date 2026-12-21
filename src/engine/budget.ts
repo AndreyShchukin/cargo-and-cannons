@@ -1,8 +1,8 @@
-import { DEPOSIT_RATE_PER_YEAR, LOAN_RATE_PER_MONTH, OVERDUE_RATE_PER_MONTH } from '../data/bank.ts'
+import { OVERDUE_RATE_PER_YEAR } from '../data/bank.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import { STEWARDS } from '../data/stewards.ts'
-import type { Bank } from './bank.ts'
+import { depositsOf, loansOf, type Bank } from './bank.ts'
 import { upkeepFactorOf, wageFactorOf, type Career } from './career.ts'
 import { convoyDailyCost, convoysOf, recentProfit, type Convoys } from './convoys.ts'
 import { dailyWages, type Crew } from './crew.ts'
@@ -40,8 +40,14 @@ export const dailyBudget = (affairs: Affairs): Budget => {
   const { crew, ship, career, estate, bank, towns, day } = affairs
   const convoys = convoysOf(affairs.convoys)
   const stewards = Object.values(estate.stewards ?? {})
-  const loanRate =
-    bank.loan && day > bank.loan.dueDay ? OVERDUE_RATE_PER_MONTH : LOAN_RATE_PER_MONTH
+  const loanInterest = loansOf(bank).reduce(
+    (sum, loan) => sum + (loan.owed * (day > loan.ends ? OVERDUE_RATE_PER_YEAR : loan.rate)) / 365,
+    0,
+  )
+  const depositInterest = depositsOf(bank).reduce(
+    (sum, contract) => sum + (contract.principal * contract.rate) / 365,
+    0,
+  )
 
   const costs: BudgetLine[] = [
     { label: 'Команда', amount: dailyWages(crew, wageFactorOf(career)) },
@@ -56,7 +62,7 @@ export const dailyBudget = (affairs: Affairs): Budget => {
       amount: convoys.reduce((sum, convoy) => sum + convoyDailyCost(convoy, estate.perks), 0),
       note: 'капітани, матроси й утримання',
     },
-    { label: 'Відсотки боргу', amount: Math.round(((bank.loan?.owed ?? 0) * loanRate) / 30) },
+    { label: 'Відсотки боргу', amount: Math.round(loanInterest) },
   ].filter((line) => line.amount > 0)
 
   const stewardTrade = stewards.reduce((sum, steward) => {
@@ -75,7 +81,8 @@ export const dailyBudget = (affairs: Affairs): Budget => {
     { label: 'Рента з будинків', amount: dailyRent(estate, towns) },
     {
       label: 'Відсотки вкладу',
-      amount: Math.round((bank.deposit * DEPOSIT_RATE_PER_YEAR) / 365),
+      amount: Math.round(depositInterest),
+      note: 'за договорами, виплата в кінці терміну',
     },
     {
       label: 'Конвої',

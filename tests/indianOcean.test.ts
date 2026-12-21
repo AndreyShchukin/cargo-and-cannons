@@ -5,7 +5,7 @@ import { isColonialPort } from '../src/data/licences.ts'
 import { PORT_POSITIONS } from '../src/data/map.ts'
 import { MARKET_SCALE, PORTS, PORT_IDS, hopsFromHome, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { PORT_STATE } from '../src/data/states.ts'
-import { withdrawalFee } from '../src/engine/bank.ts'
+import { createBank, withdrawalFee } from '../src/engine/bank.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
 import { GAME_STATE_VERSION, START_PORTS, createGame, tradeRightHere, type GameState } from '../src/state/game.ts'
 import { SAVE_KEY, loadGame } from '../src/state/save.ts'
@@ -70,7 +70,7 @@ describe('the Indian Ocean', () => {
 
   it('has a bank at Goa that draws a Lisbon deposit at the far bill of exchange', () => {
     expect(BANKS.goa).toBeDefined()
-    const fromLisbon = { deposit: 1000, depositPort: 'lisbon' as const }
+    const fromLisbon = { ...createBank(), deposit: 1000, depositPort: 'lisbon' as const }
     expect(withdrawalFee(fromLisbon, 'goa', 1000)).toBe(1000 * FAR_BILL_OF_EXCHANGE_FEE)
   })
 

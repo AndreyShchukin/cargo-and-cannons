@@ -63,7 +63,6 @@ import {
   sicknessFactorOf,
   speedFactor,
   stormFactorOf,
-  USURER_PER_RANK,
   estatePerksOf,
   huntBonusOf,
   seaLuckOf,
@@ -78,7 +77,6 @@ import {
 import { BATTLE_XP, WRECK_XP, type SkillId } from '../data/skills.ts'
 import { commandBar, type CommandError } from '../engine/titles.ts'
 import { RESCUE_GOLD_BELOW, SAILOR_HIRE_PRICE } from '../data/crew.ts'
-import { DEPOSIT_RATE_PER_YEAR } from '../data/bank.ts'
 import type { LedgerEntry } from '../engine/ledger.ts'
 import {
   contractIn,
@@ -126,18 +124,22 @@ import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORT_IDS, PORTS, isPortOpen, type PortId } from '../data/ports.ts'
 import { cleanName, DEFAULT_CAPTAIN, type Captain } from '../data/captain.ts'
-import { hasBank } from '../data/bank.ts'
+import { hasBank, type BankPortId } from '../data/bank.ts'
 import {
-  accrueInterest,
-  borrow,
+  advanceBank,
   createBank,
   isInDefault,
+  noteRates,
   putIn,
   repay,
+  signDeposit,
+  signLoan,
   takeOut,
   type Bank,
+  type BankDay,
   type BankError,
   type BankResult,
+  type Customer,
 } from '../engine/bank.ts'
 import { collectDebt, loanLimit, type Seizure } from '../engine/debt.ts'
 import { HOME_WATERS_RANGE, SIGHT_RANGE } from '../data/player.ts'
@@ -329,7 +331,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 34
+export const GAME_STATE_VERSION = 35
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -480,6 +482,8 @@ export type SailDayOutcome = {
   convoysDismissed?: string[]
   /** Hired captains who rose a level that day. */
   convoysPromoted?: Promotion[]
+  /** What happened in the banks that day: contracts paid out, held back, gone late. */
+  banking?: Omit<BankDay, 'bank'>
 }
 
 /** The ship the player hunts, and how many days the chase has lasted. */
@@ -555,6 +559,8 @@ export type DayOutcome = {
   convoysDismissed?: string[]
   /** Hired captains who rose a level that day. */
   convoysPromoted?: Promotion[]
+  /** What happened in the banks that day: contracts paid out, held back, gone late. */
+  banking?: Omit<BankDay, 'bank'>
 }
 
 /** What the player chooses before the first voyage; anything left out takes the default. */
@@ -738,6 +744,7 @@ export const passDay = (state: GameState): DayOutcome => {
   const { crew, deserted } = paid
   const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day, fleet)
   const { market, player, convoys, estate } = sent
+  const banked = advanceBank(managed.bank, day)
   const next = {
     ...state,
     day,
@@ -752,7 +759,7 @@ export const passDay = (state: GameState): DayOutcome => {
     ship,
     crew,
     ...(state.convoys && { convoys }),
-    bank: usurersShare(state, accrueInterest(managed.bank, day)),
+    bank: banked.bank,
   }
   const lapse = lapseErrands(
     voidHunts(player, (id) => isGoneFrom(fleet, id)),
@@ -781,6 +788,9 @@ export const passDay = (state: GameState): DayOutcome => {
     ...(sent.promoted.length > 0 && { convoysPromoted: sent.promoted }),
     ...(player.gold !== paid.player.gold && { convoyIncome: player.gold - paid.player.gold }),
     ...(grown.shortages.length > 0 && { shortages: grown.shortages }),
+    ...(banked.matured.length + banked.held.length + banked.overdue.length > 0 && {
+      banking: { matured: banked.matured, held: banked.held, overdue: banked.overdue },
+    }),
   }
 }
 
@@ -790,7 +800,7 @@ export const passDay = (state: GameState): DayOutcome => {
  */
 const collectIfDue = (state: GameState): { state: GameState; seized?: Seizure } => {
   if (state.location.kind !== 'port' || !isInDefault(state.bank, state.day)) return { state }
-  const { holdings, seizure } = collectDebt(state)
+  const { holdings, seizure } = collectDebt(state, state.day)
   const { bank, player, estate, ship } = holdings
   return { state: { ...withShip(state, player, ship), bank, estate }, seized: seizure }
 }
@@ -924,6 +934,8 @@ export const hearRumour = (state: GameState, about: PortId): RumourOutcome => {
         ...state.seenMarkets,
         [about]: { day: state.day, stocks: state.market[about] },
       },
+      // Sailors from a money town know what its bank is paying this season.
+      ...(hasBank(about) && { bank: noteRates(state.bank, [about], state.day) }),
     },
   }
 }
@@ -1045,14 +1057,6 @@ const withNeighbours = (
 /** Experience for fares and errand rewards, counted like trading profit. */
 const earnedXp = (golds: readonly number[]): number =>
   profitXp(golds.reduce((sum, gold) => sum + Math.max(0, gold), 0))
-
-/** A usurer's deposit earns a third more of its interest for every rank. */
-const usurersShare = (state: GameState, bank: Bank): Bank => {
-  const extra = rankOf(state.career, 'usurer') * USURER_PER_RANK
-  return extra > 0
-    ? { ...bank, deposit: bank.deposit * (1 + (DEPOSIT_RATE_PER_YEAR / 365) * extra) }
-    : bank
-}
 
 /** An old salt's ship takes storms better, and a clean hold breeds less sickness. */
 const seasoned = (career: Career, event: SeaEvent | undefined): SeaEvent | undefined => {
@@ -1574,6 +1578,10 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       rngState,
       reputation: boosted(state, handed.reputation),
       ...(voyage.destination.kind === 'port' &&
+        hasBank(voyage.destination.portId) && {
+          bank: noteRates(rest.bank, [voyage.destination.portId], rest.day),
+        }),
+      ...(voyage.destination.kind === 'port' &&
         hasSkill(state.career, 'marketWise') && {
           seenMarkets: withNeighbours(
             rest,
@@ -1622,6 +1630,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       ...(passed.convoysSold && { convoysSold: passed.convoysSold }),
       ...(passed.convoysDismissed && { convoysDismissed: passed.convoysDismissed }),
       ...(passed.convoysPromoted && { convoysPromoted: passed.convoysPromoted }),
+      ...(passed.banking && { banking: passed.banking }),
     }
   }
   const at = courseFix(course).at
@@ -1698,6 +1707,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     ...(passed.convoysSold && { convoysSold: passed.convoysSold }),
     ...(passed.convoysDismissed && { convoysDismissed: passed.convoysDismissed }),
     ...(passed.convoysPromoted && { convoysPromoted: passed.convoysPromoted }),
+    ...(passed.banking && { banking: passed.banking }),
   }
 }
 
@@ -2570,34 +2580,58 @@ export type BankOutcome =
 export type BankHereError = 'at-sea' | 'no-bank'
 
 const banking =
-  (run: (state: GameState, portId: Parameters<typeof putIn>[2], amount: number) => BankResult) =>
-  (state: GameState, amount: number): BankOutcome => {
+  <A extends unknown[]>(
+    run: (state: GameState, portId: BankPortId, ...args: A) => BankResult,
+  ) =>
+  (state: GameState, ...args: A): BankOutcome => {
     const portId = dockedPort(state)
     if (!portId) return { ok: false, error: 'at-sea' }
     if (!hasBank(portId)) return { ok: false, error: 'no-bank' }
-    const result = run(state, portId, amount)
+    const result = run(state, portId, ...args)
     if (!result.ok) return result
-    return { ok: true, state: { ...state, bank: result.bank, player: result.player } }
+    const bank = noteRates(result.bank, [portId], state.day)
+    return { ok: true, state: { ...state, bank, player: result.player } }
   }
 
-/** Puts money on deposit in this port's bank. */
-export const depositHere = banking((state, portId, amount) =>
+/** What a bank in this town makes of the captain: standing with its crown, level, usury. */
+export const customerOf = (state: GameState, portId: BankPortId): Customer => ({
+  standing: standingWith(state.reputation, PORT_STATE[portId]),
+  level: levelOf(state.career),
+  usurer: rankOf(state.career, 'usurer'),
+})
+
+/** Puts money in safekeeping in this port's bank: safe from pirates, but earning nothing. */
+export const depositHere = banking((state, portId, amount: number) =>
   putIn(state.bank, state.player, portId, amount),
 )
 
-/** Draws money from the deposit, with a fee if it was put in elsewhere. */
-export const withdrawHere = banking((state, portId, amount) =>
+/** Draws money from safekeeping, with a fee if it was put in elsewhere. */
+export const withdrawHere = banking((state, portId, amount: number) =>
   takeOut(state.bank, state.player, portId, amount),
 )
 
-/** Takes a loan, up to half of what the player owns. */
-export const borrowHere = banking((state, _portId, amount) =>
-  borrow(state.bank, state.player, amount, loanLimitOf(state), state.day),
+/** Locks money from the purse in a deposit contract with this bank. */
+export const signDepositHere = banking((state, portId, amount: number, days: number) =>
+  signDeposit(state.bank, state.player, customerOf(state, portId), portId, amount, days, state.day),
 )
 
-/** Pays back part or all of the loan. */
-export const repayHere = banking((state, _portId, amount) =>
-  repay(state.bank, state.player, amount),
+/** Takes a loan contract from this bank, up to half of what the player owns. */
+export const borrowHere = banking((state, portId, amount: number, days: number) =>
+  signLoan(
+    state.bank,
+    state.player,
+    customerOf(state, portId),
+    portId,
+    amount,
+    days,
+    state.day,
+    loanLimitOf(state),
+  ),
+)
+
+/** Pays back part or all of a loan, in any bank. */
+export const repayHere = banking((state, _portId, id: number, amount: number) =>
+  repay(state.bank, state.player, id, amount, state.day),
 )
 
 /** The most this player can borrow today. */
