@@ -698,11 +698,13 @@ const broadside = (
   damage: number,
   by: Ball['by'],
   shot: ShotKind,
+  /** How far the balls stray against the usual: less from a drilled gun crew. */
+  stray: number,
   rng: Rng,
 ): Ball[] => {
   const beam = beamOf(ship, side)
   const range = reachOf(shot)
-  const spread = spreadOf(shot)
+  const spread = spreadOf(shot) * stray
   const aim = aimOf(ship, side, target, shot).angle
   return Array.from({ length: guns }, (_, i) => {
     const along = guns > 1 ? (i / (guns - 1) - 0.5) * ship.length * 0.7 : 0
@@ -908,6 +910,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       ourWeight: battle.prowess.boarding / theirs_(battle, index).boarding,
       ourMix: ourCrewMix(us.cannons, across, battle.prowess.boarding),
       ...(battle.prowess.deck && { perks: battle.prowess.deck }),
+      heal: { us: battle.prowess.heal, them: theirs_(battle, index).heal },
       seed: Math.floor(rng() * 2 ** 31),
     })
     repairing = undefined
@@ -924,7 +927,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     const guns = Math.min(gunsOn(us.cannons, helm.fire), Math.max(0, chargesLeft))
     const target = targetOf({ ...next, us }, helm.fire, shot)
     if (guns > 0) {
-      balls.push(...broadside(us, helm.fire, target, guns, ourDamage, 'us', shot, rng))
+      balls.push(...broadside(us, helm.fire, target, guns, ourDamage, 'us', shot, battle.prowess.spread, rng))
       chargesLeft -= guns
       chargesUsed += guns
       us = { ...us, reload: { ...us.reload, [helm.fire]: reloadTime(us) * battle.prowess.reload } }
@@ -940,7 +943,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     const ship = foeShip(next, index)
     const skill = theirs_(battle, index)
     const damage = BASE_BALL * skill.gunnery * (theirShot === 'grape' ? skill.grape : 1)
-    balls.push(...broadside(ship, side, us, gunsOn(ship.cannons, side), damage, 'them', theirShot, rng))
+    balls.push(...broadside(ship, side, us, gunsOn(ship.cannons, side), damage, 'them', theirShot, skill.spread, rng))
     const reload = reloadTime(ship) * skill.reload
     next = withFoe(next, index, { ship: { ...ship, reload: { ...ship.reload, [side]: reload } } })
     flashes.push(...smokeOf(ship, side, time))

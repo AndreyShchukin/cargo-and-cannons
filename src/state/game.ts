@@ -150,7 +150,10 @@ import {
   dismissOfficer,
   dismissSailors,
   fitCrew,
+  helpOf,
   hireOfficer,
+  officersAboard,
+  withHelpers,
   hireSailors,
   isShortHanded,
   payWages,
@@ -266,6 +269,7 @@ import {
   startBattle,
   type Spoils,
   type BattleEnd,
+  type Prowess,
   type Encounter,
   type EscortFate,
   type Order,
@@ -1077,8 +1081,17 @@ const seasoned = (career: Career, event: SeaEvent | undefined): SeaEvent | undef
 }
 
 /** The ship's surgeon opens the medicine chests for the sick. */
-const treated = (event: SeaEvent | undefined, stores: Stores): SeaEvent | undefined =>
-  event?.kind === 'sickness' ? { ...event, ...treatSick(event.sick, stores) } : event
+const treated = (
+  event: SeaEvent | undefined,
+  { stores, crew }: Pick<GameState, 'stores' | 'crew'>,
+): SeaEvent | undefined =>
+  event?.kind === 'sickness'
+    ? {
+        ...event,
+        ...treatSick(event.sick, stores, helpOf(crew, 'surgeon')),
+        ...(crew.surgeon && { surgeon: true as const }),
+      }
+    : event
 
 /** Medicine chests opened for the sick are gone. */
 const storesAfter = (stores: Stores, event: SeaEvent): Stores =>
@@ -1288,11 +1301,11 @@ export const dismissSailorsHere = (state: GameState, quantity: number): CrewOutc
   return withCrew(state, dismissSailors(state.player, state.crew, quantity))
 }
 
-/** Sign on the officer sitting in this port's tavern today. */
-export const hireOfficerHere = (state: GameState): CrewOutcome => {
+/** Sign on the helper of this kind sitting in this port's tavern today. */
+export const hireOfficerHere = (state: GameState, role: OfficerRole): CrewOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
-  return withCrew(state, hireOfficer(state.player, state.crew, portId, state.day))
+  return withCrew(state, hireOfficer(state.player, state.crew, portId, state.day, role))
 }
 
 /** Let an officer go in this port. */
@@ -1645,7 +1658,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
   const [{ event, after, pursuit, escorts }, rngState] = withRng(sailed.rngState, (rng) => {
     const event = treated(
       seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng, seaLuckOf(state.career))),
-      sailed.stores,
+      sailed,
     )
     const after = event
       ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
@@ -2128,13 +2141,20 @@ const withoutEncounter = (state: GameState): GameState => {
 export const foeOf = (state: GameState, foe: NpcId): NpcShip =>
   state.fleet.find(({ id }) => id === foe) ?? { id: foe, at: shipPosition(state), restDays: 0 }
 
+/** The player's edge in a fight: the captain's own skills, his lieutenant's and his surgeon's. */
+export const prowessHere = ({ career, crew }: Pick<GameState, 'career' | 'crew'>): Prowess =>
+  withHelpers(prowessOf(career), {
+    lieutenant: helpOf(crew, 'lieutenant'),
+    surgeon: helpOf(crew, 'surgeon'),
+  })
+
 /** The player's chance of outsailing this foe, her captain's seamanship counted. */
 export const fleeOddsHere = (state: GameState, foe: NpcId): number =>
   fleeChance(
     foe,
     sailingSpeed(state),
     state.crew,
-    prowessOf(state.career),
+    prowessHere(state),
     npcSpeedFactor(foeOf(state, foe)),
   )
 
@@ -2218,7 +2238,7 @@ export const fightRoundHere = (state: GameState, order: Order, aim?: number): En
         crew: state.crew,
         order,
         speed: state.shipSpeed,
-        prowess: prowessOf(state.career),
+        prowess: prowessHere(state),
         charges: chargesOf(state.stores, state.ship.cannons),
         ...(aim !== undefined && { aim }),
       },
@@ -2294,7 +2314,7 @@ const concludeRound = (
   result: RoundResult,
 ): EncounterOutcome => {
   const { battle } = result
-  const prowess = prowessOf(state.career)
+  const prowess = prowessHere(state)
   const isBeaten = battle.end === 'sunk' || battle.end === 'captured'
   const arrested = encounter.arrest === true && battle.end === 'beaten'
   const { ship, crew } = result
@@ -2512,8 +2532,7 @@ export const arrest = (state: GameState): GameState => {
   const portId = gaolPort(crown, shipPosition(state))
   const taken = Math.round(state.player.gold * ARREST_GOLD_SHARE)
   const goods = GOOD_IDS.reduce((sum, goodId) => sum + state.player.cargo[goodId].quantity, 0)
-  const crewLost =
-    state.crew.sailors + (state.crew.navigator ? 1 : 0) + (state.crew.merchant ? 1 : 0)
+  const crewLost = state.crew.sailors + officersAboard(state.crew).length
   const { voyage: _seized, chase: _over, encounter: _done, prizes: _towed, ...rest } = state
   const hoy = createShip(STARTING_SHIP_TYPE)
   const jailed: GameState = {

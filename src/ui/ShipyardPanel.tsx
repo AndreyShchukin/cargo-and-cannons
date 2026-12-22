@@ -426,7 +426,7 @@ const Officers = ({ game }: { game: GameState }) => {
   })
   return (
     <p className="border-t border-amber-900/15 px-3 py-2 text-xs text-stone-500">
-      {officers.length > 0 && <>Офіцери: {officers.join(', ')}. </>}В залік за нього верф дасть{' '}
+      {officers.length > 0 && <>Помічники: {officers.join(', ')}. </>}В залік за нього верф дасть{' '}
       {formatAmount(tradeInValue(game.ship))} дукатів.
     </p>
   )

@@ -10,7 +10,6 @@ import {
   type Encounter,
   type EscortFate,
 } from '../../engine/battle.ts'
-import { prowessOf } from '../../engine/career.ts'
 import { npcProwess } from '../../engine/npcCaptains.ts'
 import { CaptainNote } from './CaptainNote.tsx'
 import { chargesOf } from '../../engine/supplies.ts'
@@ -23,6 +22,7 @@ import {
   contrabandAboard,
   fleeOddsHere,
   foeOf,
+  prowessHere,
   sailingSpeed,
   trophyRepair,
   tributeFor,
@@ -82,7 +82,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
           sailors: game.crew.sailors,
           speed: game.shipSpeed,
           charges: chargesOf(game.stores, game.ship.cannons),
-          prowess: prowessOf(game.career),
+          prowess: prowessHere(game),
           theirProwess: npcProwess(foeOf(game, battle.foe)),
           ...(encounter.escorts && { escorts: encounter.escorts }),
           seed: game.rngState,

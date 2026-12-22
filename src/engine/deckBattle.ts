@@ -98,6 +98,8 @@ export type DeckEvent =
   | { kind: 'flee'; id: number; at: Square }
   /** Our man lays hold of a running foe: a prisoner. */
   | { kind: 'capture'; id: number; target: number; at: Square }
+  /** The ship's surgeon binds a band's wounds and gets `men` of its fallen back on their feet. */
+  | { kind: 'heal'; id: number; amount: number; men: number }
   /** Men of a band cut down by a blow, a volley or the captain's shot. */
   | { kind: 'losses'; id: number; men: number; at: Square }
   /** A gunner's blow throws a man back a square. */
@@ -142,6 +144,8 @@ export type DeckBattle = {
   ourMix: Record<Role, number>
   /** What the captain's skills bring to our side of the fight. */
   perks: DeckPerks
+  /** Share of its whole crew's health each side's surgeon mends as a round begins; 0 without one. */
+  heal: Record<DeckSide, number>
   /** Rounds until the captain's pistols are loaded again; 0 when he may fire. */
   captainIn: number
   /** Foes taken prisoner. */
@@ -267,6 +271,8 @@ export type DeckSetup = {
   ourMix?: Record<Role, number>
   /** The captain's skills on deck; none when left out. */
   perks?: DeckPerks
+  /** What each side's surgeon mends a round; nobody's when left out. */
+  heal?: Record<DeckSide, number>
   seed: RngState
 }
 
@@ -290,6 +296,7 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       ourWeight: setup.ourWeight,
       ourMix: setup.ourMix ?? ourCrewMix(0, setup.ourMen, setup.ourWeight),
       perks: setup.perks ?? NO_DECK_PERKS,
+      heal: setup.heal ?? { us: 0, them: 0 },
       captainIn: 0,
       prisoners: 0,
       ourBands: [],
@@ -437,11 +444,12 @@ export const deploy = (battle: DeckBattle, squares: readonly Square[]): DeckBatt
 
 /** A new round: every band takes its turn, the quickest first; on a tie the boarders go first. */
 const newRound = (battle: DeckBattle): DeckBattle => {
-  const next: DeckBattle = {
+  const turned: DeckBattle = {
     ...battle,
     round: battle.round + 1,
     captainIn: battle.round > 0 ? Math.max(0, battle.captainIn - 1) : battle.captainIn,
   }
+  const next = battle.round > 0 ? tended(turned) : turned
   const order = [...next.fighters].sort(
     (a, b) =>
       b.agility - a.agility ||
@@ -454,6 +462,36 @@ const newRound = (battle: DeckBattle): DeckBattle => {
     queue: order.map((f) => f.id),
     phase: 'fight',
   }
+}
+
+/** Health a band has lost since it was mustered, its fallen counted. */
+const hurtOf = (band: Fighter): number => (band.mustered - band.men + 1) * band.maxHp - band.hp
+
+/**
+ * As a round begins each side's surgeon tends the band that has lost the most:
+ * the wounded man first, then its fallen come back into the ranks. A band that
+ * runs he cannot catch, and one cut down to nobody he cannot raise.
+ */
+const tended = (battle: DeckBattle): DeckBattle => {
+  let next = battle
+  for (const side of ['us', 'them'] as const) {
+    const heal = Math.round(next.heal[side] * next.mustered[side] * SAILOR.hp)
+    const patient = next.fighters
+      .filter((f) => f.side === side && !f.fleeing && hurtOf(f) > 0)
+      .sort((a, b) => hurtOf(b) - hurtOf(a) || a.id - b.id)[0]
+    if (heal <= 0 || !patient) continue
+    const amount = Math.min(heal, hurtOf(patient))
+    const health = (patient.men - 1) * patient.maxHp + patient.hp + amount
+    const men = Math.ceil(health / patient.maxHp)
+    const back = men - patient.men
+    next = withMan(next, patient.id, (f) => ({ ...f, men, hp: health - (men - 1) * f.maxHp }))
+    next = {
+      ...next,
+      dead: { ...next.dead, [side]: next.dead[side] - back },
+      events: [...next.events, { kind: 'heal', id: patient.id, amount, men: back }],
+    }
+  }
+  return next
 }
 
 /** A man's heart settles once the rounds it lasts have passed; a man running keeps running. */

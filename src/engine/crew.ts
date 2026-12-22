@@ -1,5 +1,10 @@
 import {
+  COOK_SAVING,
   DESERTION_SHARE,
+  FULL_TEAM_FACTOR,
+  LIEUTENANT_HELM_BONUS,
+  LIEUTENANT_RELOAD_CUT,
+  LIEUTENANT_SPREAD_CUT,
   MERCHANT_BUY_DISCOUNT,
   MERCHANT_SPREAD,
   NAVIGATOR_SPEED_BONUS,
@@ -13,12 +18,15 @@ import {
   SAILOR_HIRE_PRICE,
   SAILOR_POOL,
   SAILOR_WAGE,
+  SHIPS_MATE_CHANCE,
+  SURGEON_HEAL,
   DRIFT_SPEED,
   SPARE_SAILORS,
   type OfficerRole,
 } from '../data/crew.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
+import type { Prowess } from './battle.ts'
 import { createRng } from './rng.ts'
 import { STANDARD_TERMS, type Player, type TradeTerms } from './trade.ts'
 
@@ -35,11 +43,9 @@ export type Crew = {
   sailors: number
   /** The sick, and the days until they are back on their feet; absent when nobody is ill. */
   sick?: SickBay
-  navigator?: Officer
-  merchant?: Officer
   /** Today's hiring, if any. */
   hired?: DayHire
-}
+} & { [role in OfficerRole]?: Officer }
 
 export type CrewError =
   | 'invalid-quantity'
@@ -75,15 +81,36 @@ export const sailorsLeft = (crew: Crew, portId: PortId, day: number): number => 
   return Math.max(0, sailorsToHire(portId, day) - taken)
 }
 
-/** The officer looking for a ship in this tavern today, if any. */
-export const officerInTavern = (portId: PortId, day: number): Officer | undefined => {
-  const random = createRng(portSeed(portId, day, 577))
-  if (random() >= OFFICER_CHANCE) return undefined
-  const role = OFFICER_ROLES[Math.floor(random() * OFFICER_ROLES.length)] ?? 'navigator'
-  const names: readonly string[] = OFFICER_NAMES[portId]
-  const name = names[Math.floor(random() * names.length)] ?? names[0] ?? 'Боцман'
-  return { role, name }
+/** Who looks for a ship at each of the tavern's two tables, and how often someone does. */
+const TAVERN_SEATS = [
+  { roles: ['navigator', 'merchant'], chance: OFFICER_CHANCE, salt: 577 },
+  { roles: ['cook', 'surgeon', 'lieutenant'], chance: SHIPS_MATE_CHANCE, salt: 811 },
+] as const satisfies readonly { roles: readonly OfficerRole[]; chance: number; salt: number }[]
+
+/** The helpers looking for a ship in this tavern today: none, one or two, never of the same name. */
+export const officersInTavern = (portId: PortId, day: number): Officer[] => {
+  const seated: Officer[] = []
+  for (const { roles, chance, salt } of TAVERN_SEATS) {
+    const random = createRng(portSeed(portId, day, salt))
+    if (random() >= chance) continue
+    const role = roles[Math.floor(random() * roles.length)] ?? roles[0]
+    const names = OFFICER_NAMES[portId].filter((name) => seated.every((other) => other.name !== name))
+    const name = names[Math.floor(random() * names.length)] ?? 'Боцман'
+    seated.push({ role, name })
+  }
+  return seated
 }
+
+/** Helpers aboard, of the five a ship can have. */
+export const officersAboard = (crew: Crew): Officer[] =>
+  OFFICER_ROLES.flatMap((role) => crew[role] ?? [])
+
+export const isFullTeam = (crew: Crew): boolean =>
+  officersAboard(crew).length === OFFICER_ROLES.length
+
+/** How well this helper does his work: 0 without him, 1 with him, more once every place is filled. */
+export const helpOf = (crew: Crew, role: OfficerRole): number =>
+  !crew[role] ? 0 : isFullTeam(crew) ? FULL_TEAM_FACTOR : 1
 
 export const officerAdvance = (role: OfficerRole): number =>
   OFFICERS[role].wage * OFFICER_ADVANCE_DAYS
@@ -159,8 +186,9 @@ export const hireOfficer = (
   crew: Crew,
   portId: PortId,
   day: number,
+  role: OfficerRole,
 ): CrewResult => {
-  const officer = officerInTavern(portId, day)
+  const officer = officersInTavern(portId, day).find((each) => each.role === role)
   if (!officer) return { ok: false, error: 'no-such-officer' }
   if (crew[officer.role]) return { ok: false, error: 'already-aboard' }
   const advance = officerAdvance(officer.role)
@@ -202,8 +230,12 @@ export const payWages = (
   const broke = { ...player, gold: 0 }
   if (!isInPort) return { player: broke, crew, deserted: 0 }
   const leaving = Math.min(crew.sailors, Math.max(1, Math.ceil(crew.sailors * DESERTION_SHARE)))
-  const { navigator: _n, merchant: _m, ...rest } = crew
-  return { player: broke, crew: { ...rest, sailors: crew.sailors - leaving }, deserted: leaving }
+  const { sailors, sick, hired } = crew
+  return {
+    player: broke,
+    crew: { sailors: sailors - leaving, ...(sick && { sick }), ...(hired && { hired }) },
+    deserted: leaving,
+  }
 }
 
 /** Hands beyond what a new ship can berth are put ashore. */
@@ -219,7 +251,7 @@ export const isShortHanded = (crew: Crew, type: ShipTypeId): boolean =>
 /** Share of her speed a ship makes with this crew: a navigator speeds her, short-handed she drifts. */
 export const crewSpeedFactor = (crew: Crew, type: ShipTypeId): number => {
   if (isShortHanded(crew, type)) return Math.min(1, DRIFT_SPEED / SHIP_TYPES[type].speed)
-  return crew.navigator ? 1 + NAVIGATOR_SPEED_BONUS : 1
+  return 1 + NAVIGATOR_SPEED_BONUS * helpOf(crew, 'navigator')
 }
 
 /** Nautical miles a day the ship makes with this crew. */
@@ -227,8 +259,33 @@ export const shipSpeedWith = (crew: Crew, type: ShipTypeId): number =>
   Math.round(SHIP_TYPES[type].speed * crewSpeedFactor(crew, type))
 
 /** The prices a merchant aboard gets the player. */
-export const tradeTerms = (crew: Crew): TradeTerms =>
-  crew.merchant ? { buyDiscount: MERCHANT_BUY_DISCOUNT, spread: MERCHANT_SPREAD } : STANDARD_TERMS
+export const tradeTerms = (crew: Crew): TradeTerms => {
+  const help = helpOf(crew, 'merchant')
+  if (help === 0) return STANDARD_TERMS
+  const cut = (STANDARD_TERMS.spread - MERCHANT_SPREAD) * help
+  return {
+    buyDiscount: MERCHANT_BUY_DISCOUNT * help,
+    spread: Math.max(0, STANDARD_TERMS.spread - cut),
+  }
+}
+
+/** Share of the usual rations the crew eats with this cook. */
+export const cookFactor = (crew: Crew): number => 1 - COOK_SAVING * helpOf(crew, 'cook')
+
+/**
+ * What a lieutenant and a surgeon add to a captain's own skill in a fight,
+ * each by how well he does his work (see `helpOf`; 0 for nobody).
+ */
+export const withHelpers = (
+  prowess: Prowess,
+  help: { lieutenant: number; surgeon: number },
+): Prowess => ({
+  ...prowess,
+  reload: prowess.reload * (1 - LIEUTENANT_RELOAD_CUT * help.lieutenant),
+  spread: prowess.spread * (1 - LIEUTENANT_SPREAD_CUT * help.lieutenant),
+  helm: prowess.helm * (1 + LIEUTENANT_HELM_BONUS * help.lieutenant),
+  heal: prowess.heal + SURGEON_HEAL * help.surgeon,
+})
 
 /**
  * Arriving broke in port: the ship gets her least crew for free and, with

@@ -68,7 +68,7 @@ import type { GeoPoint } from '../data/map.ts'
 import type { StateId } from '../data/states.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { chargeCapacity, PRIZE_CHARGES_PER_CANNON } from '../data/supplies.ts'
-import type { Crew } from './crew.ts'
+import { helpOf, type Crew } from './crew.ts'
 import {
   giveUpChase,
   headFor,
@@ -584,6 +584,10 @@ export type Prowess = {
   losses: number
   /** Multiplies our volleys while we fight more than one ship. */
   outnumbered: number
+  /** Multiplies how far our balls stray from the aim: a drilled gun crew lays them closer. */
+  spread: number
+  /** Health the ship's surgeon gives back to the worst hurt man each round on the decks. */
+  heal: number
   /** What the captain brings to a fight on the decks; none when left out. */
   deck?: DeckPerks
 }
@@ -594,6 +598,8 @@ export const NO_PROWESS: Prowess = {
   helm: 1,
   losses: 1,
   outnumbered: 1,
+  spread: 1,
+  heal: 0,
   gunnery: 1,
   boarding: 1,
   escape: 0,
@@ -943,4 +949,4 @@ export const escapeOdds = (
 
 /** What a navigator and a slippery captain add to the chance of running clear. */
 const escapeBonus = (crew: Crew, prowess: Prowess): number =>
-  (crew.navigator ? FLEE_NAVIGATOR : 0) + prowess.escape
+  FLEE_NAVIGATOR * helpOf(crew, 'navigator') + prowess.escape

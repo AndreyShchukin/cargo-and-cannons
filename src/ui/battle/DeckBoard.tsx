@@ -430,6 +430,8 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
       add(event.to, 'відкинуто', 'guard')
     } else if (event.kind === 'guard') {
       add(where(event.id), 'захист', 'guard')
+    } else if (event.kind === 'heal') {
+      add(where(event.id), event.men > 0 ? `лікар: +${event.men} у строю` : `+${event.amount} лікар`, 'heal')
     } else if (event.kind === 'reinforce') {
       playRoar(0.4)
     } else if (event.kind === 'surrender') {
@@ -455,6 +457,7 @@ const FLOAT_TONE: Record<Floater['tone'], string> = {
   miss: 'text-stone-100',
   fall: 'text-stone-100',
   guard: 'text-amber-100',
+  heal: 'text-[#d5dfa8]',
 }
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)

@@ -27,12 +27,14 @@ import { milesLeft } from '../engine/voyage.ts'
 import { levelOf } from '../engine/career.ts'
 import {
   captainPace,
+  fleetMates,
   captainSkim,
   captainWage,
   fleetCaptainLevel,
   tavernCeiling,
   type ConvoyCaptain,
 } from '../engine/fleetCaptains.ts'
+import { matesLine } from './matesText.ts'
 import { fleetCaptainProgress, fleetCaptainSkills, fleetCaptainTitle } from './fleetCaptainText.ts'
 import { tradeInValue } from '../engine/shipyard.ts'
 import { cannonPriceFor, fleetLimitOf, type GameState } from '../state/game.ts'
@@ -103,7 +105,7 @@ export const TavernConvoyCaptain = ({
       <p className="text-sm text-stone-800">
         <span className="font-semibold">{captain.name}</span> · {fleetCaptainTitle(captain)}
       </p>
-      <p className="text-sm text-stone-700">{fleetCaptainSkills(captain)}</p>
+      <p className="text-sm text-stone-700">{fleetCaptainSkills(captain)} {matesLine(fleetMates(captain))}</p>
       <p className="text-sm text-stone-600">
         Візьме «{idle.name}» і сам набере {crew} матросів. Платня {captainWage(captain)} дук. на
         день, матросам по {SAILOR_WAGE}, бере собі {Math.round(CONVOY_PROFIT_SHARE * 100)}% прибутку
@@ -302,7 +304,7 @@ const ConvoyEntry = ({
       {convoy.captain && (
         <>
           <CaptainProgress captain={convoy.captain} />
-          <p className="text-xs text-stone-600">{fleetCaptainSkills(convoy.captain)}</p>
+          <p className="text-xs text-stone-600">{fleetCaptainSkills(convoy.captain)} {matesLine(fleetMates(convoy.captain))}</p>
         </>
       )}
       <p className="text-sm text-stone-800">{statusOf(convoy, game.estate.perks)}</p>
