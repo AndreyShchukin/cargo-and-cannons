@@ -80,6 +80,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   33: (old) => withLevelledFleetCaptains(old),
   /** Version 35 made banks write contracts: money on deposit stays in safekeeping, an open loan becomes a loan contract. */
   34: (old) => withBankContracts(old),
+  /** Version 36 let a captain buy several goods in a port: the one good becomes a list of one. */
+  35: (old) => withRouteBuys(old),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */
@@ -139,6 +141,23 @@ const withLevelledFleetCaptains = (old: Table): Table => {
       const captain = tableOf(convoy.captain)
       if (typeof captain.name !== 'string' || !Number.isInteger(captain.skill)) return each
       return { ...convoy, captain: captainFromTier(captain.name, Number(captain.skill)) }
+    }),
+  }
+}
+
+const withRouteBuys = (old: Table): Table => {
+  if (!Array.isArray(old.convoys)) return old
+  return {
+    ...old,
+    convoys: old.convoys.map((each) => {
+      const convoy = tableOf(each)
+      const route = tableOf(convoy.route)
+      if (!Array.isArray(route.stops)) return each
+      const stops = route.stops.map((each) => {
+        const { buy, ...stop } = tableOf(each)
+        return buy === undefined ? stop : { ...stop, buys: [buy] }
+      })
+      return { ...convoy, route: { ...route, stops } }
     }),
   }
 }

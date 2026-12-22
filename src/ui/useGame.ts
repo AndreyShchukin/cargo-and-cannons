@@ -337,7 +337,7 @@ const COMMAND_ERROR_TEXT = {
 } as const satisfies Record<CommandError, string>
 
 const CONVOY_ERROR_TEXT = {
-  'too-many': 'Більше двох конвоїв не втримати.',
+  'too-many': 'Більше конвоїв не втримати: ще один корабель дозволять із наступним званням.',
   'not-in-stock': 'Цього корабля вже немає на верфі.',
   'not-enough-gold': 'Не вистачає грошей.',
   'no-ship-here': 'Тут немає твого корабля без капітана.',

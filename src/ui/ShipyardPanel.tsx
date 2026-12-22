@@ -1,4 +1,3 @@
-import { MAX_CONVOYS } from '../data/convoys.ts'
 import { convoysOf } from '../engine/convoys.ts'
 import { HarbourFleet, type ConvoyActions } from './ConvoyPanel.tsx'
 import { repairFactorOf, upkeepFactorOf } from '../engine/career.ts'
@@ -23,7 +22,7 @@ import {
   tradeInValue,
 } from '../engine/shipyard.ts'
 import { cargoLoad } from '../engine/trade.ts'
-import { cannonPriceFor, commandBarHere, type GameState } from '../state/game.ts'
+import { cannonPriceFor, commandBarHere, fleetLimitOf, type GameState } from '../state/game.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { titleFor } from '../engine/titles.ts'
 import { formatAmount, formatDays } from './format.ts'
@@ -205,8 +204,8 @@ const buyAction = (game: GameState, type: ShipTypeId, onClick: () => void): Acti
 const convoyAction = (game: GameState, type: ShipTypeId, onClick: () => void): Action => {
   const price = SHIP_TYPES[type].price
   const blocked =
-    convoysOf(game.convoys).length >= MAX_CONVOYS
-      ? `Більше ${MAX_CONVOYS} конвоїв не втримати`
+    convoysOf(game.convoys).length >= fleetLimitOf(game)
+      ? `Більше ${fleetLimitOf(game)} конвоїв не втримати: ще один із наступним званням`
       : game.player.gold < price
         ? 'Не вистачає грошей'
         : undefined
@@ -489,8 +488,8 @@ const fleetAction = (game: GameState, onClick: () => void): Action => {
   const { order } = game
   const due = order ? Math.max(0, SHIP_TYPES[order.type].price - order.paid) : 0
   const blocked =
-    convoysOf(game.convoys).length >= MAX_CONVOYS
-      ? `У флоті вже ${MAX_CONVOYS} кораблі, більше не втримати`
+    convoysOf(game.convoys).length >= fleetLimitOf(game)
+      ? `У флоті вже ${fleetLimitOf(game)}, більше не втримати: ще один із наступним званням`
       : game.player.gold < due
         ? 'Не вистачає грошей на решту'
         : undefined

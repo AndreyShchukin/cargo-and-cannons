@@ -1,6 +1,6 @@
 import { NPCS } from '../data/fleet.ts'
 import { useState } from 'react'
-import { CONVOY_PROFIT_SHARE, MAX_CONVOYS } from '../data/convoys.ts'
+import { CONVOY_PROFIT_SHARE } from '../data/convoys.ts'
 import { SAILOR_WAGE } from '../data/crew.ts'
 import { GOOD_IDS, GOODS } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
@@ -35,7 +35,7 @@ import {
 } from '../engine/fleetCaptains.ts'
 import { fleetCaptainProgress, fleetCaptainSkills, fleetCaptainTitle } from './fleetCaptainText.ts'
 import { tradeInValue } from '../engine/shipyard.ts'
-import { cannonPriceFor, type GameState } from '../state/game.ts'
+import { cannonPriceFor, fleetLimitOf, type GameState } from '../state/game.ts'
 import type { EstatePerks } from '../engine/production.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
@@ -232,7 +232,7 @@ export const ConvoysCard = ({
     >
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-semibold text-stone-900">
-          Флот · під капітанами {convoys.length}/{MAX_CONVOYS}
+          Флот · під капітанами {convoys.length}/{fleetLimitOf(game)}
         </h3>
         <button
           type="button"

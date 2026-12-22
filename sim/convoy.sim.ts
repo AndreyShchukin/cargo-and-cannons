@@ -37,20 +37,20 @@ const convoyGame = (
 
 const routes: Record<string, RouteStop[]> = {
   'gdansk grain->amsterdam, cloth back': [
-    { port: 'gdansk', buy: { good: 'grain', maxPrice: 8 } },
-    { port: 'amsterdam', buy: { good: 'cloth', maxPrice: 26 } },
+    { port: 'gdansk', buys: [{ good: 'grain', maxPrice: 8 }] },
+    { port: 'amsterdam', buys: [{ good: 'cloth', maxPrice: 26 }] },
   ],
   'lisbon wine->antwerp, cloth back': [
-    { port: 'lisbon', buy: { good: 'wine', maxPrice: 20 } },
-    { port: 'antwerp', buy: { good: 'cloth', maxPrice: 26 } },
+    { port: 'lisbon', buys: [{ good: 'wine', maxPrice: 20 }] },
+    { port: 'antwerp', buys: [{ good: 'cloth', maxPrice: 26 }] },
   ],
   'alexandria spices->marseille, wine->alexandria? (none)': [
-    { port: 'alexandria', buy: { good: 'spices', maxPrice: 50 } },
+    { port: 'alexandria', buys: [{ good: 'spices', maxPrice: 50 }] },
     { port: 'marseille' },
   ],
   'lubeck furs->london, cloth back': [
-    { port: 'lubeck', buy: { good: 'furs', maxPrice: 60 } },
-    { port: 'london', buy: { good: 'cloth', maxPrice: 26 } },
+    { port: 'lubeck', buys: [{ good: 'furs', maxPrice: 60 }] },
+    { port: 'london', buys: [{ good: 'cloth', maxPrice: 26 }] },
   ],
 }
 
