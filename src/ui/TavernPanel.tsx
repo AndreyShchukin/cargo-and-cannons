@@ -47,7 +47,8 @@ import { TavernSteward, type StewardActions } from './StewardSection.tsx'
 import { OFFICER_ICON } from './officerIcons.ts'
 import { TeamNote } from './TeamNote.tsx'
 import { TavernScene } from './TavernScene.tsx'
-import { CORNER_IDS, cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
+import { GameCorner, type TavernGameActions } from './tavernGame/GameCorner.tsx'
+import { cornerLabels, cornersIn, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
 /** What the player can do about the crew in a tavern. */
@@ -71,6 +72,7 @@ type TavernPanelProps = {
   crewActions: CrewActions
   stewardActions: StewardActions
   convoyActions: ConvoyActions
+  gameActions: TavernGameActions
 }
 
 /** The tavern: first the painted hall, then the corner the player walks up to. */
@@ -94,6 +96,7 @@ export const TavernPanel = (props: TavernPanelProps) => {
           <PassengersCard game={game} portId={portId} onBoard={props.onBoardPassengers} />
         </>
       )}
+      {corner === 'game' && <GameCorner game={game} actions={props.gameActions} />}
       {corner === 'hire' && (
         <>
           <OfficerCard game={game} portId={portId} onHire={props.crewActions.hireOfficer} />
@@ -146,6 +149,8 @@ const hintFor = (corner: CornerId, portId: PortId, sailorPrice: string): string 
       return `Біля ${look.bar === 'Шинквас' ? 'шинквасу' : 'очагу'} говорять, де чого бракує. Пригости моряків з інших портів ${look.treat}, і вони розкажуть ціни.`
     case 'hire':
       return 'Помічники капітана, управителі й капітани для конвою шукають роботу.'
+    case 'game':
+      return 'За цим столом грають на гроші. Сідай навпроти моряка: перша партія безплатна.'
   }
 }
 
@@ -167,7 +172,7 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
         <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner short:mx-0 short:max-w-[calc((100dvh-13rem)*2)]">
           <TavernScene portId={portId} labels={labels} onPick={onPick} onPoint={setPointed} />
         </div>
-        <CornerList labels={labels} onPick={onPick} />
+        <CornerList corners={cornersIn(portId)} labels={labels} onPick={onPick} />
       </div>
       <div className="hidden items-baseline justify-between gap-4 sm:flex short:hidden!">
         <p className="min-h-5 text-sm text-stone-700 italic">
@@ -187,12 +192,16 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
   )
 }
 
-type CornerListProps = { labels: Record<CornerId, string>; onPick: (corner: CornerId) => void }
+type CornerListProps = {
+  corners: readonly CornerId[]
+  labels: Record<CornerId, string>
+  onPick: (corner: CornerId) => void
+}
 
 /** The corners as plain buttons, for screens where the picture is too small to read its ribbons. */
-const CornerList = ({ labels, onPick }: CornerListProps) => (
+const CornerList = ({ corners, labels, onPick }: CornerListProps) => (
   <ul className="flex min-w-0 flex-1 flex-col gap-1.5 font-sans sm:hidden short:flex! short:gap-1">
-    {CORNER_IDS.map((corner) => (
+    {corners.map((corner) => (
       <li key={corner}>
         <button
           type="button"

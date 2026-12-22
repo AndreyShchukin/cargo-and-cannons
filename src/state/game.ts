@@ -27,6 +27,7 @@ import {
   type TownChange,
   type Towns,
 } from '../engine/towns.ts'
+import type { TavernGames } from '../engine/games/tavernTable.ts'
 import { hireSteward, runStewards, type StewardError } from '../engine/stewards.ts'
 import {
   buyHouse,
@@ -415,6 +416,8 @@ export type GameState = {
   wrecks: Wrecks
   /** Where each pirate the player hunts was last seen: by the lookout, or in the magistrate's report. */
   sightings?: Sightings
+  /** Boards won at tavern tables, and the match being played; absent until the first one. */
+  games?: TavernGames
   rngState: RngState
 }
 
@@ -1275,7 +1278,7 @@ export type CrewOutcome =
   | { ok: true; state: GameState }
   | { ok: false; error: CrewError | AtSeaError }
 
-const withCrew = (state: GameState, result: CrewResult): CrewOutcome =>
+export const withCrew = (state: GameState, result: CrewResult): CrewOutcome =>
   result.ok
     ? {
         ok: true,

@@ -5,10 +5,10 @@ import { useSceneArt } from './sceneArt.ts'
 import { SceneLoader } from './SceneLoader.tsx'
 import { useRevealed } from './useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
-import { CORNER_SPOTS, TAVERN_HEIGHT, TAVERN_WIDTH, type CornerId } from './tavernLooks.ts'
+import { cornersIn, cornerSpot, TAVERN_HEIGHT, TAVERN_WIDTH, type CornerId } from './tavernLooks.ts'
 
 /** Later corners lie over earlier ones, as on the Claude Design boards. */
-const SPOT_ORDER = ['tables', 'board', 'bar', 'hire'] as const satisfies readonly CornerId[]
+const SPOT_ORDER = ['tables', 'board', 'bar', 'hire', 'game'] as const satisfies readonly CornerId[]
 
 type TavernSceneProps = {
   portId: PortId
@@ -46,8 +46,8 @@ export const TavernScene = ({ portId, labels, onPick, onPoint }: TavernSceneProp
           // The picture is our own file from the repository, drawn without scripts or links.
           <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: art }} />
         )}
-        {SPOT_ORDER.map((corner) => {
-          const spot = CORNER_SPOTS[corner]
+        {SPOT_ORDER.filter((corner) => cornersIn(portId).includes(corner)).map((corner) => {
+          const spot = cornerSpot(portId, corner)
           return (
             <button
               key={corner}

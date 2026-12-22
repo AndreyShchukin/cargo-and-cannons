@@ -1,0 +1,107 @@
+import { OFFICER_NAMES } from '../../data/crew.ts'
+import { OPEN_PORT_IDS, PORT_IDS, type PortId } from '../../data/ports.ts'
+import {
+  PURSE_PER_DAY,
+  RIVAL_SKILLS,
+  RIVALS,
+  TABLE_PURSE,
+  type RivalSkill,
+  type TavernGameId,
+} from '../../data/tavernGames.ts'
+import { createRng, type RngState } from '../rng.ts'
+import type { Alquerque, Winner } from './alquerque.ts'
+
+/** The sailor across the table: his name, the port he calls home, and how well he plays. */
+export type Rival = { name: string; home: PortId; skill: RivalSkill }
+
+/** What a beaten sailor may give instead of his money. */
+export type Favour = 'prices' | 'sailor'
+
+export type MatchEnd = {
+  winner: Winner
+  /** The first win at this game: its board joins the collection. */
+  isFirstWin: boolean
+  /** Taken in place of the money. */
+  favour?: Favour
+}
+
+/** A match on the table, kept in the save move by move. */
+export type TavernMatch = {
+  gameId: TavernGameId
+  portId: PortId
+  rival: Rival
+  /** Ducats each side has put down; 0 in the free first match. */
+  stake: number
+  table: Alquerque
+  /** The rival's own luck, so a reloaded match goes on exactly as it would have. */
+  rngState: RngState
+  /** Set once the match is over and until the player leaves the table. */
+  end?: MatchEnd
+}
+
+/** Everything the player's evenings at the gaming tables leave behind. */
+export type TavernGames = {
+  /** Games won at least once, in the order their boards were won. */
+  boards: readonly TavernGameId[]
+  /** Games whose free first match has been played out. */
+  learned: readonly TavernGameId[]
+  /** What each table had left to lose on a day; it fills up again with time. */
+  purses: Partial<Record<PortId, { day: number; gold: number }>>
+  /** How many rivals have already left the table in this port today. */
+  evening?: { portId: PortId; day: number; seat: number }
+  match?: TavernMatch
+}
+
+export const NO_GAMES: TavernGames = { boards: [], learned: [], purses: {} }
+
+const RIVAL_SALT = 1283
+
+export const matchSeed = (portId: PortId, day: number, seat: number): number =>
+  day * 7919 + PORT_IDS.indexOf(portId) * 104_729 + seat * 15_485_863 + RIVAL_SALT
+
+const skillFor = (draw: number): RivalSkill => {
+  let left = draw
+  for (const skill of RIVAL_SKILLS) {
+    left -= RIVALS[skill].share
+    if (left < 0) return skill
+  }
+  return 'sailor'
+}
+
+/** Who sits at the gaming table: fixed for the port, the day and how many have left before him. */
+export const rivalAt = (portId: PortId, day: number, seat: number): Rival => {
+  const random = createRng(matchSeed(portId, day, seat))
+  const homes = OPEN_PORT_IDS.filter((each) => each !== portId)
+  const home = homes[Math.floor(random() * homes.length)] ?? portId
+  const names: readonly string[] = OFFICER_NAMES[home]
+  const name = names[Math.floor(random() * names.length)] ?? 'Моряк'
+  return { name, home, skill: skillFor(random()) }
+}
+
+/** How many rivals have come and gone here today. */
+export const seatNow = (games: TavernGames, portId: PortId, day: number): number =>
+  games.evening?.portId === portId && games.evening.day === day ? games.evening.seat : 0
+
+/** Money the sailors here can still lose today. */
+export const purseIn = (games: TavernGames, portId: PortId, day: number): number => {
+  const purse = games.purses[portId]
+  if (!purse) return TABLE_PURSE
+  return Math.min(TABLE_PURSE, purse.gold + Math.max(0, day - purse.day) * PURSE_PER_DAY)
+}
+
+/** The table's purse after winning or losing `change` ducats; what does not fit is drunk. */
+export const withPurse = (
+  games: TavernGames,
+  portId: PortId,
+  day: number,
+  change: number,
+): TavernGames => ({
+  ...games,
+  purses: {
+    ...games.purses,
+    [portId]: {
+      day,
+      gold: Math.max(0, Math.min(TABLE_PURSE, purseIn(games, portId, day) + change)),
+    },
+  },
+})
