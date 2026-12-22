@@ -31,6 +31,12 @@ export const GOOD_IDS = [
   'refinedSugar',
   'dyedCloth',
   'tapestry',
+  'soda',
+  'oliveOil',
+  'soap',
+  'glass',
+  'carpets',
+  'velvet',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -381,6 +387,66 @@ export const GOODS = {
     kind: 'crafted',
     basePrice: 170,
     referenceStock: 110,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Ash of the salt-marsh plants of Egypt, for glass and soap.
+  soda: {
+    id: 'soda',
+    name: 'Сода',
+    kind: 'raw',
+    basePrice: 16,
+    referenceStock: 480,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // For the table, the lamp and the soap boilers.
+  oliveOil: {
+    id: 'oliveOil',
+    name: 'Оливкова олія',
+    kind: 'raw',
+    basePrice: 22,
+    referenceStock: 420,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Hard Marseille soap of olive oil and soda.
+  soap: {
+    id: 'soap',
+    name: 'Мило',
+    kind: 'crafted',
+    basePrice: 36,
+    referenceStock: 420,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Clear Murano glass.
+  glass: {
+    id: 'glass',
+    name: 'Скло',
+    kind: 'crafted',
+    basePrice: 62,
+    referenceStock: 280,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Ottoman knotted carpets.
+  carpets: {
+    id: 'carpets',
+    name: 'Килими',
+    kind: 'crafted',
+    basePrice: 140,
+    referenceStock: 140,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Black Genoese velvet, the dearest cloth there is.
+  velvet: {
+    id: 'velvet',
+    name: 'Оксамит',
+    kind: 'crafted',
+    basePrice: 350,
+    referenceStock: 90,
     markets: NOWHERE,
     home: 'europe',
   },

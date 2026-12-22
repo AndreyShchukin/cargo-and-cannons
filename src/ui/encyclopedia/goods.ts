@@ -48,7 +48,7 @@ const goodTips = (id: GoodId): Tip[] => {
     if (workshop.output === id)
       tips.push({
         ...place,
-        text: `Свій товар: до ${workshop.outputPerDay} од. на день. Порт: ${PORTS[workshop.portId].name}.`,
+        text: `Свій товар: до ${formatRatio(workshop.outputPerDay)} од. на день. Порт: ${PORTS[workshop.portId].name}.`,
       })
   }
   tips.push({

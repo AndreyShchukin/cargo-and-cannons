@@ -164,7 +164,7 @@ const RecipeLine = ({ workshop }: { workshop: Workshop }) => (
     <span className="flex items-center gap-1 font-semibold">
       1 × <GoodIcon goodId={workshop.output} className="h-8 w-8" />
     </span>
-    <span className="text-stone-500">до {formatAmount(workshop.outputPerDay)} на день</span>
+    <span className="text-stone-500">до {formatRatio(workshop.outputPerDay)} на день</span>
   </div>
 )
 
@@ -386,7 +386,7 @@ const WorkshopUpgrade = ({
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-amber-900/20 pt-2">
       <p className="text-sm text-stone-600">
-        Рівень {level + 1}: до {formatAmount(better.outputPerDay)} на день
+        Рівень {level + 1}: до {formatRatio(better.outputPerDay)} на день
         {isSaving &&
           `, сировини ${formatRatio(betterInput.perOutput)} замість ${formatRatio(input.perOutput)}`}
         .

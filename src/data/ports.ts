@@ -62,7 +62,7 @@ export const PORTS = {
     name: 'Лісабон',
     region: 'europe',
     produces: ['wine'],
-    consumes: ['spices', 'sugar', 'fish', 'ivory', 'fineSpices', 'porcelain', 'stockfish'],
+    consumes: ['spices', 'sugar', 'fish', 'ivory', 'fineSpices', 'porcelain', 'stockfish', 'glass'],
   },
   antwerp: {
     id: 'antwerp',
@@ -77,8 +77,8 @@ export const PORTS = {
     id: 'genoa',
     name: 'Генуя',
     region: 'europe',
-    produces: ['cloth', 'wine'],
-    consumes: ['wood', 'grain', 'spices', 'silver'],
+    produces: ['cloth', 'wine', 'oliveOil'],
+    consumes: ['wood', 'grain', 'spices', 'silver', 'soda', 'carpets'],
   },
   gdansk: {
     id: 'gdansk',
@@ -100,8 +100,8 @@ export const PORTS = {
     region: 'europe',
     // Red Sea pepper and the sugar cane of the Nile delta; no timber, and the
     // pashas' households wore Muscovy sable brought round through Istanbul.
-    produces: ['spices', 'sugar'],
-    consumes: ['wood', 'cloth', 'furs', 'coffee'],
+    produces: ['spices', 'sugar', 'soda'],
+    consumes: ['wood', 'cloth', 'furs', 'coffee', 'soap', 'glass', 'velvet'],
   },
   // Herring and Leiden cloth; the Baltic grain and Biscay salt come in.
   amsterdam: {
@@ -120,6 +120,7 @@ export const PORTS = {
       'brandy',
       'potash',
       'sherry',
+      'carpets',
     ],
   },
   london: {
@@ -139,6 +140,9 @@ export const PORTS = {
       'potash',
       'sherry',
       'refinedSugar',
+      'glass',
+      'carpets',
+      'velvet',
     ],
   },
   // The Indies fleet's harbour, with the salt pans of Cádiz Bay nearby.
@@ -146,8 +150,18 @@ export const PORTS = {
     id: 'seville',
     name: 'Севілья',
     region: 'europe',
-    produces: ['salt', 'wine'],
-    consumes: ['cloth', 'wood', 'fish', 'cocoa', 'silver', 'silk', 'stockfish', 'tapestry'],
+    produces: ['salt', 'wine', 'oliveOil'],
+    consumes: [
+      'cloth',
+      'wood',
+      'fish',
+      'cocoa',
+      'silver',
+      'silk',
+      'stockfish',
+      'tapestry',
+      'velvet',
+    ],
   },
   venice: {
     id: 'venice',
@@ -166,14 +180,16 @@ export const PORTS = {
       'stockfish',
       'refinedSugar',
       'tapestry',
+      'soda',
+      'oliveOil',
     ],
   },
   marseille: {
     id: 'marseille',
     name: 'Марсель',
     region: 'europe',
-    produces: ['wine', 'salt'],
-    consumes: ['spices', 'grain', 'refinedSugar', 'dyedCloth'],
+    produces: ['wine', 'salt', 'oliveOil'],
+    consumes: ['spices', 'grain', 'refinedSugar', 'dyedCloth', 'soda'],
   },
   // Lüneburg salt and Novgorod furs pass through the Hansa's capital.
   lubeck: {
@@ -181,7 +197,7 @@ export const PORTS = {
     name: 'Любек',
     region: 'europe',
     produces: ['salt', 'furs'],
-    consumes: ['wine', 'cloth', 'spices', 'refinedSugar', 'dyedCloth'],
+    consumes: ['wine', 'cloth', 'spices', 'refinedSugar', 'dyedCloth', 'oliveOil'],
   },
   // Stockfish from the Lofoten, for grain the fjords cannot grow.
   bergen: {
@@ -197,7 +213,18 @@ export const PORTS = {
     name: 'Стамбул',
     region: 'europe',
     produces: ['furs'],
-    consumes: ['grain', 'wood', 'sugar', 'tobacco', 'coffee', 'porcelain', 'dyedCloth'],
+    consumes: [
+      'grain',
+      'wood',
+      'sugar',
+      'tobacco',
+      'coffee',
+      'porcelain',
+      'dyedCloth',
+      'soap',
+      'glass',
+      'velvet',
+    ],
   },
   // Terceira in the Azores: where the treasure fleets and the India carracks
   // took on water and bread on the way home.
@@ -240,7 +267,7 @@ export const PORTS = {
     name: 'Гавана',
     region: 'newWorld',
     produces: ['tobacco', 'wood'],
-    consumes: ['wine', 'cloth', 'grain', 'biscuit', 'sherry'],
+    consumes: ['wine', 'cloth', 'grain', 'biscuit', 'sherry', 'oliveOil', 'soap'],
   },
   // New Spain's one port: the fleet fair for Mexican silver, cochineal and cocoa.
   veracruz: {
@@ -248,7 +275,7 @@ export const PORTS = {
     name: 'Веракрус',
     region: 'newWorld',
     produces: ['silver', 'cochineal', 'cocoa'],
-    consumes: ['wine', 'cloth', 'sherry'],
+    consumes: ['wine', 'cloth', 'sherry', 'glass', 'velvet'],
   },
   // Walled port of the Tierra Firme fleet, where Peru's silver came down from Portobelo.
   cartagena: {
@@ -312,7 +339,7 @@ export const PORTS = {
     name: 'Гоа',
     region: 'indian',
     produces: ['spices'],
-    consumes: ['silver', 'wine', 'ivory'],
+    consumes: ['silver', 'wine', 'ivory', 'glass'],
   },
   // On the Malabar coast, where pepper was cheapest of all.
   cochin: {
@@ -360,7 +387,7 @@ export const PORTS = {
     name: 'Макао',
     region: 'farEast',
     produces: ['silk', 'porcelain'],
-    consumes: ['silver', 'spices', 'fineSpices'],
+    consumes: ['silver', 'spices', 'fineSpices', 'glass'],
   },
   // Where the Black Ship from Macao traded Chinese silk for Japanese silver.
   nagasaki: {

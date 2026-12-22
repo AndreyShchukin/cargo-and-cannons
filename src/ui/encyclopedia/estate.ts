@@ -21,6 +21,7 @@ import {
   WORKSHOP_LEVELS,
   WORKSHOPS,
   rebuildPrice,
+  workshopAtLevel,
   type Workshop,
   type WorkshopId,
 } from '../../data/workshops.ts'
@@ -92,6 +93,30 @@ const WORKSHOP_STORIES = {
     history:
       'З 1550-х в Антверпені діяв окремий ринок гобеленів, звідки їх вантажили просто на кораблі. Ткали їх переважно в Ауденарде та сусідніх містах.',
   },
+  soapWorks: {
+    about:
+      'Майстерня в Марселі, яка варить тверде мило з оливкової олії та соди. Олію купиш на місці, а соду вези з Александрії.',
+    history:
+      'Миловара в Марселі згадано близько 1370 року. На 1600 рік мила ледь вистачало самому місту, а справжній розквіт почався пізніше: 1660-го тут працювало сім миловарень.',
+  },
+  glassWorks: {
+    about:
+      'Склоробня на острові Мурано біля Венеції. Бере соду з Александрії й дерево для печей, а її скло чекають від Лондона до Макао.',
+    history:
+      '1581 року на Мурано було щонайменше 28 печей. Соду для скла везли з Єгипту та Сирії, а лісову золу майстрам забороняли.',
+  },
+  carpetWorks: {
+    about:
+      'Майстерня в Стамбулі, яка тче килими для Європи. Сукно вези із заходу, а індиго йде зовсім мало.',
+    history:
+      'Придворний стиль килимів з’явився в Стамбулі й поширився до Каїра та Ушака. Ушацькі килими охоче купувала Європа.',
+  },
+  velvetWorks: {
+    about:
+      'Найдорожча майстерня в грі. Тче в Генуї оксамит із шовку, і 1 од. шовку вистачає на 5 од. тканини. За день виходить 2 або 3 од.',
+    history:
+      'Чорний оксамит був головною тканиною Генуї в XVI столітті. У 1566–1575 роках до шовкового цеху вступили 339 нових членів.',
+  },
 } as const satisfies Record<WorkshopId, { about: string; history: string }>
 
 const workshopArticle = (id: WorkshopId): Draft => {
@@ -105,7 +130,7 @@ const workshopArticle = (id: WorkshopId): Draft => {
     about: WORKSHOP_STORIES[id].about,
     stats: [
       { icon: 'coin', label: 'Ціна, дук.', value: formatAmount(workshop.price) },
-      { icon: 'cask', label: 'За день', value: `до ${workshop.outputPerDay} од.` },
+      { icon: 'cask', label: 'За день', value: `до ${formatRatio(workshop.outputPerDay)} од.` },
       {
         icon: 'scales',
         label: 'Сировини на 1 од.',
@@ -165,8 +190,8 @@ const workshopArticle = (id: WorkshopId): Draft => {
         name: `Рівень ${index + 1}`,
         text:
           index === 0
-            ? `${workshop.outputPerDay} од. на день`
-            : `${formatAmount(workshop.outputPerDay * level.outputFactor)} од. на день${
+            ? `${formatRatio(workshop.outputPerDay)} од. на день`
+            : `${formatRatio(workshopAtLevel(id, index + 1).outputPerDay)} од. на день${
                 level.inputFactor < 1 ? `, сировини на ${share(1 - level.inputFactor)} менше` : ''
               } · ${formatAmount(rebuildPrice(id, index + 1))} дук., будують ${formatDays(level.buildDays)}`,
       })),
