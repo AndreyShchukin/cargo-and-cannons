@@ -37,6 +37,9 @@ export const GOOD_IDS = [
   'glass',
   'carpets',
   'velvet',
+  'chintz',
+  'arrack',
+  'lacquer',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -112,6 +115,7 @@ export const GOODS = {
     referenceStock: 540,
     markets: EUROPE,
     home: 'europe',
+    grownIn: FAR_EAST,
   },
   wine: {
     id: 'wine',
@@ -139,6 +143,7 @@ export const GOODS = {
     referenceStock: 360,
     markets: EUROPE,
     home: 'europe',
+    grownIn: FAR_EAST,
   },
   spices: {
     id: 'spices',
@@ -449,5 +454,35 @@ export const GOODS = {
     referenceStock: 90,
     markets: NOWHERE,
     home: 'europe',
+  },
+  // Gujarat calico, printed and dyed.
+  chintz: {
+    id: 'chintz',
+    name: 'Набивний ситець',
+    kind: 'crafted',
+    basePrice: 60,
+    referenceStock: 360,
+    markets: NOWHERE,
+    home: 'indian',
+  },
+  // The strong drink of the East, here made of sugar.
+  arrack: {
+    id: 'arrack',
+    name: 'Арак',
+    kind: 'crafted',
+    basePrice: 44,
+    referenceStock: 320,
+    markets: NOWHERE,
+    home: 'farEast',
+  },
+  // Namban chests, black lacquer with silver and shell.
+  lacquer: {
+    id: 'lacquer',
+    name: 'Лакові скрині',
+    kind: 'crafted',
+    basePrice: 95,
+    referenceStock: 140,
+    markets: NOWHERE,
+    home: 'farEast',
   },
 } as const satisfies Record<GoodId, Good>

@@ -16,6 +16,9 @@ export const WORKSHOP_IDS = [
   'glassWorks',
   'carpetWorks',
   'velvetWorks',
+  'chintzWorks',
+  'arrackStill',
+  'lacquerWorks',
 ] as const
 
 export type WorkshopId = (typeof WORKSHOP_IDS)[number]
@@ -215,6 +218,45 @@ export const WORKSHOPS = {
     price: 22000,
     rebuildPrice: 22000,
     captainLevel: VELVET_WORKSHOP_LEVEL,
+  },
+  chintzWorks: {
+    id: 'chintzWorks',
+    name: 'Ситценабивна майстерня',
+    portId: 'surat',
+    inputs: [
+      { goodId: 'calico', perOutput: 1 },
+      { goodId: 'indigo', perOutput: 0.1 },
+    ],
+    output: 'chintz',
+    outputPerDay: 8,
+    price: 13000,
+    rebuildPrice: 13000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
+  },
+  arrackStill: {
+    id: 'arrackStill',
+    name: 'Аракова гуральня',
+    portId: 'bantam',
+    inputs: [{ goodId: 'sugar', perOutput: 1 }],
+    output: 'arrack',
+    outputPerDay: 10,
+    price: 11000,
+    rebuildPrice: 11000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
+  },
+  lacquerWorks: {
+    id: 'lacquerWorks',
+    name: 'Лакова майстерня',
+    portId: 'nagasaki',
+    inputs: [
+      { goodId: 'wood', perOutput: 2 },
+      { goodId: 'silver', perOutput: 0.1 },
+    ],
+    output: 'lacquer',
+    outputPerDay: 4,
+    price: 15000,
+    rebuildPrice: 15000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
   },
 } as const satisfies Record<WorkshopId, Workshop>
 

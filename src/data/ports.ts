@@ -62,7 +62,17 @@ export const PORTS = {
     name: 'Лісабон',
     region: 'europe',
     produces: ['wine'],
-    consumes: ['spices', 'sugar', 'fish', 'ivory', 'fineSpices', 'porcelain', 'stockfish', 'glass'],
+    consumes: [
+      'spices',
+      'sugar',
+      'fish',
+      'ivory',
+      'fineSpices',
+      'porcelain',
+      'stockfish',
+      'glass',
+      'lacquer',
+    ],
   },
   antwerp: {
     id: 'antwerp',
@@ -121,6 +131,7 @@ export const PORTS = {
       'potash',
       'sherry',
       'carpets',
+      'chintz',
     ],
   },
   london: {
@@ -143,6 +154,7 @@ export const PORTS = {
       'glass',
       'carpets',
       'velvet',
+      'chintz',
     ],
   },
   // The Indies fleet's harbour, with the salt pans of Cádiz Bay nearby.
@@ -161,6 +173,7 @@ export const PORTS = {
       'stockfish',
       'tapestry',
       'velvet',
+      'lacquer',
     ],
   },
   venice: {
@@ -307,7 +320,7 @@ export const PORTS = {
     name: 'Мозамбік',
     region: 'indian',
     produces: ['ivory'],
-    consumes: ['calico', 'wine', 'grain', 'biscuit'],
+    consumes: ['calico', 'wine', 'grain', 'biscuit', 'chintz'],
   },
   // Yemen's port under the Ottomans: the only coffee in the world came through it.
   mocha: {
@@ -315,7 +328,7 @@ export const PORTS = {
     name: 'Мокка',
     region: 'indian',
     produces: ['coffee'],
-    consumes: ['calico', 'spices'],
+    consumes: ['calico', 'spices', 'chintz'],
   },
   // The Portuguese island fortress at the mouth of the Gulf: salt, pearls and Persia's trade.
   hormuz: {
@@ -323,7 +336,7 @@ export const PORTS = {
     name: 'Ормуз',
     region: 'indian',
     produces: ['salt', 'silk'],
-    consumes: ['spices', 'cloth', 'silver'],
+    consumes: ['spices', 'cloth', 'silver', 'chintz'],
   },
   // The Mughals' great port: Gujarat's calico and indigo for silver from everywhere.
   surat: {
@@ -339,7 +352,7 @@ export const PORTS = {
     name: 'Гоа',
     region: 'indian',
     produces: ['spices'],
-    consumes: ['silver', 'wine', 'ivory', 'glass'],
+    consumes: ['silver', 'wine', 'ivory', 'glass', 'arrack', 'lacquer'],
   },
   // On the Malabar coast, where pepper was cheapest of all.
   cochin: {
@@ -363,15 +376,15 @@ export const PORTS = {
     name: 'Малакка',
     region: 'farEast',
     produces: ['spices'],
-    consumes: ['calico', 'silver'],
+    consumes: ['calico', 'silver', 'chintz', 'arrack'],
   },
   // Banten on Java: a sultan's free pepper market, where the Dutch first came in 1596.
   bantam: {
     id: 'bantam',
     name: 'Бантам',
     region: 'farEast',
-    produces: ['spices'],
-    consumes: ['calico', 'silver', 'porcelain'],
+    produces: ['spices', 'sugar'],
+    consumes: ['calico', 'silver', 'porcelain', 'chintz'],
   },
   // The Portuguese fort on Ambon, by the clove and nutmeg islands.
   ambon: {
@@ -379,7 +392,7 @@ export const PORTS = {
     name: 'Амбон',
     region: 'farEast',
     produces: ['fineSpices'],
-    consumes: ['calico', 'grain'],
+    consumes: ['calico', 'grain', 'chintz', 'arrack'],
   },
   // Leased from the Ming: China's silk and porcelain, paid for only in silver.
   macao: {
@@ -387,14 +400,14 @@ export const PORTS = {
     name: 'Макао',
     region: 'farEast',
     produces: ['silk', 'porcelain'],
-    consumes: ['silver', 'spices', 'fineSpices', 'glass'],
+    consumes: ['silver', 'spices', 'fineSpices', 'glass', 'arrack', 'lacquer'],
   },
   // Where the Black Ship from Macao traded Chinese silk for Japanese silver.
   nagasaki: {
     id: 'nagasaki',
     name: 'Нагасакі',
     region: 'farEast',
-    produces: ['silver'],
+    produces: ['silver', 'wood'],
     consumes: ['silk', 'porcelain'],
   },
   // Spain's Asian port: the Chinese junks' silk and porcelain for Mexican silver.
@@ -403,7 +416,7 @@ export const PORTS = {
     name: 'Маніла',
     region: 'farEast',
     produces: ['silk', 'porcelain'],
-    consumes: ['silver'],
+    consumes: ['silver', 'arrack'],
   },
   // New Spain's Pacific port, the Manila galleon's landfall.
   acapulco: {
