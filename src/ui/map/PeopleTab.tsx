@@ -5,6 +5,7 @@ import { SHIP_TYPES } from '../../data/ships.ts'
 import { STEWARDS } from '../../data/stewards.ts'
 import { convoysOf } from '../../engine/convoys.ts'
 import { dailyWages } from '../../engine/crew.ts'
+import type { Drill } from '../../engine/deckBattle.ts'
 import { wageFactorOf } from '../../engine/career.ts'
 import type { Steward } from '../../engine/stewards.ts'
 import type { GameState } from '../../state/game.ts'
@@ -54,7 +55,7 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
               <span className={`tabular-nums ${isShort ? LOSS_TEXT : ''}`}>{crew.sailors}</span>
             </>
           }
-          detail={`Потрібно ${min}–${max}. ${isShort ? 'Замало, щоб вийти з порту. ' : ''}Наймають у таверні.`}
+          detail={`Потрібно ${min}–${max}. ${isShort ? 'Замало, щоб вийти з порту. ' : ''}${drillLine(crew.sailors, crew.drill)}Наймають у таверні.`}
           wage={crew.sailors * SAILOR_WAGE}
         />
         {OFFICER_ROLES.map((role) => {
@@ -220,4 +221,13 @@ const lastDay = (steward: Steward, portId: PortId, today: number): string => {
     last.sent > 0 && `у банк ${formatDucats(last.sent)}`,
   ].filter(Boolean)
   return `${when}: ${parts.length > 0 ? parts.join(', ') : 'угод не було'}. Накази в Господарстві (${PORTS[portId].name}).`
+}
+
+/** How many of the crew have come through boarding fights, as the captain would say it. */
+const drillLine = (sailors: number, drill: Drill | undefined): string => {
+  if (!drill) return ''
+  const seasoned = Math.round(sailors * drill.seasoned)
+  const veterans = Math.round(sailors * drill.veteran)
+  const parts = [seasoned > 0 && `бувалих ${seasoned}`, veterans > 0 && `ветеранів ${veterans}`].filter(Boolean)
+  return parts.length > 0 ? `З них ${parts.join(', ')}. ` : ''
 }

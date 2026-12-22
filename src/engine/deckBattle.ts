@@ -3,6 +3,9 @@ import {
   CAPTAIN_SHOT,
   CRITICAL,
   HEAVY_LOSS,
+  PROMOTE_KILLS,
+  RANK_ORDER,
+  RANKS,
   VOLLEY_SPREAD,
   BLOW_SPREAD,
   CARGO_PER_DECK,
@@ -20,6 +23,7 @@ import {
   OUR_MIX,
   ROLE_MIX,
   ROLES,
+  type Rank,
   type Role,
   OUR_COLS,
   PISTOL,
@@ -63,6 +67,10 @@ export type Fighter = {
   men: number
   /** Men the band had when the fight began. */
   mustered: number
+  /** How seasoned the band is; it may go up a rank in the fight. */
+  rank: Rank
+  /** Foes the band has cut down since its last rank. */
+  kills: number
   hp: number
   maxHp: number
   strength: number
@@ -98,6 +106,8 @@ export type DeckEvent =
   | { kind: 'flee'; id: number; at: Square }
   /** Our man lays hold of a running foe: a prisoner. */
   | { kind: 'capture'; id: number; target: number; at: Square }
+  /** A band has cut down enough foes to go up a rank. */
+  | { kind: 'promote'; id: number; rank: Rank; at: Square }
   /** The ship's surgeon binds a band's wounds and gets `men` of its fallen back on their feet. */
   | { kind: 'heal'; id: number; amount: number; men: number }
   /** Men of a band cut down by a blow, a volley or the captain's shot. */
@@ -158,7 +168,13 @@ export type DeckBattle = {
 }
 
 /** A band as it comes up from below: its kind and its men. */
-export type Band = { role: Role; men: number }
+export type Band = { role: Role; men: number; rank: Rank }
+
+/** Shares of a crew that are seasoned and veteran; the rest are green. */
+export type Drill = { seasoned: number; veteran: number }
+
+/** A green crew. */
+export const NO_DRILL: Drill = { seasoned: 0, veteran: 0 }
 
 /** What the man whose turn it is does. */
 export type DeckCommand =
@@ -230,34 +246,67 @@ export const ourCrewMix = (cannons: number, sailors: number, boarding: number): 
 }
 
 /**
- * A crew split into bands: each man's kind drawn by the crew's shares, then
- * men of a kind into bands of even size, as few as fit in ACTIVE_MOST; the
- * biggest bands first.
+ * A crew split into bands: each man's kind drawn by the crew's shares, his
+ * rank by the crew's drill, then men of one kind and rank into bands of even
+ * size, as few as fit in ACTIVE_MOST; the biggest bands first. Where kinds
+ * and ranks make too many groups, the smallest group joins its kind's
+ * nearest rank, taking the rank of the bigger of the two.
  */
-export const formBands = (men: number, mix: Record<Role, number>, rng: Rng): Band[] => {
+export const formBands = (men: number, mix: Record<Role, number>, rng: Rng, drill: Drill = NO_DRILL): Band[] => {
   const roles = Object.keys(ROLES) as Role[]
   const total = roles.reduce((sum, role) => sum + mix[role], 0)
-  const counts = Object.fromEntries(roles.map((role) => [role, 0])) as Record<Role, number>
+  let groups: Band[] = []
+  const add = (role: Role, rank: Rank, count: number) => {
+    const group = groups.find((g) => g.role === role && g.rank === rank)
+    if (group) group.men += count
+    else groups.push({ role, rank, men: count })
+  }
+  const veterans = Math.round(men * drill.veteran)
+  const seasoned = Math.min(men - veterans, Math.round(men * drill.seasoned))
   for (let i = 0; i < men; i++) {
     let pick = rng() * total
     const role = roles.find((r) => (pick -= mix[r]) < 0) ?? 'sailor'
-    counts[role] += 1
+    add(role, i < veterans ? 'veteran' : i < veterans + seasoned ? 'seasoned' : 'novice', 1)
   }
-  const present = roles.filter((role) => counts[role] > 0)
-  if (present.length === 0) return []
-  // The smallest band size that keeps every kind within the board's bands.
+  groups = groups.filter((g) => g.men > 0)
+  while (groups.length > ACTIVE_MOST) {
+    const mergeable = groups
+      .filter((g) => groups.some((o) => o !== g && o.role === g.role))
+      .sort((a, b) => a.men - b.men)
+    const small = mergeable[0]
+    if (!small) break
+    const into = groups
+      .filter((o) => o !== small && o.role === small.role)
+      .sort((a, b) => rankGap(a.rank, small.rank) - rankGap(b.rank, small.rank))[0]!
+    if (small.men > into.men) into.rank = small.rank
+    into.men += small.men
+    groups = groups.filter((g) => g !== small)
+  }
+  if (groups.length === 0) return []
+  // The smallest band size that keeps every group within the board's bands.
   let size = Math.max(1, Math.ceil(men / ACTIVE_MOST))
-  const bandsAt = (n: number) => present.reduce((sum, role) => sum + Math.ceil(counts[role] / n), 0)
+  const bandsAt = (n: number) => groups.reduce((sum, g) => sum + Math.ceil(g.men / n), 0)
   while (bandsAt(size) > ACTIVE_MOST) size++
   const bands: Band[] = []
-  for (const role of present) {
-    const parts = Math.ceil(counts[role] / size)
+  for (const group of groups) {
+    const parts = Math.ceil(group.men / size)
     for (let i = 0; i < parts; i++) {
-      const share = Math.floor(counts[role] / parts) + (i < counts[role] % parts ? 1 : 0)
-      bands.push({ role, men: share })
+      const share = Math.floor(group.men / parts) + (i < group.men % parts ? 1 : 0)
+      bands.push({ role: group.role, rank: group.rank, men: share })
     }
   }
   return bands.sort((a, b) => b.men - a.men)
+}
+
+const rankGap = (a: Rank, b: Rank): number => Math.abs(RANK_ORDER.indexOf(a) - RANK_ORDER.indexOf(b))
+
+/** The crew's drill after the fight: the shares of each rank among the men of ours still standing. */
+export const drillAfter = (battle: DeckBattle): Drill | undefined => {
+  const bands = [...battle.fighters.filter((f) => f.side === 'us'), ...battle.ourBands]
+  const men = bands.reduce((sum, b) => sum + b.men, 0)
+  if (men === 0) return undefined
+  const of = (rank: Rank) => bands.filter((b) => b.rank === rank).reduce((sum, b) => sum + b.men, 0) / men
+  return { seasoned: of('seasoned'), veteran: of('veteran') }
 }
 
 export type DeckSetup = {
@@ -271,6 +320,8 @@ export type DeckSetup = {
   ourMix?: Record<Role, number>
   /** The captain's skills on deck; none when left out. */
   perks?: DeckPerks
+  /** How seasoned our men are; all green when left out. */
+  ourDrill?: Drill
   /** What each side's surgeon mends a round; nobody's when left out. */
   heal?: Record<DeckSide, number>
   seed: RngState
@@ -303,7 +354,7 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       nextId: 1,
       rngState: 0,
     }
-    const ourBands = formBands(setup.ourMen, start.ourMix, rng)
+    const ourBands = formBands(setup.ourMen, start.ourMix, rng, setup.ourDrill)
     const theirs = formBands(setup.theirMen, ROLE_MIX[setup.kind], rng)
     return bringUp({ ...start, ourBands }, 'them', theirs, foeDeployment(start, theirs.length), rng)
   })
@@ -399,18 +450,21 @@ const bringUp = (
   const edge = Math.sqrt(Math.sqrt(battle.ourWeight))
   const make = side === 'us' ? { hp: edge, strength: edge } : CREW_MAKE[battle.kind]
   const men = taken.map((at, i): Fighter => {
-    const band = bands[i] ?? { role: 'sailor', men: 1 }
+    const band = bands[i] ?? { role: 'sailor', men: 1, rank: 'novice' }
     const role = band.role
-    const hp = Math.round((SAILOR.hp + (rng() * 2 - 1) * SAILOR_SPREAD.hp) * make.hp * ROLES[role].hp)
+    const rank = RANKS[band.rank]
+    const hp = Math.round((SAILOR.hp + (rng() * 2 - 1) * SAILOR_SPREAD.hp) * make.hp * ROLES[role].hp * rank.hp)
     return {
       id: nextId++,
       side,
       at,
       men: band.men,
       mustered: band.men,
+      rank: band.rank,
+      kills: 0,
       hp,
       maxHp: hp,
-      strength: (SAILOR.strength + (rng() * 2 - 1) * SAILOR_SPREAD.strength) * make.strength * ROLES[role].strength,
+      strength: (SAILOR.strength + (rng() * 2 - 1) * SAILOR_SPREAD.strength) * make.strength * ROLES[role].strength * rank.power,
       agility: SAILOR.agility + Math.floor(rng() * 3) - 1,
       role,
       loaded: true,
@@ -804,7 +858,7 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     const { damage, crit } = hit ? critical(raw, rng, critBonus(next, man)) : { damage: 0, crit: false }
     next = withMan(next, man.id, (f) => ({ ...f, loaded: false, reloadIn: f.role === 'musketeer' ? MUSKET.reload : undefined }))
     next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage, crit }] }
-    if (hit) next = wound(next, target.id, damage)
+    if (hit) next = wound(next, target.id, damage, man.id)
     if (crit) next = hearten(next, near(next, man.side, man.at).filter((f) => f.id !== man.id), 'bold')
     return endTurn(next)
   }
@@ -850,7 +904,7 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
   const striker = fighter(next, man.id) ?? man
   const { damage, crit } = blow(striker.strength * striker.men * heartOf(next, striker), target.guarding, rng, critBonus(next, striker))
   next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage, crit }] }
-  next = wound(next, target.id, damage)
+  next = wound(next, target.id, damage, man.id)
   if (crit) next = hearten(next, near(next, striker.side, striker.at).filter((f) => f.id !== striker.id), 'bold')
   if (striker.role === 'gunner') next = shove(next, striker, target.id)
   const standing = fighter(next, target.id)
@@ -861,7 +915,7 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
       ...next,
       events: [...next.events, { kind: 'strike', id: standing.id, target: man.id, damage: back, back: true, crit: backCrit }],
     }
-    next = wound(next, man.id, back)
+    next = wound(next, man.id, back, standing.id)
   }
   return endTurn(next)
 }
@@ -901,9 +955,43 @@ const withMan = (battle: DeckBattle, id: number, change: (f: Fighter) => Fighter
  * man by man. A band cut down to nobody falls, and those about it lose or take
  * heart; a band losing a third of its men at once is shaken by it.
  */
-const wound = (battle: DeckBattle, id: number, damage: number): DeckBattle => {
+const wound = (battle: DeckBattle, id: number, damage: number, by?: number): DeckBattle => {
   const band = fighter(battle, id)
   if (!band) return battle
+  const before = band.men
+  const after = cut(battle, band, damage)
+  const lost = before - (fighter(after, id)?.men ?? 0)
+  return by === undefined || lost <= 0 ? after : credit(after, by, lost)
+}
+
+/**
+ * A band that cut men down counts them; once it has cut down as many as
+ * PROMOTE_KILLS for each of its own men, it goes up a rank, and its men's
+ * blows and health with it.
+ */
+const credit = (battle: DeckBattle, id: number, kills: number): DeckBattle => {
+  const band = fighter(battle, id)
+  if (!band) return battle
+  const total = band.kills + kills
+  const step = RANK_ORDER.indexOf(band.rank)
+  const up = RANK_ORDER[step + 1]
+  if (!up || total < band.men * PROMOTE_KILLS) return withMan(battle, id, (f) => ({ ...f, kills: total }))
+  const power = RANKS[up].power / RANKS[band.rank].power
+  const hardier = RANKS[up].hp / RANKS[band.rank].hp
+  const promoted = withMan(battle, id, (f) => ({
+    ...f,
+    rank: up,
+    kills: 0,
+    strength: f.strength * power,
+    maxHp: Math.round(f.maxHp * hardier),
+    hp: Math.min(Math.round(f.maxHp * hardier), Math.round(f.hp * hardier)),
+  }))
+  return { ...promoted, events: [...promoted.events, { kind: 'promote', id, rank: up, at: band.at }] }
+}
+
+/** The wound itself, cutting through the band man by man. */
+const cut = (battle: DeckBattle, band: Fighter, damage: number): DeckBattle => {
+  const id = band.id
   const health = (band.men - 1) * band.maxHp + band.hp - damage
   if (health > 0) {
     const men = Math.ceil(health / band.maxHp)

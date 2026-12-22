@@ -53,6 +53,8 @@ export const BattlePreview = () => {
         charges: 120,
         seed: 1600 + round * 7919,
         alongside,
+        // On the boarding trial some of the crew have seen fights before, so the ranks show.
+        ...(alongside && { drill: { seasoned: 0.3, veteran: 0.2 } }),
       }}
       opening="Пробний бій: твій флейт проти шебеки корсарів із Сале."
       onFinish={setOutcome}

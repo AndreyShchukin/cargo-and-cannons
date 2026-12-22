@@ -177,6 +177,14 @@ describe('boarding', () => {
     expect(carried).toBeGreaterThan(14)
   })
 
+  it('a veteran crew boards in veteran bands and comes back still veterans', () => {
+    const start = placed(startLive({ ...SETUP, sailors: 60, ourAttack: true, drill: { seasoned: 0, veteran: 1 } }), 0, 40)
+    const grappled = stepLive(start, { rudder: 0, board: true }, 1 / 60)
+    expect(grappled.grapple?.ourBands.every((b) => b.rank === 'veteran')).toBe(true)
+    const done = fightOut(grappled)
+    if (done.us.sailors > 0) expect(done.drill).toEqual({ seasoned: 0, veteran: 1 })
+  })
+
   it('the sea battle waits while the crews fight for the decks', () => {
     const grappled = stepLive(alongside(60), { rudder: 0, board: true }, 1 / 60)
     const later = stepLive(grappled, { rudder: 1, sails: 1, fire: 'port' }, 1)
