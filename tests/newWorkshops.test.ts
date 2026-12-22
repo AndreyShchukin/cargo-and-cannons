@@ -3,6 +3,8 @@ import { PORTS, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { WORKSHOPS, type WorkshopId } from '../src/data/workshops.ts'
 import { buyWorkshop, createEstate, produceDay } from '../src/engine/production.ts'
 import type { Reputation } from '../src/engine/reputation.ts'
+import { battleSpoils, startBattle } from '../src/engine/battle.ts'
+import { createRng } from '../src/engine/rng.ts'
 import { addToLot, createPlayer, emptyCargo } from '../src/engine/trade.ts'
 import { createGame, GAME_STATE_VERSION } from '../src/state/game.ts'
 import { loadGame, SAVE_KEY } from '../src/state/save.ts'
@@ -16,6 +18,12 @@ const NEW_GOODS = [
   'refinedSugar',
   'dyedCloth',
   'tapestry',
+  'soda',
+  'oliveOil',
+  'soap',
+  'glass',
+  'carpets',
+  'velvet',
 ] as const
 const NEW_WORKSHOPS = ['potashWorks', 'brewery', 'fishRacks', 'bakery', 'bodega'] as const
 
@@ -78,6 +86,37 @@ describe('the great workshops', () => {
   })
 })
 
+describe('the velvet works', () => {
+  const friend = { ...deal('velvetWorks'), reputation: { genoa: 25 } }
+  const player = { ...createPlayer(), gold: 30_000 }
+
+  it('is sold from level 20', () => {
+    expect(buyWorkshop({ ...friend, player, level: 19 })).toEqual({
+      ok: false,
+      error: 'level-too-low',
+    })
+    expect(buyWorkshop({ ...friend, player, level: 20 }).ok).toBe(true)
+  })
+
+  it('makes 2 and 3 units by turns: 5 from one unit of silk in two days', () => {
+    const bought = buyWorkshop({ ...friend, player, level: 20 })
+    if (!bought.ok) throw new Error(bought.error)
+    const empty = emptyCargo()
+    let estate = {
+      ...bought.estate,
+      warehouses: { genoa: { ...empty, silk: addToLot(empty.silk, 2, 200) } },
+    }
+    const made: (number | undefined)[] = []
+    for (let day = 0; day < 5; day++) {
+      const result = produceDay(estate)
+      made.push(result.made.velvetWorks)
+      estate = { ...estate, ...result.estate, warehouses: { ...estate.warehouses, ...result.estate.warehouses } }
+    }
+    expect(made).toEqual([2, 3, 2, 3, undefined])
+    expect(estate.warehouses.genoa.velvet).toEqual({ quantity: 10, averageCost: 20 })
+  })
+})
+
 describe('a save from before the new goods', () => {
   it('gets them at a fresh world’s stocks and keeps everything else', () => {
     const game = createGame(3)
@@ -106,5 +145,16 @@ describe('a save from before the new goods', () => {
     expect(loaded?.market.gdansk.grain).toBe(77)
     expect(loaded?.market.gdansk.potash).toBe(createGame(1).market.gdansk.potash)
     expect(loaded?.estate.warehouses.gdansk?.beer).toEqual({ quantity: 0, averageCost: 0 })
+  })
+})
+
+describe('velvet', () => {
+  it('never fills a merchant’s hold by chance', () => {
+    const rng = createRng(11)
+    const battle = { ...startBattle('anna', rng), end: 'captured' as const }
+    for (let i = 0; i < 300; i++) {
+      const goods = battleSpoils(battle, rng, 1, 1).goods ?? []
+      expect(goods.map((lot) => lot.goodId)).not.toContain('velvet')
+    }
   })
 })

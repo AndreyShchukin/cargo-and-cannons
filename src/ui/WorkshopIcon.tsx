@@ -282,6 +282,102 @@ const DRAWINGS = {
       <path d="M41.6 17 H44.4 V22 H41.6 Z" fill="#6d7a45" strokeWidth="0.9" />
     </>
   ),
+  soapWorks: (
+    <>
+      {/* the great cauldron over its fire */}
+      <path d="M4 60 V44 H40 V60 Z" fill={STONE} />
+      <path d="M4 52 H13 M31 52 H40 M10 44 V52 M34 44 V52" fill="none" strokeWidth="0.7" opacity="0.6" />
+      <path d="M13 60 V54 Q22 46 31 54 V60 Z" fill="#3a2517" />
+      <path
+        className="workshop-flicker"
+        d="M14 60 q3 -9 6 -3 q2 -9 5 -1 q3 -5 5 4 Z"
+        fill="#d9822b"
+      />
+      <path d="M2 27 H42 L38 45 H6 Z" fill="#6a4a34" />
+      <ellipse cx="22" cy="27" rx="20" ry="4.6" fill="#c4bf82" />
+      <path d="M10 27 Q14 24.6 18 26.6 M24 28.6 Q29 26 34 27.6" fill="none" strokeWidth="0.8" opacity="0.6" />
+      <path d="M28 27 L42 7" fill="none" stroke="#b07a45" strokeWidth="3" />
+      {/* bars drying on a rack */}
+      <path d="M46 60 V24 M62 60 V24" fill="none" stroke={WOOD} strokeWidth="2.4" />
+      <path d="M44 36 H63 M44 48 H63 M44 60 H63" fill="none" stroke={WOOD} strokeWidth="2.4" />
+      <path d="M48 29 H53.4 V35 H48 Z M55 29 H60.4 V35 H55 Z M48 41 H53.4 V47 H48 Z M55 41 H60.4 V47 H55 Z M48 53 H53.4 V59 H48 Z M55 53 H60.4 V59 H55 Z" fill="#d6d196" strokeWidth="0.9" />
+      <circle className="workshop-steam" cx="13" cy="18" r="3" fill="#efe6d4" strokeWidth="0.8" />
+      <circle
+        className="workshop-steam workshop-steam-late"
+        cx="18"
+        cy="16"
+        r="2.4"
+        fill="#efe6d4"
+        strokeWidth="0.8"
+      />
+    </>
+  ),
+  glassWorks: (
+    <>
+      {/* domed furnace with its glowing mouth */}
+      <path d="M4 60 V38 Q4 18 23 18 Q42 18 42 38 V60 Z" fill="#a8694a" />
+      <path d="M17 19 V8 H29 V19" fill="#8a5238" />
+      <path d="M5 42 H12 M34 42 H41 M5 51 H12 M34 51 H41 M12 26 L16 31 M34 26 L30 31" fill="none" strokeWidth="0.7" opacity="0.6" />
+      <path d="M13 50 V41 Q23 29 33 41 V50 Z" fill="#3a2517" />
+      <path
+        className="workshop-flicker"
+        d="M14 50 q3 -12 7 -5 q2 -10 6 -1 q3 -5 5 6 Z"
+        fill="#e39a35"
+      />
+      <path d="M10 50 H36 V54 H10 Z" fill={STONE} />
+      {/* blowpipe with a bubble of hot glass */}
+      <path d="M26 44 L46 27" fill="none" strokeWidth="3" />
+      <path d="M26 44 L46 27" fill="none" stroke="#8f8f88" strokeWidth="1.5" />
+      <circle cx="51" cy="22" r="7.5" fill="#e6b070" />
+      <path d="M47 21 Q47.6 17.6 51 17" fill="none" stroke="#fbe6c0" strokeWidth="1.6" />
+      {/* finished goblets on the bench */}
+      <path d="M44 52 H63 M47 52 V60 M60 52 V60" fill="none" stroke={WOOD} strokeWidth="2.4" />
+      <path d="M46 38 H53 Q53 44 49.5 44.6 Q46 44 46 38 Z M55 38 H62 Q62 44 58.5 44.6 Q55 44 55 38 Z" fill="#cfdcd8" strokeWidth="1" />
+      <path d="M49.5 44.6 V50.4 M47 50.6 H52 M58.5 44.6 V50.4 M56 50.6 H61" fill="none" strokeWidth="1.2" />
+      <circle className="workshop-steam" cx="23" cy="5" r="2.6" fill="#efe6d4" strokeWidth="0.8" />
+    </>
+  ),
+  carpetWorks: (
+    <>
+      {/* wide loom, the carpet growing from below */}
+      <path d="M7 60 V8 M57 60 V8" fill="none" stroke={WOOD} strokeWidth="4.4" />
+      <path d="M12 12 V34 M16 12 V34 M20 12 V34 M24 12 V34 M28 12 V34 M32 12 V34 M36 12 V34 M40 12 V34 M44 12 V34 M48 12 V34 M52 12 V34" fill="none" strokeWidth="0.8" opacity="0.7" />
+      <path d="M4 11 H60" fill="none" stroke={WOOD} strokeWidth="5" />
+      <path d="M10 32 H54 V54 H10 Z" fill="#8a3a2a" />
+      <path d="M14 36 H50 V54 H14 Z" fill="#33435f" strokeWidth="1" />
+      <path d="M32 38 L42 48 L36 54 H28 L22 48 Z" fill="#c99a3b" strokeWidth="1" />
+      <path d="M32 43 L37 48 L32 53 L27 48 Z" fill="#8a3a2a" strokeWidth="0.8" />
+      <path d="M15 37 H20 L15 42 Z M49 37 H44 L49 42 Z" fill="#f0e6cc" stroke="none" />
+      <path d="M4 56 H60" fill="none" stroke={WOOD} strokeWidth="5" />
+      {/* balls of dyed yarn */}
+      <path d="M19 12 V19 M32 12 V22 M45 12 V18" fill="none" strokeWidth="0.9" />
+      <circle cx="19" cy="21" r="3.6" fill="#a04a34" strokeWidth="1" />
+      <circle cx="32" cy="24" r="3.6" fill="#4f6690" strokeWidth="1" />
+      <circle cx="45" cy="20" r="3.6" fill="#c99a3b" strokeWidth="1" />
+      <path d="M17 20 L21 22 M30 23 L34 25 M43 19 L47 21" fill="none" strokeWidth="0.7" />
+    </>
+  ),
+  velvetWorks: (
+    <>
+      {/* draw loom with its cords and silk warp */}
+      <path d="M8 60 V6 M42 60 V6" fill="none" stroke={WOOD} strokeWidth="3.6" />
+      <path d="M5 8 H45" fill="none" stroke={WOOD} strokeWidth="4" />
+      <path d="M14 10 V30 M18 10 V30 M22 10 V30 M26 10 V30 M30 10 V30 M34 10 V30 M38 10 V30" fill="none" stroke="#c99a3b" strokeWidth="0.9" />
+      <path d="M11 22 H40 V27 H11 Z" fill="#b07a45" />
+      <path d="M11 34 H40 L46 44 H5 Z" fill="#f0e6cc" />
+      <path d="M15 34 L10 44 M20 34 L17 44 M25.5 34 V44 M31 34 L34 44 M36 34 L41 44" fill="none" strokeWidth="0.7" opacity="0.6" />
+      <path d="M4 44 H47 V50 H4 Z" fill={WOOD} />
+      {/* finished velvet rolling off the front */}
+      <path d="M9 47 H42 V60 Q37 57 33 60 Q29 57 25 60 Q21 57 17 60 Q13 57 9 60 Z" fill="#453640" />
+      <path d="M16 49 V57 M25 49 V57 M34 49 V57" fill="none" stroke="#7d6673" strokeWidth="1.5" />
+      {/* skeins of raw silk on the wall */}
+      <path d="M48 14 H63" fill="none" stroke={WOOD} strokeWidth="2.6" />
+      <path d="M50 14 Q47 26 51 32 Q55 26 53 14 Z M57 14 Q54 26 58.6 32 Q63 26 61 14 Z" fill="#ecd9a0" strokeWidth="1" />
+      <path d="M51.4 17 V29 M58.8 17 V29" fill="none" strokeWidth="0.6" opacity="0.6" />
+      <path d="M52 46 H62 V60 H52 Z" fill="#33282e" />
+      <path d="M52 50 H62 M52 55 H62" fill="none" stroke="#c99a3b" strokeWidth="1.2" />
+    </>
+  ),
 } as const satisfies Record<WorkshopId, ReactNode>
 
 type WorkshopIconProps = {

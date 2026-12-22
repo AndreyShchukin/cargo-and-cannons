@@ -241,7 +241,7 @@ export const stewardSellLimit = (
     .filter((base) => ownsWorkshop(estate, base.id))
     .map((base) => ownedWorkshop(estate, base.id))
     .filter((workshop) => workshop.output === goodId)
-    .reduce((sum, w) => sum + w.outputPerDay + Math.floor(w.outputPerDay * craftBonus), 0)
+    .reduce((sum, w) => sum + Math.ceil(w.outputPerDay) + Math.floor(w.outputPerDay * craftBonus), 0)
   const holding = holdingIn(estate, portId)
   const harvest = holding.hasManor && MANORS[portId].good === goodId ? manorYield(portId) : 0
   return Math.max(STEWARD_SELL_LIMIT, crafted + harvest)

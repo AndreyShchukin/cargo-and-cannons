@@ -339,7 +339,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 38
+export const GAME_STATE_VERSION = 39
 
 export const STARTING_PORT: PortId = 'lisbon'
 

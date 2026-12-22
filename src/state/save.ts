@@ -87,6 +87,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   36: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
   /** Version 38 opened the great workshops of Amsterdam, London and Antwerp: refined sugar, dyed cloth, tapestries. */
   37: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
+  /** Version 39 opened the Mediterranean workshops and brought soda, olive oil, soap, glass, carpets and velvet. */
+  38: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */
