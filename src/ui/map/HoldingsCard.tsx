@@ -14,6 +14,8 @@ import {
 import {
   dailyOutput,
   daysOfInputLeft,
+  missingInputs,
+  openedIn,
   ownedWorkshop,
   rebuildDoneDay,
   warehouseCapacityIn,
@@ -164,7 +166,8 @@ const PortEntry = ({ game, portId }: { game: GameState; portId: PortId }) => {
         {workshopsOwnedIn(estate, portId).map((workshopId) => {
           const workshop = ownedWorkshop(estate, workshopId)
           const stock = warehouse ?? EMPTY_CARGO
-          const made = dailyOutput(workshop, stock)
+          const opened = openedIn(estate, workshopId)
+          const made = dailyOutput(workshop, stock, opened)
           const doneDay = rebuildDoneDay(estate, workshopId)
           return (
             <Line key={workshopId} icon={<WorkshopIcon workshopId={workshopId} className="h-5 w-5" />}>
@@ -173,11 +176,14 @@ const PortEntry = ({ game, portId }: { game: GameState; portId: PortId }) => {
               {made > 0 ? (
                 <>
                   {formatAmount(made)} {GOODS[workshop.output].name.toLowerCase()} на день, сировини
-                  на {formatDays(daysOfInputLeft(workshop, stock))}
+                  на {formatDays(daysOfInputLeft(workshop, stock, opened))}
                 </>
               ) : (
                 <span className={LOSS_TEXT}>
-                  стоїть, бракує: {GOODS[workshop.input].name.toLowerCase()}
+                  стоїть, бракує:{' '}
+                  {missingInputs(workshop, stock, opened)
+                    .map((goodId) => GOODS[goodId].name.toLowerCase())
+                    .join(', ')}
                 </span>
               )}
               {doneDay !== undefined && (

@@ -1,5 +1,5 @@
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
-import { PORT_IDS, type PortId } from '../data/ports.ts'
+import { PORT_IDS, pricingAt, type PortId } from '../data/ports.ts'
 import { MANORS, manorYield } from '../data/realEstate.ts'
 import {
   STEWARD_ADVANCE_DAYS,
@@ -7,12 +7,13 @@ import {
   STEWARD_CHANCE,
   STEWARD_COMMISSION,
   STEWARD_DAILY_LIMIT,
+  STEWARD_HEAP_DAYS,
   STEWARD_SELL_LIMIT,
   STEWARD_NAMES,
   STEWARDS,
   type StewardSkill,
 } from '../data/stewards.ts'
-import { workshopsIn } from '../data/workshops.ts'
+import { workshopGoods, workshopsIn } from '../data/workshops.ts'
 import type { Bank } from './bank.ts'
 import { setStock, type MarketState } from './market.ts'
 import { ownedWorkshop, ownsWorkshop, warehouseCapacityIn, type Estate } from './production.ts'
@@ -110,7 +111,7 @@ export const goodsToManage = (estate: Estate, portId: PortId): GoodId[] => {
   const manor = holdingIn(estate, portId).hasManor ? [MANORS[portId].good] : []
   const warehouse = estate.warehouses[portId]
   const stored = warehouse ? GOOD_IDS.filter((goodId) => warehouse[goodId].quantity > 0) : []
-  return [...new Set([...owned.flatMap((w) => [w.input, w.output]), ...manor, ...stored])]
+  return [...new Set([...owned.flatMap(workshopGoods), ...manor, ...stored])]
 }
 
 /** Share of a crafted good's base price a steward accepts when selling it by default. */
@@ -140,17 +141,25 @@ export const defaultOrders = (
   const harvest = holdingIn(estate, portId).hasManor ? MANORS[portId].good : undefined
   for (const base of owned) {
     const workshop = ownedWorkshop(estate, base.id)
-    const tenDays = Math.ceil(workshop.outputPerDay * workshop.inputPerOutput * 10)
-    // He pays for input up to what still leaves the workshop a margin at that floor.
-    const breakEven =
-      (GOODS[workshop.output].basePrice * SELL_FLOOR_SHARE) / workshop.inputPerOutput
-    orders[workshop.input] = {
-      mode: 'buy',
-      price: Math.max(1, Math.floor(breakEven * BUY_MARGIN_SHARE)),
-      keep: Math.min(Math.floor(capacity / 2), tenDays),
+    // He pays for the inputs up to what still leaves the workshop a margin at
+    // that floor, and shares both the money and the room between them.
+    const usualPrice = (goodId: GoodId) =>
+      GOODS[goodId].basePrice * pricingAt(portId, goodId).markup
+    const usualCost = workshop.inputs.reduce((sum, i) => sum + usualPrice(i.goodId) * i.perOutput, 0)
+    const units = workshop.inputs.reduce((sum, i) => sum + i.perOutput, 0)
+    const breakEven = GOODS[workshop.output].basePrice * SELL_FLOOR_SHARE
+    for (const { goodId, perOutput } of workshop.inputs) {
+      const price = breakEven * (usualPrice(goodId) / usualCost)
+      const tenDays = Math.ceil(workshop.outputPerDay * perOutput * 10)
+      const room = Math.ceil(Math.floor(capacity / 2) * (perOutput / units))
+      orders[goodId] = {
+        mode: 'buy',
+        price: Math.max(1, Math.floor(price * BUY_MARGIN_SHARE)),
+        keep: Math.min(room, tenDays),
+      }
     }
   }
-  if (harvest && !owned.some((workshop) => workshop.input === harvest)) {
+  if (harvest && !owned.some((w) => w.inputs.some((input) => input.goodId === harvest))) {
     orders[harvest] = { mode: 'sell', price: unitSellPrice(market, portId, harvest), keep: 0 }
   }
   return orders
@@ -232,6 +241,31 @@ export const stewardSellLimit = (
   const holding = holdingIn(estate, portId)
   const harvest = holding.hasManor && MANORS[portId].good === goodId ? manorYield(portId) : 0
   return Math.max(STEWARD_SELL_LIMIT, crafted + harvest)
+}
+
+/**
+ * Whether the workshops that need this input already have more unsold output
+ * than the town takes. Feeding them then only locks money in the warehouse.
+ */
+const isHeapedUp = (
+  estate: Estate,
+  portId: PortId,
+  goodId: GoodId,
+  orders: Steward['orders'],
+  warehouse: Cargo,
+): boolean => {
+  const fed = workshopsIn(portId)
+    .filter((base) => ownsWorkshop(estate, base.id))
+    .map((base) => ownedWorkshop(estate, base.id))
+    .filter((workshop) => workshop.inputs.some((input) => input.goodId === goodId))
+  return (
+    fed.length > 0 &&
+    fed.every(({ output, outputPerDay }) => {
+      const order = orders[output]
+      if (order?.mode !== 'sell') return false
+      return warehouse[output].quantity - order.keep >= outputPerDay * STEWARD_HEAP_DAYS
+    })
+  )
 }
 
 /** Most units, up to `most`, whose last unit still costs no more than `price`. */
@@ -387,6 +421,7 @@ export const runStewards = (
       for (const goodId of GOOD_IDS) {
         const order = steward.orders[goodId]
         if (order?.mode !== 'buy') continue
+        if (isHeapedUp(next, portId, goodId, steward.orders, books.warehouse)) continue
         const room = capacity - totalUnits(books.warehouse)
         const done = buyOne(books, portId, goodId, order, skim, room)
         books = done.books

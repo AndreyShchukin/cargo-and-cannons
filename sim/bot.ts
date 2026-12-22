@@ -424,9 +424,9 @@ const tendWorkshops = (s: GameState, here: PortId, p: Policy, st: Stats): GameSt
     const space = s.player.holdCapacity - totalUnits(s.player.cargo)
     let q = Math.min(free, space)
     while (q > 0) {
-      const o = buyGoods(s, w.input, q)
+      const o = buyGoods(s, w.inputs[0].goodId, q)
       if (o.ok) {
-        s = must(storeGoodsHere(o.state, w.input, q), o.state)
+        s = must(storeGoodsHere(o.state, w.inputs[0].goodId, q), o.state)
         break
       }
       q = Math.floor(q * 0.8)

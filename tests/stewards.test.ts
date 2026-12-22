@@ -70,6 +70,32 @@ describe('hiring a steward', () => {
     expect(stewardIn(dismissSteward(hired.estate, 'gdansk'), 'gdansk')).toBeUndefined()
   })
 
+  it('stops feeding a workshop whose output lies unsold, and starts again when it sells', () => {
+    const owned = buyWorkshop({ ...withWarehouse(), portId: 'gdansk', workshopId: 'distillery' })
+    if (!owned.ok) throw new Error(owned.error)
+    const bought = (brandy: number, brandyOrder: Steward['orders']['brandy']) => {
+      const warehouse = owned.estate.warehouses.gdansk
+      if (!warehouse) throw new Error('no warehouse')
+      const estate: Estate = {
+        ...owned.estate,
+        warehouses: { gdansk: { ...warehouse, brandy: addToLot(warehouse.brandy, brandy, 0) } },
+      }
+      const orders: Steward['orders'] = {
+        grain: { mode: 'buy', price: 20, keep: 100 },
+        ...(brandyOrder && { brandy: brandyOrder }),
+      }
+      const bank = { ...createBank(), deposit: 5000 }
+      const day = runStewards(placed(estate, steward(orders)), createMarket(), bank, 1)
+      return stewardIn(day.estate, 'gdansk')?.last?.bought.length
+    }
+    const tooDear = { mode: 'sell', price: 1000, keep: 0 } as const
+    expect(bought(49, tooDear)).toBe(1)
+    expect(bought(50, tooDear)).toBe(0)
+    // Goods kept on purpose, or never offered for sale, are no unsold heap.
+    expect(bought(50, { ...tooDear, keep: 40 })).toBe(1)
+    expect(bought(150, undefined)).toBe(1)
+  })
+
   it('starts by feeding the workshop and selling its output', () => {
     const owned = buyWorkshop({ ...withWarehouse(), portId: 'gdansk', workshopId: 'distillery' })
     if (!owned.ok) throw new Error(owned.error)

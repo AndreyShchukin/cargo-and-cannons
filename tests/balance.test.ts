@@ -49,12 +49,14 @@ const ownerInPort = (workshop: Workshop, seed: number): GameState => {
  */
 const lazyPaybackDay = (workshopId: WorkshopId, seed: number): number | undefined => {
   const workshop: Workshop = WORKSHOPS[workshopId]
-  const input = workshop.outputPerDay * workshop.inputPerOutput
   let game = ownerInPort(workshop, seed)
   const goldBefore = game.player.gold + workshop.price
   for (let day = 1; day <= 30; day++) {
-    game = done(buyGoods(game, workshop.input, input))
-    game = done(storeGoodsHere(game, workshop.input, input))
+    for (const { goodId, perOutput } of workshop.inputs) {
+      const input = Math.ceil(workshop.outputPerDay * perOutput)
+      game = done(buyGoods(game, goodId, input))
+      game = done(storeGoodsHere(game, goodId, input))
+    }
     game = passDay(game).state
     const made = game.estate.warehouses[workshop.portId]?.[workshop.output].quantity ?? 0
     game = done(takeGoodsHere(game, workshop.output, made))

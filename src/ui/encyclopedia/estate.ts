@@ -20,12 +20,13 @@ import {
   WORKSHOP_IDS,
   WORKSHOP_LEVELS,
   WORKSHOPS,
+  rebuildPrice,
   type Workshop,
   type WorkshopId,
 } from '../../data/workshops.ts'
 import { PORTERAGE_SHARE } from '../../engine/depot.ts'
 import { FRIENDLY_FROM } from '../../engine/reputation.ts'
-import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import { formatAmount, formatDays, formatRatio } from '../format.ts'
 import { withDetails } from './details.ts'
 import type { Article, Draft } from './types.ts'
 import { share } from './words.ts'
@@ -57,14 +58,19 @@ const workshopArticle = (id: WorkshopId): Draft => {
     stats: [
       { icon: 'coin', label: 'Ціна, дук.', value: formatAmount(workshop.price) },
       { icon: 'cask', label: 'За день', value: `до ${workshop.outputPerDay} од.` },
-      { icon: 'scales', label: 'Сировини на 1 од.', value: formatPrice(workshop.inputPerOutput) },
+      {
+        icon: 'scales',
+        label: 'Сировини на 1 од.',
+        value: workshop.inputs.map((input) => formatRatio(input.perOutput)).join(' + '),
+      },
     ],
     links: [
       {
         label: 'Бере',
-        links: [
-          { name: GOODS[workshop.input].name, to: { chapter: 'goods', article: workshop.input } },
-        ],
+        links: workshop.inputs.map(({ goodId }) => ({
+          name: GOODS[goodId].name,
+          to: { chapter: 'goods', article: goodId },
+        })),
       },
       {
         label: 'Робить',
@@ -105,7 +111,7 @@ const workshopArticle = (id: WorkshopId): Draft => {
             ? `${workshop.outputPerDay} од. на день`
             : `${formatAmount(workshop.outputPerDay * level.outputFactor)} од. на день${
                 level.inputFactor < 1 ? `, сировини на ${share(1 - level.inputFactor)} менше` : ''
-              } · ${formatAmount(level.price)} дук., будують ${formatDays(level.buildDays)}`,
+              } · ${formatAmount(rebuildPrice(id, index + 1))} дук., будують ${formatDays(level.buildDays)}`,
       })),
     },
     details: [

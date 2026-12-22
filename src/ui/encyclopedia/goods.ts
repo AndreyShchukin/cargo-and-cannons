@@ -9,15 +9,12 @@ import {
   goodRole,
 } from '../../data/ports.ts'
 import { REGIONS } from '../../data/regions.ts'
-import { WORKSHOPS } from '../../data/workshops.ts'
+import { WORKSHOPS, type Workshop } from '../../data/workshops.ts'
 import { MAX_PRICE_FACTOR, MIN_PRICE_FACTOR } from '../../engine/market.ts'
-import { formatAmount, formatDays } from '../format.ts'
+import { formatAmount, formatDays, formatRatio } from '../format.ts'
 import { GOOD_STORIES } from './goodStories.ts'
 import type { Article, LinkRow, Tip } from './types.ts'
 import { share } from './words.ts'
-
-/** Where the workshops stand, for the end of a sentence. */
-const PORT_IN = { gdansk: 'у Гданську', madeira: 'на Мадейрі' } as const
 
 const portsBy = (label: string, goodId: GoodId, role: GoodRole): LinkRow => ({
   label,
@@ -39,17 +36,18 @@ const goodTips = (id: GoodId): Tip[] => {
         }
       : { icon: 'hourglass', title: 'Не псується', text: 'Можна везти хоч навколо світу.' },
   )
-  for (const workshop of Object.values(WORKSHOPS)) {
+  for (const workshop of Object.values<Workshop>(WORKSHOPS)) {
     const place = { icon: 'chest', title: workshop.name } as const
-    if (workshop.input === id)
+    const input = workshop.inputs.find(({ goodId }) => goodId === id)
+    if (input)
       tips.push({
         ...place,
-        text: `Сировина для майстерні: ${workshop.inputPerOutput} од. дають 1 од. товару «${GOODS[workshop.output].name}».`,
+        text: `Сировина для майстерні: ${formatRatio(input.perOutput)} од. на 1 од. товару «${GOODS[workshop.output].name}».`,
       })
     if (workshop.output === id)
       tips.push({
         ...place,
-        text: `Свій товар: до ${workshop.outputPerDay} од. на день. Стоїть ${PORT_IN[workshop.portId]}.`,
+        text: `Свій товар: до ${workshop.outputPerDay} од. на день. Порт: ${PORTS[workshop.portId].name}.`,
       })
   }
   tips.push({

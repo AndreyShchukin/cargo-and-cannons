@@ -29,6 +29,12 @@ export const STEWARD_CHANCE = 0.45
 /** Most units of one good a steward buys in a day, so a market is not emptied. */
 export const STEWARD_DAILY_LIMIT = 60
 
+/**
+ * A steward told to sell a workshop's output stops buying its input once this
+ * many days' output lies unsold: the town is full, and more would only pile up.
+ */
+export const STEWARD_HEAP_DAYS = 5
+
 /** Most units of one good a steward sells in a day: buyers trust a captain more than a clerk. */
 export const STEWARD_SELL_LIMIT = 15
 

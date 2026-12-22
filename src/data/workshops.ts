@@ -5,19 +5,26 @@ export const WORKSHOP_IDS = ['distillery', 'sugarMill'] as const
 
 export type WorkshopId = (typeof WORKSHOP_IDS)[number]
 
+export type WorkshopInput = {
+  goodId: GoodId
+  /** Units used up for each unit of output; may be a fraction, like a pinch of dye. */
+  perOutput: number
+}
+
 export type Workshop = {
   id: WorkshopId
   name: string
   /** The only port where this workshop can be bought. */
   portId: PortId
-  input: GoodId
+  /** What it works from, the main stuff first. */
+  inputs: readonly [WorkshopInput, ...WorkshopInput[]]
   output: GoodId
-  /** Units of input used up for each unit of output. */
-  inputPerOutput: number
   /** Most output units made in one day, when there is enough input. */
   outputPerDay: number
   /** Price in ducats; it comes with the player's warehouse in that port. */
   price: number
+  /** What rebuilding to the top level costs; each level takes its share of this. */
+  rebuildPrice: number
 }
 
 export const WORKSHOPS = {
@@ -25,21 +32,21 @@ export const WORKSHOPS = {
     id: 'distillery',
     name: 'Винокурня',
     portId: 'gdansk',
-    input: 'grain',
+    inputs: [{ goodId: 'grain', perOutput: 2 }],
     output: 'brandy',
-    inputPerOutput: 2,
     outputPerDay: 10,
     price: 2000,
+    rebuildPrice: 5000,
   },
   sugarMill: {
     id: 'sugarMill',
     name: 'Цукроварня',
     portId: 'madeira',
-    input: 'sugar',
+    inputs: [{ goodId: 'sugar', perOutput: 1 }],
     output: 'rum',
-    inputPerOutput: 1,
     outputPerDay: 10,
     price: 2000,
+    rebuildPrice: 5000,
   },
 } as const satisfies Record<WorkshopId, Workshop>
 
@@ -74,17 +81,17 @@ export type WorkshopLevel = {
   outputFactor: number
   /** Input used per unit of output compared with a new workshop. */
   inputFactor: number
-  /** Ducats to rebuild up to this level; a new workshop's own price for level 1. */
-  price: number
+  /** Share of the workshop's `rebuildPrice` the builders ask to reach this level. */
+  priceShare: number
   /** Days the rebuilding takes; the workshop keeps working meanwhile. */
   buildDays: number
 }
 
 /** Index 0 is the workshop as bought. */
 export const WORKSHOP_LEVELS = [
-  { outputFactor: 1, inputFactor: 1, price: 0, buildDays: 0 },
-  { outputFactor: 1.5, inputFactor: 1, price: 2500, buildDays: 7 },
-  { outputFactor: 2, inputFactor: 0.9, price: 5000, buildDays: 14 },
+  { outputFactor: 1, inputFactor: 1, priceShare: 0, buildDays: 0 },
+  { outputFactor: 1.5, inputFactor: 1, priceShare: 0.5, buildDays: 7 },
+  { outputFactor: 2, inputFactor: 0.9, priceShare: 1, buildDays: 14 },
 ] as const satisfies readonly WorkshopLevel[]
 
 export const MAX_WORKSHOP_LEVEL = WORKSHOP_LEVELS.length
@@ -92,16 +99,32 @@ export const MAX_WORKSHOP_LEVEL = WORKSHOP_LEVELS.length
 export const workshopLevel = (level: number): WorkshopLevel =>
   WORKSHOP_LEVELS[Math.min(Math.max(level, 1), MAX_WORKSHOP_LEVEL) - 1] ?? WORKSHOP_LEVELS[0]
 
+/** Ducats to rebuild this workshop up to a level from the one before. */
+export const rebuildPrice = (workshopId: WorkshopId, level: number): number =>
+  Math.round(WORKSHOPS[workshopId].rebuildPrice * workshopLevel(level).priceShare)
+
+const atFactor = ({ goodId, perOutput }: WorkshopInput, factor: number): WorkshopInput => ({
+  goodId,
+  perOutput: Math.round(perOutput * factor * 1000) / 1000,
+})
+
 /** The workshop as it works at this level: more output, and at the top less input. */
 export const workshopAtLevel = (workshopId: WorkshopId, level: number): Workshop => {
   const base: Workshop = WORKSHOPS[workshopId]
   const { outputFactor, inputFactor } = workshopLevel(level)
+  const [main, ...rest] = base.inputs
   return {
     ...base,
     outputPerDay: Math.round(base.outputPerDay * outputFactor),
-    inputPerOutput: Math.round(base.inputPerOutput * inputFactor * 100) / 100,
+    inputs: [atFactor(main, inputFactor), ...rest.map((input) => atFactor(input, inputFactor))],
   }
 }
 
 export const workshopsIn = (portId: PortId): Workshop[] =>
   Object.values(WORKSHOPS).filter((workshop: Workshop) => workshop.portId === portId)
+
+/** Everything a workshop takes in and gives out, its main input first. */
+export const workshopGoods = ({ inputs, output }: Workshop): GoodId[] => [
+  ...inputs.map((input) => input.goodId),
+  output,
+]

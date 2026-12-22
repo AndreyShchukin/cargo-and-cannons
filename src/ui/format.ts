@@ -8,6 +8,7 @@ export const currencyName = (value: number): string =>
 
 const amountFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })
 const priceFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 })
+const ratioFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const percentFormat = new Intl.NumberFormat('uk-UA', {
   style: 'percent',
   maximumFractionDigits: 0,
@@ -21,6 +22,9 @@ const signedFormat = new Intl.NumberFormat('uk-UA', {
 export const formatAmount = (value: number): string => amountFormat.format(value)
 
 export const formatPrice = (value: number): string => priceFormat.format(value)
+
+/** «2», «1,8», «0,05»: how much goes into one unit of something. */
+export const formatRatio = (value: number): string => ratioFormat.format(value)
 
 export const formatDucats = (value: number): string =>
   `${amountFormat.format(value)} ${currencyName(value)}`

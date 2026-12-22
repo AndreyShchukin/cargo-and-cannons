@@ -10,8 +10,10 @@ import {
   workshopAtLevel,
   workshopLevel,
   WORKSHOPS,
+  rebuildPrice,
   type Workshop,
   type WorkshopId,
+  type WorkshopInput,
 } from '../data/workshops.ts'
 import { buyCost, pricingAt, sellRevenue, type PortStocks } from './market.ts'
 import type { Holdings } from './realEstate.ts'
@@ -43,6 +45,11 @@ export type Estate = {
   workshopLevels?: Partial<Record<WorkshopId, number>>
   /** Workshops being rebuilt, and the day the builders finish. */
   rebuilding?: Partial<Record<WorkshopId, number>>
+  /**
+   * What is left of a unit of input each workshop has started on, 0–1: a unit
+   * of dye taken from the warehouse lasts the dyers several days.
+   */
+  opened?: Partial<Record<WorkshopId, OpenedInputs>>
   /** Rented houses and land the player owns in towns. */
   holdings?: Holdings
   /** Stewards hired to run the player's holdings, one per town. */
@@ -53,6 +60,8 @@ export type Estate = {
    */
   perks?: EstatePerks
 }
+
+export type OpenedInputs = Partial<Record<GoodId, number>>
 
 export type EstatePerks = {
   /** Warehouse room against the usual. */
@@ -131,7 +140,8 @@ export const rebuildDoneDay = (estate: Estate, workshopId: WorkshopId): number |
 /** What the next rebuilding costs, or undefined at the top level. */
 export const nextWorkshopLevel = (estate: Estate, workshopId: WorkshopId) => {
   const level = workshopLevelOf(estate, workshopId)
-  return level === 0 || level >= MAX_WORKSHOP_LEVEL ? undefined : workshopLevel(level + 1)
+  if (level === 0 || level >= MAX_WORKSHOP_LEVEL) return undefined
+  return { ...workshopLevel(level + 1), price: rebuildPrice(workshopId, level + 1) }
 }
 
 type UpgradeOrder = {
@@ -159,11 +169,14 @@ export const upgradeWorkshop = (order: UpgradeOrder): EstateResult<UpgradeWorksh
   const error = upgradeError(order)
   if (error) return { ok: false, error }
   const { estate, player, workshopId, day } = order
-  const next = nextWorkshopLevel(estate, workshopId) ?? workshopLevel(1)
+  const level = workshopLevelOf(estate, workshopId) + 1
   return {
     ok: true,
-    estate: { ...estate, rebuilding: { ...estate.rebuilding, [workshopId]: day + next.buildDays } },
-    player: { ...player, gold: player.gold - next.price },
+    estate: {
+      ...estate,
+      rebuilding: { ...estate.rebuilding, [workshopId]: day + workshopLevel(level).buildDays },
+    },
+    player: { ...player, gold: player.gold - rebuildPrice(workshopId, level) },
   }
 }
 
@@ -335,35 +348,76 @@ export const takeGoods = (order: StorageOrder): EstateResult<StorageError> => {
   }
 }
 
-/** Whole output units the input in the warehouse is enough for. */
-const unitsFromInput = (workshop: Workshop, warehouse: Cargo): number =>
-  Math.floor(warehouse[workshop.input].quantity / workshop.inputPerOutput + 1e-9)
+/** Fractions add up with rounding noise; anything this close to a whole unit is one. */
+const ROUNDING = 1e-6
 
-/** Output units the workshop will make today from the input in its warehouse. */
-export const dailyOutput = (workshop: Workshop, warehouse: Cargo): number =>
-  Math.min(workshop.outputPerDay, unitsFromInput(workshop, warehouse))
+/** What this workshop has left of the units of input it has started on. */
+export const openedIn = (estate: Estate, workshopId: WorkshopId): OpenedInputs =>
+  estate.opened?.[workshopId] ?? {}
 
-/** Days the workshop keeps working on the input it has; a short last day counts. */
-export const daysOfInputLeft = (workshop: Workshop, warehouse: Cargo): number =>
-  Math.ceil(unitsFromInput(workshop, warehouse) / workshop.outputPerDay)
+/** Whole output units one input is enough for, with what is left of an opened unit. */
+const unitsFrom = (
+  { goodId, perOutput }: WorkshopInput,
+  warehouse: Cargo,
+  opened: OpenedInputs,
+): number =>
+  Math.floor((warehouse[goodId].quantity + (opened[goodId] ?? 0)) / perOutput + ROUNDING)
+
+/** Whole output units all the inputs together are enough for: the scarcest one decides. */
+const unitsFromInputs = (workshop: Workshop, warehouse: Cargo, opened: OpenedInputs): number =>
+  Math.min(...workshop.inputs.map((input) => unitsFrom(input, warehouse, opened)))
+
+/** Output units the workshop will make today from the inputs in its warehouse. */
+export const dailyOutput = (
+  workshop: Workshop,
+  warehouse: Cargo,
+  opened: OpenedInputs = {},
+): number => Math.min(workshop.outputPerDay, unitsFromInputs(workshop, warehouse, opened))
+
+/** Days the workshop keeps working on the inputs it has; a short last day counts. */
+export const daysOfInputLeft = (
+  workshop: Workshop,
+  warehouse: Cargo,
+  opened: OpenedInputs = {},
+): number => Math.ceil(unitsFromInputs(workshop, warehouse, opened) / workshop.outputPerDay)
+
+/** Inputs there is too little of for a single unit of output: what the workshop waits for. */
+export const missingInputs = (
+  workshop: Workshop,
+  warehouse: Cargo,
+  opened: OpenedInputs = {},
+): GoodId[] =>
+  workshop.inputs
+    .filter((input) => unitsFrom(input, warehouse, opened) === 0)
+    .map((input) => input.goodId)
 
 /**
- * One day of work: input is used up and output appears in the same warehouse.
- * Output costs what its input cost, so selling it shows the real margin.
+ * One day of work: inputs are used up and output appears in the same warehouse.
+ * Output costs what its inputs cost, so selling it shows the real margin. Only
+ * whole units leave the warehouse; the rest of an opened one waits for tomorrow.
  */
-export const runWorkshop = (workshop: Workshop, warehouse: Cargo): Cargo => {
-  const made = dailyOutput(workshop, warehouse)
-  if (made === 0) return warehouse
-  const input = warehouse[workshop.input]
-  const used = Math.ceil(made * workshop.inputPerOutput - 1e-9)
-  return {
-    ...warehouse,
-    [workshop.input]: removeFromLot(input, used),
-    [workshop.output]: addToLot(warehouse[workshop.output], made, input.averageCost * used),
+export const runWorkshop = (
+  workshop: Workshop,
+  warehouse: Cargo,
+  opened: OpenedInputs = {},
+): { warehouse: Cargo; opened: OpenedInputs } => {
+  const made = dailyOutput(workshop, warehouse, opened)
+  if (made === 0) return { warehouse, opened }
+  const next = { ...warehouse }
+  const left: OpenedInputs = {}
+  let cost = 0
+  for (const { goodId, perOutput } of workshop.inputs) {
+    const missing = made * perOutput - (opened[goodId] ?? 0)
+    const used = Math.max(0, Math.ceil(missing - ROUNDING))
+    const rest = used - missing
+    if (rest > ROUNDING) left[goodId] = rest
+    cost += warehouse[goodId].averageCost * used
+    next[goodId] = removeFromLot(warehouse[goodId], used)
   }
+  next[workshop.output] = addToLot(next[workshop.output], made, cost)
+  return { warehouse: next, opened: left }
 }
 
-/** One day passes for every workshop the player owns. */
 /**
  * One day's work in every workshop. `bonus` is a share of extra output a
  * skilled master gets out of the same raw stuff, as far as the warehouse holds it.
@@ -378,15 +432,21 @@ export const produceDay = (
     const workshop = ownedWorkshop(next, workshopId)
     const warehouse = warehouseIn(next, workshop.portId)
     if (!warehouse) continue
-    const output = dailyOutput(workshop, warehouse)
+    const opened = openedIn(next, workshopId)
+    const output = dailyOutput(workshop, warehouse, opened)
     if (output === 0) continue
-    const worked = runWorkshop(workshop, warehouse)
-    const room = freeWarehouseSpace(worked, warehouseCapacityIn(next, workshop.portId))
+    const worked = runWorkshop(workshop, warehouse, opened)
+    const room = freeWarehouseSpace(worked.warehouse, warehouseCapacityIn(next, workshop.portId))
     const extra = Math.min(Math.floor(output * bonus), room)
     made[workshopId] = output + extra
-    const lot = worked[workshop.output]
-    const stocked = extra > 0 ? { ...worked, [workshop.output]: addToLot(lot, extra, 0) } : worked
+    const lot = worked.warehouse[workshop.output]
+    const stocked =
+      extra > 0
+        ? { ...worked.warehouse, [workshop.output]: addToLot(lot, extra, 0) }
+        : worked.warehouse
     next = withWarehouse(next, workshop.portId, stocked)
+    if (Object.keys(worked.opened).length > 0 || next.opened?.[workshopId])
+      next = { ...next, opened: { ...next.opened, [workshopId]: worked.opened } }
   }
   return { estate: next, made }
 }
@@ -402,11 +462,24 @@ export const addReports = (a: ProductionReport, b: ProductionReport): Production
 }
 
 /**
+ * What one full day's need of an input costs in the workshop's port. A need of
+ * less than a unit a day costs that part of a unit.
+ */
+const dayOfInputCost = (
+  { outputPerDay, portId }: Workshop,
+  { goodId, perOutput }: WorkshopInput,
+  stocks: PortStocks,
+): number => {
+  const need = outputPerDay * perOutput
+  const bought = Math.max(1, Math.ceil(need - ROUNDING))
+  return buyCost(goodId, stocks[goodId], bought, pricingAt(portId, goodId)) * (need / bought)
+}
+
+/**
  * Rough profit of one full working day at today's prices in the workshop's
- * port: the output sold there minus the input bought there, unit by unit.
+ * port: the output sold there minus the inputs bought there, unit by unit.
  */
 export const fullDayMargin = (workshop: Workshop, stocks: PortStocks): number => {
-  const input = workshop.outputPerDay * workshop.inputPerOutput
   const revenue = sellRevenue(
     workshop.output,
     stocks[workshop.output],
@@ -414,7 +487,8 @@ export const fullDayMargin = (workshop: Workshop, stocks: PortStocks): number =>
     pricingAt(workshop.portId, workshop.output),
   )
   return (
-    revenue * (1 - TRADE_SPREAD) - buyCost(workshop.input, stocks[workshop.input], input, pricingAt(workshop.portId, workshop.input))
+    revenue * (1 - TRADE_SPREAD) -
+    workshop.inputs.reduce((sum, input) => sum + dayOfInputCost(workshop, input, stocks), 0)
   )
 }
 

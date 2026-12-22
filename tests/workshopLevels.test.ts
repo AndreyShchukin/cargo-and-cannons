@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WORKSHOP_LEVELS, workshopAtLevel } from '../src/data/workshops.ts'
+import { WORKSHOP_LEVELS, rebuildPrice, workshopAtLevel, type WorkshopId } from '../src/data/workshops.ts'
 import {
   buyWorkshop,
   createEstate,
@@ -47,13 +47,19 @@ const withGrain = (estate: Estate, grain: number): Estate => {
 
 describe('workshop levels', () => {
   it('makes 10, 15 and 20 a day, and the top level needs less input', () => {
-    expect(workshopAtLevel('distillery', 1)).toMatchObject({ outputPerDay: 10, inputPerOutput: 2 })
-    expect(workshopAtLevel('distillery', 2)).toMatchObject({ outputPerDay: 15, inputPerOutput: 2 })
-    expect(workshopAtLevel('distillery', 3)).toMatchObject({
-      outputPerDay: 20,
-      inputPerOutput: 1.8,
-    })
-    expect(workshopAtLevel('sugarMill', 3)).toMatchObject({ outputPerDay: 20, inputPerOutput: 0.9 })
+    const recipe = (id: WorkshopId, level: number) => {
+      const { outputPerDay, inputs } = workshopAtLevel(id, level)
+      return [outputPerDay, ...inputs.map((input) => input.perOutput)]
+    }
+    expect(recipe('distillery', 1)).toEqual([10, 2])
+    expect(recipe('distillery', 2)).toEqual([15, 2])
+    expect(recipe('distillery', 3)).toEqual([20, 1.8])
+    expect(recipe('sugarMill', 3)).toEqual([20, 0.9])
+  })
+
+  it('keeps the old rebuilding prices of the first two workshops', () => {
+    for (const id of ['distillery', 'sugarMill'] as const)
+      expect([1, 2, 3].map((level) => rebuildPrice(id, level))).toEqual([0, 2500, 5000])
   })
 
   it('takes payment now and goes up a level only when the builders finish', () => {
@@ -61,7 +67,7 @@ describe('workshop levels', () => {
     const paid = expectOk(
       upgradeWorkshop({ ...deal, portId: 'gdansk', workshopId: 'distillery', day: 10 }),
     )
-    expect(paid.player.gold).toBe(deal.player.gold - WORKSHOP_LEVELS[1].price)
+    expect(paid.player.gold).toBe(deal.player.gold - rebuildPrice('distillery', 2))
     expect(rebuildDoneDay(paid.estate, 'distillery')).toBe(10 + WORKSHOP_LEVELS[1].buildDays)
     expect(finishRebuilding(paid.estate, 16).finished).toEqual([])
     const done = finishRebuilding(paid.estate, 17)
