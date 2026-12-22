@@ -1731,6 +1731,7 @@
 }
 
 .tavern-stage:has(.tavern-spot-tables:is(:hover, :focus-visible)) .tv-z-tables,
+.tavern-stage:has(.tavern-spot-game:is(:hover, :focus-visible)) .tv-z-tables,
 .tavern-stage:has(.tavern-spot-board:is(:hover, :focus-visible)) .tv-z-board,
 .tavern-stage:has(.tavern-spot-bar:is(:hover, :focus-visible)) .tv-z-bar,
 .tavern-stage:has(.tavern-spot-hire:is(:hover, :focus-visible)) .tv-z-hire {

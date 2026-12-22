@@ -98,6 +98,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     makeAmends,
     buyPardon,
     hearRumour,
+    tavernGame,
     boardPassengers,
     takeErrand,
     learnSkill,
@@ -175,6 +176,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onStore={store}
             onTake={take}
             onHearRumour={hearRumour}
+            gameActions={tavernGame}
             onBoardPassengers={boardPassengers}
             onTakeErrand={takeErrand}
             onSupplyErrand={supplyErrand}

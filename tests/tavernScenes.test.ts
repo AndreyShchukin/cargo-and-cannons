@@ -3,11 +3,12 @@ import { PORTS, type PortId } from '../src/data/ports.ts'
 import { artPortOf } from '../src/ui/sceneStandIns.ts'
 import {
   CORNER_IDS,
-  CORNER_SPOTS,
   TAVERN_HEIGHT,
   TAVERN_LOOKS,
   TAVERN_WIDTH,
   cornerLabels,
+  cornersIn,
+  cornerSpot,
 } from '../src/ui/tavernLooks.ts'
 
 const PORT_IDS = Object.keys(PORTS) as PortId[]
@@ -32,13 +33,16 @@ describe('tavern halls', () => {
     for (const id of ids) expect(id?.startsWith('tv-')).toBe(true)
   })
 
-  it.each(PORT_IDS)('%s has its own name and four distinct corners', (portId) => {
+  it.each(PORT_IDS)('%s has its own name and distinct corners', (portId) => {
     expect(TAVERN_LOOKS[portId].name.length).toBeGreaterThan(3)
-    expect(new Set(Object.values(cornerLabels(portId))).size).toBe(4)
+    expect(new Set(Object.values(cornerLabels(portId))).size).toBe(5)
   })
 
   it('keeps every corner inside the picture', () => {
-    for (const spot of Object.values(CORNER_SPOTS)) {
+    const spots = PORT_IDS.flatMap((portId) =>
+      cornersIn(portId).map((corner) => cornerSpot(portId, corner)),
+    )
+    for (const spot of spots) {
       expect(spot.x).toBeGreaterThanOrEqual(0)
       expect(spot.y).toBeGreaterThanOrEqual(0)
       expect(spot.x + spot.w).toBeLessThanOrEqual(TAVERN_WIDTH)

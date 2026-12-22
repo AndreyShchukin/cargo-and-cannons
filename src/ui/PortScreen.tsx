@@ -39,6 +39,8 @@ import { cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { QuayStores, type SuppliesActions } from './SuppliesPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
 import type { CrewActions } from './TavernPanel.tsx'
+import type { TavernGameActions } from './tavernGame/GameCorner.tsx'
+import { matchHere } from '../state/tavernGames.ts'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
 import { BankPanel, type BankActions } from './BankPanel.tsx'
 import { BANK_SPOT_LABELS, type BankSpotId } from './bank/bankSpots.ts'
@@ -78,6 +80,7 @@ type PortScreenProps = {
   bankActions: BankActions
   stewardActions: StewardActions
   convoyActions: ConvoyActions
+  gameActions: TavernGameActions
   onBuyConvoyShip: (type: ShipTypeId) => void
   onBuyShip: (type: ShipTypeId) => void
   onOrderShip: (type: ShipTypeId) => void
@@ -175,9 +178,13 @@ const PortNotice = ({ notice, market }: { notice: Notice | undefined; market: bo
 /** The port, opened over the map: first the harbour scene, then the place the player picks. */
 export const PortScreen = (props: PortScreenProps) => {
   const { game, portId, notice, onWaitDay, onClose } = props
-  const [view, setView] = useState<View>('quay')
+  // A match on the table when the game was closed is waiting there now.
+  const [isAtTable] = useState(() => matchHere(game) !== undefined)
+  const [view, setView] = useState<View>(isAtTable ? 'tavern' : 'quay')
   // Inside the tavern: the corner of the hall the player stands at, if any.
-  const [corner, setCorner] = useState<CornerId | undefined>(undefined)
+  const [corner, setCorner] = useState<CornerId | undefined>(
+    isAtTable ? 'game' : undefined,
+  )
   // Inside the bank: the place in the hall the player walked up to, if any.
   const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
   const goTo = (next: View) => {
