@@ -162,7 +162,9 @@ import {
   type CrewError,
   type CrewResult,
   rescueBroke,
+  withDrill,
 } from '../engine/crew.ts'
+import type { Drill } from '../engine/deckBattle.ts'
 import { createFog, revealAlong, revealAround, type FogMask } from '../engine/fog.ts'
 import {
   advanceMarketDay,
@@ -2240,6 +2242,8 @@ export type LiveOutcome = {
   seconds: number
   /** Foes taken prisoner on her decks, who sign on with us (as far as our ship has hammocks). */
   prisoners?: number
+  /** How seasoned the crew came out of the fight for the decks. */
+  drill?: Drill
   /** How each of her escorts came out of it, in order, and what was left of their hulls. */
   escorts?: readonly EscortFate[]
   escortHulls?: readonly number[]
@@ -2282,7 +2286,7 @@ export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): Encoun
       live: { seconds: Math.round(outcome.seconds), lost: Math.max(0, state.crew.sailors - left) },
     },
     ship: { ...state.ship, hull: Math.min(maxHull, hull) },
-    crew: { ...state.crew, sailors },
+    crew: withDrill(state.crew, sailors, left, outcome.drill ?? state.crew.drill),
     chargesUsed: Math.max(0, Math.round(outcome.chargesUsed)),
   })
 }

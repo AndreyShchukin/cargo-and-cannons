@@ -26,6 +26,7 @@ import {
   shipSpeedWith,
   tradeTerms,
   rescueBroke,
+  withDrill,
 } from '../src/engine/crew.ts'
 import { createPlayer, quoteBuy, quoteSell, type Player } from '../src/engine/trade.ts'
 import { createGame, hireOfficerHere, hireSailorsHere, passDay } from '../src/state/game.ts'
@@ -183,5 +184,18 @@ describe('a broke captain is never stranded', () => {
   it('leaves a captain with money alone', () => {
     const player = { ...createPlayer(), gold: 500 }
     expect(rescueBroke(player, { sailors: 0 }, 'hoy').crew.sailors).toBe(0)
+  })
+})
+
+describe('seasoned men in the crew', () => {
+  it('new hands come aboard green and thin the seasoned share', () => {
+    const crew = withDrill({ sailors: 20 }, 20, 20, { seasoned: 0.5, veteran: 0.25 })
+    expect(crew.drill).toEqual({ seasoned: 0.5, veteran: 0.25 })
+    expect(withDrill(crew, 40, 20, crew.drill).drill).toEqual({ seasoned: 0.25, veteran: 0.125 })
+  })
+
+  it('losing men keeps the shares, and a green crew stores nothing', () => {
+    expect(withDrill({ sailors: 20 }, 10, 20, { seasoned: 0.5, veteran: 0 }).drill).toEqual({ seasoned: 0.5, veteran: 0 })
+    expect(withDrill({ sailors: 20 }, 25, 20, undefined).drill).toBeUndefined()
   })
 })

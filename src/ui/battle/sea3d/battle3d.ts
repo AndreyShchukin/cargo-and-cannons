@@ -556,6 +556,19 @@ const drawMenCount = (ctx: CanvasRenderingContext2D, man: ManMark) => {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(text, man.sx, top + 6.5)
+  // Gold chevrons to the tag's right: one for a seasoned band, two for veterans.
+  const stripes = man.rank === 'veteran' ? 2 : man.rank === 'seasoned' ? 1 : 0
+  ctx.strokeStyle = '#f2c94c'
+  ctx.lineWidth = 2.5
+  for (let i = 0; i < stripes; i++) {
+    const x = man.sx + width / 2 + 3
+    const y = top + 3 + i * 4
+    ctx.beginPath()
+    ctx.moveTo(x, y + 3.5)
+    ctx.lineTo(x + 4, y)
+    ctx.lineTo(x + 8, y + 3.5)
+    ctx.stroke()
+  }
 }
 
 const drawActiveMark = (ctx: CanvasRenderingContext2D, man: ManMark) => {

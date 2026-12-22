@@ -19,6 +19,7 @@ import {
 } from '../data/crew.ts'
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
+import type { Drill } from './deckBattle.ts'
 import { createRng } from './rng.ts'
 import { STANDARD_TERMS, type Player, type TradeTerms } from './trade.ts'
 
@@ -39,6 +40,8 @@ export type Crew = {
   merchant?: Officer
   /** Today's hiring, if any. */
   hired?: DayHire
+  /** Shares of the crew who have come through boarding fights: seasoned men and veterans. */
+  drill?: Drill
 }
 
 export type CrewError =
@@ -51,6 +54,18 @@ export type CrewError =
   | 'already-aboard'
 
 export type CrewResult = { ok: true; player: Player; crew: Crew } | { ok: false; error: CrewError }
+
+/**
+ * The crew grown or shrunk to `sailors`, of whom `old` are the men the drill
+ * counts: new hands come aboard green and thin the seasoned men's share.
+ */
+export const withDrill = (crew: Crew, sailors: number, old: number, drill: Drill | undefined): Crew => {
+  const { drill: _was, ...rest } = crew
+  if (!drill || sailors <= 0) return { ...rest, sailors }
+  const thin = sailors > old ? Math.max(0, old) / sailors : 1
+  const next = { seasoned: drill.seasoned * thin, veteran: drill.veteran * thin }
+  return next.seasoned > 0 || next.veteran > 0 ? { ...rest, sailors, drill: next } : { ...rest, sailors }
+}
 
 /** A new captain's crew: the least the ship needs and a couple of spare hands. */
 export const createCrew = (type: ShipTypeId): Crew => {
@@ -133,8 +148,7 @@ export const hireSailors = ({
     ok: true,
     player: { ...player, gold: player.gold - cost },
     crew: {
-      ...crew,
-      sailors: crew.sailors + quantity,
+      ...withDrill(crew, crew.sailors + quantity, crew.sailors, crew.drill),
       hired: { portId, day, sailors: taken + quantity },
     },
   }

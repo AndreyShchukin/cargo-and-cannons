@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { CAPTAIN_SHOT, DECK_COLS, DECK_ROWS, MUSKET, OUR_COLS, type Role } from '../../data/deckBattle.ts'
+import { CAPTAIN_SHOT, DECK_COLS, DECK_ROWS, MUSKET, OUR_COLS, type Rank, type Role } from '../../data/deckBattle.ts'
 import {
   canDeploy,
   canWithdraw,
@@ -131,7 +131,7 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
   const limit = deployLimit(deck)
   const nextBand = deck.ourBands[placed.length]
   const status = deploying
-    ? `Загонів: ${placed.length} з ${limit}${nextBand ? ` · далі ${ROLE_PLURAL[nextBand.role]} ×${nextBand.men}` : ''}`
+    ? `Загонів: ${placed.length} з ${limit}${nextBand ? ` · далі ${bandName(nextBand.role, nextBand.rank)} ×${nextBand.men}` : ''}`
     : ours && man
       ? manLine(man)
       : deck.phase === 'fight'
@@ -223,6 +223,8 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
             role: deck.ourBands[i]?.role ?? 'sailor',
             men: deck.ourBands[i]?.men ?? 1,
             mustered: deck.ourBands[i]?.men ?? 1,
+            rank: deck.ourBands[i]?.rank ?? 'novice',
+            kills: 0,
             loaded: true,
             guarding: false,
             retaliated: false,
@@ -418,6 +420,9 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
       if (last) last.text = `${last.text} ✝${event.men}`
       else add(event.at, `✝${event.men}`, 'hurt')
       playFall(0.5, 0.15 + delay)
+    } else if (event.kind === 'promote') {
+      playRoar(0.5)
+      add(event.at, event.rank === 'veteran' ? 'ветерани!' : 'бувалі!', 'guard')
     } else if (event.kind === 'panic') {
       add(where(event.id), 'тікає!', 'miss')
     } else if (event.kind === 'flee') {
@@ -483,8 +488,12 @@ const ROLE_PLURAL: Record<Role, string> = {
   gunner: 'каноніри',
 }
 
+/** A band's kind and rank in words: «матроси», «бувалі матроси», «матроси-ветерани». */
+const bandName = (role: Role, rank: Rank): string =>
+  rank === 'seasoned' ? `бувалі ${ROLE_PLURAL[role]}` : rank === 'veteran' ? `${ROLE_PLURAL[role]}-ветерани` : ROLE_PLURAL[role]
+
 const manLine = (man: Fighter): string =>
-  `Хід: ${ROLE_PLURAL[man.role]} ×${man.men} · ❤ ${man.hp}/${man.maxHp} · сила ${man.strength.toFixed(1)} · крок ${movesOf(man)}${gunLine(man)}`
+  `Хід: ${bandName(man.role, man.rank)} ×${man.men} · ❤ ${man.hp}/${man.maxHp} · сила ${man.strength.toFixed(1)} · крок ${movesOf(man)}${gunLine(man)}`
 
 const squareLabel = (at: Square, prop: Prop | undefined): string =>
   `${at.col < OUR_COLS ? 'Наша' : 'Їхня'} палуба, ${at.col + 1}:${at.row + 1}${prop ? `, ${PROP_NAMES[prop.kind]}` : ''}`
@@ -553,6 +562,7 @@ const Token = ({ fighter, cell, active, target, placing }: TokenProps) => {
           title={`${fighter.men} з ${fighter.mustered}`}
         >
           {fighter.men}
+          {fighter.rank !== 'novice' && <span className="ml-0.5 text-[#e8c15a]">{fighter.rank === 'veteran' ? '»' : '›'}</span>}
         </span>
         {fighter.fleeing && (
           <span className="absolute -top-1.5 -left-1 text-[11px]" title="Тікає: можна взяти в полон" aria-hidden="true">

@@ -85,6 +85,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
           prowess: prowessOf(game.career),
           theirProwess: npcProwess(foeOf(game, battle.foe)),
           ...(encounter.escorts && { escorts: encounter.escorts }),
+          ...(game.crew.drill && { drill: game.crew.drill }),
           seed: game.rngState,
         }}
         opening={openingOf(encounter)}

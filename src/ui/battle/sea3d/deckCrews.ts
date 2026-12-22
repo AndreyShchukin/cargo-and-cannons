@@ -11,7 +11,7 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three'
-import { DECK_COLS, DECK_ROWS, OUR_COLS, type Role } from '../../../data/deckBattle.ts'
+import { DECK_COLS, DECK_ROWS, OUR_COLS, type Rank, type Role } from '../../../data/deckBattle.ts'
 import type { DeckBattle, PropKind, Square } from '../../../engine/deckBattle.ts'
 import { foeShip, type LiveBattle, type Vessel } from '../../../engine/liveBattle.ts'
 import type { DeckView } from '../deckView.ts'
@@ -64,6 +64,8 @@ export type ManMark = {
   role: Role
   /** Men left in his band. */
   men: number
+  /** How seasoned the band is. */
+  rank: Rank
   /** His nerve: shaken, bold, running, or steady (undefined). */
   heart?: 'shaken' | 'bold' | 'running' | undefined
 }
@@ -280,6 +282,7 @@ export const createDeckCrews = (): DeckCrews => {
         loaded: f.loaded,
         role: f.role,
         men: f.men,
+        rank: f.rank,
         heart: f.fleeing ? ('running' as const) : f.heart,
       })),
       ...(deck.phase === 'deploy' && view
@@ -291,6 +294,7 @@ export const createDeckCrews = (): DeckCrews => {
             loaded: true,
             role: battle.grapple?.ourBands[i]?.role ?? ('sailor' as const),
             men: battle.grapple?.ourBands[i]?.men ?? 1,
+            rank: battle.grapple?.ourBands[i]?.rank ?? ('novice' as const),
             heart: undefined,
           }))
         : []),
@@ -377,6 +381,7 @@ export const createDeckCrews = (): DeckCrews => {
         active: view?.active === man.id,
         role: man.role,
         men: man.men,
+        rank: man.rank,
         heart: man.heart,
       })
     }

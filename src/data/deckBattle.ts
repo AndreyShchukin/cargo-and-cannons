@@ -13,6 +13,19 @@ export const OUR_COLS = 5
 /** Most bands of men one side has on the board. */
 export const ACTIVE_MOST = 7
 
+/** How seasoned a band is: men who have come through fights hit harder and last longer. */
+export type Rank = 'novice' | 'seasoned' | 'veteran'
+/** Ranks from green to old hands. */
+export const RANK_ORDER: readonly Rank[] = ['novice', 'seasoned', 'veteran']
+/** What each rank adds to a man's blows and to his health. */
+export const RANKS: Record<Rank, { power: number; hp: number }> = {
+  novice: { power: 1, hp: 1 },
+  seasoned: { power: 1.1, hp: 1.05 },
+  veteran: { power: 1.2, hp: 1.1 },
+}
+/** A band goes up a rank in a fight once it has cut down this many foes for each of its own men. */
+export const PROMOTE_KILLS = 2
+
 /** Masts stand in the same squares on every deck: two to a ship. */
 export const MASTS: readonly { col: number; row: number }[] = [
   { col: 2, row: 2 },

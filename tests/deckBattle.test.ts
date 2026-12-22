@@ -7,6 +7,7 @@ import {
   current,
   deploy,
   deployLimit,
+  drillAfter,
   foeOrder,
   foeTurn,
   menLeft,
@@ -452,5 +453,46 @@ describe('cargo on deck', () => {
       for (const a of props) for (const b of props) if (a !== b) expect(stepsBetween(a.at, b.at)).toBeGreaterThanOrEqual(2)
       expect(props.filter((p) => p.kind !== 'mast').length).toBeGreaterThanOrEqual(4)
     }
+  })
+})
+
+describe('ranks of bands', () => {
+  it('a seasoned crew comes on deck in seasoned bands, stronger than green ones', () => {
+    const green = startDeckBattle(setup())
+    const old = startDeckBattle(setup({ ourDrill: { seasoned: 0.5, veteran: 0.5 } }))
+    expect(green.ourBands.every((b) => b.rank === 'novice')).toBe(true)
+    expect(old.ourBands.length).toBeLessThanOrEqual(ACTIVE_MOST)
+    expect(old.ourBands.reduce((sum, b) => sum + b.men, 0)).toBe(30)
+    expect(old.ourBands.some((b) => b.rank === 'veteran')).toBe(true)
+    const power = (b: ReturnType<typeof deploy>) =>
+      b.fighters.filter((f) => f.side === 'us').reduce((sum, f) => sum + f.strength * f.men, 0)
+    expect(power(deploy(old, suggestedDeployment(old)))).toBeGreaterThan(power(deploy(green, suggestedDeployment(green))))
+  })
+
+  it('a band that cuts down twice its own number goes up a rank', () => {
+    const start = startDeckBattle(setup())
+    const battle = deploy(start, suggestedDeployment(start))
+    const man = current(battle)!
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    const ready = {
+      ...battle,
+      props: [],
+      fighters: [
+        { ...man, at: { col: 4, row: 4 }, men: 3, mustered: 3, rank: 'novice' as const, kills: 5, strength: 20 },
+        { ...foe, at: { col: 5, row: 4 }, men: 10, mustered: 10, hp: 10, maxHp: 10, guarding: false },
+      ],
+      queue: [man.id, foe.id],
+    }
+    const after = command(ready, { kind: 'strike', target: foe.id })
+    const band = after.fighters.find((f) => f.id === man.id)!
+    expect(band.rank).toBe('seasoned')
+    expect(band.strength).toBeGreaterThan(20)
+    expect(after.events).toContainEqual(expect.objectContaining({ kind: 'promote', id: man.id, rank: 'seasoned' }))
+  })
+
+  it('the crew keeps its ranks after the fight, in the shares the survivors hold', () => {
+    const start = startDeckBattle(setup({ ourDrill: { seasoned: 0, veteran: 1 } }))
+    const battle = deploy(start, suggestedDeployment(start))
+    expect(drillAfter(battle)).toEqual({ seasoned: 0, veteran: 1 })
   })
 })

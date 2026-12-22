@@ -53,7 +53,7 @@ import {
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { NO_PROWESS, repairLimit, type BattleEnd, type Prowess } from './battle.ts'
 import { withRng, type Rng, type RngState } from './rng.ts'
-import { ourCrewMix, startDeckBattle, type DeckBattle } from './deckBattle.ts'
+import { drillAfter, ourCrewMix, startDeckBattle, type DeckBattle, type Drill } from './deckBattle.ts'
 
 /** How many go across when we board: all hands, or half while the rest keep our own deck. */
 export type Party = 'all' | 'half'
@@ -187,6 +187,8 @@ export type LiveBattle = {
   killed: number
   /** Foes taken prisoner on decks we carried: they sign on with us after the battle. */
   prisoners?: number | undefined
+  /** How seasoned our crew is: it may change with each fight for the decks. */
+  drill?: Drill | undefined
   /** Fractions of a sailor owed to the next hit, so small hits add up. */
   owed: { us: number; them: number }
   /** Seconds the ships have spent out of gunshot of each other. */
@@ -226,6 +228,8 @@ export type LiveSetup = {
   escorts?: readonly Escort[]
   /** Start with the foe lying close abeam, near enough to board: for the trial page. */
   alongside?: boolean
+  /** How seasoned our crew is; all green when left out. */
+  drill?: Drill
   seed: RngState
 }
 
@@ -346,6 +350,7 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
     chargesUsed: 0,
     prowess: setup.prowess ?? NO_PROWESS,
     ...(setup.theirProwess && { theirProwess: setup.theirProwess }),
+    ...(setup.drill && { drill: setup.drill }),
     boardWait: 0,
     repairs: 0,
     lost: 0,
@@ -908,6 +913,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
       ourWeight: battle.prowess.boarding / theirs_(battle, index).boarding,
       ourMix: ourCrewMix(us.cannons, across, battle.prowess.boarding),
       ...(battle.prowess.deck && { perks: battle.prowess.deck }),
+      ...(battle.drill && { ourDrill: battle.drill }),
       seed: Math.floor(rng() * 2 ** 31),
     })
     repairing = undefined
@@ -1055,6 +1061,7 @@ export const onDeck = (battle: LiveBattle, change: (deck: DeckBattle) => DeckBat
     ...next,
     grapple: undefined,
     party: undefined,
+    drill: drillAfterDeck(battle.drill, battle.us.sailors - deck.mustered.us, after),
     boardWait: BOARD_COOLDOWN,
     lastBoarding: { by: deck.by, carried: end !== 'apart', at: battle.time, with: index },
   }
@@ -1065,6 +1072,21 @@ export const onDeck = (battle: LiveBattle, change: (deck: DeckBattle) => DeckBat
   if (end === 'theirs') return { ...next, end: 'beaten' }
   const over = endOf(next)
   return over ? { ...next, end: over } : next
+}
+
+/**
+ * The crew's drill once the decks are decided: the men who went across come
+ * back as their bands ended the fight, the men who stayed aboard are as they were.
+ */
+const drillAfterDeck = (before: Drill | undefined, stayed: number, deck: DeckBattle): Drill | undefined => {
+  const fought = drillAfter(deck)
+  const across = deck.fighters.filter((f) => f.side === 'us').reduce((sum, f) => sum + f.men, 0) +
+    deck.ourBands.reduce((sum, b) => sum + b.men, 0)
+  const home = Math.max(0, stayed)
+  const men = home + across
+  if (men === 0) return before
+  const share = (rank: keyof Drill) => ((before?.[rank] ?? 0) * home + (fought?.[rank] ?? 0) * across) / men
+  return { seasoned: share('seasoned'), veteran: share('veteran') }
 }
 
 /**
