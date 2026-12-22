@@ -17,7 +17,7 @@ import {
   type WorkshopInput,
 } from '../data/workshops.ts'
 import { buyCost, pricingAt, sellRevenue, type PortStocks } from './market.ts'
-import { isHostile, type Reputation } from './reputation.ts'
+import { isFriendly, isHostile, type Reputation } from './reputation.ts'
 import type { Holdings } from './realEstate.ts'
 import type { Stewards } from './stewards.ts'
 import {
@@ -89,7 +89,10 @@ export type UpgradeWorkshopError =
 
 export type WarehouseError = 'already-owned' | 'no-warehouse' | 'max-level' | 'not-enough-gold'
 
-export type BuyWorkshopError = 'wrong-port' | 'already-owned' | 'not-trusted' | 'not-enough-gold'
+/** Why a country would not sell the player a workshop, money aside. */
+export type WorkshopBar = 'not-trusted' | 'not-friendly' | 'level-too-low'
+
+export type BuyWorkshopError = 'wrong-port' | 'already-owned' | 'not-enough-gold' | WorkshopBar
 
 export type StorageError =
   | 'invalid-quantity'
@@ -108,6 +111,8 @@ export type BuyWorkshopOrder = {
   workshopId: WorkshopId
   /** How countries see the player; left out, every one is neutral. */
   reputation?: Reputation
+  /** The captain's level; left out, a beginner. */
+  level?: number
 }
 
 export type StorageOrder = {
@@ -283,18 +288,31 @@ export const upgradeWarehouse = ({
   }
 }
 
+export const workshopBar = (
+  { portId, captainLevel }: Workshop,
+  reputation: Reputation,
+  level: number,
+): WorkshopBar | undefined => {
+  const stateId = PORT_STATE[portId]
+  if (isHostile(reputation, stateId)) return 'not-trusted'
+  if (captainLevel === undefined) return undefined
+  if (level < captainLevel) return 'level-too-low'
+  return isFriendly(reputation, stateId) ? undefined : 'not-friendly'
+}
+
 const buyWorkshopError = (order: BuyWorkshopOrder): BuyWorkshopError | undefined => {
-  const { estate, player, portId, workshopId, reputation = {} } = order
+  const { estate, player, portId, workshopId, reputation = {}, level = 1 } = order
   const workshop: Workshop = WORKSHOPS[workshopId]
   if (workshop.portId !== portId) return 'wrong-port'
   if (ownsWorkshop(estate, workshopId)) return 'already-owned'
-  if (isHostile(reputation, PORT_STATE[portId])) return 'not-trusted'
+  const bar = workshopBar(workshop, reputation, level)
+  if (bar) return bar
   if (workshop.price > player.gold) return 'not-enough-gold'
   return undefined
 }
 
 /**
- * Buys a workshop in the port the player is in, unless the country is hostile; the
+ * Buys a workshop in the port the player is in, if the country will sell it; the
  * first one there brings a warehouse.
  */
 export const buyWorkshop = (order: BuyWorkshopOrder): EstateResult<BuyWorkshopError> => {

@@ -85,7 +85,7 @@ export const PORTS = {
     name: 'Гданськ',
     region: 'europe',
     produces: ['wood', 'grain'],
-    consumes: ['wine', 'cloth', 'beer', 'sherry'],
+    consumes: ['wine', 'cloth', 'beer', 'sherry', 'refinedSugar'],
   },
   madeira: {
     id: 'madeira',
@@ -138,6 +138,7 @@ export const PORTS = {
       'rum',
       'potash',
       'sherry',
+      'refinedSugar',
     ],
   },
   // The Indies fleet's harbour, with the salt pans of Cádiz Bay nearby.
@@ -146,7 +147,7 @@ export const PORTS = {
     name: 'Севілья',
     region: 'europe',
     produces: ['salt', 'wine'],
-    consumes: ['cloth', 'wood', 'fish', 'cocoa', 'silver', 'silk', 'stockfish'],
+    consumes: ['cloth', 'wood', 'fish', 'cocoa', 'silver', 'silk', 'stockfish', 'tapestry'],
   },
   venice: {
     id: 'venice',
@@ -163,6 +164,8 @@ export const PORTS = {
       'fineSpices',
       'silk',
       'stockfish',
+      'refinedSugar',
+      'tapestry',
     ],
   },
   marseille: {
@@ -170,7 +173,7 @@ export const PORTS = {
     name: 'Марсель',
     region: 'europe',
     produces: ['wine', 'salt'],
-    consumes: ['spices', 'grain'],
+    consumes: ['spices', 'grain', 'refinedSugar', 'dyedCloth'],
   },
   // Lüneburg salt and Novgorod furs pass through the Hansa's capital.
   lubeck: {
@@ -178,7 +181,7 @@ export const PORTS = {
     name: 'Любек',
     region: 'europe',
     produces: ['salt', 'furs'],
-    consumes: ['wine', 'cloth', 'spices'],
+    consumes: ['wine', 'cloth', 'spices', 'refinedSugar', 'dyedCloth'],
   },
   // Stockfish from the Lofoten, for grain the fjords cannot grow.
   bergen: {
@@ -186,7 +189,7 @@ export const PORTS = {
     name: 'Берген',
     region: 'europe',
     produces: ['fish'],
-    consumes: ['grain', 'salt', 'cloth', 'brandy', 'beer'],
+    consumes: ['grain', 'salt', 'cloth', 'brandy', 'beer', 'dyedCloth'],
   },
   // Black Sea furs from Muscovy; the great city eats more grain than it grows.
   istanbul: {
@@ -194,7 +197,7 @@ export const PORTS = {
     name: 'Стамбул',
     region: 'europe',
     produces: ['furs'],
-    consumes: ['grain', 'wood', 'sugar', 'tobacco', 'coffee', 'porcelain'],
+    consumes: ['grain', 'wood', 'sugar', 'tobacco', 'coffee', 'porcelain', 'dyedCloth'],
   },
   // Terceira in the Azores: where the treasure fleets and the India carracks
   // took on water and bread on the way home.

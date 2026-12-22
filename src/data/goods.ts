@@ -28,6 +28,9 @@ export const GOOD_IDS = [
   'stockfish',
   'biscuit',
   'sherry',
+  'refinedSugar',
+  'dyedCloth',
+  'tapestry',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -348,6 +351,36 @@ export const GOODS = {
     kind: 'crafted',
     basePrice: 46,
     referenceStock: 320,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // White loaves boiled twice from raw cane sugar.
+  refinedSugar: {
+    id: 'refinedSugar',
+    name: 'Рафінад',
+    kind: 'crafted',
+    basePrice: 68,
+    referenceStock: 300,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // London's white broadcloth, dyed and dressed at home.
+  dyedCloth: {
+    id: 'dyedCloth',
+    name: 'Фарбоване сукно',
+    kind: 'crafted',
+    basePrice: 80,
+    referenceStock: 260,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Flemish hangings for palace walls.
+  tapestry: {
+    id: 'tapestry',
+    name: 'Гобелени',
+    kind: 'crafted',
+    basePrice: 170,
+    referenceStock: 110,
     markets: NOWHERE,
     home: 'europe',
   },
