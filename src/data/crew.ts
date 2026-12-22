@@ -67,7 +67,8 @@ export const SAILOR_POOL = {
   acapulco: 15,
 } as const satisfies Record<PortId, number>
 
-export const OFFICER_ROLES = ['navigator', 'merchant'] as const
+/** The captain's helpers, one of each at most. */
+export const OFFICER_ROLES = ['navigator', 'merchant', 'cook', 'surgeon', 'lieutenant'] as const
 
 export type OfficerRole = (typeof OFFICER_ROLES)[number]
 
@@ -86,13 +87,50 @@ export const OFFICERS = {
     wage: 10,
     effect: 'Купує на 4% дешевше і продає з втратою 1% замість 5%',
   },
+  cook: { title: 'Кок', wage: 4, effect: 'Провізії в морі йде на 20% менше' },
+  surgeon: {
+    title: 'Лікар',
+    wage: 7,
+    effect: 'Від хвороб гине вдвічі менше людей, хворі встають раніше, а на абордажі він лікує поранених',
+  },
+  lieutenant: {
+    title: 'Офіцер',
+    wage: 9,
+    effect: 'Гармати заряджають на 15% швидше і б’ють влучніше, корабель на 15% жвавіше повертає',
+  },
 } as const satisfies Record<OfficerRole, OfficerSpec>
 
 /** An officer asks this many days' wages in advance to sign on. */
 export const OFFICER_ADVANCE_DAYS = 10
 
-/** Chance that an officer looking for a ship sits in a given tavern on a given day. */
+/** Chance that a navigator or a merchant looking for a ship sits in a given tavern on a given day. */
 export const OFFICER_CHANCE = 0.5
+
+/** Chance that a cook, a surgeon or a lieutenant sits there too, beside the other or alone. */
+export const SHIPS_MATE_CHANCE = 0.6
+
+/** With every helper aboard they work as one: each does this many times what he does alone. */
+export const FULL_TEAM_FACTOR = 1.25
+
+/** The same, as the player reads it: per cent more from each. */
+export const TEAM_BONUS = Math.round((FULL_TEAM_FACTOR - 1) * 100)
+
+/** Share of the provisions a cook saves. */
+export const COOK_SAVING = 0.2
+
+/** Share of those who would die of a sickness that a surgeon saves. */
+export const SURGEON_DEATH_CUT = 0.5
+
+/** Days sooner the sick get up under a surgeon: of the treated, and of those without medicine. */
+export const SURGEON_DAYS_CUT = { treated: 1, untreated: 2 } as const
+
+/** Health a surgeon gives back to the worst hurt man each round of a fight on the decks. */
+export const SURGEON_HEAL = 2
+
+/** A lieutenant's gun drill and helm: reloading faster, balls straying less, the ship quicker to turn. */
+export const LIEUTENANT_RELOAD_CUT = 0.15
+export const LIEUTENANT_SPREAD_CUT = 0.25
+export const LIEUTENANT_HELM_BONUS = 0.15
 
 /** A navigator's share added to the ship's speed. */
 export const NAVIGATOR_SPEED_BONUS = 0.15

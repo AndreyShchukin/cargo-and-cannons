@@ -1,4 +1,5 @@
 import {
+  NAVIGATOR_STORM_CUT,
   COASTAL_SHIP_OCEAN_STORMS,
   FAIR_WIND_CHANCE,
   SCURVY_AFTER_DAYS,
@@ -29,7 +30,7 @@ import { GOOD_IDS, type GoodId } from "../data/goods.ts";
 import type { GeoPoint } from "../data/map.ts";
 import { SHIP_TYPES, type ShipTypeId } from "../data/ships.ts";
 import type { Spoils } from "./battle.ts";
-import { layUp, type Crew } from "./crew.ts";
+import { helpOf, layUp, type Crew } from "./crew.ts";
 import { isOpenOcean } from "./openSea.ts";
 import { randomInt, type Rng } from "./rng.ts";
 import type { OwnedShip } from "./shipyard.ts";
@@ -56,6 +57,8 @@ export type SeaEvent =
       chestsUsed?: number;
       /** Of them, those who died. */
       died?: number;
+      /** The ship's own surgeon had them in his care. */
+      surgeon?: true;
       /** Days the survivors lie abed. */
       days?: number;
     }
@@ -145,7 +148,7 @@ const storm = (voyager: Voyager, rng: Rng): SeaEvent => {
   const build = stormFactor(SHIP_TYPES[ship.type].hull);
   const share =
     between(rng, STORM_HULL_DAMAGE) *
-    (crew.navigator ? 0.5 : 1) *
+    (1 - NAVIGATOR_STORM_CUT * helpOf(crew, 'navigator')) *
     build *
     wornFactor(ship);
   const hullLost = Math.min(

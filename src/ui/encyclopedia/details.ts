@@ -25,11 +25,15 @@ import {
   MIN_DAILY_RECOVERY,
   MIN_PRICE_FACTOR,
 } from '../../engine/market.ts'
+import { MATE_LEVELS } from '../../engine/npcCaptains.ts'
 import * as passengers from '../../engine/passengers.ts'
 import * as towns from '../../engine/towns.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
 import type { Article, Detail, Draft } from './types.ts'
 import { share, shareRange } from './words.ts'
+
+const SEAT_TEXT = `Штурман або купець шукає корабель у ${share(crew.OFFICER_CHANCE)} таверн. Наступного дня там може бути інший.`
+const MATE_SEAT_TEXT = `Кок, лікар або офіцер шукає корабель у ${share(crew.SHIPS_MATE_CHANCE)} таверн. Наступного дня там може бути інший.`
 
 const range = ({ min, max }: { min: number; max: number }): string =>
   `${formatAmount(min)}–${formatAmount(max)}`
@@ -134,7 +138,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Несплата',
-      text: `Щодня без платні в порту йде ${share(crew.DESERTION_SHARE)} матросів, але не менше одного, а також усі офіцери.`,
+      text: `Щодня без платні в порту йде ${share(crew.DESERTION_SHARE)} матросів, але не менше одного, а також усі помічники.`,
     },
     {
       label: 'Якщо збанкрутував',
@@ -145,16 +149,37 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     { label: 'Погоня', text: `Додає ${share(battle.FLEE_NAVIGATOR)} до шансу втекти.` },
     {
       label: 'Коли є в таверні',
-      text: 'Офіцер шукає корабель приблизно в половині таверн. Наступного дня там може бути інший.',
+      text: SEAT_TEXT,
     },
     { label: 'Один на борту', text: 'Більше одного штурмана корабель не бере.' },
+    { label: 'У повній команді', text: `Швидкість +${share(crew.NAVIGATOR_SPEED_BONUS * crew.FULL_TEAM_FACTOR)}, шкода від шторму −${share(events.NAVIGATOR_STORM_CUT * crew.FULL_TEAM_FACTOR)}.` },
   ],
   merchant: [
     {
       label: 'Коли є в таверні',
-      text: 'Офіцер шукає корабель приблизно в половині таверн. Наступного дня там може бути інший.',
+      text: SEAT_TEXT,
     },
     { label: 'Разом із навичками', text: 'Його знижка додається до «Торгівця» і «Перекупника».' },
+    { label: 'У повній команді', text: `Купує на ${share(crew.MERCHANT_BUY_DISCOUNT * crew.FULL_TEAM_FACTOR)} дешевше й продає без втрат.` },
+  ],
+  cook: [
+    { label: 'Коли є в таверні', text: MATE_SEAT_TEXT },
+    { label: 'Разом із навичками', text: 'Його економія множиться на навичку «Комірник на борту».' },
+    { label: 'У повній команді', text: `Їжі йде на ${share(crew.COOK_SAVING * crew.FULL_TEAM_FACTOR)} менше.` },
+  ],
+  surgeon: [
+    { label: 'Коли є в таверні', text: MATE_SEAT_TEXT },
+    {
+      label: 'Одужання',
+      text: `З ліками хворі лежать ${formatDays(supplies.SICK_DAYS_TREATED - crew.SURGEON_DAYS_CUT.treated)} замість ${supplies.SICK_DAYS_TREATED}, без ліків ${formatDays(supplies.SICK_DAYS_UNTREATED - crew.SURGEON_DAYS_CUT.untreated)} замість ${supplies.SICK_DAYS_UNTREATED}.`,
+    },
+    { label: 'Полеглих не повертає', text: 'На абордажі лікує лише живих і лише тих, хто не тікає.' },
+    { label: 'У повній команді', text: `Помирає на ${share(crew.SURGEON_DEATH_CUT * crew.FULL_TEAM_FACTOR)} менше хворих, а на абордажі лікує по ${Math.round(crew.SURGEON_HEAL * crew.FULL_TEAM_FACTOR)} здоров’я за раунд.` },
+  ],
+  lieutenant: [
+    { label: 'Коли є в таверні', text: MATE_SEAT_TEXT },
+    { label: 'Разом із навичками', text: 'Його перезарядка й кермо множаться на навички бойової гілки.' },
+    { label: 'У повній команді', text: `Перезарядка −${share(crew.LIEUTENANT_RELOAD_CUT * crew.FULL_TEAM_FACTOR)}, розкид −${share(crew.LIEUTENANT_SPREAD_CUT * crew.FULL_TEAM_FACTOR)}, поворот +${share(crew.LIEUTENANT_HELM_BONUS * crew.FULL_TEAM_FACTOR)}.` },
   ],
   'fleet-captain': [
     {
@@ -168,6 +193,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Крадіжки',
       text: `Спершу до рук липне ${share(convoys.FLEET_CAPTAIN_SKIM.base)} угод. З 21 рівня капітан чесний.`,
+    },
+    {
+      label: 'Його команда',
+      text: `На рівнях ${MATE_LEVELS.join(', ')} бере до себе купця, штурмана й офіцера, у порядку своєї вдачі. Їхня платня йде разом із його. Утрьох вони дають на ${crew.TEAM_BONUS}% більше.`,
     },
     {
       label: 'Кого зустрінеш',
@@ -487,6 +516,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Навички',
       text: '«Чистий трюм» зменшує кількість хворих, «Океанський штурман» відсуває цингу.',
     },
+    { label: 'Лікар', text: `З ним помирає на ${share(crew.SURGEON_DEATH_CUT)} менше хворих, а решта встає раніше.` },
   ],
   pirates: [
     {
@@ -552,6 +582,14 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: `Ядра б’ють на повну відстань, ланцюги на ${share(live.SHOT_REACH.chain)}, картеч на ${share(live.SHOT_REACH.grape)}.`,
     },
     {
+      label: 'Офіцер на борту',
+      text: `Перезарядка −${share(crew.LIEUTENANT_RELOAD_CUT)}, розкид −${share(crew.LIEUTENANT_SPREAD_CUT)}, поворот +${share(crew.LIEUTENANT_HELM_BONUS)}.`,
+    },
+    {
+      label: 'Команда ворога',
+      text: `Капітани чужих кораблів теж беруть офіцера, штурмана й лікаря, на рівнях ${MATE_LEVELS.join(', ')}. Перед боєм видно, хто в них на борту.`,
+    },
+    {
       label: 'Ремонт',
       text: `${live.REPAIR_SECONDS} секунд, корпус +${share(battle.REPAIR_HULL_SHARE)}, вітрила +${share(battle.REPAIR_RIGGING)}. За бій ${battle.REPAIR_LIMIT} рази.`,
     },
@@ -583,6 +621,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Критичний удар',
       text: `Шанс ${share(deck.CRITICAL.chance)}, шкода ×${deck.CRITICAL.factor}.`,
     },
+    { label: 'Лікар', text: `Щораунду повертає ${crew.SURGEON_HEAL} здоров’я найбільш пораненому. Буває і в ворога.` },
     { label: 'Резерв', text: 'Решта команди чекає внизу й виходить на місце полеглих.' },
     {
       label: 'Коли здаються',

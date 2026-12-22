@@ -3,6 +3,7 @@ import { portArt } from '../portArt.ts'
 import { chartArt } from './chartArt.ts'
 import { GOOD_IDS, GOODS } from '../../data/goods.ts'
 import { buyCost, pricingAt, sellRevenue } from '../../engine/market.ts'
+import { rationFactorOf } from '../../engine/career.ts'
 import { isShortHanded } from '../../engine/crew.ts'
 import { foodDays } from '../../engine/supplies.ts'
 import { isPortOpen, type PortId } from '../../data/ports.ts'
@@ -108,7 +109,7 @@ export const VoyagePanel = ({ game, target, plan, onSail, onClear }: VoyagePanel
 
 /** The food would run out before the end of the voyage: say so before the ship sails. */
 const FoodWarning = ({ game, days }: { game: GameState; days: number }) => {
-  const food = foodDays(game.stores, game.crew)
+  const food = foodDays(game.stores, game.crew, rationFactorOf(game.career))
   if (food >= days) return null
   return (
     <p className={`text-sm ${LOSS_TEXT}`}>

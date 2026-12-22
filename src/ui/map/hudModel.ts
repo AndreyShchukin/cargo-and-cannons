@@ -4,7 +4,7 @@ import { titleOf } from '../../engine/titles.ts'
  * figures with their hints, the purse, and which arrangement fits the screen.
  */
 import { PORTS, portTo } from '../../data/ports.ts'
-import { OFFICER_ROLES, OFFICERS } from '../../data/crew.ts'
+import { OFFICER_ROLES, OFFICERS, TEAM_BONUS } from '../../data/crew.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { MAX_LEVEL } from '../../data/skills.ts'
 import {
@@ -17,9 +17,9 @@ import {
 } from '../../data/supplies.ts'
 import { dailyBudget } from '../../engine/budget.ts'
 import { loanDue, lockedIn } from '../../engine/bank.ts'
-import { freePoints, levelOf, xpForLevel } from '../../engine/career.ts'
+import { freePoints, levelOf, rationFactorOf, xpForLevel } from '../../engine/career.ts'
 import { convoysOf } from '../../engine/convoys.ts'
-import { sickCount } from '../../engine/crew.ts'
+import { isFullTeam, sickCount } from '../../engine/crew.ts'
 import { MAX_ERRANDS } from '../../engine/errands.ts'
 import {
   barrelsAboard,
@@ -27,6 +27,7 @@ import {
   foodDays,
   medicineOf,
   mouthsOf,
+  rationsADay,
 } from '../../engine/supplies.ts'
 import { cargoLoad } from '../../engine/trade.ts'
 import { fleetLimitOf, isWanted, type GameState, type Location } from '../../state/game.ts'
@@ -144,7 +145,8 @@ export const shipVitals = (game: GameState): Vital[] => {
     },
   }
 
-  const days = foodDays(stores, crew)
+  const rationFactor = rationFactorOf(game.career)
+  const days = foodDays(stores, crew, rationFactor)
   const isHungry = days <= FOOD_WARNING_DAYS
   const food: Vital = {
     id: 'food',
@@ -166,6 +168,7 @@ export const shipVitals = (game: GameState): Vital[] => {
           value: `${formatAmount(barrelsAboard(stores))} з ${formatAmount(barrelCapacity(ship.type))}`,
         },
         { label: 'Їдців', value: formatAmount(mouthsOf(crew)) },
+        { label: 'Їдять на день', value: `${formatAmount(rationsADay(crew, rationFactor))} пайків` },
       ],
       note: 'Поповнюють у порту',
     },
@@ -226,6 +229,7 @@ export const shipVitals = (game: GameState): Vital[] => {
             ]
           : []),
         ...officers,
+        ...(isFullTeam(crew) ? [{ label: 'Повна команда', value: `+${TEAM_BONUS}% до користі кожного` }] : []),
       ],
       note: 'Натисни, щоб побачити всіх найнятих',
     },

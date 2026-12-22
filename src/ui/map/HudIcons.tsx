@@ -85,6 +85,32 @@ export const ScalesIcon = (props: IconProps) => (
   </Icon>
 )
 
+/** Cook: a cauldron on its feet, steaming. */
+export const CauldronIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M-7 -1 Q-7.5 7 0 7 Q7.5 7 7 -1 Z" fill={PAPER} />
+    <path d="M-8.5 -1 H8.5 M-4.5 6 L-5.5 9 M4.5 6 L5.5 9" />
+    <path d="M-2.5 -4 Q-4 -6 -2.5 -8.5 M2.5 -4 Q1 -6 2.5 -8.5" strokeWidth="1.1" />
+  </Icon>
+)
+
+/** Surgeon: a mortar and pestle for his physic. */
+export const MortarIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M2 -2 L7 -9" strokeWidth="2.4" />
+    <path d="M-7 -2 H7 Q7 5 2.5 6 V8 H-2.5 V6 Q-7 5 -7 -2 Z" fill={PAPER} />
+    <path d="M-4.5 8.5 H4.5" />
+  </Icon>
+)
+
+/** Lieutenant: two crossed swords. */
+export const SwordsIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M-7.5 -8 L5 5 M7.5 -8 L-5 5" />
+    <path d="M2 7 L7 2 M-2 7 L-7 2 M5 5 L8 8 M-5 5 L-8 8" />
+  </Icon>
+)
+
 /** A man-of-war's pennant: the navies hunt the player. */
 export const PennantIcon = (props: IconProps) => (
   <Icon {...props}>

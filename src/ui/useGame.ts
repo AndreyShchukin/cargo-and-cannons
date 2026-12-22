@@ -34,7 +34,7 @@ import {
 import { MANORS, manorYield } from '../data/realEstate.ts'
 import type { RumourError } from '../engine/rumours.ts'
 import type { FarePaid, PassageError } from '../engine/passengers.ts'
-import { levelOf } from '../engine/career.ts'
+import { levelOf, rationFactorOf } from '../engine/career.ts'
 import { record } from '../engine/ledger.ts'
 import type { SkillId } from '../data/skills.ts'
 import {
@@ -44,9 +44,9 @@ import {
   type ErrandResult,
 } from '../engine/errands.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
-import type { CrewError } from '../engine/crew.ts'
+import { isFullTeam, type CrewError } from '../engine/crew.ts'
 import { isLuckyEvent, type SeaEvent } from '../engine/events.ts'
-import { OFFICER_ROLES, OFFICERS, type OfficerRole } from '../data/crew.ts'
+import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import type { PortId } from '../data/ports.ts'
@@ -380,8 +380,8 @@ const CREW_ERROR_TEXT = {
   'no-sailors-left': 'Стільки охочих у таверні сьогодні немає.',
   'not-enough-sailors': 'Стільки матросів на борту немає.',
   'not-enough-gold': 'Не вистачає грошей.',
-  'no-such-officer': 'Такого офіцера тут немає.',
-  'already-aboard': 'Такий офіцер у тебе вже є.',
+  'no-such-officer': 'Такої людини тут немає.',
+  'already-aboard': 'Така людина у тебе вже є.',
   'at-sea': 'Таверна є лише в порту.',
 } as const satisfies Record<CrewError | AtSeaError, string>
 
@@ -434,8 +434,8 @@ const hungerNotice = (starved: number): Notice => ({
 
 /** The day the food left falls to the warning mark, so the warning comes once. */
 const isFoodRunningOut = (before: GameState, after: GameState): boolean =>
-  foodDays(after.stores, after.crew) <= FOOD_WARNING_DAYS &&
-  foodDays(before.stores, before.crew) > FOOD_WARNING_DAYS
+  foodDays(after.stores, after.crew, rationFactorOf(after.career)) <= FOOD_WARNING_DAYS &&
+  foodDays(before.stores, before.crew, rationFactorOf(before.career)) > FOOD_WARNING_DAYS
 
 const STORES_ERROR_TEXT = {
   'invalid-quantity': 'Скільки бочок?',
@@ -446,7 +446,7 @@ const STORES_ERROR_TEXT = {
 
 const desertionNotice = (deserted: number): Notice => ({
   tone: 'loss',
-  text: `Платні немає: ${formatAmount(deserted)} матр. зійшли на берег, а офіцери пішли.`,
+  text: `Платні немає: ${formatAmount(deserted)} матр. зійшли на берег, а помічники пішли.`,
 })
 
 const STEWARD_ERROR_TEXT = {
@@ -973,7 +973,7 @@ export const useGame = (initial: GameState) => {
     setGame(outcome.state, 'Припаси')
     setNotice({
       tone: 'info',
-      text: `Припаси за ${formatDucats(outcome.total)}. Їжі на ${formatDays(foodDays(outcome.state.stores, outcome.state.crew))}, ліків ${formatAmount(medicineOf(outcome.state.stores))} скр., зарядів ${formatAmount(chargesOf(outcome.state.stores, outcome.state.ship.cannons))}.`,
+      text: `Припаси за ${formatDucats(outcome.total)}. Їжі на ${formatDays(foodDays(outcome.state.stores, outcome.state.crew, rationFactorOf(outcome.state.career)))}, ліків ${formatAmount(medicineOf(outcome.state.stores))} скр., зарядів ${formatAmount(chargesOf(outcome.state.stores, outcome.state.ship.cannons))}.`,
     })
   }
 
@@ -1046,12 +1046,12 @@ export const useGame = (initial: GameState) => {
         dismissSailorsHere(game, quantity),
         (state) => `Списано на берег. Матросів на борту: ${state.crew.sailors}.`,
       ),
-    hireOfficer: () =>
-      applyCrew(hireOfficerHere(game), (state) => {
-        const officer = OFFICER_ROLES.map((role) => state.crew[role]).find(
-          (each) => each && !game.crew[each.role],
-        )
-        return `${officer?.name ?? 'Офіцер'} тепер у твоїй команді.`
+    hireOfficer: (role: OfficerRole) =>
+      applyCrew(hireOfficerHere(game, role), ({ crew }) => {
+        const joined = `${OFFICERS[role].title} ${crew[role]?.name ?? ''} тепер у твоїй команді.`
+        return isFullTeam(crew)
+          ? `${joined} Команда повна: користь від кожного помічника зросла на ${TEAM_BONUS}%.`
+          : joined
       }),
     dismissOfficer: (role: OfficerRole) =>
       applyCrew(dismissOfficerHere(game, role), () => `${OFFICERS[role].title} зійшов на берег.`),
@@ -1364,7 +1364,7 @@ export const useGame = (initial: GameState) => {
     else if (isFoodRunningOut(game, state))
       setNotice({
         tone: 'loss',
-        text: `Провізії лишилось на ${formatDays(foodDays(state.stores, state.crew))}. Без їжі матроси почнуть гинути.`,
+        text: `Провізії лишилось на ${formatDays(foodDays(state.stores, state.crew, rationFactorOf(state.career)))}. Без їжі матроси почнуть гинути.`,
       })
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
     const sofar = passage.current

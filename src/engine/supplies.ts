@@ -1,4 +1,4 @@
-import { OFFICER_ROLES } from '../data/crew.ts'
+import { SURGEON_DAYS_CUT, SURGEON_DEATH_CUT } from '../data/crew.ts'
 import type { PortId } from '../data/ports.ts'
 import type { ShipTypeId } from '../data/ships.ts'
 import {
@@ -19,7 +19,7 @@ import {
   SICK_DAYS_TREATED,
   SICK_DAYS_UNTREATED,
 } from '../data/supplies.ts'
-import { sickCount, type Crew } from './crew.ts'
+import { cookFactor, officersAboard, sickCount, type Crew } from './crew.ts'
 import type { Player } from './trade.ts'
 
 /** What the ship carries for the crew, apart from the hold. */
@@ -40,16 +40,22 @@ export type StoresResult =
 
 /** Mouths to feed: every sailor and every officer. */
 export const mouthsOf = (crew: Crew): number =>
-  crew.sailors + sickCount(crew) + OFFICER_ROLES.filter((role) => crew[role]).length
+  crew.sailors + sickCount(crew) + officersAboard(crew).length
+
+/** Rations the crew eats in a day: one a mouth, less what the cook and a careful purser save. */
+export const rationsADay = (crew: Crew, rationFactor = 1): number => {
+  const mouths = mouthsOf(crew)
+  return Math.min(mouths, Math.max(1, Math.round(mouths * rationFactor * cookFactor(crew))))
+}
 
 /** Rations the ship's store room holds. */
 export const rationCapacity = (type: ShipTypeId): number =>
   barrelCapacity(type) * RATIONS_PER_BARREL
 
 /** Whole days the food lasts for this crew; a ship with nobody aboard never runs short. */
-export const foodDays = (stores: Stores, crew: Crew): number => {
-  const mouths = mouthsOf(crew)
-  return mouths === 0 ? Infinity : Math.floor(stores.provisions / mouths)
+export const foodDays = (stores: Stores, crew: Crew, rationFactor = 1): number => {
+  const eaten = rationsADay(crew, rationFactor)
+  return eaten === 0 ? Infinity : Math.floor(stores.provisions / eaten)
 }
 
 /** Barrels aboard, counting a started one as a barrel. */
@@ -151,19 +157,26 @@ export type Treatment = { treated: number; chestsUsed: number; died: number; day
 /**
  * Up to five sick for every chest aboard are treated: few of them die and
  * they are up in three days. The untreated die by halves and lie a week.
+ * A surgeon aboard (`surgeon`: how well he does his work, 0 for none) saves
+ * half of those who would die and has the rest up sooner.
  */
-export const treatSick = (sick: number, stores: Stores): Treatment => {
+export const treatSick = (sick: number, stores: Stores, surgeon = 0): Treatment => {
+  const dying = 1 - SURGEON_DEATH_CUT * surgeon
   const treated = Math.min(sick, medicineOf(stores) * PATIENTS_PER_CHEST)
   const untreated = sick - treated
   const died = Math.min(
     sick,
-    Math.round(treated * DEATH_SHARE_TREATED) + Math.round(untreated * DEATH_SHARE_UNTREATED),
+    Math.round(treated * DEATH_SHARE_TREATED * dying) +
+      Math.round(untreated * DEATH_SHARE_UNTREATED * dying),
   )
   return {
     treated,
     chestsUsed: Math.ceil(treated / PATIENTS_PER_CHEST),
     died,
-    days: untreated > 0 ? SICK_DAYS_UNTREATED : SICK_DAYS_TREATED,
+    days:
+      untreated > 0
+        ? SICK_DAYS_UNTREATED - (surgeon > 0 ? SURGEON_DAYS_CUT.untreated : 0)
+        : SICK_DAYS_TREATED - (surgeon > 0 ? SURGEON_DAYS_CUT.treated : 0),
   }
 }
 
@@ -237,12 +250,9 @@ export type MealDay = { stores: Stores; crew: Crew; starved: number }
  * of the sailors is lost to hunger that day (at least one).
  */
 export const eatDay = (stores: Stores, crew: Crew, rationFactor = 1): MealDay => {
-  // A careful purser stretches the barrels: a day's rations go further.
-  const hungry = mouthsOf(crew)
-  const mouths =
-    rationFactor === 1 ? hungry : Math.min(hungry, Math.max(1, Math.round(hungry * rationFactor)))
-  if (stores.provisions >= mouths)
-    return { stores: { ...stores, provisions: stores.provisions - mouths }, crew, starved: 0 }
+  const eaten = rationsADay(crew, rationFactor)
+  if (stores.provisions >= eaten)
+    return { stores: { ...stores, provisions: stores.provisions - eaten }, crew, starved: 0 }
   const starved = Math.min(crew.sailors, Math.max(1, Math.ceil(crew.sailors * HUNGER_LOSS_SHARE)))
   return {
     stores: { ...stores, provisions: 0 },

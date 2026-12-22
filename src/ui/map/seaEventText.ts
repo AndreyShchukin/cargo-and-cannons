@@ -82,6 +82,7 @@ const sicknessOutcome = (
     event.chestsUsed
       ? `Відкрито скринь ліків: ${formatAmount(event.chestsUsed)}, лікують ${formatAmount(event.treated ?? 0)} матр.`
       : "Ліків на борту немає",
+    ...(event.surgeon ? ["Лікар доглядає хворих: помирає вдвічі менше, решта встане раніше"] : []),
     ...(died > 0 ? [`Померли: ${formatAmount(died)} матр.`] : []),
     ...(up > 0 && event.days
       ? [

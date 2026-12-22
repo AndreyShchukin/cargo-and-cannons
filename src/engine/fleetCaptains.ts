@@ -6,6 +6,13 @@ import {
   TAVERN_CAPTAIN_LEVELS,
   type CaptainBent,
 } from '../data/convoys.ts'
+import {
+  MERCHANT_BUY_DISCOUNT,
+  MERCHANT_SPREAD,
+  NAVIGATOR_SPEED_BONUS,
+  OFFICERS,
+  type OfficerRole,
+} from '../data/crew.ts'
 import type { SkillId } from '../data/skills.ts'
 import {
   dealOf,
@@ -23,7 +30,9 @@ import {
   xpForLevel,
   type Career,
 } from './career.ts'
-import { bestSkills, CAPTAIN_EDGE } from './npcCaptains.ts'
+import { withHelpers } from './crew.ts'
+import { TRADE_SPREAD } from './trade.ts'
+import { bestSkills, CAPTAIN_EDGE, mateHelp, matesAt } from './npcCaptains.ts'
 
 /**
  * A captain the player hires to sail one of his ships: a level and skills
@@ -146,16 +155,33 @@ export const tavernCeiling = (playerLevel: number): number =>
     Math.max(TAVERN_CAPTAIN_LEVELS.least, playerLevel + TAVERN_CAPTAIN_LEVELS.ahead),
   )
 
-/** His daily pay, without the sailors': a better man asks more. */
+/** Whom a captain of each bent takes on first as he rises: only those who tell on a trading round. */
+export const FLEET_MATES = {
+  merchant: ['merchant', 'navigator', 'lieutenant'],
+  sailor: ['navigator', 'merchant', 'lieutenant'],
+  warrior: ['lieutenant', 'navigator', 'merchant'],
+} as const satisfies Record<CaptainBent, readonly OfficerRole[]>
+
+/** The helpers he has gathered aboard. */
+export const fleetMates = (captain: ConvoyCaptain): OfficerRole[] =>
+  matesAt<OfficerRole>(FLEET_MATES[captain.bent], fleetCaptainLevel(captain))
+
+const helpFrom = (captain: ConvoyCaptain, role: OfficerRole): number =>
+  mateHelp(fleetMates(captain), role)
+
+/** His daily pay and his helpers', without the sailors': a better man asks more. */
 export const captainWage = (captain: ConvoyCaptain): number =>
-  Math.round(FLEET_CAPTAIN_PAY.base + FLEET_CAPTAIN_PAY.perLevel * fleetCaptainLevel(captain))
+  Math.round(FLEET_CAPTAIN_PAY.base + FLEET_CAPTAIN_PAY.perLevel * fleetCaptainLevel(captain)) +
+  fleetMates(captain).reduce((sum, role) => sum + OFFICERS[role].wage, 0)
 
 /** Share of her best speed he gets out of her: his level, and the sailor's skills. */
 export const captainPace = (captain: ConvoyCaptain): number =>
   Math.min(
     FLEET_CAPTAIN_PACE.most,
     FLEET_CAPTAIN_PACE.base + FLEET_CAPTAIN_PACE.perLevel * (fleetCaptainLevel(captain) - 1),
-  ) * speedFactor(captain)
+  ) *
+  speedFactor(captain) *
+  (1 + NAVIGATOR_SPEED_BONUS * helpFrom(captain, 'navigator'))
 
 /** Share of every deal that sticks to his fingers, less as he rises. */
 export const captainSkim = (captain: ConvoyCaptain): number =>
@@ -164,10 +190,18 @@ export const captainSkim = (captain: ConvoyCaptain): number =>
     FLEET_CAPTAIN_SKIM.base - FLEET_CAPTAIN_SKIM.perLevel * (fleetCaptainLevel(captain) - 1),
   )
 
-/** What his merchant's skills do to prices: cheaper buying, dearer selling. */
+/**
+ * What his merchant's skills, and a merchant beside him, do to prices: cheaper
+ * buying, and selling with less left to the port, never above its own price.
+ */
 export const captainTrade = (captain: ConvoyCaptain): { buy: number; sell: number } => ({
-  buy: 1 - haggleOf(captain),
-  sell: 1 + dealOf(captain),
+  buy: 1 - haggleOf(captain) - MERCHANT_BUY_DISCOUNT * helpFrom(captain, 'merchant'),
+  sell:
+    1 +
+    Math.min(
+      TRADE_SPREAD,
+      dealOf(captain) + (TRADE_SPREAD - MERCHANT_SPREAD) * helpFrom(captain, 'merchant'),
+    ),
 })
 
 /** His sailors' pay, the ship's upkeep and the port's dues, as his skills cut them. */
@@ -185,7 +219,10 @@ export const captainCosts = (
  * captain can give.
  */
 export const captainFight = (captain: ConvoyCaptain): number => {
-  const prowess = prowessOf(captain)
+  const prowess = withHelpers(prowessOf(captain), {
+    lieutenant: helpFrom(captain, 'lieutenant'),
+    surgeon: 0,
+  })
   const skill = (prowess.gunnery / prowess.reload + prowess.boarding + prowess.helm) / 3
   const years = 1 + (0.1 * (fleetCaptainLevel(captain) - 1)) / (FLEET_CAPTAIN_MAX_LEVEL - 1)
   return Math.min(1 + CAPTAIN_EDGE, skill * years)

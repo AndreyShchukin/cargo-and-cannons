@@ -682,7 +682,7 @@ const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: De
 const floatBorn = new Map<number, number>()
 /** Seconds a float takes to rise and fade; the deck board drops it soon after. */
 const FLOAT_SECONDS = 1.1
-const FLOAT_COLOUR = { hurt: '#ffd9b0', miss: '#f4efe6', fall: '#f4efe6', guard: '#f6e3b0' } as const
+const FLOAT_COLOUR = { hurt: '#ffd9b0', miss: '#f4efe6', fall: '#f4efe6', guard: '#f6e3b0', heal: '#d5dfa8' } as const
 
 /** Damage, misses and falls rising off the deck; a critical hit bigger and in hot gold. */
 const drawFloats = (ctx: CanvasRenderingContext2D, crews: DeckCrews, floats: readonly DeckFloat[]) => {

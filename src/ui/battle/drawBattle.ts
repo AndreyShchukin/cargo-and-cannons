@@ -176,9 +176,15 @@ export const gunneryGuides = (battle: LiveBattle): AimGuide[] => {
   const ourTarget = (side: Broadside) => targetOf(battle, side)
   return [
     ...firingFoes(battle).flatMap((index) =>
-      aimGuides(ships[index] ?? battle.them, battle.us, index === 0 ? battle.theirShot : 'round', false),
+      aimGuides(
+        ships[index] ?? battle.them,
+        battle.us,
+        index === 0 ? battle.theirShot : 'round',
+        false,
+        index === 0 ? battle.theirProwess?.spread : 1,
+      ),
     ),
-    ...(gunsManned(battle.grapple) ? aimGuides(battle.us, ourTarget, battle.shot, true) : []),
+    ...(gunsManned(battle.grapple) ? aimGuides(battle.us, ourTarget, battle.shot, true, battle.prowess.spread) : []),
   ]
 }
 
@@ -359,9 +365,11 @@ const aimGuides = (
   targets: Vessel | ((side: Broadside) => Vessel),
   shot: ShotKind,
   isOurs: boolean,
+  /** How far these gunners' balls stray against the usual. */
+  stray = 1,
 ): AimGuide[] => {
   const reach = reachOf(shot)
-  const spread = spreadOf(shot) * DEG
+  const spread = spreadOf(shot) * stray * DEG
   return BROADSIDES.flatMap((side) => {
     if (gunsOn(ship.cannons, side) === 0 || ship.reload[side] > 0) return []
     const target = targetFor(targets, side)

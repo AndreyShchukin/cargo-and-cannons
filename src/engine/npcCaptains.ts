@@ -1,3 +1,4 @@
+import { FULL_TEAM_FACTOR, NAVIGATOR_SPEED_BONUS, type OfficerRole } from '../data/crew.ts'
 import { NPCS, type NpcId, type NpcKind } from '../data/fleet.ts'
 import { MAX_LEVEL, SKILLS, type SkillId } from '../data/skills.ts'
 import { NO_PROWESS, type Prowess } from './battle.ts'
@@ -11,6 +12,7 @@ import {
   xpForLevel,
   type Career,
 } from './career.ts'
+import { withHelpers } from './crew.ts'
 
 /**
  * The captains of the world's other ships: each has a level and skills from
@@ -94,6 +96,31 @@ export const CAPTAIN_HABITS: Record<NpcKind, readonly SkillId[]> = {
   ],
 }
 
+/** Levels at which a captain of another ship takes on his first helper, his second and his third. */
+export const MATE_LEVELS = [10, 18, 28] as const
+
+/** With all three aboard, as with the player's five, each does this much more. */
+export const TEAM_OF_THREE = MATE_LEVELS.length
+
+/** Of these helpers, in order, those a captain of this level has gathered. */
+export const matesAt = <T extends OfficerRole>(order: readonly T[], level: number): T[] =>
+  order.slice(0, MATE_LEVELS.filter((from) => level >= from).length)
+
+/** How well a helper among these mates does his work, as `helpOf` counts it for the player's crew. */
+export const mateHelp = (mates: readonly OfficerRole[], role: OfficerRole): number =>
+  !mates.includes(role) ? 0 : mates.length >= TEAM_OF_THREE ? FULL_TEAM_FACTOR : 1
+
+/** Whom a captain of each trade takes on first: only those who tell against the player. */
+export const NPC_MATES = {
+  pirate: ['lieutenant', 'navigator', 'surgeon'],
+  navy: ['lieutenant', 'surgeon', 'navigator'],
+  trader: ['navigator', 'surgeon', 'lieutenant'],
+} as const satisfies Record<NpcKind, readonly OfficerRole[]>
+
+/** The helpers aboard another captain's ship. */
+export const npcMates = (ship: { id: NpcId; captain?: NpcCaptain }): OfficerRole[] =>
+  matesAt<OfficerRole>(NPC_MATES[NPCS[ship.id].kind], captainLevel(ship))
+
 /** A number from 0 to 1 that is always the same for this ship and this captain. */
 const steady = (id: NpcId, generation: number): number => {
   let hash = 2166136261
@@ -166,10 +193,16 @@ export const captainEdge = (ship: { id: NpcId; captain?: NpcCaptain }): number =
 
 /**
  * What the captain's skills do in a battle with the player, held within the
- * edge a captain can give: his volleys, his boarders, his helm, his men.
+ * edge a captain can give: his volleys, his boarders, his helm, his men. His
+ * lieutenant's drill counts within that edge; straighter shooting and the
+ * surgeon's care come on top.
  */
 export const npcProwess = (ship: { id: NpcId; captain?: NpcCaptain }): Prowess => {
-  const skilled = prowessOf(captainOf(ship))
+  const mates = npcMates(ship)
+  const skilled = withHelpers(prowessOf(captainOf(ship)), {
+    lieutenant: mateHelp(mates, 'lieutenant'),
+    surgeon: mateHelp(mates, 'surgeon'),
+  })
   const most = 1 + CAPTAIN_EDGE
   const firepower = skilled.gunnery / skilled.reload
   const gunnery = firepower > most ? (skilled.gunnery * most) / firepower : skilled.gunnery
@@ -182,12 +215,18 @@ export const npcProwess = (ship: { id: NpcId; captain?: NpcCaptain }): Prowess =
     helm: Math.min(most, skilled.helm),
     losses: Math.max(1 / most, skilled.losses),
     escape: Math.min(CAPTAIN_EDGE, skilled.escape),
+    spread: skilled.spread,
+    heal: skilled.heal,
   }
 }
 
 /** How much faster than the usual her captain gets her to sail when she gives chase. */
 export const npcSpeedFactor = (ship: { id: NpcId; captain?: NpcCaptain }): number =>
-  Math.min(1 + CAPTAIN_EDGE, speedFactor(captainOf(ship)))
+  Math.min(
+    1 + CAPTAIN_EDGE,
+    speedFactor(captainOf(ship)) *
+      (1 + NAVIGATOR_SPEED_BONUS * mateHelp(npcMates(ship), 'navigator')),
+  )
 
 /** The skills he is best at, most ranks first: what a sharp lookout or the taverns can tell. */
 export const bestSkills = (captain: NpcCaptain, count = 3): SkillId[] =>

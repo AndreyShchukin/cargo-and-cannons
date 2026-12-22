@@ -1,3 +1,4 @@
+import { rationFactorOf } from '../engine/career.ts'
 import type { ReactNode } from 'react'
 import type { PortId } from '../data/ports.ts'
 import {
@@ -19,7 +20,7 @@ import {
   chestsToFill,
   foodDays,
   medicineOf,
-  mouthsOf,
+  rationsADay,
 } from '../engine/supplies.ts'
 import { fillCost, fillOrder, isStoreFull, type GameState } from '../state/game.ts'
 import { formatAmount, formatDays } from './format.ts'
@@ -103,8 +104,8 @@ export const QuayStores = (props: SuppliesProps) => (
   <div className="flex items-center gap-2 rounded border border-amber-900/30 bg-[#fbf5e4] px-3 py-2 font-sans text-sm">
     <BreadIcon className="h-5 w-5 shrink-0" />
     <QuayFigure
-      value={foodDays(props.game.stores, props.game.crew)}
-      isLow={foodDays(props.game.stores, props.game.crew) <= FOOD_WARNING_DAYS}
+      value={foodDaysOf(props.game)}
+      isLow={foodDaysOf(props.game) <= FOOD_WARNING_DAYS}
       title="Днів провізії"
       suffix=" дн."
     />
@@ -131,11 +132,15 @@ export const QuayStores = (props: SuppliesProps) => (
   </div>
 )
 
+/** Days the food lasts, with what the cook and the captain's own thrift save. */
+const foodDaysOf = (game: GameState): number =>
+  foodDays(game.stores, game.crew, rationFactorOf(game.career))
+
 /** Barrels that feed the whole crew for this many days, never past the store room. */
 const barrelsForDays = (game: GameState, days: number): number =>
   Math.min(
     barrelsToFill(game.stores, game.ship.type),
-    Math.max(1, Math.ceil((mouthsOf(game.crew) * days) / RATIONS_PER_BARREL)),
+    Math.max(1, Math.ceil((rationsADay(game.crew, rationFactorOf(game.career)) * days) / RATIONS_PER_BARREL)),
   )
 
 /** Days of food a lot of barrels adds to the voyage. */
@@ -150,7 +155,7 @@ export const SuppliesCard = (props: SuppliesProps) => {
   const { stores, ship, player } = game
   const price = barrelPrice(portId)
   const barrels = barrelsForDays(game, LOT_DAYS)
-  const days = foodDays(stores, game.crew)
+  const days = foodDaysOf(game)
   const medicine = medicineOf(stores)
   const charges = chargesOf(stores, ship.cannons)
   const chargeLot = Math.max(

@@ -18,7 +18,7 @@ import { SHIP_TYPES, SHIPYARD_TYPES, CANNON_PRICE, type ShipTypeId } from '../sr
 import { WORKSHOPS, WAREHOUSE_CAPACITY, type WorkshopId } from '../src/data/workshops.ts'
 import { OFFICERS, SAILOR_HIRE_PRICE, SAILOR_WAGE } from '../src/data/crew.ts'
 import { unitPrice } from '../src/engine/market.ts'
-import { tradeTerms, officerInTavern, sailorsLeft, dailyWages } from '../src/engine/crew.ts'
+import { tradeTerms, officersInTavern, sailorsLeft, dailyWages } from '../src/engine/crew.ts'
 import { travelDays } from '../src/engine/travel.ts'
 import {
   orderDeposit,
@@ -373,9 +373,9 @@ const tendShip = (s: GameState, here: PortId, p: Policy, st: Stats): GameState =
     if (n > 0) s = must(hireSailorsHere(s, n), s)
   }
   if (p.officers) {
-    const off = officerInTavern(here, s.day)
-    if (off && !s.crew[off.role] && s.player.gold > 2500 + OFFICERS[off.role].wage * 10)
-      s = must(hireOfficerHere(s), s)
+    for (const off of officersInTavern(here, s.day))
+      if (!s.crew[off.role] && s.player.gold > 2500 + OFFICERS[off.role].wage * 10)
+        s = must(hireOfficerHere(s, off.role), s)
   }
   // cannons
   const wantGuns = Math.floor(SHIP_TYPES[s.ship.type].gunPorts * p.cannons)

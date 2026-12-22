@@ -86,6 +86,8 @@ export type DeckEvent =
   | { kind: 'flee'; id: number; at: Square }
   /** Our man lays hold of a running foe: a prisoner. */
   | { kind: 'capture'; id: number; target: number; at: Square }
+  /** The ship's surgeon binds a man's wounds. */
+  | { kind: 'heal'; id: number; amount: number }
   /** A gunner's blow throws a man back a square. */
   | { kind: 'shove'; id: number; to: Square }
   | { kind: 'fall'; id: number; side: DeckSide; at: Square }
@@ -128,6 +130,8 @@ export type DeckBattle = {
   ourMix: Record<Role, number>
   /** What the captain's skills bring to our side of the fight. */
   perks: DeckPerks
+  /** Health each side's surgeon gives back to its worst hurt man as a round begins; 0 without one. */
+  heal: Record<DeckSide, number>
   /** Rounds until the captain's pistols are loaded again; 0 when he may fire. */
   captainIn: number
   /** Foes taken prisoner. */
@@ -229,6 +233,8 @@ export type DeckSetup = {
   ourMix?: Record<Role, number>
   /** The captain's skills on deck; none when left out. */
   perks?: DeckPerks
+  /** What each side's surgeon mends a round; nobody's when left out. */
+  heal?: Record<DeckSide, number>
   seed: RngState
 }
 
@@ -252,6 +258,7 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       ourWeight: setup.ourWeight,
       ourMix: setup.ourMix ?? ourCrewMix(0, setup.ourMen, setup.ourWeight),
       perks: setup.perks ?? NO_DECK_PERKS,
+      heal: setup.heal ?? { us: 0, them: 0 },
       captainIn: 0,
       prisoners: 0,
       nextId: 1,
@@ -376,6 +383,7 @@ const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
       const backs = deckSquares(side).reverse()
       next = bringUp(next, side, backs, rng)
     }
+    next = tended(next)
   }
   const order = [...next.fighters].sort(
     (a, b) =>
@@ -389,6 +397,22 @@ const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
     queue: order.map((f) => f.id),
     phase: 'fight',
   }
+}
+
+/** As a round begins each side's surgeon binds the wounds of its worst hurt man; one who runs he cannot catch. */
+const tended = (battle: DeckBattle): DeckBattle => {
+  let next = battle
+  for (const side of ['us', 'them'] as const) {
+    const heal = Math.round(next.heal[side])
+    const patient = next.fighters
+      .filter((f) => f.side === side && !f.fleeing && f.hp < f.maxHp)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0]
+    if (heal <= 0 || !patient) continue
+    const amount = Math.min(heal, patient.maxHp - patient.hp)
+    next = withMan(next, patient.id, (f) => ({ ...f, hp: f.hp + amount }))
+    next = { ...next, events: [...next.events, { kind: 'heal', id: patient.id, amount }] }
+  }
+  return next
 }
 
 /** A man's heart settles once the rounds it lasts have passed; a man running keeps running. */
