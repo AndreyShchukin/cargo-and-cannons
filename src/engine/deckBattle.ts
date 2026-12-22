@@ -2,6 +2,8 @@ import {
   ACTIVE_MOST,
   CAPTAIN_SHOT,
   CRITICAL,
+  HEAVY_LOSS,
+  VOLLEY_SPREAD,
   BLOW_SPREAD,
   CARGO_PER_DECK,
   COVER,
@@ -47,10 +49,20 @@ export type PropKind = 'mast' | 'crate' | 'barrel' | 'sacks'
 
 export type Prop = { at: Square; kind: PropKind }
 
+/**
+ * A band of men of one kind on one square, after the old tactics games: they
+ * move and strike together, every man's blow adding to the band's. `hp` is the
+ * health left to the foremost man, `maxHp` each man's whole health; wounds
+ * beyond one man's health cut men down.
+ */
 export type Fighter = {
   id: number
   side: DeckSide
   at: Square
+  /** Men still standing in the band. */
+  men: number
+  /** Men the band had when the fight began. */
+  mustered: number
   hp: number
   maxHp: number
   strength: number
@@ -86,6 +98,8 @@ export type DeckEvent =
   | { kind: 'flee'; id: number; at: Square }
   /** Our man lays hold of a running foe: a prisoner. */
   | { kind: 'capture'; id: number; target: number; at: Square }
+  /** Men of a band cut down by a blow, a volley or the captain's shot. */
+  | { kind: 'losses'; id: number; men: number; at: Square }
   /** A gunner's blow throws a man back a square. */
   | { kind: 'shove'; id: number; to: Square }
   | { kind: 'fall'; id: number; side: DeckSide; at: Square }
@@ -132,10 +146,15 @@ export type DeckBattle = {
   captainIn: number
   /** Foes taken prisoner. */
   prisoners: number
+  /** Our bands still to set out, in the order the player places them. */
+  ourBands: Band[]
   nextId: number
   end?: DeckEnd
   rngState: RngState
 }
+
+/** A band as it comes up from below: its kind and its men. */
+export type Band = { role: Role; men: number }
 
 /** What the man whose turn it is does. */
 export type DeckCommand =
@@ -206,16 +225,35 @@ export const ourCrewMix = (cannons: number, sailors: number, boarding: number): 
   return { sailor: Math.max(0, 1 - gunner - boarder - musketeer), boarder, musketeer, gunner }
 }
 
-/** A role drawn by the crew's shares. */
-const rollRole = (mix: Record<Role, number>, rng: Rng): Role => {
+/**
+ * A crew split into bands: each man's kind drawn by the crew's shares, then
+ * men of a kind into bands of even size, as few as fit in ACTIVE_MOST; the
+ * biggest bands first.
+ */
+export const formBands = (men: number, mix: Record<Role, number>, rng: Rng): Band[] => {
   const roles = Object.keys(ROLES) as Role[]
   const total = roles.reduce((sum, role) => sum + mix[role], 0)
-  let pick = rng() * total
-  for (const role of roles) {
-    pick -= mix[role]
-    if (pick < 0) return role
+  const counts = Object.fromEntries(roles.map((role) => [role, 0])) as Record<Role, number>
+  for (let i = 0; i < men; i++) {
+    let pick = rng() * total
+    const role = roles.find((r) => (pick -= mix[r]) < 0) ?? 'sailor'
+    counts[role] += 1
   }
-  return 'sailor'
+  const present = roles.filter((role) => counts[role] > 0)
+  if (present.length === 0) return []
+  // The smallest band size that keeps every kind within the board's bands.
+  let size = Math.max(1, Math.ceil(men / ACTIVE_MOST))
+  const bandsAt = (n: number) => present.reduce((sum, role) => sum + Math.ceil(counts[role] / n), 0)
+  while (bandsAt(size) > ACTIVE_MOST) size++
+  const bands: Band[] = []
+  for (const role of present) {
+    const parts = Math.ceil(counts[role] / size)
+    for (let i = 0; i < parts; i++) {
+      const share = Math.floor(counts[role] / parts) + (i < counts[role] % parts ? 1 : 0)
+      bands.push({ role, men: share })
+    }
+  }
+  return bands.sort((a, b) => b.men - a.men)
 }
 
 export type DeckSetup = {
@@ -254,10 +292,13 @@ export const startDeckBattle = (setup: DeckSetup): DeckBattle => {
       perks: setup.perks ?? NO_DECK_PERKS,
       captainIn: 0,
       prisoners: 0,
+      ourBands: [],
       nextId: 1,
       rngState: 0,
     }
-    return bringUp(start, 'them', foeDeployment(start), rng)
+    const ourBands = formBands(setup.ourMen, start.ourMix, rng)
+    const theirs = formBands(setup.theirMen, ROLE_MIX[setup.kind], rng)
+    return bringUp({ ...start, ourBands }, 'them', theirs, foeDeployment(start, theirs.length), rng)
   })
   return { ...battle, rngState }
 }
@@ -317,42 +358,49 @@ const deckSquares = (side: DeckSide): Square[] => {
   return cols.flatMap((col) => rows.map((row) => ({ col, row })))
 }
 
-/** Where the foe sets out his men: the squares nearest the rail. */
-const foeDeployment = (battle: DeckBattle): Square[] =>
+/** Where the foe sets out his bands: the squares nearest the rail. */
+const foeDeployment = (battle: DeckBattle, bands: number): Square[] =>
   deckSquares('them')
     .filter((at) => free(battle, at))
-    .slice(0, Math.min(ACTIVE_MOST, battle.reserves.them))
+    .slice(0, bands)
 
-/** Our men's squares if the player takes the suggestion: two lines along the rail. */
+/** Our bands' squares if the player takes the suggestion: along the rail. */
 export const suggestedDeployment = (battle: DeckBattle): Square[] =>
   deckSquares('us')
     .filter((at) => free(battle, at))
-    .slice(0, Math.min(ACTIVE_MOST, battle.reserves.us))
+    .slice(0, deployLimit(battle))
 
-/** How many of our men the player may set out. */
-export const deployLimit = (battle: DeckBattle): number => Math.min(ACTIVE_MOST, battle.reserves.us)
+/** How many of our bands the player sets out: all of them. */
+export const deployLimit = (battle: DeckBattle): number => battle.ourBands.length
 
 /** True when we may put a man on this square as the fight begins. */
 export const canDeploy = (battle: DeckBattle, at: Square): boolean =>
   battle.phase === 'deploy' && ownDeck('us', at) && free(battle, at)
 
-/** Men come up from below onto these squares, each a little different from the next. */
-const bringUp = (battle: DeckBattle, side: DeckSide, squares: readonly Square[], rng: Rng): DeckBattle => {
-  const room = Math.min(ACTIVE_MOST - battle.fighters.filter((f) => f.side === side).length, battle.reserves[side])
-  const taken = squares.filter((at) => free(battle, at)).slice(0, Math.max(0, room))
+/** Bands come up from below onto these squares, each a little different from the next. */
+const bringUp = (
+  battle: DeckBattle,
+  side: DeckSide,
+  bands: readonly Band[],
+  squares: readonly Square[],
+  rng: Rng,
+): DeckBattle => {
+  const taken = squares.filter((at) => free(battle, at)).slice(0, bands.length)
   if (taken.length === 0) return battle
   let nextId = battle.nextId
   // The captain's edge is spread over a man's health and his blows, and softened: a long fight of many men turns a small edge into a sure win.
   const edge = Math.sqrt(Math.sqrt(battle.ourWeight))
   const make = side === 'us' ? { hp: edge, strength: edge } : CREW_MAKE[battle.kind]
-  const mix = side === 'us' ? battle.ourMix : ROLE_MIX[battle.kind]
-  const men = taken.map((at): Fighter => {
-    const role = rollRole(mix, rng)
+  const men = taken.map((at, i): Fighter => {
+    const band = bands[i] ?? { role: 'sailor', men: 1 }
+    const role = band.role
     const hp = Math.round((SAILOR.hp + (rng() * 2 - 1) * SAILOR_SPREAD.hp) * make.hp * ROLES[role].hp)
     return {
       id: nextId++,
       side,
       at,
+      men: band.men,
+      mustered: band.men,
       hp,
       maxHp: hp,
       strength: (SAILOR.strength + (rng() * 2 - 1) * SAILOR_SPREAD.strength) * make.strength * ROLES[role].strength,
@@ -366,7 +414,7 @@ const bringUp = (battle: DeckBattle, side: DeckSide, squares: readonly Square[],
   return {
     ...battle,
     fighters: [...battle.fighters, ...men],
-    reserves: { ...battle.reserves, [side]: battle.reserves[side] - men.length },
+    reserves: { ...battle.reserves, [side]: Math.max(0, battle.reserves[side] - men.reduce((sum, m) => sum + m.men, 0)) },
     nextId,
     events: battle.phase === 'deploy' ? battle.events : [...battle.events, { kind: 'reinforce', side, ids: men.map((m) => m.id) }],
   }
@@ -378,29 +426,21 @@ export const deploy = (battle: DeckBattle, squares: readonly Square[]): DeckBatt
   const unique = squares.filter(
     (at, i) => canDeploy(battle, at) && squares.findIndex((other) => same(other, at)) === i,
   )
-  const chosen = unique.length > 0 ? unique : suggestedDeployment(battle)
+  // Bands the player did not set out go to the free squares along the rail.
+  const rest = suggestedDeployment(battle).filter((at) => !unique.some((sq) => same(sq, at)))
+  const chosen = [...unique, ...rest].slice(0, deployLimit(battle))
   const [next, rngState] = withRng(battle.rngState, (rng) =>
-    newRound(bringUp(battle, 'us', chosen.slice(0, deployLimit(battle)), rng), rng),
+    newRound(bringUp({ ...battle, ourBands: [] }, 'us', battle.ourBands, chosen, rng)),
   )
   return { ...next, rngState, phase: next.phase === 'over' ? 'over' : 'fight' }
 }
 
-/**
- * A new round: men come up from below into empty places, back by their own
- * stern, and everyone takes his turn, the quickest first; on a tie the
- * boarders go first.
- */
-const newRound = (battle: DeckBattle, rng: Rng): DeckBattle => {
-  let next: DeckBattle = {
+/** A new round: every band takes its turn, the quickest first; on a tie the boarders go first. */
+const newRound = (battle: DeckBattle): DeckBattle => {
+  const next: DeckBattle = {
     ...battle,
     round: battle.round + 1,
     captainIn: battle.round > 0 ? Math.max(0, battle.captainIn - 1) : battle.captainIn,
-  }
-  if (battle.round > 0) {
-    for (const side of ['us', 'them'] as const) {
-      const backs = deckSquares(side).reverse()
-      next = bringUp(next, side, backs, rng)
-    }
   }
   const order = [...next.fighters].sort(
     (a, b) =>
@@ -442,7 +482,7 @@ const hearten = (battle: DeckBattle, men: readonly Fighter[], heart: 'shaken' | 
   }
   for (const f of next.fighters) {
     if (!ids.has(f.id) || f.side !== 'them' || f.fleeing || heart !== 'shaken') continue
-    if (f.hp >= f.maxHp * battle.perks.flee) continue
+    if (f.men >= f.mustered * battle.perks.flee) continue
     next = withMan(next, f.id, (m) => ({ ...m, fleeing: true, guarding: false }))
     next = { ...next, events: [...next.events, { kind: 'panic', id: f.id }] }
   }
@@ -620,7 +660,7 @@ export const foeTurn = (battle: DeckBattle): DeckBattle => {
   const man = current(battle)
   if (!man || man.side !== 'them') return battle
   const start = { ...battle, events: [] }
-  const [next, rngState] = withRng(battle.rngState, (rng) => act(start, man, foeOrder(start, man), rng) ?? endTurn(start, rng))
+  const [next, rngState] = withRng(battle.rngState, (rng) => act(start, man, foeOrder(start, man), rng) ?? endTurn(start))
   return { ...next, rngState }
 }
 
@@ -706,33 +746,34 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
   if (order.kind === 'guard') {
     next = withMan(next, man.id, (f) => ({ ...f, guarding: true }))
     next = { ...next, events: [...next.events, { kind: 'guard', id: man.id }] }
-    return endTurn(next, rng)
+    return endTurn(next)
   }
   if (order.kind === 'move') {
     const path = pathTo(next, man, order.to)
     if (!path || path.length === 0) return undefined
     next = withMan(next, man.id, (f) => ({ ...f, at: order.to }))
     next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
-    return endTurn(next, rng)
+    return endTurn(next)
   }
   if (order.kind === 'shoot') {
     const target = fighter(next, order.target)
     const chance = target ? (shotTargets(next, man).find((t) => t.target.id === target.id)?.chance ?? 0) : 0
     if (!target || chance <= 0) return undefined
-    const hit = rng() < chance
-    const { damage, crit } = hit
-      ? critical(Math.max(1, Math.round(gunOf(man).damage + (rng() * 2 - 1) * gunOf(man).spread)), rng, critBonus(next, man))
-      : { damage: 0, crit: false }
+    // A band's volley: every man fires, about `chance` of the balls find their mark.
+    const share = chance * (1 + (rng() * 2 - 1) * VOLLEY_SPREAD)
+    const raw = Math.round(gunOf(man).damage * man.men * share)
+    const hit = raw > 0
+    const { damage, crit } = hit ? critical(raw, rng, critBonus(next, man)) : { damage: 0, crit: false }
     next = withMan(next, man.id, (f) => ({ ...f, loaded: false, reloadIn: f.role === 'musketeer' ? MUSKET.reload : undefined }))
     next = { ...next, events: [...next.events, { kind: 'shoot', id: man.id, target: target.id, hit, damage, crit }] }
     if (hit) next = wound(next, target.id, damage)
     if (crit) next = hearten(next, near(next, man.side, man.at).filter((f) => f.id !== man.id), 'bold')
-    return endTurn(next, rng)
+    return endTurn(next)
   }
   if (order.kind === 'flee') {
     if (!man.fleeing) return undefined
     const gone = leave(next, man)
-    return endTurn({ ...gone, events: [...gone.events, { kind: 'flee', id: man.id, at: man.at }] }, rng)
+    return endTurn({ ...gone, events: [...gone.events, { kind: 'flee', id: man.id, at: man.at }] })
   }
   if (order.kind === 'capture') {
     const target = fighter(next, order.target)
@@ -750,11 +791,10 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     return endTurn(
       {
         ...gone,
-        prisoners: gone.prisoners + (target.side === 'them' ? 1 : 0),
-        dead: { ...gone.dead, [target.side]: gone.dead[target.side] + 1 },
+        prisoners: gone.prisoners + (target.side === 'them' ? target.men : 0),
+        dead: { ...gone.dead, [target.side]: gone.dead[target.side] + target.men },
         events: [...gone.events, { kind: 'capture', id: man.id, target: target.id, at: target.at }],
       },
-      rng,
     )
   }
   // A cut: walk to the square beside him, then strike; a man left standing strikes back.
@@ -770,14 +810,14 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     next = { ...next, events: [...next.events, { kind: 'move', id: man.id, path }] }
   }
   const striker = fighter(next, man.id) ?? man
-  const { damage, crit } = blow(striker.strength * heartOf(next, striker), target.guarding, rng, critBonus(next, striker))
+  const { damage, crit } = blow(striker.strength * striker.men * heartOf(next, striker), target.guarding, rng, critBonus(next, striker))
   next = { ...next, events: [...next.events, { kind: 'strike', id: man.id, target: target.id, damage, crit }] }
   next = wound(next, target.id, damage)
   if (crit) next = hearten(next, near(next, striker.side, striker.at).filter((f) => f.id !== striker.id), 'bold')
   if (striker.role === 'gunner') next = shove(next, striker, target.id)
   const standing = fighter(next, target.id)
   if (standing && !standing.retaliated && nextTo(standing.at, striker.at)) {
-    const { damage: back, crit: backCrit } = blow(standing.strength * heartOf(next, standing) * RETALIATION, false, rng, critBonus(next, standing))
+    const { damage: back, crit: backCrit } = blow(standing.strength * standing.men * heartOf(next, standing) * RETALIATION, false, rng, critBonus(next, standing))
     next = withMan(next, standing.id, (f) => ({ ...f, retaliated: true }))
     next = {
       ...next,
@@ -785,7 +825,7 @@ const act = (battle: DeckBattle, man: Fighter, order: DeckCommand, rng: Rng): De
     }
     next = wound(next, man.id, back)
   }
-  return endTurn(next, rng)
+  return endTurn(next)
 }
 
 /** A gunner's blow throws a man still standing one square straight back, if it is free. */
@@ -818,24 +858,39 @@ const withMan = (battle: DeckBattle, id: number, change: (f: Fighter) => Fighter
   fighters: battle.fighters.map((f) => (f.id === id ? change(f) : f)),
 })
 
-/** A man takes a wound; at nothing he falls, and his crew may lose heart. */
+/**
+ * A band takes a wound: it cuts through the foremost man and on into the next,
+ * man by man. A band cut down to nobody falls, and those about it lose or take
+ * heart; a band losing a third of its men at once is shaken by it.
+ */
 const wound = (battle: DeckBattle, id: number, damage: number): DeckBattle => {
-  const man = fighter(battle, id)
-  if (!man) return battle
-  const hp = man.hp - damage
-  if (hp > 0) {
-    const hurt = withMan(battle, id, (f) => ({ ...f, hp }))
-    // Already shaken, a fresh wound may be the one that breaks him.
-    return man.heart === 'shaken' ? hearten(hurt, [{ ...man, hp }], 'shaken') : hurt
+  const band = fighter(battle, id)
+  if (!band) return battle
+  const health = (band.men - 1) * band.maxHp + band.hp - damage
+  if (health > 0) {
+    const men = Math.ceil(health / band.maxHp)
+    const hp = health - (men - 1) * band.maxHp
+    const lost = band.men - men
+    let hurt = withMan(battle, id, (f) => ({ ...f, men, hp }))
+    if (lost > 0) {
+      hurt = {
+        ...hurt,
+        dead: { ...hurt.dead, [band.side]: hurt.dead[band.side] + lost },
+        events: [...hurt.events, { kind: 'losses', id, men: lost, at: band.at }],
+      }
+    }
+    const after = { ...band, men, hp }
+    // A heavy loss, or a fresh one while already shaken, may be what breaks them.
+    return lost >= band.men * HEAVY_LOSS || (lost > 0 && band.heart === 'shaken') ? hearten(hurt, [after], 'shaken') : hurt
   }
-  const gone = leave(battle, man)
+  const gone = leave(battle, band)
   const fallen: DeckBattle = {
     ...gone,
-    dead: { ...gone.dead, [man.side]: gone.dead[man.side] + 1 },
-    events: [...gone.events, { kind: 'fall', id, side: man.side, at: man.at }],
+    dead: { ...gone.dead, [band.side]: gone.dead[band.side] + band.men },
+    events: [...gone.events, { kind: 'fall', id, side: band.side, at: band.at }],
   }
-  const other = man.side === 'us' ? 'them' : 'us'
-  return hearten(hearten(fallen, near(fallen, man.side, man.at), 'shaken'), near(fallen, other, man.at), 'bold')
+  const other = band.side === 'us' ? 'them' : 'us'
+  return hearten(hearten(fallen, near(fallen, band.side, band.at), 'shaken'), near(fallen, other, band.at), 'bold')
 }
 
 /** A man leaves the board: fallen, taken or slipped below. */
@@ -847,14 +902,15 @@ const leave = (battle: DeckBattle, man: Fighter): DeckBattle => ({
 
 /** Men of a side still able to fight: on the board and below. */
 export const menLeft = (battle: DeckBattle, side: DeckSide): number =>
-  battle.fighters.filter((f) => f.side === side).length + battle.reserves[side]
+  battle.fighters.filter((f) => f.side === side).reduce((sum, f) => sum + f.men, 0) +
+  (side === 'us' ? battle.ourBands.reduce((sum, b) => sum + b.men, 0) : 0)
 
 /** The turn passes to the next man; a side with no one left, or no heart left, has lost. */
-const endTurn = (battle: DeckBattle, rng: Rng): DeckBattle => {
+const endTurn = (battle: DeckBattle): DeckBattle => {
   const settled = settle(battle)
   if (settled.phase === 'over') return settled
   const queue = settled.queue.slice(1).filter((id) => fighter(settled, id))
-  return queue.length > 0 ? { ...settled, queue } : newRound({ ...settled, queue: [] }, rng)
+  return queue.length > 0 ? { ...settled, queue } : newRound({ ...settled, queue: [] })
 }
 
 const settle = (battle: DeckBattle): DeckBattle => {
