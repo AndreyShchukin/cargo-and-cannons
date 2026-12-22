@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from 'react'
 import { STAGE, type CabinFit } from './cabinLayout.ts'
 import '@fontsource/im-fell-english-sc/latin-400.css'
 import '@fontsource/im-fell-english/latin-400-italic.css'
+import chart from './cabinArt/chart.webp'
+import { chartArt } from './map/chartArt.ts'
 
 /**
  * The merchant's cabin of the first screen (design «Cargo & Cannons — головний екран»):
@@ -429,104 +431,127 @@ export const Coins = ({ style, few = false }: { style: CSSProperties; few?: bool
     </svg>
   )
 
-/** The sea chart with a course from Lisbon to Genoa, drawn as a flat sheet. */
+/** The ports named on the desk's chart, where they stand on its picture. */
+const CHART_PORTS = [
+  { name: 'Лісабон', x: 178, y: 166 },
+  { name: 'Генуя', x: 411, y: 66 },
+  { name: 'Мадейра', x: 77, y: 258 },
+] as const
+
+/**
+ * The sea chart with a course from Lisbon to Genoa. The picture is the game's own map of
+ * these waters, shot without its labels: the painted sea, the coasts, states and arms.
+ */
 export const SeaChart = () => (
   <svg width="540" height="320" viewBox="0 0 540 320" aria-hidden="true" className="block">
-    <rect width="540" height="320" fill="#bfc3ab" opacity=".45" />
-    <g stroke="#9a3412" strokeWidth=".8" opacity=".35">
-      <path d="M320 180 L0 20M320 180 L0 180M320 180 L0 320M320 180 L160 0M320 180 L320 0M320 180 L480 0M320 180 L540 60M320 180 L540 180M320 180 L540 300M320 180 L200 320M320 180 L440 320" />
-    </g>
-    <g fill="#e8d6a8" stroke="#5a3c20" strokeWidth="1.5">
-      <path d="M160 0 C200 20 240 30 300 40 C330 45 360 40 380 56 L380 0Z M380 0 L380 56 C392 60 400 56 420 62 C440 68 470 56 540 48 V0Z" />
-      <path d="M150 60 C190 50 250 55 290 70 C300 90 290 120 270 140 C250 170 220 186 190 182 C170 180 160 168 150 158 C140 140 138 100 150 60Z" />
-      <path d="M392 64 C415 72 440 100 455 128 C470 158 488 186 498 206 L484 212 C468 186 448 158 430 128 C415 104 400 84 386 68Z" />
-      <path d="M100 320 C130 280 180 246 230 238 C300 228 380 248 460 258 C500 263 530 256 540 254 V320Z" />
-      <path d="M62 226 c8 -8 22 -6 24 2 c-4 8 -18 10 -24 -2z" />
-    </g>
+    <image href={chart} width="540" height="320" />
     <path
-      d="M146 128 C120 168 168 204 212 198 C282 188 350 138 396 72"
+      d="M172 168 C154 182 166 207 196 207 S226 208 250 205 C300 200 352 188 370 150 S396 96 409 72"
       fill="none"
-      stroke="#9a3412"
-      strokeWidth="2.5"
-      strokeDasharray="7 5"
-    />
-    <circle cx="146" cy="128" r="6" fill="#b7791f" stroke="#5a3c20" strokeWidth="1.5" />
-    <circle cx="396" cy="70" r="5" fill="#9a3412" />
-    <circle cx="74" cy="224" r="4" fill="#5a3c20" />
-    <g
-      fontFamily="Georgia, 'Times New Roman', serif"
-      fontStyle="italic"
-      fontSize="16"
-      fill="#5a3c20"
       stroke="#f1e4c3"
       strokeWidth="3"
-      paintOrder="stroke"
-    >
-      <text x="160" y="118">
-        Лісабон
-      </text>
-      <text x="404" y="96">
-        Генуя
-      </text>
-      <text x="44" y="252">
-        Мадейра
-      </text>
-    </g>
-    <g transform="translate(320 180)">
-      <circle r="22" fill="#f1e4c3" stroke="#5a3c20" strokeWidth="1.5" />
-      <path d="M0 -32 L5 0 L0 32 L-5 0Z M-32 0 L0 5 L32 0 L0 -5Z" fill="#5a3c20" />
-      <path d="M0 -32 L5 0 L-5 0Z" fill="#9a3412" />
-    </g>
+      strokeDasharray="8 6"
+      strokeLinecap="round"
+    />
+    {CHART_PORTS.map(({ name, x, y }) => (
+      <g key={name}>
+        <image href={chartArt.city} x={x - 14} y={y - 19} width="28" height="28" />
+        <text
+          x={x + 15}
+          y={y + 5}
+          fontFamily="Georgia, 'Times New Roman', serif"
+          fontSize="19"
+          fontWeight="700"
+          fill="#2f1e0f"
+          stroke="#f1e4c3"
+          strokeWidth="4"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        >
+          {name}
+        </text>
+      </g>
+    ))}
+    <rect x="3" y="3" width="534" height="314" fill="none" stroke="#4a2c14" strokeWidth="6" />
+    <path d="M1.5 1.5 H538.5 V318.5 H1.5 Z M7 7 H533 V313 H7 Z" fill="none" stroke="#d9a441" />
   </svg>
 )
 
-/** The encyclopedia: a thick tome in slate leather with gilt tooling, standing at the back of the desk. */
-export const Tome = () => (
-  <svg width="134" height="190" viewBox="0 0 134 190" aria-hidden="true" className="block">
-    <defs>
-      <linearGradient id="tomeCover" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#466373" />
-        <stop offset="1" stopColor="#243740" />
-      </linearGradient>
-      <linearGradient id="tomeSpine" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stopColor="#16242b" />
-        <stop offset=".5" stopColor="#3f5a66" />
-        <stop offset="1" stopColor="#1c2c34" />
-      </linearGradient>
-    </defs>
-    <ellipse cx="70" cy="185" rx="64" ry="5" fill="#000" opacity=".5" />
-    <path d="M20 4 H128 V12 H26 Z" fill="#e6d3a3" stroke="#5a3c20" strokeWidth="1" />
-    <path d="M28 7 H126 M28 9.5 H126" stroke="#a8916a" strokeWidth=".8" />
-    <rect x="22" y="10" width="108" height="174" rx="3" fill="url(#tomeCover)" stroke="#131f25" strokeWidth="1.5" />
-    <path d="M4 14 Q4 6 12 6 H22 V184 H12 Q4 184 4 178 Z" fill="url(#tomeSpine)" stroke="#131f25" strokeWidth="1.5" />
-    <path d="M4 38 H22 M4 72 H22 M4 118 H22 M4 152 H22" stroke="#d9a441" strokeWidth="2.5" />
-    <g fill="none" stroke="#d9a441">
-      <rect x="30" y="18" width="92" height="158" rx="2" strokeWidth="1.8" />
-      <rect x="34" y="22" width="84" height="150" rx="1" strokeWidth=".8" />
-      <circle cx="76" cy="112" r="28" strokeWidth="1.4" />
-      <circle cx="76" cy="112" r="23" strokeWidth=".7" strokeDasharray="2 2.5" />
-    </g>
-    <path d="M76 80 L81 107 L108 112 L81 117 L76 144 L71 117 L44 112 L71 107 Z" fill="#d9a441" />
-    <path d="M76 80 L81 107 L76 112 Z M108 112 L81 117 L76 112 Z M76 144 L71 117 L76 112 Z M44 112 L71 107 L76 112 Z" fill="#8a5a22" />
-    <g fill="#d9a441" stroke="#7a5a32" strokeWidth=".8">
-      <path d="M130 10 h-14 l14 14z M130 184 h-14 l14 -14z M22 10 h14 l-14 14z M22 184 h14 l-14 -14z" />
-    </g>
-    <text
-      x="76"
-      y="48"
-      textAnchor="middle"
-      textLength="76"
-      lengthAdjust="spacingAndGlyphs"
-      fontFamily="Georgia, 'Times New Roman', serif"
-      fontSize="11.5"
-      fontWeight="700"
-      fill="#f3d79b"
-    >
-      ЕНЦИКЛОПЕДІЯ
-    </text>
-    <path d="M52 56 H100" stroke="#d9a441" strokeWidth="1" />
-  </svg>
-)
+/** Where the encyclopedia's thickness shows: straight down the screen once the book lies turned. */
+const TOME_DEPTH = { x: -5, y: 34 } as const
+
+/**
+ * The encyclopedia lying shut on the desk: slate leather with gilt tooling, the spine on the
+ * left, the edges of its pages towards the reader. CSS lays it flat, like the chart and the log.
+ */
+export const Tome = () => {
+  const { x: dx, y: dy } = TOME_DEPTH
+  return (
+    <svg width="165" height="208" viewBox="0 0 190 240" aria-hidden="true" className="block overflow-visible">
+      <defs>
+        <linearGradient id="tomeCover" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#4d6b7b" />
+          <stop offset="1" stopColor="#2a404b" />
+        </linearGradient>
+        <linearGradient id="tomePages" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#a8916a" />
+          <stop offset=".3" stopColor="#ecdcb4" />
+          <stop offset="1" stopColor="#c9b48a" />
+        </linearGradient>
+      </defs>
+      <rect x={dx} y={dy} width="190" height="240" rx="5" fill="#1c2c34" stroke="#131f25" />
+      <path d={`M0 4 V236 L${dx} ${236 + dy} V${4 + dy} Z`} fill="#22343d" stroke="#131f25" />
+      <path
+        d={`M8 238 H184 L${184 + dx} ${234 + dy} H${8 + dx} Z`}
+        fill="url(#tomePages)"
+        stroke="#5a3c20"
+      />
+      <path
+        d={`M7 246 H183 M6 252 H182 M5 258 H181 M4 263 H180`}
+        stroke="#8a6f48"
+        strokeWidth=".8"
+        opacity=".7"
+      />
+      <path d={`M0 236 Q0 240 12 240 L${12 + dx} ${240 + dy} Q${dx} ${240 + dy} ${dx} ${236 + dy} Z`} fill="#22343d" stroke="#131f25" />
+      <rect width="190" height="240" rx="5" fill="url(#tomeCover)" stroke="#131f25" strokeWidth="1.5" />
+      <path d="M18 1 V239" stroke="#131f25" strokeWidth="3" opacity=".55" />
+      <path d="M21 1 V239" stroke="#7f9dab" strokeWidth="1" opacity=".5" />
+      <g fill="none" stroke="#d9a441">
+        <rect x="29" y="11" width="151" height="218" rx="2" strokeWidth="2.2" />
+        <rect x="35" y="17" width="139" height="206" rx="1" />
+        <circle cx="104.5" cy="138" r="46" strokeWidth="1.8" />
+        <circle cx="104.5" cy="138" r="39" strokeDasharray="2.5 3" />
+      </g>
+      <path
+        d="M104.5 86 L112 130.5 L156.5 138 L112 145.5 L104.5 190 L97 145.5 L52.5 138 L97 130.5 Z"
+        fill="#d9a441"
+      />
+      <path
+        d="M104.5 86 L112 130.5 L104.5 138 Z M156.5 138 L112 145.5 L104.5 138 Z M104.5 190 L97 145.5 L104.5 138 Z M52.5 138 L97 130.5 L104.5 138 Z"
+        fill="#8a5a22"
+      />
+      <path
+        d="M188 2 h-24 l24 24 z M188 238 h-24 l24 -24 z"
+        fill="#d9a441"
+        stroke="#7a5a32"
+      />
+      <text
+        x="104.5"
+        y="52"
+        textAnchor="middle"
+        textLength="126"
+        lengthAdjust="spacingAndGlyphs"
+        fontFamily="Georgia, 'Times New Roman', serif"
+        fontSize="20"
+        fontWeight="700"
+        fill="#f3d79b"
+      >
+        ЕНЦИКЛОПЕДІЯ
+      </text>
+      <path d="M64 63 H145" stroke="#d9a441" strokeWidth="1.5" />
+    </svg>
+  )
+}
 
 /** The little ship sketched on the log's first page. */
 export const LogShipSketch = () => (

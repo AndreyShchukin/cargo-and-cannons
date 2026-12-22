@@ -57,6 +57,7 @@ export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) =>
         <>
           <CabinStage fit={fit}>
             <NamePlank style={positionOf(fit, 'plank')} />
+
             <Candle flame={CANDLE_FLAME[fit.layout]} />
             <CandleLight flame={CANDLE_FLAME[fit.layout]} />
           </CabinStage>
@@ -105,28 +106,6 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
         <CabinStage fit={fit}>
           <NamePlank style={positionOf(fit, 'plank')} />
           <button
-            ref={tome}
-            type="button"
-            onClick={() => {
-              setHovered(undefined)
-              setBookOpen(true)
-            }}
-            aria-label="Енциклопедія: довідник гри"
-            className={`cabin-obj ${hovered === 'tome' ? 'is-hovered' : ''}`}
-            style={{ ...positionOf(fit, 'tome'), width: 134, height: 190 }}
-            {...hoverHandlers('tome')}
-          >
-            <span className="cabin-lift cabin-tome block">
-              <Tome />
-            </span>
-            <ObjectTag
-              zoom={tagZoom}
-              left={TOME_TAG_LEFT[fit.layout]}
-              title="Енциклопедія"
-              isAbove
-            />
-          </button>
-          <button
             type="button"
             onClick={onNewGame}
             aria-label="Нове плавання: нова гра"
@@ -137,10 +116,10 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
             <span className="cabin-silhouette" aria-hidden="true">
               <span className="cabin-silhouette-shape cabin-chart rounded-[3px]" />
             </span>
-            <span className="cabin-lift cabin-chart block rounded-[3px] border border-[#8a5a2e] bg-[#f1e4c3] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
+            <span className="cabin-lift cabin-chart block rounded-[3px] bg-[#276371] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
               <SeaChart />
             </span>
-            <ObjectTag zoom={tagZoom} left="70%" title="Нове плавання" note="Нова карта" />
+            <ObjectTag zoom={tagZoom} left="60%" title="Нове плавання" note="Нова карта" />
           </button>
           {saved && (
             <button
@@ -158,6 +137,26 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
               <ObjectTag zoom={tagZoom} left="50%" title="Продовжити" note="Рахункова книга" />
             </button>
           )}
+          <button
+            ref={tome}
+            type="button"
+            onClick={() => {
+              setHovered(undefined)
+              setBookOpen(true)
+            }}
+            aria-label="Енциклопедія: довідник гри"
+            className={`cabin-obj ${hovered === 'tome' ? 'is-hovered' : ''}`}
+            style={{ ...positionOf(fit, 'tome'), width: 165, height: 208 }}
+            {...hoverHandlers('tome')}
+          >
+            <span className="cabin-silhouette" aria-hidden="true">
+              <span className="cabin-silhouette-shape cabin-tome rounded-md" />
+            </span>
+            <span className="cabin-lift cabin-tome block">
+              <Tome />
+            </span>
+            <ObjectTag zoom={tagZoom} left="50%" title="Енциклопедія" />
+          </button>
           <Candle flame={CANDLE_FLAME[fit.layout]} />
           <Dividers style={positionOf(fit, 'dividers')} />
           <Coins style={positionOf(fit, 'coins')} />
@@ -177,22 +176,17 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
   )
 }
 
-/** The tome stands by the stage's edge: its label leans inward so a narrow screen shows it whole. */
-const TOME_TAG_LEFT = { landscape: '30%', portrait: '72%' } as const
-
 type ObjectTagProps = {
   zoom: number
   left: string
   title: string
   note?: string
-  /** Standing on the thing's top edge instead of hanging over it. */
-  isAbove?: boolean
 }
 
 /** The paper label pinned over a thing on the desk. */
-const ObjectTag = ({ zoom, left, title, note, isAbove = false }: ObjectTagProps) => (
+const ObjectTag = ({ zoom, left, title, note }: ObjectTagProps) => (
   <span
-    className={`cabin-tag absolute ${isAbove ? 'bottom-full -mb-1.5' : '-top-3.5'} flex flex-col items-center gap-0.5 rounded border border-amber-900/50 bg-[#f4e9cc] px-3.5 py-1.5 whitespace-nowrap shadow-[0_1px_3px_rgba(0,0,0,.25)]`}
+    className="cabin-tag absolute -top-3.5 flex flex-col items-center gap-0.5 rounded border border-amber-900/50 bg-[#f4e9cc] px-3.5 py-1.5 whitespace-nowrap shadow-[0_1px_3px_rgba(0,0,0,.25)]"
     style={{ left, zoom }}
   >
     <span className="text-lg leading-6 font-semibold text-stone-900">{title}</span>

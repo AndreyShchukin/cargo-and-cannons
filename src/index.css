@@ -1148,9 +1148,12 @@
 .cabin-chart {
   transform: perspective(1100px) rotateX(48deg) rotateZ(6deg);
 }
+.cabin-tome {
+  transform: perspective(1100px) rotateX(44deg) rotateZ(-8deg);
+}
 .cabin-obj:focus-visible .cabin-tome,
 .cabin-obj.is-hovered .cabin-tome {
-  transform: translateY(-6px);
+  transform: perspective(1100px) rotateX(44deg) rotateZ(-8deg) translateZ(18px);
 }
 .cabin-tag {
   transform: translateX(-50%);
