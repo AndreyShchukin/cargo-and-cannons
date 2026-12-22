@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, NEW_PORT_XP, ROW_POINTS, WRECK_XP, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { freePoints, type Career } from '../../engine/career.ts'
@@ -46,7 +46,7 @@ type SkillTreeDialogProps = {
 const GEOMETRY: Record<SkillLayout, TreeGeometry> = {
   desk: { column: 86, row: 95, medal: 50, nameSize: 12, nameLine: 14, gutter: 26 },
   tall: { column: 106, row: 70, medal: 40, nameSize: 12, nameLine: 12, gutter: 26 },
-  wide: { column: 68, row: 98, medal: 36, nameSize: 11.5, nameLine: 13, gutter: 22, across: true },
+  wide: { column: 68, row: 96, medal: 36, nameSize: 11.5, nameLine: 13, gutter: 22, across: true },
 }
 
 const SANS = 'font-sans'
@@ -291,15 +291,14 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
       <PointsPlaque points={points} progress={progress} size="small" />
     </div>
     <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} />
-    <div className="mx-auto">
-      <BranchTree
-        branch={branchShown}
-        career={game.career}
-        geometry={GEOMETRY.tall}
-        chosen={chosen}
-        onChoose={onChoose}
-      />
-    </div>
+    <BranchSlider
+      career={game.career}
+      geometry={GEOMETRY.tall}
+      shown={branchShown}
+      onShow={onShowBranch}
+      chosen={chosen}
+      onChoose={onChoose}
+    />
     <NoteCard>
       <SkillNote career={game.career} skill={chosen} layout="tall" onLearn={onLearn} />
     </NoteCard>
@@ -328,11 +327,12 @@ const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
       <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} isStacked />
     </div>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-      <div className="flex justify-center pr-8">
-        <BranchTree
-          branch={branchShown}
+      <div>
+        <BranchSlider
           career={game.career}
           geometry={GEOMETRY.wide}
+          shown={branchShown}
+          onShow={onShowBranch}
           chosen={chosen}
           onChoose={onChoose}
         />
@@ -461,6 +461,92 @@ const BranchTabs = ({
     })}
   </nav>
 )
+
+/** Milliseconds the slider must lie still before the branch it settled on counts as shown. */
+const SETTLE_MS = 120
+
+/**
+ * The three branches side by side as slides, one in view: a finger swipes
+ * left or right to the next branch, the tabs and the dots below jump to it.
+ */
+const BranchSlider = ({
+  career,
+  geometry,
+  shown,
+  onShow,
+  chosen,
+  onChoose,
+}: {
+  career: Career
+  geometry: TreeGeometry
+  shown: BranchId
+  onShow: (branch: BranchId) => void
+  chosen: SkillId
+  onChoose: (skill: SkillId) => void
+}) => {
+  const track = useRef<HTMLDivElement>(null)
+  const settle = useRef<number | undefined>(undefined)
+  const index = BRANCH_IDS.indexOf(shown)
+  // A tab or a key picked another branch: glide to its slide.
+  useEffect(() => {
+    const element = track.current
+    if (!element) return
+    const left = index * element.clientWidth
+    if (Math.abs(element.scrollLeft - left) > 1) element.scrollTo({ left, behavior: 'smooth' })
+  }, [index])
+  useEffect(() => () => window.clearTimeout(settle.current), [])
+  const onScroll = () => {
+    window.clearTimeout(settle.current)
+    settle.current = window.setTimeout(() => {
+      const element = track.current
+      if (!element || element.clientWidth === 0) return
+      const branch = BRANCH_IDS[Math.round(element.scrollLeft / element.clientWidth)]
+      if (branch && branch !== shown) onShow(branch)
+    }, SETTLE_MS)
+  }
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div
+        ref={track}
+        onScroll={onScroll}
+        aria-label="Гілки навичок: гортай уліво чи вправо"
+        className="skill-slider flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+      >
+        {BRANCH_IDS.map((branch) => (
+          <section
+            key={branch}
+            aria-label={BRANCHES[branch].name}
+            inert={branch !== shown}
+            className="flex w-full shrink-0 snap-center snap-always justify-center overflow-hidden"
+          >
+            <BranchTree
+              branch={branch}
+              career={career}
+              geometry={geometry}
+              chosen={chosen}
+              onChoose={onChoose}
+            />
+          </section>
+        ))}
+      </div>
+      <div className="flex items-center gap-1" aria-hidden="true">
+        {BRANCH_IDS.map((branch) => (
+          <button
+            key={branch}
+            type="button"
+            tabIndex={-1}
+            onClick={() => onShow(branch)}
+            className="flex h-5 w-6 items-center justify-center"
+          >
+            <span
+              className={`block rounded-full transition-all ${branch === shown ? 'h-2 w-5 bg-[#5a3a1c]' : 'h-2 w-2 bg-[#7b3306]/35'}`}
+            />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 const EDGE_LOOK: Record<EdgeLook, { stroke: string; width: number; dash?: string; opacity: number; className?: string }> = {
   walked: { stroke: '#b7791f', width: 3, opacity: 1, className: 'skill-edge-walked' },

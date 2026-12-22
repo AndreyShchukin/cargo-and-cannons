@@ -2087,3 +2087,11 @@
     animation: none;
   }
 }
+
+/* Skill window on phones: branches are slides swiped sideways; no scrollbar under them. */
+.skill-slider {
+  scrollbar-width: none;
+}
+.skill-slider::-webkit-scrollbar {
+  display: none;
+}
