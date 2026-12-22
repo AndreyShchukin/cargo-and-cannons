@@ -1,6 +1,7 @@
 import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
+import { BookButton } from './encyclopedia/BookButton.tsx'
 import { SoundToggle } from './SoundToggle.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
@@ -87,6 +88,9 @@ type PortScreenProps = {
   onRepair: () => void
   supplies: SuppliesActions
   onWaitDay: () => void
+  /** The encyclopedia lies open over the port: the workshop's clock waits. */
+  isReading: boolean
+  onOpenBook: () => void
   onClose: () => void
 }
 
@@ -198,7 +202,7 @@ export const PortScreen = (props: PortScreenProps) => {
   const [isWorkPaused, setWorkPaused] = useState(false)
   const ownsWorkshopHere = workshopsIn(portId).some(({ id }) => ownsWorkshop(game.estate, id))
   // Watching your own workshop, the day runs on in real time as it does at sea.
-  const isWorkClockOn = view === 'workshops' && ownsWorkshopHere && !isWaiting
+  const isWorkClockOn = view === 'workshops' && ownsWorkshopHere && !isWaiting && !props.isReading
   const workFraction = useSeaClock(
     isWorkClockOn && !isWorkPaused,
     MS_PER_DAY,
@@ -245,6 +249,7 @@ export const PortScreen = (props: PortScreenProps) => {
           onFleet={() => goTo(view === 'fleet' ? 'quay' : 'fleet')}
           onMakeAmends={props.onMakeAmends}
           onBuyPardon={props.onBuyPardon}
+          onOpenBook={props.onOpenBook}
           onClose={onClose}
         />
         {view !== 'quay' && (
@@ -438,8 +443,12 @@ type PortHeaderProps = {
   onFleet: () => void
   onMakeAmends: () => void
   onBuyPardon: () => void
+  onOpenBook: () => void
   onClose: () => void
 }
+
+const HEADER_ICON_BUTTON =
+  'flex h-9 w-9 shrink-0 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 text-stone-700 hover:bg-amber-100'
 
 const PortHeader = ({
   game,
@@ -449,6 +458,7 @@ const PortHeader = ({
   onFleet,
   onMakeAmends,
   onBuyPardon,
+  onOpenBook,
   onClose,
 }: PortHeaderProps) => {
   const { player } = game
@@ -464,7 +474,7 @@ const PortHeader = ({
         </div>
       )}
       <div
-        className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-10 pl-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''} short:py-1.5! short:pr-12!`}
+        className={`relative flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''} short:py-1.5! short:pr-12!`}
       >
         <svg
           viewBox="-14 -14 28 28"
@@ -473,7 +483,7 @@ const PortHeader = ({
         >
           <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
         </svg>
-        <div className="mr-auto min-w-0 rounded bg-[#f4e9cc]/80 px-2 py-0.5 max-sm:max-w-[calc(100%-3.5rem)] sm:bg-transparent sm:p-0">
+        <div className="mr-auto min-w-0 rounded bg-[#f4e9cc]/80 px-2 py-0.5 max-sm:max-w-[calc(100%-5.5rem)] sm:bg-transparent sm:p-0">
           <h1 className="text-2xl leading-tight font-bold whitespace-nowrap text-stone-900 sm:text-4xl short:text-2xl!">
             {PORTS[portId].name}
           </h1>
@@ -500,8 +510,12 @@ const PortHeader = ({
             />
           )}
         </div>
-        <SoundToggle className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 text-stone-700 hover:bg-amber-100" />
-        <dl className="flex gap-2 font-sans text-sm sm:text-base">
+        {/* On a phone these two close the row of figures instead of taking a row of their own. */}
+        <div className="flex gap-1.5 max-sm:order-last max-sm:ml-auto">
+          <BookButton onOpen={onOpenBook} className={HEADER_ICON_BUTTON} />
+          <SoundToggle className={HEADER_ICON_BUTTON} />
+        </div>
+        <dl className="flex gap-1.5 font-sans text-sm sm:gap-2 sm:text-base">
           <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
             <Coin className="h-5 w-5" />
             <dt className="sr-only">Гаманець</dt>
@@ -525,7 +539,7 @@ const PortHeader = ({
                 className={`flex items-center gap-1.5 rounded border px-2.5 py-1 whitespace-nowrap hover:bg-amber-100 ${isFleetOpen ? 'border-amber-900/70 bg-amber-100' : 'border-amber-900/30 bg-[#f4e9cc]/90'}`}
               >
                 <FleetIcon className="h-5 w-5" />
-                <span className="font-semibold">Флот</span>
+                <span className="font-semibold max-sm:sr-only">Флот</span>
                 <span className="font-bold tabular-nums">{convoysOf(game.convoys).length}</span>
               </button>
             </dd>
