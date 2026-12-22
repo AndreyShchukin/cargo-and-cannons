@@ -37,9 +37,17 @@ export type Wrecks = readonly Wreck[]
 const between = (rng: Rng, { min, max }: { min: number; max: number }): number =>
   randomInt(rng, min, max)
 
-/** A good from the hold of a lost ship; dearer goods are worth fishing out, so they turn up more. */
-const pickGood = (rng: Rng, skip: readonly GoodId[]): GoodId | undefined => {
-  const pool = GOOD_IDS.filter((goodId) => !skip.includes(goodId))
+/** Fewest units of a good in one lot of a wreck. */
+const SMALLEST_LOT = 3
+
+/**
+ * A good from the hold of a lost ship; dearer goods are worth fishing out, so
+ * they turn up more. Not one so dear that its smallest lot is worth more than `value`.
+ */
+const pickGood = (rng: Rng, value: number, skip: readonly GoodId[]): GoodId | undefined => {
+  const pool = GOOD_IDS.filter(
+    (goodId) => !skip.includes(goodId) && GOODS[goodId].basePrice * SMALLEST_LOT <= value,
+  )
   const weights = pool.map((goodId) => Math.sqrt(GOODS[goodId].basePrice))
   let roll = rng() * weights.reduce((sum, weight) => sum + weight, 0)
   for (const [index, goodId] of pool.entries()) {
@@ -53,15 +61,16 @@ const pickGood = (rng: Rng, skip: readonly GoodId[]): GoodId | undefined => {
 const wreckGoods = (value: number, kinds: number, rng: Rng): Haul[] => {
   const goods: Haul[] = []
   for (let i = 0; i < kinds; i++) {
+    const share = kinds === 1 ? value : value * (i === 0 ? 0.6 : 0.4)
     const goodId = pickGood(
       rng,
+      share,
       goods.map((lot) => lot.goodId),
     )
     if (!goodId) break
-    const share = kinds === 1 ? value : value * (i === 0 ? 0.6 : 0.4)
     goods.push({
       goodId,
-      quantity: Math.max(3, Math.round(share / GOODS[goodId].basePrice)),
+      quantity: Math.max(SMALLEST_LOT, Math.round(share / GOODS[goodId].basePrice)),
     })
   }
   return goods

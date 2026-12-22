@@ -785,11 +785,17 @@ export type Spoils = {
   chest?: number
 }
 
+/**
+ * Dearest good, in base price, a merchant carries by chance. A hold full of
+ * velvet would make one prize worth more than a galleon.
+ */
+const DEAREST_CHANCE_CARGO = 200
+
 /** Splits a merchant's cargo into one to three goods, the largest lot first. */
 const merchantCargo = (units: number, rng: Rng): Haul[] => {
   if (units <= 0) return []
   const kinds = randomInt(rng, 1, MAX_CARGO_KINDS)
-  const pool = [...GOOD_IDS]
+  const pool = GOOD_IDS.filter((goodId) => GOODS[goodId].basePrice <= DEAREST_CHANCE_CARGO)
   const picked = Array.from({ length: kinds }, () => pool.splice(Math.floor(rng() * pool.length), 1)[0])
     .filter((goodId): goodId is GoodId => goodId !== undefined)
   const weights = picked.map(() => 0.5 + rng())

@@ -408,6 +408,90 @@ const DRAWINGS = {
       <path d="M10 41 V45 M15 41 V45 M20 41 V45 M25 41 V45 M30 41 V45 M35 41 V45 M39 41 V45" fill="none" stroke={GOLD} strokeWidth="1.3" />
     </>
   ),
+  // An open sack of grey ash lumps.
+  soda: (
+    <>
+      <path d="M10 19 Q5 32 9 43 H39 Q43 32 38 19 Z" fill="#b89a6a" />
+      <path d="M14 26 Q12 34 14 40 M34 26 Q36 34 34 40" fill="none" strokeWidth="0.9" opacity="0.5" />
+      <path d="M10 19 L14 11 L21 13 L25 7 L32 12 L38 19 Q24 25 10 19 Z" fill="#c3c0b4" />
+      <path d="M14 11 L17 17 L21 13 M25 7 L26 15 L32 12 M17 17 L26 15 L33 18" fill="none" strokeWidth="0.9" />
+      <path d="M8.6 19 Q24 27 39.4 19 L38.6 23.4 Q24 31 9.2 23.4 Z" fill="#d3b98a" />
+    </>
+  ),
+  // A two-handled oil jar and an olive sprig.
+  oliveOil: (
+    <>
+      <path d="M17 12 Q8 12 10 22 M29 12 Q38 12 36 22" fill="none" strokeWidth="4.4" />
+      <path d="M17 12 Q8 12 10 22 M29 12 Q38 12 36 22" fill="none" stroke="#b5653a" strokeWidth="2.2" />
+      <path d="M17 7 H29 L28 14 Q38 21 36 31 Q34 41 27 44 H19 Q12 41 10 31 Q8 21 18 14 Z" fill="#b5653a" />
+      <path d="M16 5 H30 V9 H16 Z" fill="#cf8250" />
+      <path d="M10.4 25 Q23 30 35.8 25" fill="none" stroke={GOLD} strokeWidth="1.6" />
+      <path d="M14 22 Q15 18 19 16.6" fill="none" stroke="#e2a87c" strokeWidth="1.5" />
+      <path d="M25 41 Q35 40 44 31" fill="none" stroke="#5a3a1c" strokeWidth="1.5" />
+      <path d="M34 38 Q34 31 39 28 Q40 34 36 37 Z M38 36.6 Q43 41 46 39 Q43 34 39 35 Z" fill="#6d7a45" strokeWidth="0.9" />
+      <ellipse cx="31" cy="42.4" rx="3.2" ry="2.5" fill="#55603a" strokeWidth="0.9" />
+      <ellipse cx="38" cy="42.4" rx="3" ry="2.4" fill="#55603a" strokeWidth="0.9" />
+    </>
+  ),
+  // Three stamped bars, stacked.
+  soap: (
+    <>
+      <path d="M4 30 L9 25 H24 V38 L20 42 H4 Z" fill="#a9a467" />
+      <path d="M4 30 H20 V42 H4 Z" fill="#c4bf82" />
+      <path d="M20 30 L24 25" fill="none" />
+      <path d="M25 30 L30 25 H45 V37 L41 42 H25 Z" fill="#a9a467" />
+      <path d="M25 30 H41 V42 H25 Z" fill="#c4bf82" />
+      <path d="M41 30 L45 25" fill="none" />
+      <path d="M14 13 L19 8 H36 V21 L31 26 H14 Z" fill="#b8b377" />
+      <path d="M14 13 H31 V26 H14 Z" fill="#d6d196" />
+      <path d="M31 13 L36 8" fill="none" />
+      <path d="M17.5 16 H27.5 V23 H17.5 Z M22.5 16.8 V22.2 M20 19.5 H25" fill="none" strokeWidth="0.9" opacity="0.7" />
+    </>
+  ),
+  // A stemmed goblet and a small flask.
+  glass: (
+    <>
+      <path d="M7 6 H27 Q27 22 17 23 Q7 22 7 6 Z" fill="#cfdcd8" />
+      <path d="M8.2 13 H25.8 Q24.6 21.6 17 22 Q9.4 21.6 8.2 13 Z" fill="#8a3a2a" strokeWidth="0.8" />
+      <circle cx="17" cy="26" r="3" fill="#dfe8e4" />
+      <path d="M15.8 29 H18.2 V38 H15.8 Z" fill="#cfdcd8" />
+      <path d="M8 42 Q9 38 17 38 Q25 38 26 42 Z" fill="#cfdcd8" />
+      <path d="M10.4 8.6 Q10.4 12 11.4 15" fill="none" stroke="#fff" strokeWidth="1.5" />
+      <path d="M34 14 H40 V22 Q46 26 45 34 Q44 42 37 42 Q30 42 29 34 Q28 26 34 22 Z" fill="#b5cac4" />
+      <path d="M33 12 H41 V15 H33 Z" fill={GOLD} />
+      <path d="M32.4 29 Q32 34 34 37" fill="none" stroke="#fff" strokeWidth="1.6" />
+      <path d="M29 32 Q37 35 45 32" fill="none" stroke={GOLD} strokeWidth="1.3" />
+    </>
+  ),
+  // A carpet half unrolled, with a medallion and a fringe.
+  carpets: (
+    <>
+      <path d="M11 14 H40 V40 H11 Z" fill="#8a3a2a" />
+      <path d="M15 18 H36 V36 H15 Z" fill="#33435f" strokeWidth="1" />
+      <path d="M25.5 19.5 L33 27 L25.5 34.5 L18 27 Z" fill={GOLD} strokeWidth="1" />
+      <path d="M25.5 23 L29.5 27 L25.5 31 L21.5 27 Z" fill="#8a3a2a" strokeWidth="0.8" />
+      <path d="M16.5 19.5 L19.5 19.5 L16.5 22.5 Z M34.5 34.5 L31.5 34.5 L34.5 31.5 Z M16.5 34.5 L16.5 31.5 L19.5 34.5 Z M34.5 19.5 V22.5 L31.5 19.5 Z" fill={PARCHMENT} stroke="none" />
+      <path d="M12 41 V45 M16 41 V45 M20 41 V45 M24 41 V45 M28 41 V45 M32 41 V45 M36 41 V45 M39.4 41 V45" fill="none" stroke={PARCHMENT} strokeWidth="1.4" />
+      <path d="M8 5 H43 V15 H8 Z" fill="#a04a34" />
+      <path d="M14 5 V15 M37 5 V15" fill="none" stroke={GOLD} strokeWidth="1.6" />
+      <ellipse cx="8" cy="10" rx="3.4" ry="5" fill="#33435f" />
+      <path d="M8 7.4 Q10 10 8 12.4 Q6.4 10.6 8 9.4" fill="none" stroke={GOLD} strokeWidth="0.9" />
+    </>
+  ),
+  // A bolt of black velvet, its end falling in soft folds.
+  velvet: (
+    <>
+      <path d="M8 13 H40 V24 H8 Z" fill="#33282e" />
+      <path d="M14 22 H37 Q40 32 37 43 Q33 39 30 43 Q26 39 23 43 Q19 39 15 43 Q11 32 14 22 Z" fill="#453640" />
+      <path d="M19 24 Q17 32 19 38 M26 24 Q25 32 26.6 38 M33 24 Q34 32 33 38" fill="none" stroke="#7d6673" strokeWidth="1.7" />
+      <path d="M11 16.4 H36" fill="none" stroke="#7d6673" strokeWidth="1.4" />
+      <path d="M22.6 29 Q22.6 26 20.4 26 M29.6 33 Q29.6 30 31.6 30" fill="none" stroke={GOLD} strokeWidth="1" />
+      <ellipse cx="40" cy="18.5" rx="3.4" ry="5.5" fill="#5a4751" />
+      <ellipse cx="40" cy="18.5" rx="1.3" ry="2.2" fill="#8a5a2e" strokeWidth="0.8" />
+      <path d="M5 18.5 H8 M43.4 18.5 H46" fill="none" stroke="#8a5a2e" strokeWidth="2.6" />
+      <path d="M14 13 V24" fill="none" stroke={GOLD} strokeWidth="1.8" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

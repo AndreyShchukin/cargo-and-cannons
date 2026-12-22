@@ -12,6 +12,10 @@ export const WORKSHOP_IDS = [
   'sugarRefinery',
   'dyeWorks',
   'tapestryWorks',
+  'soapWorks',
+  'glassWorks',
+  'carpetWorks',
+  'velvetWorks',
 ] as const
 
 export type WorkshopId = (typeof WORKSHOP_IDS)[number]
@@ -30,7 +34,7 @@ export type Workshop = {
   /** What it works from, the main stuff first. */
   inputs: readonly [WorkshopInput, ...WorkshopInput[]]
   output: GoodId
-  /** Most output units made in one day, when there is enough input. */
+  /** Units a day; a fraction adds up, so 2.5 is 2 units one day and 3 the next. */
   outputPerDay: number
   /** Price in ducats; it comes with the player's warehouse in that port. */
   price: number
@@ -45,6 +49,9 @@ export type Workshop = {
 
 /** Captain's level the great workshops, from 11,000 ducats up, ask for. */
 const GREAT_WORKSHOP_LEVEL = 10
+
+/** The dearest workshop of all asks for a captain of the second title. */
+const VELVET_WORKSHOP_LEVEL = 20
 
 export const WORKSHOPS = {
   distillery: {
@@ -156,6 +163,59 @@ export const WORKSHOPS = {
     rebuildPrice: 14000,
     captainLevel: GREAT_WORKSHOP_LEVEL,
   },
+  soapWorks: {
+    id: 'soapWorks',
+    name: 'Миловарня',
+    portId: 'marseille',
+    inputs: [
+      { goodId: 'oliveOil', perOutput: 0.7 },
+      { goodId: 'soda', perOutput: 0.3 },
+    ],
+    output: 'soap',
+    outputPerDay: 14,
+    price: 11000,
+    rebuildPrice: 11000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
+  },
+  glassWorks: {
+    id: 'glassWorks',
+    name: 'Склоробня Мурано',
+    portId: 'venice',
+    inputs: [
+      { goodId: 'soda', perOutput: 1 },
+      { goodId: 'wood', perOutput: 1 },
+    ],
+    output: 'glass',
+    outputPerDay: 8,
+    price: 14000,
+    rebuildPrice: 14000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
+  },
+  carpetWorks: {
+    id: 'carpetWorks',
+    name: 'Килимарня',
+    portId: 'istanbul',
+    inputs: [
+      { goodId: 'cloth', perOutput: 1.5 },
+      { goodId: 'indigo', perOutput: 0.05 },
+    ],
+    output: 'carpets',
+    outputPerDay: 4,
+    price: 15000,
+    rebuildPrice: 15000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
+  },
+  velvetWorks: {
+    id: 'velvetWorks',
+    name: 'Оксамитова мануфактура',
+    portId: 'genoa',
+    inputs: [{ goodId: 'silk', perOutput: 0.2 }],
+    output: 'velvet',
+    outputPerDay: 2.5,
+    price: 22000,
+    rebuildPrice: 22000,
+    captainLevel: VELVET_WORKSHOP_LEVEL,
+  },
 } as const satisfies Record<WorkshopId, Workshop>
 
 export type WarehouseLevel = {
@@ -220,10 +280,11 @@ const atFactor = ({ goodId, perOutput }: WorkshopInput, factor: number): Worksho
 export const workshopAtLevel = (workshopId: WorkshopId, level: number): Workshop => {
   const base: Workshop = WORKSHOPS[workshopId]
   const { outputFactor, inputFactor } = workshopLevel(level)
+  const outputPerDay = base.outputPerDay * outputFactor
   const [main, ...rest] = base.inputs
   return {
     ...base,
-    outputPerDay: Math.round(base.outputPerDay * outputFactor),
+    outputPerDay: Number.isInteger(base.outputPerDay) ? Math.round(outputPerDay) : outputPerDay,
     inputs: [atFactor(main, inputFactor), ...rest.map((input) => atFactor(input, inputFactor))],
   }
 }

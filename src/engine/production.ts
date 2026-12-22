@@ -49,7 +49,8 @@ export type Estate = {
   rebuilding?: Partial<Record<WorkshopId, number>>
   /**
    * What is left of a unit of input each workshop has started on, 0–1: a unit
-   * of dye taken from the warehouse lasts the dyers several days.
+   * of dye taken from the warehouse lasts the dyers several days. Under its own
+   * good, the part of the next unit a workshop has already made.
    */
   opened?: Partial<Record<WorkshopId, OpenedInputs>>
   /** Rented houses and land the player owns in towns. */
@@ -393,12 +394,17 @@ const unitsFrom = (
 const unitsFromInputs = (workshop: Workshop, warehouse: Cargo, opened: OpenedInputs): number =>
   Math.min(...workshop.inputs.map((input) => unitsFrom(input, warehouse, opened)))
 
+/** Whole units a day's work finishes, with the part of a unit made before. */
+const fullDayOutput = ({ output, outputPerDay }: Workshop, opened: OpenedInputs): number =>
+  Math.floor(outputPerDay + (opened[output] ?? 0) + ROUNDING)
+
 /** Output units the workshop will make today from the inputs in its warehouse. */
 export const dailyOutput = (
   workshop: Workshop,
   warehouse: Cargo,
   opened: OpenedInputs = {},
-): number => Math.min(workshop.outputPerDay, unitsFromInputs(workshop, warehouse, opened))
+): number =>
+  Math.min(fullDayOutput(workshop, opened), unitsFromInputs(workshop, warehouse, opened))
 
 /** Days the workshop keeps working on the inputs it has; a short last day counts. */
 export const daysOfInputLeft = (
@@ -441,6 +447,10 @@ export const runWorkshop = (
     next[goodId] = removeFromLot(warehouse[goodId], used)
   }
   next[workshop.output] = addToLot(next[workshop.output], made, cost)
+  const begun = opened[workshop.output] ?? 0
+  const unfinished =
+    made === fullDayOutput(workshop, opened) ? begun + workshop.outputPerDay - made : begun
+  if (unfinished > ROUNDING) left[workshop.output] = unfinished
   return { warehouse: next, opened: left }
 }
 
@@ -506,12 +516,15 @@ const dayOfInputCost = (
  * port: the output sold there minus the inputs bought there, unit by unit.
  */
 export const fullDayMargin = (workshop: Workshop, stocks: PortStocks): number => {
-  const revenue = sellRevenue(
-    workshop.output,
-    stocks[workshop.output],
-    workshop.outputPerDay,
-    pricingAt(workshop.portId, workshop.output),
-  )
+  const sold = Math.ceil(workshop.outputPerDay)
+  const revenue =
+    sellRevenue(
+      workshop.output,
+      stocks[workshop.output],
+      sold,
+      pricingAt(workshop.portId, workshop.output),
+    ) *
+    (workshop.outputPerDay / sold)
   return (
     revenue * (1 - TRADE_SPREAD) -
     workshop.inputs.reduce((sum, input) => sum + dayOfInputCost(workshop, input, stocks), 0)
