@@ -11,6 +11,7 @@ import {
   deployLimit,
   fighterAt,
   foeTurn,
+  menLeft,
   movesOf,
   reachable,
   shotTargets,
@@ -128,8 +129,9 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
 
   const deploying = deck.phase === 'deploy'
   const limit = deployLimit(deck)
+  const nextBand = deck.ourBands[placed.length]
   const status = deploying
-    ? `Людей: ${placed.length} з ${limit}`
+    ? `Загонів: ${placed.length} з ${limit}${nextBand ? ` · далі ${ROLE_PLURAL[nextBand.role]} ×${nextBand.men}` : ''}`
     : ours && man
       ? manLine(man)
       : deck.phase === 'fight'
@@ -204,8 +206,8 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
 
   const squares: Square[] = []
   for (let col = 0; col < DECK_COLS; col++) for (let row = 0; row < DECK_ROWS; row++) squares.push({ col, row })
-  const ourMen = deck.fighters.filter((f) => f.side === 'us').length
-  const theirMen = deck.fighters.filter((f) => f.side === 'them').length
+  const ourMen = menLeft(deck, 'us')
+  const theirMen = menLeft(deck, 'them')
   const shown: Fighter[] = deploying
     ? [
         ...deck.fighters,
@@ -218,7 +220,9 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
             maxHp: 1,
             strength: 0,
             agility: 0,
-            role: 'sailor',
+            role: deck.ourBands[i]?.role ?? 'sailor',
+            men: deck.ourBands[i]?.men ?? 1,
+            mustered: deck.ourBands[i]?.men ?? 1,
             loaded: true,
             guarding: false,
             retaliated: false,
@@ -237,12 +241,12 @@ export const DeckBoard = ({ deck, foeName, onDeck, decks }: DeckBoardProps) => {
       <header
         className={`${PARCHMENT_CARD} pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-3 py-1.5 font-sans text-sm [@media(max-height:520px)_and_(orientation:landscape)]:w-44 [@media(max-height:520px)_and_(orientation:landscape)]:shrink-0 [@media(max-height:520px)_and_(orientation:landscape)]:flex-nowrap [@media(max-height:520px)_and_(orientation:landscape)]:flex-col [@media(max-height:520px)_and_(orientation:landscape)]:items-stretch [@media(max-height:520px)_and_(orientation:landscape)]:justify-center [@media(max-height:520px)_and_(orientation:landscape)]:gap-3`}
       >
-        <MenCount label="Наші" board={deploying ? placed.length : ourMen} below={deck.reserves.us - (deploying ? placed.length : 0)} side="us" />
+        <MenCount label="Наші" men={ourMen} bands={deploying ? deck.ourBands.length : deck.fighters.filter((f) => f.side === 'us').length} side="us" />
         <h2 className="shrink-0 text-center font-serif [@media(max-height:520px)_and_(orientation:landscape)]:shrink max-sm:order-first max-sm:basis-full [@media(max-height:520px)_and_(orientation:landscape)]:order-first text-base font-bold text-stone-900">
           {deploying ? 'Розстановка' : deck.by === 'us' ? 'Абордаж!' : 'Вони на нашій палубі!'}
           {!deploying && <span className="ml-2 font-sans text-xs font-normal text-stone-600">раунд {deck.round}</span>}
         </h2>
-        <MenCount label={capitalized(foeName)} board={theirMen} below={deck.reserves.them} side="them" />
+        <MenCount label={capitalized(foeName)} men={theirMen} bands={deck.fighters.filter((f) => f.side === 'them').length} side="them" />
         {deck.prisoners > 0 && (
           <span className="shrink-0 font-sans text-xs text-stone-700" title="Полонені після бою стануть до нашої команди">
             ⛓ {deck.prisoners}
@@ -408,6 +412,12 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
       playFall(0.8, 0.15 + delay)
       delay += 0.12
       add(event.at, '✝', 'fall')
+    } else if (event.kind === 'losses') {
+      // Men cut down go onto the blow's number: "−24 ✝3".
+      const last = out.findLast((f) => same(f.at, event.at))
+      if (last) last.text = `${last.text} ✝${event.men}`
+      else add(event.at, `✝${event.men}`, 'hurt')
+      playFall(0.5, 0.15 + delay)
     } else if (event.kind === 'panic') {
       add(where(event.id), 'тікає!', 'miss')
     } else if (event.kind === 'flee') {
@@ -466,8 +476,15 @@ const gunLine = (man: Fighter): string =>
       ? ' · пістоль'
       : ''
 
+const ROLE_PLURAL: Record<Role, string> = {
+  sailor: 'матроси',
+  boarder: 'абордажники',
+  musketeer: 'мушкетери',
+  gunner: 'каноніри',
+}
+
 const manLine = (man: Fighter): string =>
-  `Хід: ${ROLE_NAMES[man.role].name.toLowerCase()} · ❤ ${man.hp}/${man.maxHp} · сила ${man.strength.toFixed(1)} · крок ${movesOf(man)}${gunLine(man)}`
+  `Хід: ${ROLE_PLURAL[man.role]} ×${man.men} · ❤ ${man.hp}/${man.maxHp} · сила ${man.strength.toFixed(1)} · крок ${movesOf(man)}${gunLine(man)}`
 
 const squareLabel = (at: Square, prop: Prop | undefined): string =>
   `${at.col < OUR_COLS ? 'Наша' : 'Їхня'} палуба, ${at.col + 1}:${at.row + 1}${prop ? `, ${PROP_NAMES[prop.kind]}` : ''}`
@@ -479,15 +496,15 @@ const PROP_NAMES: Record<Prop['kind'], string> = {
   sacks: 'мішки',
 }
 
-const MenCount = ({ label, board, below, side }: { label: string; board: number; below: number; side: 'us' | 'them' }) => (
+const MenCount = ({ label, men, bands, side }: { label: string; men: number; bands: number; side: 'us' | 'them' }) => (
   <span className={`flex min-w-0 items-center gap-1.5 ${side === 'them' ? 'flex-row-reverse text-right' : ''}`}>
     <span className={`h-3 w-3 shrink-0 rounded-full ${side === 'us' ? 'bg-[#46525a]' : 'bg-[#8a3b2a]'}`} />
     <span className="min-w-0 truncate">{label}</span>
     <span className="shrink-0 whitespace-nowrap">
-      <b className="tabular-nums text-stone-900">{board}</b>
-      <span className="text-stone-500 tabular-nums" title="У резерві, вийдуть на заміну">
+      <b className="tabular-nums text-stone-900">{men}</b>
+      <span className="text-stone-500 tabular-nums" title="Загонів на палубі">
         {' '}
-        +{Math.max(0, below)}
+        · {bands} заг.
       </span>
     </span>
   </span>
@@ -531,6 +548,12 @@ const Token = ({ fighter, cell, active, target, placing }: TokenProps) => {
             {ROLE_NAMES[fighter.role].name.charAt(0)}
           </span>
         )}
+        <span
+          className="absolute -top-1.5 left-1/2 -translate-x-1/2 rounded-sm border border-black/50 bg-[#2a2420] px-1 font-sans text-[10px] font-bold leading-[13px] tabular-nums text-[#f4e9cc]"
+          title={`${fighter.men} з ${fighter.mustered}`}
+        >
+          {fighter.men}
+        </span>
         {fighter.fleeing && (
           <span className="absolute -top-1.5 -left-1 text-[11px]" title="Тікає: можна взяти в полон" aria-hidden="true">
             🏳
