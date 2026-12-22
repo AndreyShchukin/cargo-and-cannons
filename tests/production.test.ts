@@ -54,7 +54,7 @@ const withGrain = (grain: number, averageCost = 5): Estate => {
 describe('workshop data', () => {
   it('turns a raw good into a crafted one in a real port', () => {
     for (const workshop of Object.values(WORKSHOPS)) {
-      expect(GOODS[workshop.input].kind).toBe('raw')
+      expect(GOODS[workshop.inputs[0].goodId].kind).toBe('raw')
       expect(GOODS[workshop.output].kind).toBe('crafted')
       expect(PORTS[workshop.portId]).toBeDefined()
       expect(workshopsIn(workshop.portId)).toContainEqual(workshop)

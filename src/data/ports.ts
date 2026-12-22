@@ -1,5 +1,6 @@
 import { GOOD_IDS, GOODS, type Good, type GoodId } from './goods.ts'
 import { farPrice, farStock, regionHops, type RegionId } from './regions.ts'
+import { workshopGoods, workshopsIn } from './workshops.ts'
 
 export const PORT_IDS = [
   'lisbon',
@@ -68,7 +69,7 @@ export const PORTS = {
     name: 'Антверпен',
     region: 'europe',
     produces: ['cloth'],
-    consumes: ['wine', 'sugar', 'furs', 'cochineal'],
+    consumes: ['wine', 'sugar', 'furs', 'cochineal', 'rum'],
   },
   // The 1590s famines brought Baltic grain to Italy by the shipload, and
   // Genoese houses in Alexandria shipped pepper home past Venice.
@@ -108,14 +109,14 @@ export const PORTS = {
     name: 'Амстердам',
     region: 'europe',
     produces: ['fish', 'cloth'],
-    consumes: ['grain', 'salt', 'wood', 'tobacco', 'indigo', 'fineSpices', 'porcelain'],
+    consumes: ['grain', 'salt', 'wood', 'tobacco', 'indigo', 'fineSpices', 'porcelain', 'brandy'],
   },
   london: {
     id: 'london',
     name: 'Лондон',
     region: 'europe',
     produces: ['cloth'],
-    consumes: ['wine', 'sugar', 'furs', 'tobacco', 'cochineal', 'indigo', 'calico'],
+    consumes: ['wine', 'sugar', 'furs', 'tobacco', 'cochineal', 'indigo', 'calico', 'rum'],
   },
   // The Indies fleet's harbour, with the salt pans of Cádiz Bay nearby.
   seville: {
@@ -153,7 +154,7 @@ export const PORTS = {
     name: 'Берген',
     region: 'europe',
     produces: ['fish'],
-    consumes: ['grain', 'salt', 'cloth'],
+    consumes: ['grain', 'salt', 'cloth', 'brandy'],
   },
   // Black Sea furs from Muscovy; the great city eats more grain than it grows.
   istanbul: {
@@ -429,13 +430,15 @@ export const targetStock = (portId: PortId, goodId: GoodId): number =>
   Math.round(usualStock(portId, goodId) * TARGET_STOCK_FACTOR[goodRole(portId, goodId)])
 
 /**
- * Goods the port's market deals in: those its region trades, and any it makes
- * or needs. The market shows these, and whatever the captain brings in.
+ * Goods the port's market deals in: those its region trades, any it makes or
+ * needs, and what the workshops for sale there take in and give out. The
+ * market shows these, and whatever the captain brings in.
  */
 export const tradedGoods = (portId: PortId): GoodId[] =>
   GOOD_IDS.filter(
     (goodId) =>
       goodRole(portId, goodId) !== 'neutral' ||
+      workshopsIn(portId).some((workshop) => workshopGoods(workshop).includes(goodId)) ||
       GOODS[goodId].markets.some((region) => region === PORTS[portId].region),
   )
 

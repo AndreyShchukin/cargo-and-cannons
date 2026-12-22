@@ -16,7 +16,7 @@ import { SHIP_TYPES, SHIPYARD_TYPES } from '../../data/ships.ts'
 import { PORT_STATE, STATES } from '../../data/states.ts'
 import { SAILOR_POOL } from '../../data/crew.ts'
 import { barrelPrice, CHEAP_FOOD_PORTS } from '../../data/supplies.ts'
-import { WORKSHOPS } from '../../data/workshops.ts'
+import { WORKSHOPS, type Workshop } from '../../data/workshops.ts'
 import { formatAmount } from '../format.ts'
 import { PORT_STORIES } from './portStories.ts'
 import type { Article, Detail, LinkRow, Tip } from './types.ts'
@@ -50,12 +50,12 @@ const portTips = (portId: PortId): Tip[] => {
       title: 'Колонія Іспанії',
       text: 'Потрібна ліцензія або дружба з короною, інакше лишаються контрабандисти.',
     })
-  for (const workshop of Object.values(WORKSHOPS))
+  for (const workshop of Object.values<Workshop>(WORKSHOPS))
     if (workshop.portId === portId)
       tips.push({
         icon: 'chest',
         title: workshop.name,
-        text: `${GOODS[workshop.input].name} перетворюється на ${GOODS[workshop.output].name.toLowerCase()}.`,
+        text: `Сировина: ${workshop.inputs.map(({ goodId }) => GOODS[goodId].name.toLowerCase()).join(' і ')}. Робить ${GOODS[workshop.output].name.toLowerCase()}.`,
       })
   if (CHEAP_FOOD_PORTS.includes(portId))
     tips.push({ icon: 'bread', title: 'Дешева провізія', text: 'Тут варто наповнити комору.' })

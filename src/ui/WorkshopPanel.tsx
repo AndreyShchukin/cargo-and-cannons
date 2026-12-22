@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import {
   WAREHOUSE_CAPACITY,
@@ -6,7 +6,9 @@ import {
   WAREHOUSE_UPKEEP_PER_LEVEL,
   MAX_WORKSHOP_LEVEL,
   warehouseLevel,
+  rebuildPrice,
   workshopAtLevel,
+  workshopGoods,
   workshopLevel,
   workshopsIn,
   type Workshop,
@@ -16,7 +18,9 @@ import {
   dailyOutput,
   daysOfInputLeft,
   freeWarehouseSpace,
+  missingInputs,
   nextWarehousePrice,
+  openedIn,
   ownedWorkshop,
   ownsWorkshop,
   rebuildDoneDay,
@@ -24,6 +28,7 @@ import {
   warehouseLevelIn,
   paybackDays,
   warehouseIn,
+  type OpenedInputs,
 } from '../engine/production.ts'
 import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
@@ -38,7 +43,7 @@ import {
   LOSS_TEXT,
 } from './theme.ts'
 import { clockText, hourOf } from './dayTime.ts'
-import { formatAmount, formatDays } from './format.ts'
+import { formatAmount, formatDays, formatRatio } from './format.ts'
 import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
 import { WorkshopIcon } from './WorkshopIcon.tsx'
 import { PropertySection } from './PropertySection.tsx'
@@ -98,6 +103,7 @@ export const WorkshopPanel = ({
             gold={game.player.gold}
             onUpgrade={onUpgradeWorkshop}
             warehouse={warehouse}
+            opened={openedIn(game.estate, workshop.id)}
             dayFraction={clock?.dayFraction}
             isPaused={clock?.isPaused ?? true}
           />
@@ -143,9 +149,14 @@ const CARD = 'rounded-md border border-amber-900/30 bg-[#fbf5e4]/70 p-3 shadow-s
 /** What a workshop makes, in pictures: 2 × grain → 1 × brandy. */
 const RecipeLine = ({ workshop }: { workshop: Workshop }) => (
   <div className="flex flex-wrap items-center gap-2 text-sm text-stone-700">
-    <span className="flex items-center gap-1 font-semibold">
-      {workshop.inputPerOutput} × <GoodIcon goodId={workshop.input} className="h-8 w-8" />
-    </span>
+    {workshop.inputs.map(({ goodId, perOutput }, index) => (
+      <Fragment key={goodId}>
+        {index > 0 && <span className="text-lg text-stone-500">+</span>}
+        <span className="flex items-center gap-1 font-semibold" title={GOODS[goodId].name}>
+          {formatRatio(perOutput)} × <GoodIcon goodId={goodId} className="h-8 w-8" />
+        </span>
+      </Fragment>
+    ))}
     <span className="text-lg text-stone-500">→</span>
     <span className="flex items-center gap-1 font-semibold">
       1 × <GoodIcon goodId={workshop.output} className="h-8 w-8" />
@@ -275,6 +286,7 @@ type WorkshopStatusProps = {
   gold: number
   onUpgrade: (workshopId: WorkshopId) => void
   warehouse: Cargo
+  opened: OpenedInputs
   /** How far into the day, while the player watches; undefined when time stands still. */
   dayFraction?: number | undefined
   isPaused: boolean
@@ -282,10 +294,12 @@ type WorkshopStatusProps = {
 
 const WorkshopStatus = (props: WorkshopStatusProps) => {
   const { workshop, level, rebuildDay, today: day, gold, onUpgrade } = props
-  const { warehouse, dayFraction, isPaused } = props
-  const today = dailyOutput(workshop, warehouse)
-  const days = daysOfInputLeft(workshop, warehouse)
-  const input = GOODS[workshop.input].name.toLowerCase()
+  const { warehouse, opened, dayFraction, isPaused } = props
+  const today = dailyOutput(workshop, warehouse, opened)
+  const days = daysOfInputLeft(workshop, warehouse, opened)
+  const missing = missingInputs(workshop, warehouse, opened)
+    .map((goodId) => GOODS[goodId].name.toLowerCase())
+    .join(' і ')
   const isWorking = today > 0
   return (
     <article className={`${CARD} flex flex-col gap-3`}>
@@ -316,7 +330,7 @@ const WorkshopStatus = (props: WorkshopStatusProps) => {
           <p className="text-sm text-stone-600">
             {isWorking
               ? `За день зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
-              : `Привези ${input} і вивантаж на склад нижче.`}
+              : `Бракує сировини: ${missing}. Привези й вивантаж на склад нижче.`}
           </p>
         </div>
       </div>
@@ -340,7 +354,7 @@ const WorkshopUpgrade = ({
   today,
   gold,
   onUpgrade,
-}: Omit<WorkshopStatusProps, 'warehouse' | 'dayFraction' | 'isPaused'>) => {
+}: Omit<WorkshopStatusProps, 'warehouse' | 'opened' | 'dayFraction' | 'isPaused'>) => {
   if (rebuildDay !== undefined) {
     const left = Math.max(1, rebuildDay - today)
     return (
@@ -353,21 +367,26 @@ const WorkshopUpgrade = ({
   if (level >= MAX_WORKSHOP_LEVEL) return null
   const next = workshopLevel(level + 1)
   const better = workshopAtLevel(workshop.id, level + 1)
-  const saving = better.inputPerOutput < workshop.inputPerOutput
+  const price = rebuildPrice(workshop.id, level + 1)
+  const [input] = workshop.inputs
+  const [betterInput] = better.inputs
+  const isSaving = betterInput.perOutput < input.perOutput
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-amber-900/20 pt-2">
       <p className="text-sm text-stone-600">
         Рівень {level + 1}: до {formatAmount(better.outputPerDay)} на день
-        {saving ? `, сировини ${better.inputPerOutput} замість ${workshop.inputPerOutput}` : ''}.
+        {isSaving &&
+          `, сировини ${formatRatio(betterInput.perOutput)} замість ${formatRatio(input.perOutput)}`}
+        .
         Будують {formatDays(next.buildDays)}.
       </p>
       <button
         type="button"
         onClick={() => onUpgrade(workshop.id)}
-        disabled={gold < next.price}
+        disabled={gold < price}
         className={`${INK_BUTTON} flex items-center gap-2 whitespace-nowrap`}
       >
-        Перебудувати <Coin /> {formatAmount(next.price)}
+        Перебудувати <Coin /> {formatAmount(price)}
       </button>
     </div>
   )
@@ -378,7 +397,7 @@ const warehouseGoods = (workshops: Workshop[], warehouse: Cargo, player: Player)
   const held = GOOD_IDS.filter(
     (goodId) => warehouse[goodId].quantity > 0 || player.cargo[goodId].quantity > 0,
   )
-  return [...new Set([...workshops.flatMap((w) => [w.input, w.output]), ...held])]
+  return [...new Set([...workshops.flatMap(workshopGoods), ...held])]
 }
 
 type WarehouseTableProps = {

@@ -7,6 +7,7 @@ import { buyCost, pricingAt, sellRevenue, type PortStocks } from '../../engine/m
 import {
   dailyOutput,
   daysOfInputLeft,
+  openedIn,
   ownedWorkshop,
   ownsWorkshop,
   warehouseIn,
@@ -252,8 +253,8 @@ const WorkshopLines = ({ game, portId }: PortTooltipProps) => {
           <span>
             <span className="font-semibold">{workshop.name}</span>
             <span className="block text-xs text-stone-600">
-              {dailyOutput(workshop, warehouse) > 0
-                ? `працює ще ${formatDays(daysOfInputLeft(workshop, warehouse))}`
+              {dailyOutput(workshop, warehouse, openedIn(game.estate, workshop.id)) > 0
+                ? `працює ще ${formatDays(daysOfInputLeft(workshop, warehouse, openedIn(game.estate, workshop.id)))}`
                 : 'простоює, немає сировини'}
             </span>
           </span>

@@ -12,7 +12,7 @@ import { BIG_MARKETS, PORTS, TARGET_STOCK_FACTOR } from '../../data/ports.ts'
 import { FAR_PRICE } from '../../data/regions.ts'
 import { MAX_HOUSES_PER_PORT } from '../../data/realEstate.ts'
 import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
-import { STEWARD_BANK_FEE } from '../../data/stewards.ts'
+import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
 import * as supplies from '../../data/supplies.ts'
 import { NEW_PORT_XP, ROW_POINTS } from '../../data/skills.ts'
 import { WAREHOUSE_UPKEEP_PER_LEVEL } from '../../data/workshops.ts'
@@ -86,6 +86,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Більше обмеження',
       text: 'Він завжди встигає продати те, що твої майстерні й земля роблять за день, навіть понад звичайний ліміт.',
+    },
+    {
+      label: 'Не забиває склад',
+      text: `Коли на складі лежить непродане за ${formatDays(STEWARD_HEAP_DAYS)} роботи майстерні, він перестає купувати сировину, доки товар не розійдеться.`,
     },
     {
       label: 'Гроші в банк',
