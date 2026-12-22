@@ -275,12 +275,37 @@ const scatterCargo = (rng: Rng): Prop[] => {
       const across = Math.floor(rng() * (OUR_COLS - 2))
       const col = side === 'us' ? across : DECK_COLS - 1 - across
       const at = { col, row: Math.floor(rng() * DECK_ROWS) }
-      if (props.some((prop) => stepsBetween(prop.at, at) < 1)) continue
-      props.push({ at, kind: kinds[Math.floor(rng() * kinds.length)] ?? 'barrel' })
+      // A clear square all round every piece, so no two of them ever make a wall.
+      if (props.some((prop) => stepsBetween(prop.at, at) < 2)) continue
+      const next = [...props, { at, kind: kinds[Math.floor(rng() * kinds.length)] ?? 'barrel' }]
+      if (!allConnected(next)) continue
+      props.push(next[next.length - 1]!)
       placed++
     }
   }
   return props
+}
+
+/** True when a man on any open square could walk to every other open square. */
+export const allConnected = (props: readonly Prop[]): boolean => {
+  const blocked = new Set(props.map((prop) => key(prop.at)))
+  const open: Square[] = []
+  for (let col = 0; col < DECK_COLS; col++)
+    for (let row = 0; row < DECK_ROWS; row++) if (!blocked.has(key({ col, row }))) open.push({ col, row })
+  const first = open[0]
+  if (!first) return true
+  const seen = new Set([key(first)])
+  const edge = [first]
+  while (edge.length > 0) {
+    const at = edge.pop()!
+    for (const [dc, dr] of DIRS) {
+      const to = { col: at.col + dc, row: at.row + dr }
+      if (!onBoard(to) || blocked.has(key(to)) || seen.has(key(to))) continue
+      seen.add(key(to))
+      edge.push(to)
+    }
+  }
+  return seen.size === open.length
 }
 
 /** Squares of one side's deck from the rail backwards, row by row from midships out. */
