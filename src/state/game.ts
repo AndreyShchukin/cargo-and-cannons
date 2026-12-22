@@ -338,7 +338,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 36
+export const GAME_STATE_VERSION = 37
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -828,7 +828,13 @@ export const buyWorkshopHere = (
   if (!portId) return { ok: false, error: 'at-sea' }
   return applyEstate(
     state,
-    buyWorkshop({ estate: state.estate, player: state.player, portId, workshopId }),
+    buyWorkshop({
+      estate: state.estate,
+      player: state.player,
+      portId,
+      workshopId,
+      reputation: state.reputation,
+    }),
   )
 }
 

@@ -1,5 +1,6 @@
 import type { GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
+import { PORT_STATE } from '../data/states.ts'
 import {
   MAX_WAREHOUSE_LEVEL,
   WAREHOUSE_CAPACITY,
@@ -16,6 +17,7 @@ import {
   type WorkshopInput,
 } from '../data/workshops.ts'
 import { buyCost, pricingAt, sellRevenue, type PortStocks } from './market.ts'
+import { isHostile, type Reputation } from './reputation.ts'
 import type { Holdings } from './realEstate.ts'
 import type { Stewards } from './stewards.ts'
 import {
@@ -87,7 +89,7 @@ export type UpgradeWorkshopError =
 
 export type WarehouseError = 'already-owned' | 'no-warehouse' | 'max-level' | 'not-enough-gold'
 
-export type BuyWorkshopError = 'wrong-port' | 'already-owned' | 'not-enough-gold'
+export type BuyWorkshopError = 'wrong-port' | 'already-owned' | 'not-trusted' | 'not-enough-gold'
 
 export type StorageError =
   | 'invalid-quantity'
@@ -104,6 +106,8 @@ export type BuyWorkshopOrder = {
   player: Player
   portId: PortId
   workshopId: WorkshopId
+  /** How countries see the player; left out, every one is neutral. */
+  reputation?: Reputation
 }
 
 export type StorageOrder = {
@@ -280,15 +284,19 @@ export const upgradeWarehouse = ({
 }
 
 const buyWorkshopError = (order: BuyWorkshopOrder): BuyWorkshopError | undefined => {
-  const { estate, player, portId, workshopId } = order
+  const { estate, player, portId, workshopId, reputation = {} } = order
   const workshop: Workshop = WORKSHOPS[workshopId]
   if (workshop.portId !== portId) return 'wrong-port'
   if (ownsWorkshop(estate, workshopId)) return 'already-owned'
+  if (isHostile(reputation, PORT_STATE[portId])) return 'not-trusted'
   if (workshop.price > player.gold) return 'not-enough-gold'
   return undefined
 }
 
-/** Buys a workshop in the port the player is in; the first one there brings a warehouse. */
+/**
+ * Buys a workshop in the port the player is in, unless the country is hostile; the
+ * first one there brings a warehouse.
+ */
 export const buyWorkshop = (order: BuyWorkshopOrder): EstateResult<BuyWorkshopError> => {
   const error = buyWorkshopError(order)
   if (error) return { ok: false, error }

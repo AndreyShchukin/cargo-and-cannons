@@ -287,6 +287,75 @@ const DRAWINGS = {
       <path d="M16 40 H32" fill="none" stroke="#3b4d70" strokeWidth="1" />
     </>
   ),
+  // A cask of white ash salt with its lid off, and a charred log.
+  potash: (
+    <>
+      <path d="M12 20 Q9 32 13 43 H33 Q37 32 34 20 Z" fill="#8a5a2e" />
+      <path d="M11 26 H35 M11.6 38 H34.4" fill="none" stroke="#3d2410" strokeWidth="2.2" />
+      <path d="M12 20 Q15 11 23 9 Q31 11 34 20 Q23 24 12 20 Z" fill="#ece8dc" />
+      <path d="M17 17 L20 14 M24 13 L28 17 M21 19 H25" fill="none" strokeWidth="0.8" opacity="0.5" />
+      <path d="M33 41 L43 35 L45 38 L35 45 Z" fill="#4a3a2c" />
+      <path d="M37 41 L41 38.5" fill="none" stroke="#b5482a" strokeWidth="1.2" />
+    </>
+  ),
+  // A lidless wooden tankard under its foam.
+  beer: (
+    <>
+      <path d="M32 20 H38 Q43 20 43 26 V31 Q43 37 37 37 H32 V32.5 H36 Q38.5 32.5 38.5 30 V27 Q38.5 24.5 36 24.5 H32 Z" fill="#7a4a22" />
+      <path d="M10 15 L8 43 H34 L32 15 Z" fill="#b07a45" />
+      <path d="M16.5 17 L15.5 43 M25.5 17 L26.5 43" fill="none" strokeWidth="0.7" opacity="0.6" />
+      <path d="M9.4 24 H32.6 M8.6 37 H33.4" fill="none" stroke="#3d2410" strokeWidth="2.2" />
+      <path d="M8 16 Q6 10 12 10 Q14 5 20 7 Q26 4 29 9 Q36 10 34 16 Q31 19 28 16.5 Q26 23 23 17 Q17 19 14 16.5 Q10 19 8 16 Z" fill="#fbf3dc" />
+    </>
+  ),
+  // Two split cod tied by the tails over a pole.
+  stockfish: (
+    <>
+      <path d="M4 9 H44" fill="none" stroke="#7a4a22" strokeWidth="2.6" />
+      <path d="M12 7 L20 7 L17.5 14 Q24 26 16 43 Q8 26 14.5 14 Z" fill="#d9c08c" />
+      <path d="M28 7 L36 7 L33.5 14 Q40 26 32 43 Q24 26 30.5 14 Z" fill="#cbae76" />
+      <path d="M16 15 V38 M32 15 V38" fill="none" strokeWidth="0.8" opacity="0.6" />
+      <path d="M13.4 22 L16 24 L18.8 22 M13 28 L16 30 L19 28 M29.4 22 L32 24 L34.8 22 M29 28 L32 30 L35 28" fill="none" strokeWidth="0.7" opacity="0.55" />
+      <path d="M13.5 11.5 H18.5 M29.5 11.5 H34.5" fill="none" stroke={PARCHMENT} strokeWidth="1.8" />
+    </>
+  ),
+  // Round ship's biscuits, pricked all over.
+  biscuit: (
+    <>
+      <path d="M8 34 V39 Q17 46 30 41 V36 Z" fill="#b98a4e" />
+      <ellipse cx="19" cy="34" rx="12" ry="6.5" fill="#d6ab6a" />
+      <path d="M12 25 V29 Q22 36 33 30 V25 Z" fill="#b98a4e" />
+      <ellipse cx="22.5" cy="24.5" rx="11" ry="6" fill="#dfb878" />
+      <circle cx="31" cy="16" r="11" fill="#e4c085" />
+      <circle cx="31" cy="16" r="8.4" fill="none" strokeWidth="0.7" opacity="0.5" />
+      <g fill="#7a4a22" stroke="none">
+        {[
+          [31, 11.5],
+          [27, 14],
+          [35, 14],
+          [31, 16.5],
+          [27, 19],
+          [35, 19],
+          [31, 21.5],
+        ].map(([x, y]) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r="1" />
+        ))}
+      </g>
+    </>
+  ),
+  // A dark butt on its cradle and a glass of pale wine.
+  sherry: (
+    <>
+      <path d="M5 40 L9 35 H29 L33 40 Z" fill="#7a4a22" />
+      <circle cx="19" cy="23" r="14" fill="#4a3324" />
+      <circle cx="19" cy="23" r="10.6" fill="#7d5632" />
+      <path d="M13 14.5 V31.5 M19 12.5 V33.5 M25 14.5 V31.5" fill="none" strokeWidth="0.7" opacity="0.6" />
+      <circle cx="19" cy="28" r="1.8" fill={GOLD} strokeWidth="0.8" />
+      <path d="M33 22 H43 Q44 32 38 33 Q32 32 33 22 Z" fill={PARCHMENT} />
+      <path d="M33.2 26 H42.8 Q42.4 31.6 38 32 Q33.6 31.6 33.2 26 Z" fill="#d99a3a" strokeWidth="0.8" />
+      <path d="M38 33 V42 M34 43 H42" fill="none" strokeWidth="1.6" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

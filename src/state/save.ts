@@ -82,6 +82,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   34: (old) => withBankContracts(old),
   /** Version 36 let a captain buy several goods in a port: the one good becomes a list of one. */
   35: (old) => withRouteBuys(old),
+  /** Version 37 opened five workshops and brought their goods: potash, beer, stockfish, biscuit and sherry. */
+  36: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */
@@ -306,13 +308,13 @@ const fillEach = (fresh: Table, old: unknown): Table => {
  * New ports and goods filled in from a fresh world, everything old kept. Before
  * version 21 the great markets were shallow, so fresh stocks are made so too.
  */
-const withNewPortsAndGoods = (old: Table, { deepened = false } = {}): Table => {
+const withNewPortsAndGoods = (old: Table, { deepened = false, thinned = false } = {}): Table => {
   const fresh = createGame(1) as unknown as Table
   const freshMarket = Object.fromEntries(
     Object.entries(tableOf(fresh.market)).map(([port, stocks]) => [
       port,
-      // A fresh world is already thinned; older saves are thinned again at version 31.
-      unthin(deepened ? tableOf(stocks) : shallow(port, stocks)),
+      // A fresh world is already thinned; saves before version 31 are thinned again there.
+      thinned ? tableOf(stocks) : unthin(deepened ? tableOf(stocks) : shallow(port, stocks)),
     ]),
   )
   const freshCargo = tableOf(tableOf(fresh.player).cargo)

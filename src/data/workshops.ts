@@ -1,7 +1,15 @@
 import type { GoodId } from './goods.ts'
 import type { PortId } from './ports.ts'
 
-export const WORKSHOP_IDS = ['distillery', 'sugarMill'] as const
+export const WORKSHOP_IDS = [
+  'distillery',
+  'sugarMill',
+  'potashWorks',
+  'brewery',
+  'fishRacks',
+  'bakery',
+  'bodega',
+] as const
 
 export type WorkshopId = (typeof WORKSHOP_IDS)[number]
 
@@ -47,6 +55,56 @@ export const WORKSHOPS = {
     outputPerDay: 10,
     price: 2000,
     rebuildPrice: 5000,
+  },
+  potashWorks: {
+    id: 'potashWorks',
+    name: 'Поташня',
+    portId: 'gdansk',
+    inputs: [{ goodId: 'wood', perOutput: 1.5 }],
+    output: 'potash',
+    outputPerDay: 10,
+    price: 7000,
+    rebuildPrice: 7000,
+  },
+  brewery: {
+    id: 'brewery',
+    name: 'Броварня',
+    portId: 'lubeck',
+    inputs: [{ goodId: 'grain', perOutput: 0.5 }],
+    output: 'beer',
+    outputPerDay: 20,
+    price: 6000,
+    rebuildPrice: 6000,
+  },
+  fishRacks: {
+    id: 'fishRacks',
+    name: 'Сушарня тріски',
+    portId: 'bergen',
+    inputs: [{ goodId: 'fish', perOutput: 2 }],
+    output: 'stockfish',
+    outputPerDay: 10,
+    price: 9000,
+    rebuildPrice: 9000,
+  },
+  bakery: {
+    id: 'bakery',
+    name: 'Королівська пекарня',
+    portId: 'lisbon',
+    inputs: [{ goodId: 'grain', perOutput: 1 }],
+    output: 'biscuit',
+    outputPerDay: 14,
+    price: 6000,
+    rebuildPrice: 6000,
+  },
+  bodega: {
+    id: 'bodega',
+    name: 'Хересна бодега',
+    portId: 'seville',
+    inputs: [{ goodId: 'wine', perOutput: 1.2 }],
+    output: 'sherry',
+    outputPerDay: 10,
+    price: 8000,
+    rebuildPrice: 8000,
   },
 } as const satisfies Record<WorkshopId, Workshop>
 

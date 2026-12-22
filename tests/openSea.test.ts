@@ -73,7 +73,7 @@ describe('scurvy on long passages', () => {
 
 describe('the goods each market deals in', () => {
   it('are all the old goods in every European port', () => {
-    const european = GOOD_IDS.filter((goodId) => GOODS[goodId].home === 'europe')
+    const european = GOOD_IDS.filter((goodId) => GOODS[goodId].markets.some((region) => region === 'europe'))
     for (const portId of PORT_IDS.filter((port) => PORTS[port].region === 'europe'))
       expect(tradedGoods(portId)).toEqual(expect.arrayContaining(european))
   })
@@ -81,6 +81,6 @@ describe('the goods each market deals in', () => {
   it('show far goods only where they are made or wanted', () => {
     expect(tradedGoods('lisbon')).toContain('ivory')
     expect(tradedGoods('genoa')).not.toContain('ivory')
-    expect(tradedGoods('elmina')).toEqual(['cloth', 'brandy', 'ivory', 'calico'])
+    expect(tradedGoods('elmina')).toEqual(['cloth', 'brandy', 'ivory', 'calico', 'biscuit'])
   })
 })

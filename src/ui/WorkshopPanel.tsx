@@ -32,6 +32,8 @@ import {
 } from '../engine/production.ts'
 import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
+import { PORT_STATE } from '../data/states.ts'
+import { isHostile } from '../engine/reputation.ts'
 import type { GameState } from '../state/game.ts'
 import {
   BUY_BUTTON,
@@ -167,7 +169,8 @@ const RecipeLine = ({ workshop }: { workshop: Workshop }) => (
 
 const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
   const payback = paybackDays(workshop, game.market[workshop.portId])
-  const canAfford = game.player.gold >= workshop.price
+  const isTrusted = !isHostile(game.reputation, PORT_STATE[workshop.portId])
+  const canBuy = isTrusted && game.player.gold >= workshop.price
   return (
     <article className={`${CARD} flex flex-wrap items-center gap-4`}>
       <WorkshopIcon workshopId={workshop.id} className="h-20 w-20 shrink-0" />
@@ -175,15 +178,17 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
         <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
         <RecipeLine workshop={workshop} />
         <p className="text-sm text-stone-500">
-          {payback === undefined
-            ? 'За нинішніх цін тут не окупиться.'
-            : `Окупиться приблизно за ${formatDays(payback)}. Склад на ${formatAmount(WAREHOUSE_CAPACITY)} місць у подарунок.`}
+          {!isTrusted
+            ? 'Ворожа країна майстерню не продасть. Спершу поправ репутацію.'
+            : payback === undefined
+              ? 'Якщо купувати й продавати лише тут, не окупиться. Вози сировину й товар кораблем.'
+              : `Окупиться приблизно за ${formatDays(payback)}. Склад на ${formatAmount(WAREHOUSE_CAPACITY)} місць у подарунок.`}
         </p>
       </div>
       <button
         type="button"
         onClick={() => onBuy(workshop.id)}
-        disabled={!canAfford}
+        disabled={!canBuy}
         className={`${SEAL_BUTTON} flex items-center gap-2`}
       >
         Купити за <Coin /> {formatAmount(workshop.price)}

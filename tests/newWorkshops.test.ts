@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import { PORTS, tradedGoods, type PortId } from '../src/data/ports.ts'
+import { WORKSHOPS, type WorkshopId } from '../src/data/workshops.ts'
+import { buyWorkshop, createEstate, produceDay } from '../src/engine/production.ts'
+import { addToLot, createPlayer, emptyCargo } from '../src/engine/trade.ts'
+import { createGame, GAME_STATE_VERSION } from '../src/state/game.ts'
+import { loadGame, SAVE_KEY } from '../src/state/save.ts'
+
+const NEW_GOODS = ['potash', 'beer', 'stockfish', 'biscuit', 'sherry'] as const
+const NEW_WORKSHOPS = ['potashWorks', 'brewery', 'fishRacks', 'bakery', 'bodega'] as const
+
+const deal = (workshopId: WorkshopId) => ({
+  estate: createEstate(),
+  player: { ...createPlayer(), gold: 20_000 },
+  portId: WORKSHOPS[workshopId].portId,
+  workshopId,
+})
+
+describe('the northern and Atlantic workshops', () => {
+  it.each(NEW_WORKSHOPS)('%s works for ten days on ten days of input', (id) => {
+    const bought = buyWorkshop(deal(id))
+    if (!bought.ok) throw new Error(bought.error)
+    const { portId, inputs, output, outputPerDay } = WORKSHOPS[id]
+    const [{ goodId, perOutput }] = inputs
+    const need = outputPerDay * perOutput * 10
+    const empty = emptyCargo()
+    let estate = {
+      ...bought.estate,
+      warehouses: { [portId]: { ...empty, [goodId]: addToLot(empty[goodId], need, need) } },
+    }
+    for (let day = 0; day < 10; day++) estate = produceDay(estate).estate
+    expect(estate.warehouses[portId]?.[output].quantity).toBe(outputPerDay * 10)
+    expect(estate.warehouses[portId]?.[goodId].quantity).toBe(0)
+  })
+
+  it('are not sold by a hostile country', () => {
+    expect(buyWorkshop({ ...deal('bodega'), reputation: { spain: -100 } })).toEqual({
+      ok: false,
+      error: 'not-trusted',
+    })
+  })
+
+  it('show their goods only where they are made or needed', () => {
+    const portsWith = (goodId: (typeof NEW_GOODS)[number]) =>
+      (Object.keys(PORTS) as PortId[]).filter((id) => tradedGoods(id).includes(goodId)).sort()
+    expect(portsWith('beer')).toEqual(['bergen', 'gdansk', 'lubeck'])
+    expect(portsWith('stockfish')).toEqual(['bergen', 'lisbon', 'seville', 'venice'])
+  })
+})
+
+describe('a save from before the new goods', () => {
+  it('gets them at a fresh world’s stocks and keeps everything else', () => {
+    const game = createGame(3)
+    const strip = <T extends object>(goods: T): T => {
+      const copy = { ...goods } as Record<string, unknown>
+      for (const id of NEW_GOODS) delete copy[id]
+      return copy as T
+    }
+    const old = {
+      ...game,
+      version: 36,
+      market: Object.fromEntries(
+        Object.entries(game.market).map(([port, stocks]) => [port, strip({ ...stocks, grain: 77 })]),
+      ),
+      player: { ...game.player, gold: 4321, cargo: strip(game.player.cargo) },
+      estate: { ...game.estate, warehouses: { gdansk: strip(emptyCargo()) } },
+    }
+    const items = new Map([[SAVE_KEY, JSON.stringify(old)]])
+    const loaded = loadGame({
+      getItem: (key) => items.get(key) ?? null,
+      setItem: (key, value) => void items.set(key, value),
+      removeItem: (key) => void items.delete(key),
+    })
+    expect(loaded?.version).toBe(GAME_STATE_VERSION)
+    expect(loaded?.player.gold).toBe(4321)
+    expect(loaded?.market.gdansk.grain).toBe(77)
+    expect(loaded?.market.gdansk.potash).toBe(createGame(1).market.gdansk.potash)
+    expect(loaded?.estate.warehouses.gdansk?.beer).toEqual({ quantity: 0, averageCost: 0 })
+  })
+})

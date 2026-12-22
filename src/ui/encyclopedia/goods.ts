@@ -7,6 +7,7 @@ import {
   isPortOpen,
   type GoodRole,
   goodRole,
+  tradedGoods,
 } from '../../data/ports.ts'
 import { REGIONS } from '../../data/regions.ts'
 import { WORKSHOPS, type Workshop } from '../../data/workshops.ts'
@@ -58,6 +59,15 @@ const goodTips = (id: GoodId): Tip[] => {
   return tips
 }
 
+/** Regions that deal in the good every day, or the few ports that do. */
+const dailyMarkets = ({ id, home, markets }: Good): string =>
+  (markets.length > 0
+    ? [...new Set([home, ...markets])].map((region) => REGIONS[region].name)
+    : PORT_IDS.filter((port) => isPortOpen(port) && tradedGoods(port).includes(id)).map(
+        (port) => PORTS[port].name,
+      )
+  ).join(', ')
+
 const goodArticle = (id: GoodId): Article => {
   const good: Good = GOODS[id]
   const fresh = PERISHABLES[id]
@@ -83,7 +93,7 @@ const goodArticle = (id: GoodId): Article => {
     details: [
       {
         label: 'Де торгують щодня',
-        text: `${[...new Set([good.home, ...good.markets])].map((region) => REGIONS[region].name).join(', ')}. В інших краях його куплять, якщо привезеш.`,
+        text: `${dailyMarkets(good)}. В інших краях його куплять, якщо привезеш.`,
       },
       {
         label: 'Де ще росте',
