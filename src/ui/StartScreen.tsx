@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type PointerEvent } from 'react'
+import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
 import { GOODS } from '../data/goods.ts'
 import { PORTS, type Port, type PortId } from '../data/ports.ts'
@@ -17,8 +17,10 @@ import {
   LogShipSketch,
   NamePlank,
   SeaChart,
+  Tome,
 } from './CabinScene.tsx'
 import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
+import { EncyclopediaBook } from './encyclopedia/EncyclopediaBook.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { placeName } from './useGame.ts'
@@ -33,17 +35,18 @@ type StartScreenProps = {
 
 const CURSORS = { '--cursor-quill': MAP_CURSOR, '--cursor-pick': PICK_CURSOR } as CSSProperties
 
-type Hovered = 'ledger' | 'chart' | undefined
+type Hovered = 'ledger' | 'chart' | 'tome' | undefined
 
 const CAPTIONS: Record<Exclude<Hovered, undefined>, string> = {
   ledger: 'Продовжити з того місця, де ти зупинився',
   chart: `Нова гра: старий ${SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()}, ${formatDucats(STARTING_GOLD)} і чиста карта`,
+  tome: 'Енциклопедія: кораблі, порти, товари й усі правила моря',
 }
 const IDLE_CAPTION = 'Обери річ на столі'
 
 /**
  * The first screen: the merchant's cabin. The ship's log on the desk carries on with the
- * saved game, the sea chart signs on a new captain.
+ * saved game, the sea chart signs on a new captain, the tome opens the encyclopedia.
  */
 export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) => {
   const [isNewGame, setNewGame] = useState(false)
@@ -79,6 +82,13 @@ type CabinProps = {
 
 const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
   const [hovered, setHovered] = useState<Hovered>(undefined)
+  const [isBookOpen, setBookOpen] = useState(false)
+  const tome = useRef<HTMLButtonElement>(null)
+  const closeBook = useCallback((byKeyboard: boolean) => {
+    setBookOpen(false)
+    // After a tap the book must not stay lit, so only the keyboard gets its place back.
+    if (byKeyboard) requestAnimationFrame(() => tome.current?.focus())
+  }, [])
   const tagZoom = tagZoomFor(fit)
   /** Only a mouse lifts a thing: a finger would leave it lifted after the tap. */
   const hoverHandlers = (key: Exclude<Hovered, undefined>) => ({
@@ -90,66 +100,103 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
     onBlur: () => setHovered(undefined),
   })
   return (
-    <CabinStage fit={fit}>
-      <NamePlank style={positionOf(fit, 'plank')} />
-      <button
-        type="button"
-        onClick={onNewGame}
-        aria-label="Нове плавання: нова гра"
-        className={`cabin-obj ${hovered === 'chart' ? 'is-hovered' : ''}`}
-        style={{ ...positionOf(fit, 'chart'), width: 540, height: 320 }}
-        {...hoverHandlers('chart')}
-      >
-        <span className="cabin-silhouette" aria-hidden="true">
-          <span className="cabin-silhouette-shape cabin-chart rounded-[3px]" />
-        </span>
-        <span className="cabin-lift cabin-chart block rounded-[3px] border border-[#8a5a2e] bg-[#f1e4c3] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
-          <SeaChart />
-        </span>
-        <ObjectTag zoom={tagZoom} left="70%" title="Нове плавання" note="Нова карта" />
-      </button>
-      {saved && (
-        <button
-          type="button"
-          onClick={onContinue}
-          aria-label={`Продовжити: капітан ${saved.captain.name}, день ${saved.day}`}
-          className={`cabin-obj ${hovered === 'ledger' ? 'is-hovered' : ''}`}
-          style={{ ...positionOf(fit, 'book'), width: 420, height: 280 }}
-          {...hoverHandlers('ledger')}
-        >
-          <span className="cabin-silhouette" aria-hidden="true">
-            <span className="cabin-silhouette-shape cabin-book rounded-md" />
-          </span>
-          <ShipsLog saved={saved} />
-          <ObjectTag zoom={tagZoom} left="50%" title="Продовжити" note="Рахункова книга" />
-        </button>
-      )}
-      <Candle flame={CANDLE_FLAME[fit.layout]} />
-      <Dividers style={positionOf(fit, 'dividers')} />
-      <Coins style={positionOf(fit, 'coins')} />
-      <Coins style={positionOf(fit, 'coins2')} few />
-      <CandleLight flame={CANDLE_FLAME[fit.layout]} />
-      <p
-        className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
-        style={{ zoom: tagZoom }}
-        aria-live="polite"
-      >
-        {hovered ? CAPTIONS[hovered] : IDLE_CAPTION}
-      </p>
-    </CabinStage>
+    <>
+      <div inert={isBookOpen}>
+        <CabinStage fit={fit}>
+          <NamePlank style={positionOf(fit, 'plank')} />
+          <button
+            ref={tome}
+            type="button"
+            onClick={() => {
+              setHovered(undefined)
+              setBookOpen(true)
+            }}
+            aria-label="Енциклопедія: довідник гри"
+            className={`cabin-obj ${hovered === 'tome' ? 'is-hovered' : ''}`}
+            style={{ ...positionOf(fit, 'tome'), width: 134, height: 190 }}
+            {...hoverHandlers('tome')}
+          >
+            <span className="cabin-lift cabin-tome block">
+              <Tome />
+            </span>
+            <ObjectTag
+              zoom={tagZoom}
+              left={TOME_TAG_LEFT[fit.layout]}
+              title="Енциклопедія"
+              isAbove
+            />
+          </button>
+          <button
+            type="button"
+            onClick={onNewGame}
+            aria-label="Нове плавання: нова гра"
+            className={`cabin-obj ${hovered === 'chart' ? 'is-hovered' : ''}`}
+            style={{ ...positionOf(fit, 'chart'), width: 540, height: 320 }}
+            {...hoverHandlers('chart')}
+          >
+            <span className="cabin-silhouette" aria-hidden="true">
+              <span className="cabin-silhouette-shape cabin-chart rounded-[3px]" />
+            </span>
+            <span className="cabin-lift cabin-chart block rounded-[3px] border border-[#8a5a2e] bg-[#f1e4c3] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
+              <SeaChart />
+            </span>
+            <ObjectTag zoom={tagZoom} left="70%" title="Нове плавання" note="Нова карта" />
+          </button>
+          {saved && (
+            <button
+              type="button"
+              onClick={onContinue}
+              aria-label={`Продовжити: капітан ${saved.captain.name}, день ${saved.day}`}
+              className={`cabin-obj ${hovered === 'ledger' ? 'is-hovered' : ''}`}
+              style={{ ...positionOf(fit, 'book'), width: 420, height: 280 }}
+              {...hoverHandlers('ledger')}
+            >
+              <span className="cabin-silhouette" aria-hidden="true">
+                <span className="cabin-silhouette-shape cabin-book rounded-md" />
+              </span>
+              <ShipsLog saved={saved} />
+              <ObjectTag zoom={tagZoom} left="50%" title="Продовжити" note="Рахункова книга" />
+            </button>
+          )}
+          <Candle flame={CANDLE_FLAME[fit.layout]} />
+          <Dividers style={positionOf(fit, 'dividers')} />
+          <Coins style={positionOf(fit, 'coins')} />
+          <Coins style={positionOf(fit, 'coins2')} few />
+          <CandleLight flame={CANDLE_FLAME[fit.layout]} />
+          <p
+            className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
+            style={{ zoom: tagZoom }}
+            aria-live="polite"
+          >
+            {hovered ? CAPTIONS[hovered] : IDLE_CAPTION}
+          </p>
+        </CabinStage>
+      </div>
+      {isBookOpen && <EncyclopediaBook onClose={closeBook} />}
+    </>
   )
 }
 
-type ObjectTagProps = { zoom: number; left: string; title: string; note: string }
+/** The tome stands by the stage's edge: its label leans inward so a narrow screen shows it whole. */
+const TOME_TAG_LEFT = { landscape: '30%', portrait: '72%' } as const
+
+type ObjectTagProps = {
+  zoom: number
+  left: string
+  title: string
+  note?: string
+  /** Standing on the thing's top edge instead of hanging over it. */
+  isAbove?: boolean
+}
 
 /** The paper label pinned over a thing on the desk. */
-const ObjectTag = ({ zoom, left, title, note }: ObjectTagProps) => (
+const ObjectTag = ({ zoom, left, title, note, isAbove = false }: ObjectTagProps) => (
   <span
-    className="cabin-tag absolute -top-3.5 flex flex-col items-center gap-0.5 rounded border border-amber-900/50 bg-[#f4e9cc] px-3.5 py-1.5 whitespace-nowrap shadow-[0_1px_3px_rgba(0,0,0,.25)]"
+    className={`cabin-tag absolute ${isAbove ? 'bottom-full -mb-1.5' : '-top-3.5'} flex flex-col items-center gap-0.5 rounded border border-amber-900/50 bg-[#f4e9cc] px-3.5 py-1.5 whitespace-nowrap shadow-[0_1px_3px_rgba(0,0,0,.25)]`}
     style={{ left, zoom }}
   >
     <span className="text-lg leading-6 font-semibold text-stone-900">{title}</span>
-    <span className="text-[13px] leading-4 text-stone-600 italic">{note}</span>
+    {note && <span className="text-[13px] leading-4 text-stone-600 italic">{note}</span>}
   </span>
 )
 

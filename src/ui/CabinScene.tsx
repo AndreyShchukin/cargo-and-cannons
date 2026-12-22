@@ -6,7 +6,8 @@ import '@fontsource/im-fell-english/latin-400-italic.css'
 /**
  * The merchant's cabin of the first screen (design «Cargo & Cannons — головний екран»):
  * a stern window on the sea at sunset, a lantern, a desk with a spyglass, an inkwell,
- * dividers and ducats, the sea chart (new game) and the ship's log (carry on).
+ * dividers and ducats, the sea chart (new game), the ship's log (carry on) and
+ * the encyclopedia.
  *
  * Everything is laid out on a fixed stage, 1280×720 on a wide screen and 720×1280
  * on a tall one, and the stage is scaled to fit; the room bleeds past its edges.
@@ -476,6 +477,54 @@ export const SeaChart = () => (
       <path d="M0 -32 L5 0 L0 32 L-5 0Z M-32 0 L0 5 L32 0 L0 -5Z" fill="#5a3c20" />
       <path d="M0 -32 L5 0 L-5 0Z" fill="#9a3412" />
     </g>
+  </svg>
+)
+
+/** The encyclopedia: a thick tome in slate leather with gilt tooling, standing at the back of the desk. */
+export const Tome = () => (
+  <svg width="134" height="190" viewBox="0 0 134 190" aria-hidden="true" className="block">
+    <defs>
+      <linearGradient id="tomeCover" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#466373" />
+        <stop offset="1" stopColor="#243740" />
+      </linearGradient>
+      <linearGradient id="tomeSpine" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stopColor="#16242b" />
+        <stop offset=".5" stopColor="#3f5a66" />
+        <stop offset="1" stopColor="#1c2c34" />
+      </linearGradient>
+    </defs>
+    <ellipse cx="70" cy="185" rx="64" ry="5" fill="#000" opacity=".5" />
+    <path d="M20 4 H128 V12 H26 Z" fill="#e6d3a3" stroke="#5a3c20" strokeWidth="1" />
+    <path d="M28 7 H126 M28 9.5 H126" stroke="#a8916a" strokeWidth=".8" />
+    <rect x="22" y="10" width="108" height="174" rx="3" fill="url(#tomeCover)" stroke="#131f25" strokeWidth="1.5" />
+    <path d="M4 14 Q4 6 12 6 H22 V184 H12 Q4 184 4 178 Z" fill="url(#tomeSpine)" stroke="#131f25" strokeWidth="1.5" />
+    <path d="M4 38 H22 M4 72 H22 M4 118 H22 M4 152 H22" stroke="#d9a441" strokeWidth="2.5" />
+    <g fill="none" stroke="#d9a441">
+      <rect x="30" y="18" width="92" height="158" rx="2" strokeWidth="1.8" />
+      <rect x="34" y="22" width="84" height="150" rx="1" strokeWidth=".8" />
+      <circle cx="76" cy="112" r="28" strokeWidth="1.4" />
+      <circle cx="76" cy="112" r="23" strokeWidth=".7" strokeDasharray="2 2.5" />
+    </g>
+    <path d="M76 80 L81 107 L108 112 L81 117 L76 144 L71 117 L44 112 L71 107 Z" fill="#d9a441" />
+    <path d="M76 80 L81 107 L76 112 Z M108 112 L81 117 L76 112 Z M76 144 L71 117 L76 112 Z M44 112 L71 107 L76 112 Z" fill="#8a5a22" />
+    <g fill="#d9a441" stroke="#7a5a32" strokeWidth=".8">
+      <path d="M130 10 h-14 l14 14z M130 184 h-14 l14 -14z M22 10 h14 l-14 14z M22 184 h14 l-14 -14z" />
+    </g>
+    <text
+      x="76"
+      y="48"
+      textAnchor="middle"
+      textLength="76"
+      lengthAdjust="spacingAndGlyphs"
+      fontFamily="Georgia, 'Times New Roman', serif"
+      fontSize="11.5"
+      fontWeight="700"
+      fill="#f3d79b"
+    >
+      ЕНЦИКЛОПЕДІЯ
+    </text>
+    <path d="M52 56 H100" stroke="#d9a441" strokeWidth="1" />
   </svg>
 )
 
