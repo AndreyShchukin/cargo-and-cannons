@@ -1,0 +1,282 @@
+import { GOODS } from '../../data/goods.ts'
+import { PORTS } from '../../data/ports.ts'
+import {
+  HOUSE_PAYBACK_DAYS,
+  HOUSE_PRICES,
+  MANOR_PRICE,
+  MAX_HOUSES_PER_PORT,
+} from '../../data/realEstate.ts'
+import {
+  STEWARD_ADVANCE_DAYS,
+  STEWARD_COMMISSION,
+  STEWARD_DAILY_LIMIT,
+  STEWARD_SELL_LIMIT,
+  STEWARD_SKILLS,
+  STEWARDS,
+} from '../../data/stewards.ts'
+import {
+  WAREHOUSE_LEVELS,
+  WAREHOUSE_UPKEEP_PER_LEVEL,
+  WORKSHOP_IDS,
+  WORKSHOP_LEVELS,
+  WORKSHOPS,
+  type Workshop,
+  type WorkshopId,
+} from '../../data/workshops.ts'
+import { PORTERAGE_SHARE } from '../../engine/depot.ts'
+import { FRIENDLY_FROM } from '../../engine/reputation.ts'
+import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import { withDetails } from './details.ts'
+import type { Article, Draft } from './types.ts'
+import { share } from './words.ts'
+
+const WORKSHOP_STORIES = {
+  distillery: {
+    about:
+      'Майстерня в Гданську, яка переганяє дешеве зерно на бренді. Перше виробництво, яке варто купити на Балтиці.',
+    history:
+      'У Гданську гнали горілку ще в XVI столітті. 1598 року нідерландець Амброзіус Вермеллен відкрив тут виробництво лікерів, з якого виросла славетна «Золота вода» з пластівцями золота.',
+  },
+  sugarMill: {
+    about:
+      'Майстерня на Мадейрі, яка робить із місцевого цукру ром. Сировина поруч, тож возити майже нічого не треба.',
+    history:
+      'Цукрові млини Мадейри працювали від водяного колеса або волів. Саме звідси португальці перенесли цукрове виробництво до Бразилії.',
+  },
+} as const satisfies Record<WorkshopId, { about: string; history: string }>
+
+const workshopArticle = (id: WorkshopId): Draft => {
+  const workshop: Workshop = WORKSHOPS[id]
+  return {
+    id,
+    name: workshop.name,
+    note: PORTS[workshop.portId].name,
+    group: 'Майстерні',
+    picture: { kind: 'workshop', workshopId: id },
+    about: WORKSHOP_STORIES[id].about,
+    stats: [
+      { icon: 'coin', label: 'Ціна, дук.', value: formatAmount(workshop.price) },
+      { icon: 'cask', label: 'За день', value: `до ${workshop.outputPerDay} од.` },
+      { icon: 'scales', label: 'Сировини на 1 од.', value: formatPrice(workshop.inputPerOutput) },
+    ],
+    links: [
+      {
+        label: 'Бере',
+        links: [
+          { name: GOODS[workshop.input].name, to: { chapter: 'goods', article: workshop.input } },
+        ],
+      },
+      {
+        label: 'Робить',
+        links: [
+          { name: GOODS[workshop.output].name, to: { chapter: 'goods', article: workshop.output } },
+        ],
+      },
+      {
+        label: 'Де стоїть',
+        links: [
+          { name: PORTS[workshop.portId].name, to: { chapter: 'ports', article: workshop.portId } },
+        ],
+      },
+    ],
+    tips: [
+      {
+        icon: 'chest',
+        title: 'Склад у подарунок',
+        text: 'Разом із першою майстернею отримуєш склад у цьому порту.',
+      },
+      {
+        icon: 'cask',
+        title: 'Поклади сировину',
+        text: 'Майстерня бере її зі складу й туди ж складає готове.',
+      },
+      {
+        icon: 'sail',
+        title: 'Працює без тебе',
+        text: 'Поки ти в морі, виробництво не зупиняється, доки є сировина й місце.',
+      },
+    ],
+    list: {
+      title: 'Рівні майстерні',
+      items: WORKSHOP_LEVELS.map((level, index) => ({
+        name: `Рівень ${index + 1}`,
+        text:
+          index === 0
+            ? `${workshop.outputPerDay} од. на день`
+            : `${formatAmount(workshop.outputPerDay * level.outputFactor)} од. на день${
+                level.inputFactor < 1 ? `, сировини на ${share(1 - level.inputFactor)} менше` : ''
+              } · ${formatAmount(level.price)} дук., будують ${formatDays(level.buildDays)}`,
+      })),
+    },
+    details: [
+      { label: 'Одна на гравця', text: 'Купити можна лише в цьому порту і лише одну.' },
+      {
+        label: 'Собівартість',
+        text: 'Готовий товар коштує тобі стільки, скільки коштувала сировина, тож прибуток від продажу справжній.',
+      },
+      {
+        label: 'Під час перебудови',
+        text: 'Майстерня працює далі на старому рівні, доки будівничі не закінчать.',
+      },
+      { label: 'Навичка', text: '«Майстер цеху» додає вироблення з тієї самої сировини.' },
+      { label: 'Управитель', text: 'Може сам докуповувати сировину й продавати готове.' },
+    ],
+    history: WORKSHOP_STORIES[id].history,
+  }
+}
+
+const housePrices = Object.values(HOUSE_PRICES)
+
+const DRAFTS: readonly Draft[] = [
+  {
+    id: 'warehouse',
+    name: 'Склад',
+    note: 'місце для товару в порту',
+    group: 'Зберігання',
+    picture: { kind: 'art', art: 'hold' },
+    about:
+      'Твоя комора в порту. Купуй дешево, залишай товар на березі й продавай, коли ціна виросте.',
+    stats: [
+      { icon: 'coin', label: 'Ціна, дук.', value: formatAmount(WAREHOUSE_LEVELS[0].price) },
+      { icon: 'cask', label: 'Вміщує, од.', value: formatAmount(WAREHOUSE_LEVELS[0].capacity) },
+      {
+        icon: 'hourglass',
+        label: 'На день, дук.',
+        value: `${WAREHOUSE_UPKEEP_PER_LEVEL} за рівень`,
+      },
+    ],
+    tips: [
+      {
+        icon: 'anchor',
+        title: 'У кожному порту',
+        text: 'Склад можна купити будь-де, де ти стоїш.',
+      },
+      {
+        icon: 'scales',
+        title: 'Просто з ринку',
+        text: `Вантажники носять товар між ринком і складом за ${share(PORTERAGE_SHARE)} угоди, повз трюм.`,
+      },
+      {
+        icon: 'chest',
+        title: 'Основа господарства',
+        text: 'Без складу не працюватиме ні майстерня, ні земля.',
+      },
+    ],
+    list: {
+      title: 'Рівні складу',
+      items: WAREHOUSE_LEVELS.map((level, index) => ({
+        name: `Рівень ${index + 1}`,
+        text: `${formatAmount(level.capacity)} од. · ${formatAmount(level.price)} дук.`,
+      })),
+    },
+    history:
+      'Купці Ганзи ставили комори просто на набережній: унизу вантаж, нагорі контора й житло. Такі будинки досі стоять у Любеку, Бергені та Гданську.',
+  },
+  ...WORKSHOP_IDS.map(workshopArticle),
+  {
+    id: 'house',
+    name: 'Будинок під оренду',
+    note: 'спокійний дохід щодня',
+    group: 'Нерухомість',
+    picture: { kind: 'art', art: 'village' },
+    about: 'Купуєш один раз, і мешканці платять щодня. Дохід повільний, зате без жодного ризику.',
+    stats: [
+      {
+        icon: 'coin',
+        label: 'Ціна, дук.',
+        value: `${formatAmount(Math.min(...housePrices))}–${formatAmount(Math.max(...housePrices))}`,
+      },
+      { icon: 'hourglass', label: 'Окупність', value: `≈ ${formatDays(HOUSE_PAYBACK_DAYS)}` },
+      { icon: 'chest', label: 'На місто', value: `до ${MAX_HOUSES_PER_PORT}` },
+    ],
+    tips: [
+      {
+        icon: 'chest',
+        title: 'Забери оренду',
+        text: 'Гроші чекають у місті, доки ти не зайдеш у порт або не наймеш управителя.',
+      },
+      { icon: 'star', title: 'Місто росте', text: 'У більшому місті оренда вища.' },
+      {
+        icon: 'warning',
+        title: 'Не для ворогів',
+        text: 'Країна, яка тобі не довіряє, будинку не продасть.',
+      },
+    ],
+  },
+  {
+    id: 'manor',
+    name: 'Земля',
+    note: 'сировина щодня',
+    group: 'Нерухомість',
+    picture: { kind: 'art', art: 'town' },
+    about:
+      'Виноградник, плантація чи рибальська артіль біля міста. Щодня надсилає свій товар на твій склад.',
+    stats: [
+      { icon: 'coin', label: 'Ціна, дук.', value: formatAmount(MANOR_PRICE) },
+      { icon: 'chest', label: 'На порт', value: '1' },
+      { icon: 'star', label: 'Репутація від', value: `+${FRIENDLY_FROM}` },
+    ],
+    tips: [
+      {
+        icon: 'star',
+        title: 'Лише для друзів',
+        text: 'Землю продають тому, кого в країні вважають другом.',
+      },
+      {
+        icon: 'chest',
+        title: 'Потрібен склад',
+        text: 'Урожай везуть туди. Якщо місця немає, він пропадає.',
+      },
+      {
+        icon: 'cask',
+        title: 'Свій товар',
+        text: 'Що дає земля, видно на сторінці порту. Дешевого товару більше, дорогого менше.',
+      },
+    ],
+    history:
+      'Багаті купці вкладали прибутки в землю: вона не тонула й давала становище. Генуезці купували маєтки в Андалусії, а патриції Гданська під містом.',
+  },
+  {
+    id: 'steward',
+    name: 'Управитель',
+    note: 'веде справи без тебе',
+    group: 'Люди',
+    picture: { kind: 'art', art: 'errands' },
+    about: 'Наймана людина, що купує, продає та збирає оренду в одному місті, поки ти в морі.',
+    stats: [
+      {
+        icon: 'coin',
+        label: 'Платня на день',
+        value: `${STEWARDS[1].wage}–${STEWARDS[3].wage}`,
+      },
+      { icon: 'scales', label: 'Частка з продажу', value: share(STEWARD_COMMISSION) },
+      { icon: 'hourglass', label: 'Аванс', value: formatDays(STEWARD_ADVANCE_DAYS) },
+    ],
+    tips: [
+      {
+        icon: 'sailor',
+        title: 'Шукай у таверні',
+        text: 'Сьогодні його може не бути. Зайди іншого дня.',
+      },
+      { icon: 'chest', title: 'Дай йому справу', text: 'У місті має бути твій склад або будинок.' },
+      {
+        icon: 'scroll',
+        title: 'Залиш накази',
+        text: `Що купувати й продавати та за якою ціною. На день до ${STEWARD_DAILY_LIMIT} од. купити і від ${STEWARD_SELL_LIMIT} од. продати.`,
+      },
+      { icon: 'warning', title: 'Плати вчасно', text: 'Без платні він піде.' },
+    ],
+    list: {
+      title: 'Кого можна найняти',
+      items: STEWARD_SKILLS.map((skill) => {
+        const { title, wage, skim } = STEWARDS[skill]
+        return {
+          name: title,
+          text: `${wage} дук. на день · ${skim > 0 ? `краде ${share(skim)} з угод` : 'чесний'}`,
+        }
+      }),
+    },
+  },
+]
+
+export const ESTATE_ARTICLES: readonly Article[] = DRAFTS.map(withDetails)

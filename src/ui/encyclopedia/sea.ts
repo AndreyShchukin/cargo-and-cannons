@@ -1,0 +1,423 @@
+import {
+  DEFEAT_CARGO_SHARE,
+  DEFEAT_GOLD_SHARE,
+  NEWCOMER_QUIET_DAYS,
+  PIRATE_IDS,
+  PIRATE_SIGHT,
+  SUNK_LOOT_SHARE,
+  TRIBUTE_CAP,
+  TRIBUTE_SHARE,
+  WANTED_DAYS,
+} from '../../data/battle.ts'
+import { ACTIVE_MOST, CAPTAIN_SHOT, DECK_COLS, DECK_ROWS } from '../../data/deckBattle.ts'
+import {
+  FAIR_WIND_CHANCE,
+  FAIR_WIND_RUN,
+  SCURVY_AFTER_DAYS,
+  SICKNESS_AFTER_DAYS,
+  SICKNESS_SHARE,
+  STORM_CHANCE_NORTH,
+  STORM_CHANCE_SOUTH,
+  STORM_HULL_DAMAGE,
+} from '../../data/events.ts'
+import {
+  BLACK_SHIP,
+  INDIA_FLEET,
+  MANILA_GALLEON,
+  NPCS,
+  TREASURE_FLEET,
+  type ScheduledLeg,
+} from '../../data/fleet.ts'
+import { GOODS } from '../../data/goods.ts'
+import { SIGHT_RANGE } from '../../data/player.ts'
+import { portTo } from '../../data/ports.ts'
+import { ARREST_GOLD_SHARE, OLD_HOY_PRICE, PRISON_DAYS } from '../../data/prison.ts'
+import { PRIZE_SALE_SHARE, TOW_LIMIT } from '../../data/prizes.ts'
+import { CANNON_PRICE } from '../../data/ships.ts'
+import {
+  BARREL_PRICE,
+  CHARGE_PRICE,
+  CHEAP_BARREL_PRICE,
+  HUNGER_LOSS_SHARE,
+  MEDICINE_PRICE,
+  PATIENTS_PER_CHEST,
+  RATIONS_PER_BARREL,
+} from '../../data/supplies.ts'
+import { WRECK_DAYS } from '../../data/wrecks.ts'
+import { HOSTILE_BELOW } from '../../engine/reputation.ts'
+import { formatAmount, formatDays } from '../format.ts'
+import { withDetails } from './details.ts'
+import type { Article, Draft, ListItem } from './types.ts'
+import { share, shareRange } from './words.ts'
+
+const pirateItem = (id: (typeof PIRATE_IDS)[number]): ListItem => {
+  const spec = NPCS[id]
+  const captain = 'captain' in spec ? `, капітан ${spec.captain.name}` : ''
+  return { name: spec.name, text: `${spec.crew}${captain}` }
+}
+
+const sailings = (name: string, legs: readonly ScheduledLeg[]): ListItem => ({
+  name,
+  text: legs
+    .map(
+      ({ to, sailsOn, cargo }) =>
+        `${sailsOn}-й день року ${portTo(to)}${cargo ? ` (${GOODS[cargo].name.toLowerCase()})` : ''}`,
+    )
+    .join(', '),
+})
+
+const DRAFTS: readonly Draft[] = [
+  {
+    id: 'sailing',
+    name: 'Плавання',
+    note: 'курс, вітрила, огляд',
+    group: 'У дорозі',
+    picture: { kind: 'art', art: 'compass' },
+    about: 'Обери порт або точку на карті, і корабель сам прокладе шлях водою.',
+    stats: [
+      { icon: 'dividers', label: 'Огляд, миль', value: String(SIGHT_RANGE) },
+      { icon: 'coin', label: 'Гармата, дук.', value: String(CANNON_PRICE) },
+    ],
+    tips: [
+      {
+        icon: 'hourglass',
+        title: 'Рахуй дні',
+        text: 'Перед відплиттям картка рейсу покаже, скільки йти й чи вистачить їжі.',
+      },
+      {
+        icon: 'warning',
+        title: 'Берегова справа',
+        text: 'Прибережні кораблі в океані терплять від штормів частіше.',
+      },
+      {
+        icon: 'pennant',
+        title: 'Дивись на вітрила',
+        text: 'Чужі кораблі видно лише в межах огляду.',
+      },
+    ],
+  },
+  {
+    id: 'provisions',
+    name: 'Припаси',
+    note: 'їжа, ліки, заряди',
+    group: 'У дорозі',
+    picture: { kind: 'art', art: 'food' },
+    about:
+      'Їжа, ліки й порох лежать у коморі корабля і не займають трюму. Купуй їх у порту перед виходом.',
+    stats: [
+      { icon: 'bread', label: 'Бочка їжі, дук.', value: `${CHEAP_BARREL_PRICE}–${BARREL_PRICE}` },
+      { icon: 'medicine', label: 'Скринька ліків, дук.', value: String(MEDICINE_PRICE) },
+      { icon: 'cannon', label: 'Заряд, дук.', value: String(CHARGE_PRICE) },
+    ],
+    tips: [
+      { icon: 'bread', title: 'Бочка', text: `Годує ${RATIONS_PER_BARREL} людей один день.` },
+      {
+        icon: 'warning',
+        title: 'Голод',
+        text: `Без їжі щодня втрачаєш ${share(HUNGER_LOSS_SHARE)} матросів.`,
+      },
+      {
+        icon: 'medicine',
+        title: 'Ліки',
+        text: `Одна скринька лікує ${PATIENTS_PER_CHEST} хворих.`,
+      },
+      { icon: 'cannon', title: 'Заряди', text: 'Без них гармати мовчать.' },
+    ],
+  },
+  {
+    id: 'fair-wind',
+    name: 'Попутний вітер',
+    note: 'день швидкого ходу',
+    group: 'У дорозі',
+    picture: { kind: 'event', event: 'fair-wind' },
+    about: 'Інколи вітер дме просто в корму, і наступного дня корабель пролітає значно більше.',
+    stats: [
+      { icon: 'sail', label: 'Хід за день', value: `+${share(FAIR_WIND_RUN - 1)}` },
+      { icon: 'hourglass', label: 'Шанс на день', value: share(FAIR_WIND_CHANCE) },
+    ],
+    tips: [{ icon: 'star', title: 'Навичка', text: '«Ловець вітру» робить такі дні частішими.' }],
+    history:
+      'Капітани далеких рейсів жили за вітрами. Пасати несли їх до Америки, західні вітри додому, а мусон в Індійському океані двічі на рік міняв напрямок.',
+  },
+  {
+    id: 'wreck',
+    name: 'Уламки',
+    note: 'безгосподарне добро',
+    group: 'У дорозі',
+    picture: { kind: 'event', event: 'wreck' },
+    about:
+      'Залишки чужого корабля на хвилях. Підійди ближче, і забереш товар, скриню дукатів або припаси.',
+    stats: [
+      { icon: 'hourglass', label: 'На плаву, днів', value: `${WRECK_DAYS.min}–${WRECK_DAYS.max}` },
+    ],
+    tips: [
+      {
+        icon: 'dividers',
+        title: 'Зверни з курсу',
+        text: 'Уламки видно на карті. Торкнися їх, щоб підійти.',
+      },
+      { icon: 'cask', title: 'Лишай місце', text: 'Візьмеш лише те, що влізе в трюм.' },
+    ],
+  },
+  {
+    id: 'storm',
+    name: 'Шторм',
+    note: 'шкода корпусу й вантажу',
+    group: 'Небезпеки',
+    picture: { kind: 'event', event: 'storm' },
+    about: 'Б’є корпус, змиває вантаж, а часом і людей. На півночі й в океані трапляється частіше.',
+    stats: [
+      { icon: 'hull', label: 'Шкода корпусу', value: shareRange(STORM_HULL_DAMAGE) },
+      { icon: 'warning', label: 'Шанс на півночі', value: `${share(STORM_CHANCE_NORTH)} на день` },
+      { icon: 'sail', label: 'Шанс на півдні', value: `${share(STORM_CHANCE_SOUTH)} на день` },
+    ],
+    tips: [
+      {
+        icon: 'hull',
+        title: 'Лагодь корабель',
+        text: 'Зношений корпус і малий корабель страждають сильніше.',
+      },
+      {
+        icon: 'cask',
+        title: 'Не забивай трюм',
+        text: 'З переповненого трюму вантаж змиває частіше.',
+      },
+      { icon: 'dividers', title: 'Візьми штурмана', text: 'Він удвічі зменшує шкоду корпусу.' },
+    ],
+  },
+  {
+    id: 'sickness',
+    name: 'Хвороби й цинга',
+    note: 'ціна довгого рейсу',
+    group: 'Небезпеки',
+    picture: { kind: 'event', event: 'sickness' },
+    about: 'Що довше корабель не бачить берега, то ймовірніше команда зляже.',
+    stats: [
+      { icon: 'hourglass', label: 'Ризик від', value: `${SICKNESS_AFTER_DAYS} днів` },
+      { icon: 'warning', label: 'Цинга від', value: `${SCURVY_AFTER_DAYS} днів` },
+      { icon: 'sailor', label: 'Хворіє', value: `${shareRange(SICKNESS_SHARE)} команди` },
+    ],
+    tips: [
+      {
+        icon: 'medicine',
+        title: 'Вези ліки',
+        text: 'З ними хворі встають швидше й помирають рідше.',
+      },
+      { icon: 'anchor', title: 'Заходь у порти', text: 'Стоянка на землі скидає лік днів.' },
+      { icon: 'sailor', title: 'Бери запас людей', text: 'Хворі не працюють, але їдять.' },
+    ],
+    history:
+      'У далеких рейсах цинга вбивала більше моряків, ніж бої та шторми. 1601 року Джеймс Ланкастер давав своїй команді лимонний сік і зберіг її, але флоти перейняли це аж через півтора століття.',
+  },
+  {
+    id: 'pirates',
+    name: 'Пірати',
+    note: 'хто на тебе полює',
+    group: 'Небезпеки',
+    picture: { kind: 'ship', type: 'xebec' },
+    about:
+      'Тримаються своїх вод і женуться за вітрилами, які помітять. Наздоженуть, і вибір за тобою.',
+    stats: [
+      { icon: 'star', label: 'Спокій новачкові', value: formatDays(NEWCOMER_QUIET_DAYS) },
+      { icon: 'dividers', label: 'Бачать за, миль', value: String(PIRATE_SIGHT) },
+      { icon: 'coin', label: 'Данина до, дук.', value: formatAmount(TRIBUTE_CAP) },
+    ],
+    tips: [
+      { icon: 'sail', title: 'Тікай', text: 'Швидкий корабель і штурман підвищують шанси.' },
+      {
+        icon: 'coin',
+        title: 'Відкупися',
+        text: `Просять ${share(TRIBUTE_SHARE)} твоїх грошей і товару, але не більше межі.`,
+      },
+      { icon: 'cannon', title: 'Бийся', text: 'Переможеш, і вся їхня здобич твоя.' },
+    ],
+    list: { title: 'Кого можна зустріти', items: PIRATE_IDS.map(pirateItem) },
+    history:
+      'Капер мав дозвіл свого короля грабувати ворогів, пірат не мав нічого. Для жертви різниця була невелика. Барбарійські корсари брали не лише вантаж, а й людей для викупу.',
+  },
+  {
+    id: 'navies',
+    name: 'Військові ескадри',
+    note: 'вартові своїх вод',
+    group: 'Небезпеки',
+    picture: { kind: 'ship', type: 'galleon' },
+    about: 'Полюють на піратів і захищають торгівлю. Чесному купцеві боятися нічого.',
+    stats: [
+      { icon: 'pennant', label: 'Шукають після нападу', value: formatDays(WANTED_DAYS) },
+      { icon: 'warning', label: 'Арешт нижче', value: `−${Math.abs(HOSTILE_BELOW)}` },
+    ],
+    links: [
+      {
+        label: 'Читай також',
+        links: [{ name: 'Арешт і в’язниця', to: { chapter: 'sea', article: 'arrest' } }],
+      },
+    ],
+    tips: [
+      {
+        icon: 'cannon',
+        title: 'Не чіпай мирних',
+        text: 'Нападеш на торговця, і флоти почнуть полювання.',
+      },
+      {
+        icon: 'fleet',
+        title: 'Ходять гуртом',
+        text: 'З великим кораблем можуть бути один-два супровідники.',
+      },
+    ],
+  },
+  {
+    id: 'arrest',
+    name: 'Арешт і в’язниця',
+    note: 'якщо репутація на дні',
+    group: 'Небезпеки',
+    picture: { kind: 'art', art: 'serpent' },
+    about:
+      'Країна, яка вважає тебе ворогом, надішле ескадру. Здасися або програєш, і чекає в’язниця.',
+    stats: [
+      { icon: 'hourglass', label: 'За ґратами', value: formatDays(PRISON_DAYS) },
+      { icon: 'coin', label: 'Заберуть готівки', value: share(ARREST_GOLD_SHARE) },
+      { icon: 'hull', label: 'Корабель', value: 'конфіскують' },
+    ],
+    tips: [
+      { icon: 'chest', title: 'Банк недоторканний', text: 'Гроші на рахунку лишаються твоїми.' },
+      {
+        icon: 'hull',
+        title: 'Старий хой',
+        text: `Біля воріт в’язниці його продадуть за ${OLD_HOY_PRICE} дук., щоб почати знову.`,
+      },
+      {
+        icon: 'coin',
+        title: 'Залагодь раніше',
+        text: 'Канцелярія в порту виправить репутацію за гроші.',
+      },
+    ],
+  },
+  {
+    id: 'battle',
+    name: 'Морський бій',
+    note: 'вітер, кермо й залпи',
+    group: 'Бій',
+    picture: { kind: 'art', art: 'guns' },
+    about:
+      'Ти сам за штурвалом. Стань бортом до ворога, дай залп і відійди, поки гармати заряджають.',
+    stats: [
+      { icon: 'coin', label: 'Гармата, дук.', value: String(CANNON_PRICE) },
+      { icon: 'warning', label: 'Вантажу при поразці', value: `−${share(DEFEAT_CARGO_SHARE)}` },
+      { icon: 'chest', label: 'Золота при поразці', value: `−${share(DEFEAT_GOLD_SHARE)}` },
+    ],
+    tips: [
+      {
+        icon: 'sail',
+        title: 'Лови вітер',
+        text: 'Проти вітру корабель майже стоїть, а з вітром збоку летить.',
+      },
+      {
+        icon: 'sailor',
+        title: 'Люди біля гармат',
+        text: 'Що більша команда, то швидша перезарядка.',
+      },
+      {
+        icon: 'hull',
+        title: 'Латай у бою',
+        text: 'Теслі залатають корпус, але гармати тим часом мовчать.',
+      },
+    ],
+    list: {
+      title: 'Чим стріляти',
+      items: [
+        { name: 'Ядра', text: 'Б’ють найдалі й нищать корпус.' },
+        { name: 'Ланцюги', text: 'Рвуть вітрила, і ворог сповільнюється.' },
+        { name: 'Картеч', text: 'Косить команду зблизька. Добра перед абордажем.' },
+      ],
+    },
+  },
+  {
+    id: 'boarding',
+    name: 'Абордаж',
+    note: 'бій на палубі',
+    group: 'Бій',
+    picture: { kind: 'art', art: 'crew' },
+    about:
+      'Підійди впритул, кинь гаки, і бій перейде на палубу. Тут ти ходиш по черзі, боєць за бійцем.',
+    stats: [
+      { icon: 'scales', label: 'Поле', value: `${DECK_COLS} × ${DECK_ROWS}` },
+      { icon: 'sailor', label: 'Бійців на палубі', value: `до ${ACTIVE_MOST}` },
+      { icon: 'star', label: 'Постріл капітана', value: `раз на ${CAPTAIN_SHOT.every} раунди` },
+    ],
+    tips: [
+      { icon: 'cask', title: 'Ховайся', text: 'Бочки й мішки закривають від куль.' },
+      {
+        icon: 'warning',
+        title: 'Бойовий дух',
+        text: 'Коли падає товариш, сусіди слабшають, а вороги сміливішають.',
+      },
+      { icon: 'pennant', title: 'Здача', text: 'Розбита й нечисленна команда спускає прапор.' },
+    ],
+    list: {
+      title: 'Хто б’ється',
+      items: [
+        { name: 'Матрос', text: 'Шабля й один постріл із пістоля.' },
+        { name: 'Абордажник', text: 'Швидший і б’є сильніше.' },
+        { name: 'Мушкетер', text: 'Стріляє далеко, але слабкий у рукопашній.' },
+        { name: 'Гармаш', text: 'Повільний здоровань, чий удар відкидає ворога.' },
+      ],
+    },
+  },
+  {
+    id: 'prizes',
+    name: 'Здобич і призи',
+    note: 'що дістається переможцю',
+    group: 'Бій',
+    picture: { kind: 'art', art: 'chest' },
+    about:
+      'Захоплений корабель дає значно більше за потоплений. Його можна ще й відбуксирувати на продаж.',
+    stats: [
+      { icon: 'coin', label: 'Приз продають за', value: `${share(PRIZE_SALE_SHARE)} ціни` },
+      { icon: 'fleet', label: 'На буксирі', value: `до ${TOW_LIMIT}` },
+      { icon: 'warning', label: 'Золота з потопленого', value: share(SUNK_LOOT_SHARE) },
+    ],
+    tips: [
+      {
+        icon: 'sail',
+        title: 'Буксир сповільнює',
+        text: 'З призом корабель ледь повзе. Обирай найближчий порт.',
+      },
+      {
+        icon: 'hull',
+        title: 'Або на дошки',
+        text: 'Приз можна розібрати й залатати власний корпус.',
+      },
+      { icon: 'cask', title: 'Лишай місце', text: 'Забереш лише те, що влізе.' },
+    ],
+  },
+  {
+    id: 'great-fleets',
+    name: 'Великі флоти року',
+    note: 'срібло, шовк і перець',
+    group: 'Чужі кораблі',
+    picture: { kind: 'ship', type: 'carrack' },
+    about:
+      'Раз на рік найбагатші кораблі світу виходять у море за розкладом. Їх можна зустріти на карті.',
+    stats: [{ icon: 'fleet', label: 'Флотів', value: '4' }],
+    tips: [
+      {
+        icon: 'warning',
+        title: 'Не для слабких',
+        text: 'Це великі озброєні кораблі, а напад на них зробить тебе злочинцем.',
+      },
+    ],
+    list: {
+      title: 'Коли виходять',
+      items: [
+        sailings('Срібний флот', TREASURE_FLEET),
+        sailings('Індійська армада', INDIA_FLEET),
+        sailings('Манільський галеон', MANILA_GALLEON),
+        sailings('Чорний корабель', BLACK_SHIP),
+      ],
+    },
+    history:
+      'За два з половиною століття ворогам лише кілька разів вдалося захопити манільський галеон, а весь срібний флот цілком дістався голландцю Піту Гейну 1628 року.',
+  },
+]
+
+export const SEA_ARTICLES: readonly Article[] = DRAFTS.map(withDetails)

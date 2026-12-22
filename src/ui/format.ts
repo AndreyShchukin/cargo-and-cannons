@@ -3,7 +3,7 @@ import { CURRENCY_FORMS } from '../data/player.ts'
 const pluralRules = new Intl.PluralRules('uk-UA')
 
 /** «1 дукат», «3 дукати», «25 дукатів». */
-const currencyName = (value: number): string =>
+export const currencyName = (value: number): string =>
   CURRENCY_FORMS[pluralRules.select(Math.abs(Math.round(value)))]
 
 const amountFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })

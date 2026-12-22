@@ -1117,8 +1117,8 @@
   }
 }
 
-/* The merchant's cabin of the start screen (src/ui/CabinScene.tsx). Only the chart and the
-   log themselves take a touch or a click; the box around each lets it through. */
+/* The merchant's cabin of the start screen (src/ui/CabinScene.tsx). Only the chart, the
+   log and the encyclopedia themselves take a touch or a click; the box around each lets it through. */
 .cabin-obj {
   position: absolute;
   margin: 0;
@@ -1147,6 +1147,13 @@
 }
 .cabin-chart {
   transform: perspective(1100px) rotateX(48deg) rotateZ(6deg);
+}
+.cabin-tome {
+  transform: perspective(1100px) rotateX(44deg) rotateZ(-8deg);
+}
+.cabin-obj:focus-visible .cabin-tome,
+.cabin-obj.is-hovered .cabin-tome {
+  transform: perspective(1100px) rotateX(44deg) rotateZ(-8deg) translateZ(18px);
 }
 .cabin-tag {
   transform: translateX(-50%);

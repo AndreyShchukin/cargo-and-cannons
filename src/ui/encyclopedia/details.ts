@@ -1,0 +1,628 @@
+import * as bank from '../../data/bank.ts'
+import * as battle from '../../data/battle.ts'
+import * as convoys from '../../data/convoys.ts'
+import * as crew from '../../data/crew.ts'
+import * as deck from '../../data/deckBattle.ts'
+import * as events from '../../data/events.ts'
+import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
+import * as live from '../../data/liveBattle.ts'
+import { OLD_HOY_FOOD_DAYS, OLD_HOY_HULL, STANDING_AFTER_PRISON } from '../../data/prison.ts'
+import * as prizes from '../../data/prizes.ts'
+import { BIG_MARKETS, PORTS, TARGET_STOCK_FACTOR } from '../../data/ports.ts'
+import { FAR_PRICE } from '../../data/regions.ts'
+import { MAX_HOUSES_PER_PORT } from '../../data/realEstate.ts'
+import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
+import { STEWARD_BANK_FEE } from '../../data/stewards.ts'
+import * as supplies from '../../data/supplies.ts'
+import { NEW_PORT_XP, ROW_POINTS } from '../../data/skills.ts'
+import { WAREHOUSE_UPKEEP_PER_LEVEL } from '../../data/workshops.ts'
+import * as wrecks from '../../data/wrecks.ts'
+import { PORTERAGE_SHARE } from '../../engine/depot.ts'
+import * as errands from '../../engine/errands.ts'
+import {
+  MAX_DAILY_RECOVERY,
+  MAX_PRICE_FACTOR,
+  MIN_DAILY_RECOVERY,
+  MIN_PRICE_FACTOR,
+} from '../../engine/market.ts'
+import * as passengers from '../../engine/passengers.ts'
+import * as towns from '../../engine/towns.ts'
+import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import type { Article, Detail, Draft } from './types.ts'
+import { share, shareRange } from './words.ts'
+
+const range = ({ min, max }: { min: number; max: number }): string =>
+  `${formatAmount(min)}–${formatAmount(max)}`
+
+const steps = (factors: readonly { days: number; factor: number }[]): string =>
+  factors.map(({ days, factor }) => `${days} днів ×${formatPrice(factor)}`).join(', ')
+
+/**
+ * The full small print of the articles written by hand: every rule and figure
+ * the short tips leave out. Keyed by the article's id, which is unique across them.
+ */
+export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
+  // Holdings
+  warehouse: [
+    {
+      label: 'Утримання',
+      text: `${WAREHOUSE_UPKEEP_PER_LEVEL} дукат на день за кожен рівень. Якщо грошей немає, склад усе одно лишається твоїм.`,
+    },
+    { label: 'Місткість', text: 'Усі товари рахуються однаково: одна одиниця займає одне місце.' },
+    {
+      label: 'Вантажники',
+      text: `${share(PORTERAGE_SHARE)} суми, але не менше 1 дуката. Перекласти товар між власним трюмом і складом можна безкоштовно.`,
+    },
+    { label: 'Навичка', text: '«Комірник» збільшує місткість усіх складів.' },
+  ],
+  house: [
+    {
+      label: 'Ліміт',
+      text: `Не більше ${MAX_HOUSES_PER_PORT} будинків в одному місті, але міст може бути скільки завгодно.`,
+    },
+    {
+      label: 'Скільки платять',
+      text: 'Щодня одна двохсота частина ціни будинку, помножена на розмір міста.',
+    },
+    { label: 'Навичка', text: '«Домовласник» підвищує оренду.' },
+  ],
+  manor: [
+    {
+      label: 'Скільки дає',
+      text: 'Щодня товару приблизно на 150 дукатів за звичайними цінами: наприклад, 15 од. зерна або 1 од. тонких прянощів.',
+    },
+    { label: 'Без витрат', text: 'Платити за утримання землі не треба, сплачуєш лише за склад.' },
+    { label: 'Управитель', text: 'Може сам продавати врожай, доки ти в морі.' },
+  ],
+  steward: [
+    {
+      label: 'Перші накази',
+      text: 'Новий управитель одразу годує майстерні сировиною і продає те, що вони та земля дають. Накази можна змінити.',
+    },
+    {
+      label: 'Більше обмеження',
+      text: 'Він завжди встигає продати те, що твої майстерні й земля роблять за день, навіть понад звичайний ліміт.',
+    },
+    {
+      label: 'Гроші в банк',
+      text: `Може пересилати виторг на твій рахунок. Банк бере ${share(STEWARD_BANK_FEE)} за вексель.`,
+    },
+    { label: 'Навичка', text: '«Добрий господар» зменшує частку з продажів до 22%, 19% і 15%.' },
+  ],
+  // Captain and crew
+  captain: [
+    {
+      label: 'Очки навичок',
+      text: 'Одне за кожен рівень після першого. Два останні звання дають ще по одному.',
+    },
+    {
+      label: 'Рівні дорожчають',
+      text: 'Кожен наступний рівень потребує більше досвіду за попередній.',
+    },
+    {
+      label: 'Новий порт',
+      text: `${NEW_PORT_XP} досвіду лише за перший захід. «Картограф» збільшує цю нагороду.`,
+    },
+    { label: 'Збиток', text: 'Невдала угода досвіду не дає, але й не забирає.' },
+  ],
+  'branch-merchant': [
+    {
+      label: 'Ряди навичок',
+      text: `Відкриваються після ${ROW_POINTS.slice(1).join(', ')} очок у цій гілці.`,
+    },
+  ],
+  'branch-sailor': [
+    {
+      label: 'Ряди навичок',
+      text: `Відкриваються після ${ROW_POINTS.slice(1).join(', ')} очок у цій гілці.`,
+    },
+  ],
+  'branch-warrior': [
+    {
+      label: 'Ряди навичок',
+      text: `Відкриваються після ${ROW_POINTS.slice(1).join(', ')} очок у цій гілці.`,
+    },
+  ],
+  sailors: [
+    {
+      label: 'Скільки охочих',
+      text: 'Залежить від порту й дня: від кількох у малій фортеці до 45 в Амстердамі.',
+    },
+    {
+      label: 'Дрейф',
+      text: `Без мінімуму людей корабель робить лише ${crew.DRIFT_SPEED} миль на день у бік найближчої гавані.`,
+    },
+    {
+      label: 'Несплата',
+      text: `Щодня без платні в порту йде ${share(crew.DESERTION_SHARE)} матросів, але не менше одного, а також усі офіцери.`,
+    },
+    {
+      label: 'Якщо збанкрутував',
+      text: `Коли в порту маєш менше ${crew.RESCUE_GOLD_BELOW} дукатів, найнеобхідніша команда наймається безплатно. З порожнім трюмом купці дадуть ще ${crew.RESCUE_STAKE} дукатів.`,
+    },
+  ],
+  navigator: [
+    { label: 'Погоня', text: `Додає ${share(battle.FLEE_NAVIGATOR)} до шансу втекти.` },
+    {
+      label: 'Коли є в таверні',
+      text: 'Офіцер шукає корабель приблизно в половині таверн. Наступного дня там може бути інший.',
+    },
+    { label: 'Один на борту', text: 'Більше одного штурмана корабель не бере.' },
+  ],
+  merchant: [
+    {
+      label: 'Коли є в таверні',
+      text: 'Офіцер шукає корабель приблизно в половині таверн. Наступного дня там може бути інший.',
+    },
+    { label: 'Разом із навичками', text: 'Його знижка додається до «Торгівця» і «Перекупника».' },
+  ],
+  'fleet-captain': [
+    {
+      label: 'Платня',
+      text: `${convoys.FLEET_CAPTAIN_PAY.base} дукатів на день і ще ${formatPrice(convoys.FLEET_CAPTAIN_PAY.perLevel)} за кожен рівень. Наперед бере ${convoys.CONVOY_ADVANCE_DAYS} днів.`,
+    },
+    {
+      label: 'Швидкість',
+      text: `Новачок видобуває з корабля ${share(convoys.FLEET_CAPTAIN_PACE.base)} ходу, досвідчений до ${share(convoys.FLEET_CAPTAIN_PACE.most)}.`,
+    },
+    {
+      label: 'Крадіжки',
+      text: `Спершу до рук липне ${share(convoys.FLEET_CAPTAIN_SKIM.base)} угод. З 21 рівня капітан чесний.`,
+    },
+    {
+      label: 'Кого зустрінеш',
+      text: 'Що вищий твій рівень, то досвідченіші капітани проситимуться до тебе.',
+    },
+    {
+      label: 'Без платні',
+      text: `Через ${formatDays(convoys.CONVOY_UNPAID_DAYS)} без грошей забере людей і піде, а корабель залишить у порту.`,
+    },
+  ],
+  // Trade
+  prices: [
+    {
+      label: 'Межі ціни',
+      text: `Від ${share(MIN_PRICE_FACTOR)} до ${share(MAX_PRICE_FACTOR)} звичайної, а для далеких товарів ще й націнка.`,
+    },
+    {
+      label: 'Хто скільки тримає',
+      text: `Де товар роблять, його втричі більше за звичайне (×${TARGET_STOCK_FACTOR.produces}). Де споживають, удвічі менше.`,
+    },
+    {
+      label: 'Відновлення',
+      text: `Щодня запас проходить ${shareRange({ min: MIN_DAILY_RECOVERY, max: MAX_DAILY_RECOVERY })} шляху до звичайного рівня.`,
+    },
+    {
+      label: 'Націнка за відстань',
+      text: `За кожен морський світ від батьківщини товару: ${FAR_PRICE.map((factor) => `×${formatPrice(factor)}`).join(', ')}.`,
+    },
+    {
+      label: 'Великі ринки',
+      text: `Удвічі глибші, тож великі партії рухають ціну слабше: ${BIG_MARKETS.map((id) => PORTS[id].name).join(', ')}.`,
+    },
+  ],
+  towns: [
+    {
+      label: 'Розмір',
+      text: `Від ${formatPrice(towns.MIN_TOWN_SIZE)} до ${formatPrice(towns.MAX_TOWN_SIZE)}. Нове місто починає з 1 і без догляду повертається до 1.`,
+    },
+    {
+      label: 'Як часто',
+      text: 'Дефіцит у місті трапляється приблизно раз на чотири місяці, надлишок так само.',
+    },
+    {
+      label: 'Наскільки сильно',
+      text: `Під час дефіциту запас падає до ${share(towns.SHORTAGE_FACTOR)} звичайного, під час надлишку росте у ${formatPrice(towns.GLUT_FACTOR)} раза.`,
+    },
+    {
+      label: 'Причини',
+      text: 'Дефіцит: неврожай, війна, блокада. Надлишок: щедрий урожай, великий конвой, ярмарок.',
+    },
+    {
+      label: 'Не лише один товар',
+      text: 'Місто росте, коли вистачає всього, що воно споживає. Завалити його одним товаром не допоможе.',
+    },
+  ],
+  rumours: [
+    { label: 'Хто сидить', text: 'Щодня за столами моряки з різних портів. Завтра прийдуть інші.' },
+    {
+      label: 'Що розкажуть',
+      text: 'Усі ціни свого порту на сьогодні, вигідні товари та чутки про корсарів неподалік.',
+    },
+    {
+      label: 'Навичка',
+      text: '«Чуйка на ціни» здешевлює частування, «Знавець ринку» відкриває ціни найближчих портів задарма.',
+    },
+  ],
+  reputation: [
+    {
+      label: 'За доручення',
+      text: `Лист +${errands.ERRAND_CREDIT.dispatch}, вантаж і постачання +${errands.ERRAND_CREDIT.cargo}, контракт +${errands.ERRAND_CREDIT.contract}, полювання +${errands.ERRAND_CREDIT.hunt}.`,
+    },
+    {
+      label: 'За пасажирів',
+      text: `+${passengers.STANDING_PER_GROUP} за групу, +${passengers.STANDING_BIG_GROUP} за велику (від ${passengers.BIG_GROUP} осіб), якщо привіз вчасно.`,
+    },
+    {
+      label: 'Нагороди другові',
+      text: `Доручення платять на ${share(errands.FRIEND_BONUS)} більше, банки дають кращі ставки.`,
+    },
+    {
+      label: 'Куплене прощення',
+      text: 'Канцелярія підіймає погану репутацію лише до нуля. Дружбу треба заслужити.',
+    },
+    { label: 'Помилування', text: 'Окремий папір, після якого флоти припиняють тебе шукати.' },
+  ],
+  licence: [
+    {
+      label: 'Як міняється ціна',
+      text: `Кожне очко репутації з Іспанією здешевлює або здорожчує її на ${LICENCE_PRICE_PER_POINT} дукатів.`,
+    },
+    { label: 'Подовження', text: 'Можна купити ще рік наперед, строки додаються.' },
+    {
+      label: 'Де діє',
+      text: 'У колоніальних портах Іспанії в Америці, Індії та на Далекому Сході. На островах Атлантики торгуй вільно.',
+    },
+  ],
+  smuggling: [
+    { label: 'Ціни', text: 'Купуєш настільки ж дорожче, наскільки дешевше продаєш.' },
+    { label: 'Що заберуть', text: 'Лише те, що куплено незаконно. Решта вантажу лишиться.' },
+    {
+      label: 'Якщо відмовишся',
+      text: `Після пострілів по варті флоти шукатимуть тебе ${formatDays(battle.WANTED_DAYS)}.`,
+    },
+  ],
+  dues: [
+    { label: 'Приклад', text: 'Галеон платить за вхід приблизно вдесятеро більше за хой.' },
+    { label: 'Коли платять', text: 'За кожен захід у порт, а не за дні стоянки.' },
+    { label: 'Навичка', text: '«Приятель митника» зменшує збори.' },
+  ],
+  errands: [
+    { label: 'Нове щодня', text: 'У кожному порту на день є одне доручення. Завтра буде інше.' },
+    {
+      label: 'Строки',
+      text: `Постачання ${formatDays(errands.SUPPLY_DAYS)}, полювання ${formatDays(errands.HUNT_DAYS)}. Для листів і вантажу рахують шлях повільного хоя та кілька днів запасу.`,
+    },
+    {
+      label: 'Плата за постачання',
+      text: `У ${formatPrice(errands.SUPPLY_MARKUP)} раза більше за звичайну ціну товару.`,
+    },
+    {
+      label: 'Чесна доставка',
+      text: 'Товар для постачання зараховують лише після рейсу: куплене тут само не рахується.',
+    },
+    { label: 'Якщо пірата вже потопили', text: 'Доручення знімають без штрафу.' },
+  ],
+  contracts: [
+    {
+      label: 'Скільки коштує партія',
+      text: `Приблизно ${range(errands.CONTRACT_VALUE)} дукатів за звичайними цінами.`,
+    },
+    {
+      label: 'З чого складається плата',
+      text: 'Звичайна ціна міста й фрахт за кожну милю від найближчого порту, де можна набрати всю партію.',
+    },
+    {
+      label: 'Строк',
+      text: `Дорога повільної каракки туди й назад і ще ${formatDays(errands.CONTRACT_SPARE_DAYS)}.`,
+    },
+    {
+      label: 'Скільки висить',
+      text: `Одне замовлення тримається ${formatDays(errands.CONTRACT_WEEK)}.`,
+    },
+    { label: 'Навичка', text: '«Купецька гільдія» збільшує плату.' },
+  ],
+  passengers: [
+    { label: 'Скільки груп', text: `До ${passengers.PASSENGER_OFFERS} на день у кожному порту.` },
+    { label: 'Строк', text: `Дорога повільного хоя і ще ${formatDays(passengers.SPARE_DAYS)}.` },
+    {
+      label: 'Найгірший випадок',
+      text: `Навіть дуже запізнілі заплатять ${share(passengers.LATE_FLOOR)}.`,
+    },
+    { label: 'Коли платять', text: 'На березі, щойно корабель стане в їхньому порту.' },
+  ],
+  bank: [
+    {
+      label: 'Строк і ставка вкладу',
+      text: `${steps(bank.DEPOSIT_TERMS)}. Найменший вклад ${bank.MIN_DEPOSIT} дукатів.`,
+    },
+    {
+      label: 'Строк і ставка позики',
+      text: `${steps(bank.LOAN_TERMS)}. Найменша позика ${bank.MIN_LOAN} дукатів.`,
+    },
+    {
+      label: 'Сезони',
+      text: `Кожні ${formatDays(bank.SEASON_DAYS)} ставки зсуваються до ${share(bank.SEASON_SWING)} в обидва боки. Підписаний договір тримає свою.`,
+    },
+    {
+      label: 'Скільки договорів',
+      text: `${bank.BASE_CONTRACTS} одночасно в усіх банках і ще один за кожні ${bank.LEVELS_PER_CONTRACT} рівнів.`,
+    },
+    {
+      label: 'Дружба і звання',
+      text: `Другові корони позика дешевша на ${share(bank.FRIEND_RATE)}, ворогові дорожча на ${share(bank.ENEMY_RATE)}. Кожне звання знімає ще ${share(bank.TITLE_LOAN_DISCOUNT)}.`,
+    },
+    { label: 'Дострокове повернення', text: `Коштує ${share(bank.EARLY_REPAY_FEE)} від суми.` },
+    {
+      label: 'Прострочення',
+      text: `Борг росте на ${share(bank.OVERDUE_RATE_PER_YEAR)} на рік, а всі банки ${formatDays(bank.LATE_MEMORY_DAYS)} пам’ятають про запізнення й дають гірші ставки.`,
+    },
+    {
+      label: 'Аукціон',
+      text: `Забране майно банк продає за ${share(bank.AUCTION_SHARE)} вартості.`,
+    },
+    {
+      label: 'Зберігання без відсотка',
+      text: `Гроші можна зняти будь-коли. В іншому місті вексель коштує ${share(bank.BILL_OF_EXCHANGE_FEE)}, за океаном ${share(bank.FAR_BILL_OF_EXCHANGE_FEE)}.`,
+    },
+  ],
+  convoys: [
+    {
+      label: 'Витрати',
+      text: 'Платня капітанові й матросам та утримання корабля йдуть щодня з твого гаманця.',
+    },
+    {
+      label: 'Розмір флоту',
+      text: `${convoys.BASE_CONVOYS} кораблі на початку і ще один за кожні ${convoys.LEVELS_PER_CONVOY} рівнів капітана.`,
+    },
+    {
+      label: 'Закупівля',
+      text: `До ${convoys.BUYS_PER_STOP} товарів у порту, кожен не дорожче за твою ціну. Вільний трюм ділиться між ними порівну.`,
+    },
+    {
+      label: 'Торгівля',
+      text: `Капітан продає, якщо ціна дає щонайменше ${share(convoys.DEFAULT_SELL_MARGIN)} понад закупівлю. Поріг можна змінити.`,
+    },
+    {
+      label: 'Накази',
+      text: 'Корабель можна відкликати в порт, розпустити команду або продати його разом із вантажем.',
+    },
+    {
+      label: 'Пірати',
+      text: `Помічають за ${convoys.RAID_SIGHT} миль. Програвши, корабель втрачає вантаж і людей, але не тоне.`,
+    },
+    {
+      label: 'Ремонт',
+      text: `У порту капітан сам лагодить корпус, коли лишається менше ${share(convoys.CONVOY_REPAIR_BELOW)}.`,
+    },
+    { label: 'Навичка', text: '«Торговий дім» і «Флотоводець» роблять флот вигіднішим.' },
+  ],
+  // Sea and battle
+  sailing: [
+    {
+      label: 'Відкритий океан',
+      text: `Починається за ${events.OPEN_OCEAN_MILES} миль від будь-якого берега.`,
+    },
+    {
+      label: 'Запас людей',
+      text: `Якщо матросів менше за мінімум, корабель дрейфує по ${crew.DRIFT_SPEED} миль на день.`,
+    },
+    {
+      label: 'Псування',
+      text: 'Риба, зерно, вино, цукор, тютюн, какао й кава в довгому рейсі псуються. Строки є на сторінці кожного товару.',
+    },
+    { label: 'Огляд', text: '«Пильний марсовий» бачить далі.' },
+  ],
+  provisions: [
+    {
+      label: 'Скільки влазить',
+      text: `Прибережний корабель бере їжі на ${formatDays(supplies.STORE_DAYS_FOR_FULL_CREW)} для повної команди, океанський на ${formatDays(supplies.OCEAN_STORE_DAYS)}.`,
+    },
+    {
+      label: 'Дешеві порти',
+      text: `Бочка по ${supplies.CHEAP_BARREL_PRICE} дукати: ${supplies.CHEAP_FOOD_PORTS.map((id) => PORTS[id].name).join(', ')}.`,
+    },
+    {
+      label: 'Попередження',
+      text: `Картка рейсу застереже, якщо їжі не вистачить на ${formatDays(supplies.FOOD_WARNING_DAYS)} або більше.`,
+    },
+    {
+      label: 'Заряди',
+      text: `Один заряд на гармату для будь-якого пострілу. У комору влазить ${supplies.CHARGES_PER_GUN_PORT} на кожен гарматний порт.`,
+    },
+    {
+      label: 'Менший корабель',
+      text: 'Якщо пересядеш на менший, зайві припаси викуплять за ту саму ціну.',
+    },
+  ],
+  'fair-wind': [{ label: 'Скільки триває', text: 'Один день, а тоді корабель іде як завжди.' }],
+  wreck: [
+    {
+      label: 'Як часто',
+      text: `${share(wrecks.WRECK_CHANCE)} на день у морі. Водночас на воді не більше ${wrecks.MAX_WRECKS} уламків.`,
+    },
+    {
+      label: 'Відстань',
+      text: `З’являються за ${range(wrecks.WRECK_DISTANCE)} миль. Підійди ближче ніж на ${wrecks.PICKUP_RANGE}.`,
+    },
+    {
+      label: 'Скільки коштує знахідка',
+      text: `Від човна ${range(wrecks.WRECK_VALUE.boat)} дукатів, від торгового корабля ${range(wrecks.WRECK_VALUE.merchant)}.`,
+    },
+    {
+      label: 'Скриня',
+      text: `У ${share(wrecks.WRECK_CHEST_CHANCE)} випадків замість товару там золото. Часом є ще заряди, ліки або їжа.`,
+    },
+  ],
+  storm: [
+    {
+      label: 'Де яка погода',
+      text: `Північніше Біскаї ${share(events.STORM_CHANCE_NORTH)} на день, на півдні ${share(events.STORM_CHANCE_SOUTH)}, у відкритому океані не менше ${share(events.STORM_CHANCE_OCEAN)}.`,
+    },
+    {
+      label: 'Вантаж',
+      text: `У ${share(events.STORM_CARGO_CHANCE)} штормів змиває ${shareRange(events.STORM_CARGO_LOSS)} одного товару. З трюмом, повнішим за ${share(events.STORM_FULL_HOLD)}, шанс зростає до ${share(events.STORM_FULL_HOLD_CARGO_CHANCE)}.`,
+    },
+    {
+      label: 'Люди',
+      text: `У ${share(events.STORM_CREW_CHANCE)} штормів за борт падає ${range(events.STORM_CREW_LOSS)} матроси, але не більше десятої частини команди.`,
+    },
+    {
+      label: 'Розмір корабля',
+      text: 'Малий корпус страждає на 30% сильніше за середній, великий на 30% менше.',
+    },
+    {
+      label: 'Зношений корпус',
+      text: `Нижче ${share(events.STORM_WORN_HULL)} міцності шкода в ${formatPrice(events.STORM_WORN_DAMAGE)} раза більша.`,
+    },
+    {
+      label: 'Наступний день',
+      text: `Після шторму корабель проходить лише ${share(events.STORM_RUN)} звичайного шляху.`,
+    },
+  ],
+  sickness: [
+    {
+      label: 'Як росте ризик',
+      text: `Після ${events.SICKNESS_AFTER_DAYS} днів на ${share(events.SICKNESS_STEP)} щодня, до ${share(events.SICKNESS_MAX_CHANCE)}. Цинга додає ще до ${share(events.SCURVY_MAX_EXTRA)}.`,
+    },
+    {
+      label: 'Без ліків',
+      text: `Помирає ${share(supplies.DEATH_SHARE_UNTREATED)} хворих, решта лежить ${formatDays(supplies.SICK_DAYS_UNTREATED)}.`,
+    },
+    {
+      label: 'З ліками',
+      text: `Помирає ${share(supplies.DEATH_SHARE_TREATED)}, решта встає за ${formatDays(supplies.SICK_DAYS_TREATED)}.`,
+    },
+    {
+      label: 'Навички',
+      text: '«Чистий трюм» зменшує кількість хворих, «Океанський штурман» відсуває цингу.',
+    },
+  ],
+  pirates: [
+    {
+      label: 'Погоня',
+      text: `Побачивши тебе, пірат кидається навздогін у ${share(battle.SPOT_CHANCE)} випадків. Кидає погоню через ${formatDays(battle.CHASE_DAYS)} або коли відстане на ${battle.LOST_SIGHT} миль.`,
+    },
+    {
+      label: 'Перепочинок',
+      text: `Після зустрічі ${formatDays(battle.QUIET_DAYS)} тебе ніхто не чіпає.`,
+    },
+    {
+      label: 'Втеча',
+      text: `Шанс від ${share(battle.FLEE_BOUNDS.min)} до ${share(battle.FLEE_BOUNDS.max)}: важать різниця швидкостей і штурман.`,
+    },
+    {
+      label: 'Данина',
+      text: `Не менше ${battle.TRIBUTE_FLOOR} і не більше ${formatAmount(battle.TRIBUTE_CAP)} дукатів. Чого не вистачить грошима, візьмуть товаром.`,
+    },
+    {
+      label: 'Після поразки',
+      text: 'Потоплений або захоплений пірат повертається з новим кораблем за місяць-півтора.',
+    },
+  ],
+  navies: [
+    {
+      label: 'Проти піратів',
+      text: `Чують про пірата за ${battle.NAVY_SIGHT} миль і женуться до ${formatDays(battle.NAVY_CHASE_DAYS)}. Перемогти може будь-хто з них.`,
+    },
+    {
+      label: 'Як зняти розшук',
+      text: 'Дочекатися кінця строку, заплатити штраф при зустрічі або купити королівське помилування.',
+    },
+    {
+      label: 'Контрабанда',
+      text: 'Вартові кораблі Іспанії оглядають і тих, хто везе незаконний товар.',
+    },
+  ],
+  arrest: [
+    {
+      label: 'Що можна зробити',
+      text: `Втекти, битися, здатися або заплатити штраф. Після штрафу ескадра дає спокій на ${formatDays(battle.ARREST_FINE_DAYS)}, але репутація не поліпшиться.`,
+    },
+    {
+      label: 'Звідки приходять',
+      text: `Ескадра чує про тебе за ${battle.ARREST_SIGHT} миль і женеться до ${formatDays(battle.ARREST_CHASE_DAYS)}.`,
+    },
+    {
+      label: 'Після в’язниці',
+      text: `Репутація з цією країною стане −${Math.abs(STANDING_AFTER_PRISON)}, і розшук знімуть.`,
+    },
+    {
+      label: 'Який той хой',
+      text: `Корпус цілий на ${share(OLD_HOY_HULL)}, їжі на ${formatDays(OLD_HOY_FOOD_DAYS)}. Бракує грошей, віддаси скільки є.`,
+    },
+  ],
+  battle: [
+    {
+      label: 'Перезарядка',
+      text: `${live.RELOAD_SECONDS} секунд, якщо на гармату є ${live.MEN_PER_GUN} матроси. З малою командою до ${formatPrice(live.RELOAD_SLOWEST)} раза довше.`,
+    },
+    {
+      label: 'Дальність',
+      text: `Ядра б’ють на повну відстань, ланцюги на ${share(live.SHOT_REACH.chain)}, картеч на ${share(live.SHOT_REACH.grape)}.`,
+    },
+    {
+      label: 'Ремонт',
+      text: `${live.REPAIR_SECONDS} секунд, корпус +${share(battle.REPAIR_HULL_SHARE)}, вітрила +${share(battle.REPAIR_RIGGING)}. За бій ${battle.REPAIR_LIMIT} рази.`,
+    },
+    {
+      label: 'Хто як воює',
+      text: 'Пірат лізе впритул, військовий б’є здалеку, торговець тікає. Побиті пірати й торговці виходять з бою, військові ніколи.',
+    },
+    {
+      label: 'Гармати',
+      text: `Купують на верфі, трюму не займають. Верф викупить назад за ${share(CANNON_BUYBACK_SHARE)} від ${CANNON_PRICE} дукатів.`,
+    },
+    {
+      label: 'Кінець бою',
+      text: 'Потоплення, захоплення, втеча або нічия, якщо кораблі розійшлися чи бій затягся.',
+    },
+  ],
+  boarding: [
+    {
+      label: 'Здоров’я й сила',
+      text: `У матроса близько ${deck.SAILOR.hp} здоров’я. Люди трохи різняться, тож двох однакових немає.`,
+    },
+    {
+      label: 'Рух',
+      text: `${deck.MOVE_SQUARES.least}–${deck.MOVE_SQUARES.most} клітинки за хід. Щогли й вантаж треба обходити.`,
+    },
+    { label: 'Укриття', text: `Знижує влучність на ${share(deck.COVER)}.` },
+    { label: 'Захист', text: `Боєць в обороні отримує лише ${share(deck.GUARD)} шкоди від удару.` },
+    {
+      label: 'Критичний удар',
+      text: `Шанс ${share(deck.CRITICAL.chance)}, шкода ×${deck.CRITICAL.factor}.`,
+    },
+    { label: 'Резерв', text: 'Решта команди чекає внизу й виходить на місце полеглих.' },
+    {
+      label: 'Коли здаються',
+      text: `Втратили ${share(deck.SURRENDER.lost)} людей і лишилося менше ${share(deck.SURRENDER.outnumbered)} від кількості ворогів.`,
+    },
+  ],
+  prizes: [
+    {
+      label: 'Захоплений корабель',
+      text: `Гаманець у ${formatPrice(battle.CAPTURE_GOLD_FACTOR)} раза повніший, а також увесь вантаж або припаси.`,
+    },
+    {
+      label: 'Потоплений торговець',
+      text: `З води виловиш лише ${share(battle.SUNK_CARGO_SHARE)} вантажу.`,
+    },
+    {
+      label: 'Хід із призом',
+      text: `З одним ${share(prizes.TOW_SPEED[1])} швидкості, з двома ${share(prizes.TOW_SPEED[2])}.`,
+    },
+    { label: 'Скільки дають', text: 'Ціна залежить від того, наскільки цілий корпус приза.' },
+    {
+      label: 'На ремонт',
+      text: `Теслі беруть ${share(prizes.PRIZE_REPAIR_SHARE)} міцності його корпусу.`,
+    },
+    {
+      label: 'Супровід і ескадри',
+      text: `За гармату потопленого супровідника ${prizes.ESCORT_GOLD_PER_GUN.sunk} дукатів, захопленого ${prizes.ESCORT_GOLD_PER_GUN.captured}. За всю ескадру ще ${range(prizes.SQUADRON_CHEST)}.`,
+    },
+  ],
+  'great-fleets': [
+    { label: 'Рік у грі', text: '365 днів, рахуючи від першого дня твоєї гри.' },
+    {
+      label: 'Порожніми не ходять',
+      text: 'Скарби везуть в один бік, назад повертаються зі звичайним товаром.',
+    },
+  ],
+}
+
+/** A hand-written article with its small print put in. */
+export const withDetails = (draft: Draft): Article => ({
+  ...draft,
+  details: draft.details ?? DETAILS[draft.id] ?? [],
+})

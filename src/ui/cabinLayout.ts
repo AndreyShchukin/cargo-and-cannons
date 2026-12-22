@@ -13,19 +13,21 @@ export const STAGE: Record<CabinLayout, { width: number; height: number }> = {
 const POSITIONS: Record<CabinLayout, Record<string, CSSProperties>> = {
   landscape: {
     plank: { left: 34, top: 72 },
-    chart: { left: 610, top: 400 },
-    book: { left: 310, top: 432 },
-    dividers: { left: 880, top: 500 },
-    coins: { left: 1010, top: 616 },
+    chart: { left: 560, top: 400 },
+    book: { left: 280, top: 432 },
+    tome: { left: 1080, top: 462 },
+    dividers: { left: 830, top: 500 },
+    coins: { left: 960, top: 616 },
     coins2: { left: 236, top: 664 },
   },
   portrait: {
     plank: { left: 180, top: 70 },
-    chart: { left: 90, top: 760 },
-    book: { left: 150, top: 930 },
+    chart: { left: 100, top: 740 },
+    book: { left: 262, top: 930 },
+    tome: { left: 40, top: 1010 },
     dividers: { left: 450, top: 850 },
-    coins: { left: 520, top: 1030 },
-    coins2: { left: 56, top: 1176 },
+    coins: { left: 190, top: 736 },
+    coins2: { left: 250, top: 1190 },
   },
 }
 

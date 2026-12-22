@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type PointerEvent } from 'react'
+import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
 import { GOODS } from '../data/goods.ts'
 import { PORTS, type Port, type PortId } from '../data/ports.ts'
@@ -13,15 +13,15 @@ import {
   CandleLight,
   Coins,
   Dividers,
-  DucatCoin,
-  LogShipSketch,
   NamePlank,
   SeaChart,
+  Tome,
 } from './CabinScene.tsx'
 import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
+import { EncyclopediaBook } from './encyclopedia/EncyclopediaBook.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
-import { placeName } from './useGame.ts'
+import { ShipsLog } from './ShipsLog.tsx'
 import { INK_BUTTON, INK_INPUT, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from './theme.ts'
 
 type StartScreenProps = {
@@ -33,17 +33,18 @@ type StartScreenProps = {
 
 const CURSORS = { '--cursor-quill': MAP_CURSOR, '--cursor-pick': PICK_CURSOR } as CSSProperties
 
-type Hovered = 'ledger' | 'chart' | undefined
+type Hovered = 'ledger' | 'chart' | 'tome' | undefined
 
 const CAPTIONS: Record<Exclude<Hovered, undefined>, string> = {
   ledger: 'Продовжити з того місця, де ти зупинився',
   chart: `Нова гра: старий ${SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()}, ${formatDucats(STARTING_GOLD)} і чиста карта`,
+  tome: 'Енциклопедія: кораблі, порти, товари й усі правила моря',
 }
 const IDLE_CAPTION = 'Обери річ на столі'
 
 /**
  * The first screen: the merchant's cabin. The ship's log on the desk carries on with the
- * saved game, the sea chart signs on a new captain.
+ * saved game, the sea chart signs on a new captain, the tome opens the encyclopedia.
  */
 export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) => {
   const [isNewGame, setNewGame] = useState(false)
@@ -79,6 +80,13 @@ type CabinProps = {
 
 const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
   const [hovered, setHovered] = useState<Hovered>(undefined)
+  const [isBookOpen, setBookOpen] = useState(false)
+  const tome = useRef<HTMLButtonElement>(null)
+  const closeBook = useCallback((byKeyboard: boolean) => {
+    setBookOpen(false)
+    // After a tap the book must not stay lit, so only the keyboard gets its place back.
+    if (byKeyboard) requestAnimationFrame(() => tome.current?.focus())
+  }, [])
   const tagZoom = tagZoomFor(fit)
   /** Only a mouse lifts a thing: a finger would leave it lifted after the tap. */
   const hoverHandlers = (key: Exclude<Hovered, undefined>) => ({
@@ -90,57 +98,87 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
     onBlur: () => setHovered(undefined),
   })
   return (
-    <CabinStage fit={fit}>
-      <NamePlank style={positionOf(fit, 'plank')} />
-      <button
-        type="button"
-        onClick={onNewGame}
-        aria-label="Нове плавання: нова гра"
-        className={`cabin-obj ${hovered === 'chart' ? 'is-hovered' : ''}`}
-        style={{ ...positionOf(fit, 'chart'), width: 540, height: 320 }}
-        {...hoverHandlers('chart')}
-      >
-        <span className="cabin-silhouette" aria-hidden="true">
-          <span className="cabin-silhouette-shape cabin-chart rounded-[3px]" />
-        </span>
-        <span className="cabin-lift cabin-chart block rounded-[3px] border border-[#8a5a2e] bg-[#f1e4c3] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
-          <SeaChart />
-        </span>
-        <ObjectTag zoom={tagZoom} left="70%" title="Нове плавання" note="Нова карта" />
-      </button>
-      {saved && (
-        <button
-          type="button"
-          onClick={onContinue}
-          aria-label={`Продовжити: капітан ${saved.captain.name}, день ${saved.day}`}
-          className={`cabin-obj ${hovered === 'ledger' ? 'is-hovered' : ''}`}
-          style={{ ...positionOf(fit, 'book'), width: 420, height: 280 }}
-          {...hoverHandlers('ledger')}
-        >
-          <span className="cabin-silhouette" aria-hidden="true">
-            <span className="cabin-silhouette-shape cabin-book rounded-md" />
-          </span>
-          <ShipsLog saved={saved} />
-          <ObjectTag zoom={tagZoom} left="50%" title="Продовжити" note="Рахункова книга" />
-        </button>
-      )}
-      <Candle flame={CANDLE_FLAME[fit.layout]} />
-      <Dividers style={positionOf(fit, 'dividers')} />
-      <Coins style={positionOf(fit, 'coins')} />
-      <Coins style={positionOf(fit, 'coins2')} few />
-      <CandleLight flame={CANDLE_FLAME[fit.layout]} />
-      <p
-        className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
-        style={{ zoom: tagZoom }}
-        aria-live="polite"
-      >
-        {hovered ? CAPTIONS[hovered] : IDLE_CAPTION}
-      </p>
-    </CabinStage>
+    <>
+      <div inert={isBookOpen}>
+        <CabinStage fit={fit}>
+          <NamePlank style={positionOf(fit, 'plank')} />
+          <button
+            type="button"
+            onClick={onNewGame}
+            aria-label="Нове плавання: нова гра"
+            className={`cabin-obj ${hovered === 'chart' ? 'is-hovered' : ''}`}
+            style={{ ...positionOf(fit, 'chart'), width: 540, height: 320 }}
+            {...hoverHandlers('chart')}
+          >
+            <span className="cabin-silhouette" aria-hidden="true">
+              <span className="cabin-silhouette-shape cabin-chart rounded-[3px]" />
+            </span>
+            <span className="cabin-lift cabin-chart block rounded-[3px] bg-[#276371] shadow-[0_26px_34px_rgba(0,0,0,.55)]">
+              <SeaChart />
+            </span>
+            <ObjectTag zoom={tagZoom} left="60%" title="Нове плавання" note="Нова карта" />
+          </button>
+          {saved && (
+            <button
+              type="button"
+              onClick={onContinue}
+              aria-label={`Продовжити: капітан ${saved.captain.name}, день ${saved.day}`}
+              className={`cabin-obj ${hovered === 'ledger' ? 'is-hovered' : ''}`}
+              style={{ ...positionOf(fit, 'book'), width: 420, height: 280 }}
+              {...hoverHandlers('ledger')}
+            >
+              <span className="cabin-silhouette" aria-hidden="true">
+                <span className="cabin-silhouette-shape cabin-book rounded-md" />
+              </span>
+              <ShipsLog saved={saved} />
+              <ObjectTag zoom={tagZoom} left="50%" title="Продовжити" note="Рахункова книга" />
+            </button>
+          )}
+          <button
+            ref={tome}
+            type="button"
+            onClick={() => {
+              setHovered(undefined)
+              setBookOpen(true)
+            }}
+            aria-label="Енциклопедія: довідник гри"
+            className={`cabin-obj ${hovered === 'tome' ? 'is-hovered' : ''}`}
+            style={{ ...positionOf(fit, 'tome'), width: 165, height: 208 }}
+            {...hoverHandlers('tome')}
+          >
+            <span className="cabin-silhouette" aria-hidden="true">
+              <span className="cabin-silhouette-shape cabin-tome rounded-md" />
+            </span>
+            <span className="cabin-lift cabin-tome block">
+              <Tome />
+            </span>
+            <ObjectTag zoom={tagZoom} left="50%" title="Енциклопедія" />
+          </button>
+          <Candle flame={CANDLE_FLAME[fit.layout]} />
+          <Dividers style={positionOf(fit, 'dividers')} />
+          <Coins style={positionOf(fit, 'coins')} />
+          <Coins style={positionOf(fit, 'coins2')} few />
+          <CandleLight flame={CANDLE_FLAME[fit.layout]} />
+          <p
+            className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
+            style={{ zoom: tagZoom }}
+            aria-live="polite"
+          >
+            {hovered ? CAPTIONS[hovered] : IDLE_CAPTION}
+          </p>
+        </CabinStage>
+      </div>
+      {isBookOpen && <EncyclopediaBook onClose={closeBook} />}
+    </>
   )
 }
 
-type ObjectTagProps = { zoom: number; left: string; title: string; note: string }
+type ObjectTagProps = {
+  zoom: number
+  left: string
+  title: string
+  note?: string
+}
 
 /** The paper label pinned over a thing on the desk. */
 const ObjectTag = ({ zoom, left, title, note }: ObjectTagProps) => (
@@ -149,53 +187,9 @@ const ObjectTag = ({ zoom, left, title, note }: ObjectTagProps) => (
     style={{ left, zoom }}
   >
     <span className="text-lg leading-6 font-semibold text-stone-900">{title}</span>
-    <span className="text-[13px] leading-4 text-stone-600 italic">{note}</span>
+    {note && <span className="text-[13px] leading-4 text-stone-600 italic">{note}</span>}
   </span>
 )
-
-const SMALL_CAPS = 'font-sans text-[10.4px] leading-[13px] tracking-[0.1em] text-stone-600'
-
-/** The saved game, written up as the ship's log lying open on the desk. */
-const ShipsLog = ({ saved }: { saved: GameState }) => {
-  const atPort = saved.location.kind === 'port'
-  return (
-    <span className="cabin-lift cabin-book flex box-border rounded-md bg-[#5a1e10] p-2 shadow-[0_24px_30px_rgba(0,0,0,.6)]">
-      <span className="flex min-w-0 flex-1 flex-col gap-1 rounded-l-[3px] bg-[#f4e9cc] p-3.5 shadow-[inset_-16px_0_16px_-12px_rgba(90,58,28,.5)]">
-        <span className={SMALL_CAPS}>СУДНОВИЙ ЖУРНАЛ</span>
-        <span className="text-sm leading-[17px] text-stone-600 italic">Капітан</span>
-        <span className="truncate text-xl leading-6 font-bold text-stone-900">
-          {saved.captain.name}
-        </span>
-        <LogShipSketch />
-        <span className="truncate text-lg leading-[22px] font-bold text-[#5a3a1c] italic">
-          «{saved.captain.shipName}»
-        </span>
-        <span className="text-sm leading-[18px] text-stone-700">
-          {SHIP_TYPES[saved.ship.type].name}
-        </span>
-      </span>
-      <span className="w-0.5 bg-[#8a5a2e]" />
-      <span className="flex min-w-0 flex-1 flex-col gap-1 rounded-r-[3px] bg-[#efe1bd] bg-[repeating-linear-gradient(transparent_0_25px,rgba(90,60,32,.16)_25px_26px)] p-3.5 shadow-[inset_16px_0_16px_-12px_rgba(90,58,28,.5)]">
-        <span className={SMALL_CAPS}>ОСТАННІЙ ЗАПИС</span>
-        <span className="text-[28px] leading-[34px] font-bold text-stone-900 tabular-nums">
-          День {saved.day}
-        </span>
-        <span className="truncate text-lg leading-6 font-semibold text-stone-800">
-          {atPort ? '⚓' : '⛵'} {placeName(saved.location)}
-        </span>
-        <span className="text-sm leading-[18px] text-stone-600 italic">
-          {atPort ? 'у гавані' : 'у морі'}
-        </span>
-        <span className="my-1.5 h-px bg-amber-900/40" />
-        <span className={SMALL_CAPS}>СКАРБНИЦЯ</span>
-        <span className="flex items-center gap-1.5 text-xl leading-[26px] font-bold whitespace-nowrap text-stone-900 tabular-nums">
-          <DucatCoin />
-          {formatDucats(saved.player.gold)}
-        </span>
-      </span>
-    </span>
-  )
-}
 
 const Title = ({ subtitle }: { subtitle: string }) => (
   <header className="text-center">
