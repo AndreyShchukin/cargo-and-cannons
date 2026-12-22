@@ -11,9 +11,13 @@ import type { Steward } from '../../engine/stewards.ts'
 import type { GameState } from '../../state/game.ts'
 import { fleetCaptainTitle, fleetCaptainWages } from '../fleetCaptainText.ts'
 import { formatAmount, formatDucats, formatSailors } from '../format.ts'
+import { fleetMates } from '../../engine/fleetCaptains.ts'
+import { matesLine } from '../matesText.ts'
+import { OFFICER_ICON } from '../officerIcons.ts'
 import { Stars } from '../StewardSection.tsx'
+import { TeamNote } from '../TeamNote.tsx'
 import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
-import { DividersIcon, FleetIcon, SailorIcon, ScalesIcon } from './HudIcons.tsx'
+import { FleetIcon, SailorIcon } from './HudIcons.tsx'
 
 type PeopleTabProps = {
   game: GameState
@@ -41,6 +45,7 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
   const isShort = crew.sailors < min
   return (
     <>
+      <TeamNote crew={crew} />
       <ul className="flex flex-col gap-2 font-sans text-sm">
         <Row
           icon={<SailorIcon className="h-6 w-6" />}
@@ -80,11 +85,6 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
           )
         })}
       </ul>
-      {OFFICER_ROLES.every((role) => !crew[role]) && (
-        <p className="font-sans text-xs text-stone-500">
-          Офіцерів немає. Штурмана чи купця можна знайти в таверні.
-        </p>
-      )}
 
       <section className="flex flex-col gap-2 border-t border-amber-900/20 pt-2">
         <h4 className="text-xs tracking-wide text-stone-500 uppercase">Управителі</h4>
@@ -129,7 +129,7 @@ export const PeopleTab = ({ game, isDocked, onDismissOfficer }: PeopleTabProps) 
                   </>
                 }
                 name={captain.name}
-                detail={`${SHIP_TYPES[convoy.ship.type].name}, ${formatSailors(convoy.sailors)}. Платня разом з матросами.`}
+                detail={`${SHIP_TYPES[convoy.ship.type].name}, ${formatSailors(convoy.sailors)}. Платня разом з усією командою. ${matesLine(fleetMates(captain))}`}
                 wage={fleetCaptainWages(captain, convoy.sailors)}
               />
             ))}
@@ -174,9 +174,13 @@ const Row = ({ icon, title, name, detail, wage, action }: RowProps) => (
           {formatAmount(wage)} дук./день
         </span>
       </p>
-      {name && <p className="text-stone-700">{name}</p>}
+      {(name || action) && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 text-stone-700">{name}</p>
+          {action}
+        </div>
+      )}
       <p className="text-xs text-stone-600">{detail}</p>
-      {action && <div className="mt-1">{action}</div>}
     </div>
   </li>
 )
@@ -199,12 +203,10 @@ const LedgerIcon = ({ className }: { className: string }) => (
   </svg>
 )
 
-const OfficerIcon = ({ role }: { role: OfficerRole }) =>
-  role === 'navigator' ? (
-    <DividersIcon className="h-6 w-6" />
-  ) : (
-    <ScalesIcon className="h-6 w-6" />
-  )
+const OfficerIcon = ({ role }: { role: OfficerRole }) => {
+  const Mark = OFFICER_ICON[role]
+  return <Mark className="h-6 w-6" />
+}
 
 /** A line on what the steward did last, short enough for the card. */
 const lastDay = (steward: Steward, portId: PortId, today: number): string => {

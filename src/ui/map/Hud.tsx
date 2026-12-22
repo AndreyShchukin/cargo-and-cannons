@@ -2,7 +2,7 @@ import portrait from '../captainArt/captain.webp'
 import { chartArt } from './chartArt.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
-import { OFFICER_ROLES, type OfficerRole } from '../../data/crew.ts'
+import { officersAboard } from '../../engine/crew.ts'
 import type { GameState } from '../../state/game.ts'
 import { OCEAN_SPEED, type SailSpeed } from '../useGame.ts'
 import { SEAL_BUTTON } from '../theme.ts'
@@ -26,9 +26,7 @@ import { HudTooltip } from './HudTooltip.tsx'
 import { useHudHints, type HintFor, type HintProps } from './useHudHints.ts'
 import {
   AnchorIcon,
-  DividersIcon,
   PennantIcon,
-  ScalesIcon,
 } from './HudIcons.tsx'
 
 type HudProps = {
@@ -358,20 +356,14 @@ const VitalChip = ({
   )
 }
 
-const OFFICER_ICON = { navigator: DividersIcon, merchant: ScalesIcon } as const satisfies Record<
-  OfficerRole,
-  (props: { className?: string }) => ReactNode
->
-
-const OfficerMarks = ({ game }: { game: GameState }) => (
-  <span className="flex items-center gap-0.5 self-center">
-    {OFFICER_ROLES.map((role) => {
-      if (!game.crew[role]) return null
-      const Mark = OFFICER_ICON[role]
-      return <Mark key={role} className="h-3.5 w-3.5 opacity-80" />
-    })}
-  </span>
-)
+/** How many of the captain's helpers are aboard, beside the sailors' count; who they are is in the hint. */
+const OfficerMarks = ({ game }: { game: GameState }) => {
+  const count = officersAboard(game.crew).length
+  if (count === 0) return null
+  return (
+    <span className="self-center text-[11px] whitespace-nowrap chart-muted">+{count} пом.</span>
+  )
+}
 
 /** The day, the hour, and while under way the pause and the speed of days. */
 const TimeGroup = ({ parts, isCompact = false }: { parts: Parts; isCompact?: boolean }) => {

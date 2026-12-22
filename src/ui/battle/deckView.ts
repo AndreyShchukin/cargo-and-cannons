@@ -27,4 +27,4 @@ export type DeckView = {
 }
 
 /** A word or number floating up off a square: damage, a miss, a fall; a critical hit shows bigger. */
-export type DeckFloat = { key: number; at: Square; text: string; tone: 'hurt' | 'miss' | 'fall' | 'guard'; crit?: boolean }
+export type DeckFloat = { key: number; at: Square; text: string; tone: 'hurt' | 'miss' | 'fall' | 'guard' | 'heal'; crit?: boolean }

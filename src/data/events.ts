@@ -20,8 +20,11 @@ export const COASTAL_SHIP_OCEAN_STORMS = 2.5;
 /** Waters north of this latitude (and west of the Black Sea) count as stormy. */
 export const STORMY_LATITUDE = 43.5;
 
-/** Share of her hull a storm takes, at least and at most; a navigator halves it. */
+/** Share of her hull a storm takes, at least and at most. */
 export const STORM_HULL_DAMAGE = { min: 0.05, max: 0.15 } as const;
+
+/** Share of a storm's damage to the hull a navigator spares her. */
+export const NAVIGATOR_STORM_CUT = 0.5;
 
 /** Chance a storm washes part of one good overboard, and how much of it. */
 export const STORM_CARGO_CHANCE = 0.5;

@@ -7,6 +7,7 @@ import {
   SAILOR_POOL,
   SAILOR_WAGE,
   SPARE_SAILORS,
+  type OfficerRole,
 } from '../src/data/crew.ts'
 import { PORT_IDS, type PortId } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
@@ -19,7 +20,7 @@ import {
   hireOfficer,
   hireSailors,
   officerAdvance,
-  officerInTavern,
+  officersInTavern,
   payWages,
   sailorsLeft,
   sailorsToHire,
@@ -34,10 +35,10 @@ import { createGame, hireOfficerHere, hireSailorsHere, passDay } from '../src/st
 const rich = (gold = 100_000): Player => ({ ...createPlayer(), gold })
 
 /** A day and port where an officer of this role sits in the tavern. */
-const findOfficer = (role: 'navigator' | 'merchant'): { portId: PortId; day: number } => {
+const findOfficer = (role: OfficerRole): { portId: PortId; day: number } => {
   for (let day = 1; day < 200; day++)
     for (const portId of PORT_IDS)
-      if (officerInTavern(portId, day)?.role === role) return { portId, day }
+      if (officersInTavern(portId, day).some((each) => each.role === role)) return { portId, day }
   throw new Error(`no ${role} in 200 days`)
 }
 
@@ -97,11 +98,11 @@ describe('sailors in the tavern', () => {
 describe('officers', () => {
   it('sit in some taverns some days and ask an advance', () => {
     const { portId, day } = findOfficer('navigator')
-    const hired = hireOfficer(rich(1000), { sailors: 6 }, portId, day)
+    const hired = hireOfficer(rich(1000), { sailors: 6 }, portId, day, 'navigator')
     if (!hired.ok) throw new Error(hired.error)
     expect(hired.crew.navigator?.role).toBe('navigator')
     expect(hired.player.gold).toBe(1000 - officerAdvance('navigator'))
-    expect(hireOfficer(hired.player, hired.crew, portId, day)).toEqual({
+    expect(hireOfficer(hired.player, hired.crew, portId, day, 'navigator')).toEqual({
       ok: false,
       error: 'already-aboard',
     })
@@ -167,7 +168,7 @@ describe('the crew in the game', () => {
   it('takes a navigator aboard and sails faster', () => {
     const { portId, day } = findOfficer('navigator')
     const game = { ...createGame(2), day, location: { kind: 'port', portId } } as const
-    const hired = hireOfficerHere(game)
+    const hired = hireOfficerHere(game, 'navigator')
     if (!hired.ok) throw new Error(hired.error)
     expect(hired.state.shipSpeed).toBe(Math.round(SHIP_TYPES.hoy.speed * 1.15))
   })

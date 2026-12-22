@@ -8,7 +8,8 @@ import {
   dailyWages,
   maxHirable,
   officerAdvance,
-  officerInTavern,
+  officersAboard,
+  officersInTavern,
   sailorsLeft,
   type Officer,
 } from '../engine/crew.ts'
@@ -43,6 +44,8 @@ import {
 import { Coin, GoodIcon } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { TavernSteward, type StewardActions } from './StewardSection.tsx'
+import { OFFICER_ICON } from './officerIcons.ts'
+import { TeamNote } from './TeamNote.tsx'
 import { TavernScene } from './TavernScene.tsx'
 import { CORNER_IDS, cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
@@ -51,7 +54,7 @@ import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 export type CrewActions = {
   hireSailors: (quantity: number) => void
   dismissSailors: (quantity: number) => void
-  hireOfficer: () => void
+  hireOfficer: (role: OfficerRole) => void
   dismissOfficer: (role: OfficerRole) => void
 }
 
@@ -108,7 +111,6 @@ export const TavernPanel = (props: TavernPanelProps) => {
 /** Crew, officers and errands at a glance, for the tavern's title bar. */
 export const TavernStats = ({ game }: { game: GameState }) => {
   const { crew, ship } = game
-  const officers = OFFICER_ROLES.filter((role) => crew[role]).map((role) => OFFICERS[role].title)
   return (
     <p className="ml-auto hidden shrink-0 items-center gap-4 font-sans text-sm whitespace-nowrap text-stone-600 tabular-nums md:flex">
       <span>
@@ -118,7 +120,10 @@ export const TavernStats = ({ game }: { game: GameState }) => {
         </b>
       </span>
       <span>
-        Офіцери <b className="text-stone-900">{officers.length ? officers.join(', ') : 'немає'}</b>
+        Помічники{' '}
+        <b className="text-stone-900">
+          {officersAboard(crew).length} / {OFFICER_ROLES.length}
+        </b>
       </span>
       <span>
         Доручення{' '}
@@ -140,7 +145,7 @@ const hintFor = (corner: CornerId, portId: PortId, sailorPrice: string): string 
     case 'bar':
       return `Біля ${look.bar === 'Шинквас' ? 'шинквасу' : 'очагу'} говорять, де чого бракує. Пригости моряків з інших портів ${look.treat}, і вони розкажуть ціни.`
     case 'hire':
-      return 'Штурмани, купці, управителі й капітани для конвою шукають роботу.'
+      return 'Помічники капітана, управителі й капітани для конвою шукають роботу.'
   }
 }
 
@@ -497,42 +502,45 @@ const SailorsCard = ({ game, portId, actions }: SailorsCardProps) => {
   )
 }
 
-type OfficerCardProps = { game: GameState; portId: PortId; onHire: () => void }
+type OfficerCardProps = { game: GameState; portId: PortId; onHire: (role: OfficerRole) => void }
 
-/** The navigator or merchant looking for a ship in this tavern today. */
+/** The helpers looking for a ship in this tavern today, and how near the crew is to a full set. */
 const OfficerCard = ({ game, portId, onHire }: OfficerCardProps) => {
   const { crew, player, day } = game
-  const candidate = officerInTavern(portId, day)
-  const isWanted = candidate && !crew[candidate.role]
+  const candidates = officersInTavern(portId, day).filter(({ role }) => !crew[role])
   return (
     <article className={CARD}>
-      <h3 className="font-serif text-lg font-semibold text-stone-900">Офіцери</h3>
-      {isWanted ? (
+      <h3 className="font-serif text-lg font-semibold text-stone-900">Помічники</h3>
+      {candidates.length > 0 ? (
         <ul className="flex flex-col gap-2">
-          <OfficerRow
-            officer={candidate}
-            isCandidate
-            action={
-              <button
-                type="button"
-                onClick={onHire}
-                disabled={player.gold < officerAdvance(candidate.role)}
-                className={SMALL_BUTTON}
-              >
-                Найняти
-                <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
-                  <Coin className="h-3.5 w-3.5" />
-                  {officerAdvance(candidate.role)}
-                </span>
-              </button>
-            }
-          />
+          {candidates.map((candidate) => (
+            <OfficerRow
+              key={candidate.role}
+              officer={candidate}
+              isCandidate
+              action={
+                <button
+                  type="button"
+                  onClick={() => onHire(candidate.role)}
+                  disabled={player.gold < officerAdvance(candidate.role)}
+                  className={SMALL_BUTTON}
+                >
+                  Найняти
+                  <span className="inline-flex items-center gap-0.5 text-xs opacity-80">
+                    <Coin className="h-3.5 w-3.5" />
+                    {officerAdvance(candidate.role)}
+                  </span>
+                </button>
+              }
+            />
+          ))}
         </ul>
       ) : (
         <p className="text-xs text-stone-500 italic">
-          Штурманів і купців, що шукають корабель, сьогодні тут немає. Завтра можуть з’явитися.
+          Нових помічників, що шукають корабель, сьогодні тут немає. Завтра можуть з’явитися.
         </p>
       )}
+      <TeamNote crew={crew} />
     </article>
   )
 }
@@ -563,24 +571,15 @@ const OfficerRow = ({ officer, isCandidate = false, action }: OfficerRowProps) =
   )
 }
 
-/** A compass for the navigator, scales for the merchant, in walnut ink. */
-const OfficerIcon = ({ role }: { role: OfficerRole }) => (
-  <svg viewBox="-12 -12 24 24" className="h-9 w-9 shrink-0" aria-hidden="true">
-    <circle r="11" fill="#efe1bd" stroke="#5a3a1c" strokeWidth="1" />
-    {role === 'navigator' ? (
-      <g stroke="#5a3a1c" strokeWidth="1" fill="none">
-        <circle r="7" />
-        <path d="M0 -8 L2 0 L0 8 L-2 0 Z" fill="#5a3a1c" />
-        <path d="M-8 0 L0 -2 L8 0 L0 2 Z" fill="#a0784a" stroke="none" />
-      </g>
-    ) : (
-      <g stroke="#5a3a1c" strokeWidth="1" fill="none" strokeLinecap="round">
-        <path d="M0 -7 V7 M-5 7 H5 M-7 -4 H7" />
-        <path d="M-7 -4 L-9 2 H-5 Z M7 -4 L5 2 H9 Z" fill="#a0784a" />
-      </g>
-    )}
-  </svg>
-)
+/** The helper's mark on a parchment disc. */
+const OfficerIcon = ({ role }: { role: OfficerRole }) => {
+  const Mark = OFFICER_ICON[role]
+  return (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#5a3a1c] bg-[#efe1bd]">
+      <Mark className="h-5 w-5" />
+    </span>
+  )
+}
 
 type PassengersCardProps = {
   game: GameState

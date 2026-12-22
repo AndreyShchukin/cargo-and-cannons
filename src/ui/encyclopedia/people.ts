@@ -1,4 +1,8 @@
 import {
+  COOK_SAVING,
+  LIEUTENANT_HELM_BONUS,
+  LIEUTENANT_RELOAD_CUT,
+  LIEUTENANT_SPREAD_CUT,
   MERCHANT_BUY_DISCOUNT,
   MERCHANT_SPREAD,
   NAVIGATOR_SPEED_BONUS,
@@ -6,6 +10,9 @@ import {
   OFFICERS,
   SAILOR_HIRE_PRICE,
   SAILOR_WAGE,
+  SURGEON_DEATH_CUT,
+  SURGEON_HEAL,
+  TEAM_BONUS,
 } from '../../data/crew.ts'
 import {
   BENT_NAMES,
@@ -30,7 +37,7 @@ import { SHIP_LEVEL, TITLES } from '../../data/titles.ts'
 import { TRADE_SPREAD } from '../../engine/trade.ts'
 import { formatAmount, formatDays } from '../format.ts'
 import { withDetails } from './details.ts'
-import type { Article, Draft } from './types.ts'
+import type { Article, Draft, Tip } from './types.ts'
 import { share } from './words.ts'
 
 const BRANCH_ABOUT = {
@@ -81,6 +88,12 @@ const shipsAt = (level: number): string =>
   SHIP_TYPE_IDS.filter((id) => SHIP_LEVEL[id] === level)
     .map((id) => SHIP_TYPES[id].name.toLowerCase())
     .join(', ')
+
+const TEAM_TIP = {
+  icon: 'star',
+  title: 'Збери всіх п’ятьох',
+  text: `Коли на борту всі помічники, користь від кожного зростає на ${TEAM_BONUS}%.`,
+} as const satisfies Tip
 
 const DRAFTS: readonly Draft[] = [
   {
@@ -167,6 +180,7 @@ const DRAFTS: readonly Draft[] = [
       { icon: 'warning', title: 'У шторм', text: 'Удвічі зменшує шкоду корпусу.' },
       { icon: 'pennant', title: 'У погоні', text: 'З ним легше втекти від піратів.' },
       { icon: 'sailor', title: 'Де шукати', text: 'Сидить у тавернах, але не щодня.' },
+      TEAM_TIP,
     ],
     history:
       'Широту близько 1600 року міряли астролябією або поперечним жезлом. Довготу рахували на око: за швидкістю, курсом і пісочним годинником.',
@@ -194,6 +208,105 @@ const DRAFTS: readonly Draft[] = [
         title: 'Для повного трюму',
         text: 'На малих партіях його платня з’їсть увесь виграш.',
       },
+      TEAM_TIP,
+    ],
+  },
+  {
+    id: 'cook',
+    name: OFFICERS.cook.title,
+    note: `−${share(COOK_SAVING)} провізії`,
+    group: 'Команда',
+    picture: { kind: 'art', art: 'food' },
+    about: 'Варить так, щоб нічого не пропало. З ним та сама комора годує команду довше.',
+    stats: [
+      { icon: 'cask', label: 'Витрата їжі', value: `−${share(COOK_SAVING)}` },
+      { icon: 'coin', label: 'На день, дук.', value: String(OFFICERS.cook.wage) },
+      { icon: 'hourglass', label: 'Аванс', value: formatDays(OFFICER_ADVANCE_DAYS) },
+    ],
+    tips: [
+      {
+        icon: 'hourglass',
+        title: 'Для довгих рейсів',
+        text: 'Що більша команда й далі порт, то більше він береже.',
+      },
+      {
+        icon: 'sailor',
+        title: 'На малому кораблі',
+        text: 'Їжа для кількох людей коштує менше за його платню, але запасу стане на довше.',
+      },
+      TEAM_TIP,
+    ],
+    history:
+      'Коком часто ставали старі або скалічені моряки. Готували на цегляному вогнищі в трюмі або на баку, а в шторм вогонь гасили, і команда їла сухарі.',
+  },
+  {
+    id: 'surgeon',
+    name: OFFICERS.surgeon.title,
+    note: 'береже людей у морі й у бою',
+    group: 'Команда',
+    picture: { kind: 'art', art: 'medicine' },
+    about: 'Доглядає хворих у рейсі й перев’язує поранених просто під час абордажу.',
+    stats: [
+      { icon: 'medicine', label: 'Смертей від хвороб', value: `−${share(SURGEON_DEATH_CUT)}` },
+      { icon: 'coin', label: 'На день, дук.', value: String(OFFICERS.surgeon.wage) },
+      { icon: 'hourglass', label: 'Аванс', value: formatDays(OFFICER_ADVANCE_DAYS) },
+    ],
+    links: [
+      {
+        label: 'Читай також',
+        links: [
+          { name: 'Хвороби й цинга', to: { chapter: 'sea', article: 'sickness' } },
+          { name: 'Абордаж', to: { chapter: 'sea', article: 'boarding' } },
+        ],
+      },
+    ],
+    tips: [
+      { icon: 'hourglass', title: 'Хворі встають раніше', text: 'І з ліками, і без них.' },
+      {
+        icon: 'warning',
+        title: 'Ліки все одно потрібні',
+        text: 'Без скринь помирає більше людей, навіть із лікарем.',
+      },
+      {
+        icon: 'sailor',
+        title: 'На абордажі',
+        text: `Щораунду ставить у стрій до ${Math.round(SURGEON_HEAL * 100)}% команди в найбільш побитому загоні.`,
+      },
+      TEAM_TIP,
+    ],
+    history:
+      'Корабельний лікар був хірургом-ремісником: пускав кров, рвав зуби, ампутував. 1617 року Джон Вудалл видав для них підручник «Помічник хірурга».',
+  },
+  {
+    id: 'lieutenant',
+    name: OFFICERS.lieutenant.title,
+    note: 'гармати й кермо в бою',
+    group: 'Команда',
+    picture: { kind: 'art', art: 'guns' },
+    about: 'Муштрує гармашів і стернових. З ним корабель у бою стріляє частіше й точніше.',
+    stats: [
+      { icon: 'cannon', label: 'Перезарядка', value: `−${share(LIEUTENANT_RELOAD_CUT)}` },
+      { icon: 'coin', label: 'На день, дук.', value: String(OFFICERS.lieutenant.wage) },
+      { icon: 'hourglass', label: 'Аванс', value: formatDays(OFFICER_ADVANCE_DAYS) },
+    ],
+    links: [
+      {
+        label: 'Читай також',
+        links: [{ name: 'Морський бій', to: { chapter: 'sea', article: 'battle' } }],
+      },
+    ],
+    tips: [
+      {
+        icon: 'cannon',
+        title: 'Влучніше',
+        text: `Розкид пострілів менший на ${share(LIEUTENANT_SPREAD_CUT)}.`,
+      },
+      {
+        icon: 'dividers',
+        title: 'Моторніше',
+        text: `Корабель повертає на ${share(LIEUTENANT_HELM_BONUS)} швидше.`,
+      },
+      TEAM_TIP,
     ],
   },
   {

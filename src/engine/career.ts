@@ -190,6 +190,8 @@ export const DREAD_FACTOR = 0.5
 
 /** What the warrior's skills bring to a fight, for the battle engine. */
 export const prowessOf = (career: Career): Prowess => ({
+  spread: 1,
+  heal: 0,
   gunnery: 1 + rankOf(career, 'gunner') * GUNNER_BONUS,
   boarding: 1 + rankOf(career, 'boarder') * BOARDER_BONUS,
   escape: rankOf(career, 'slippery') * SLIPPERY_BONUS,
