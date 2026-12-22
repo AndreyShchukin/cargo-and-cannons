@@ -362,6 +362,14 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: 'Платня капітанові й матросам та утримання корабля йдуть щодня з твого гаманця.',
     },
     {
+      label: 'Розмір флоту',
+      text: `${convoys.BASE_CONVOYS} кораблі на початку і ще один за кожні ${convoys.LEVELS_PER_CONVOY} рівнів капітана.`,
+    },
+    {
+      label: 'Закупівля',
+      text: `До ${convoys.BUYS_PER_STOP} товарів у порту, кожен не дорожче за твою ціну. Вільний трюм ділиться між ними порівну.`,
+    },
+    {
       label: 'Торгівля',
       text: `Капітан продає, якщо ціна дає щонайменше ${share(convoys.DEFAULT_SELL_MARGIN)} понад закупівлю. Поріг можна змінити.`,
     },

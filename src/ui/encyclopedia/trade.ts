@@ -1,5 +1,5 @@
 import { BANKS, DEPOSIT_TERMS, GRACE_DAYS, LOAN_SHARE, LOAN_TERMS } from '../../data/bank.ts'
-import { MAX_CONVOYS, MAX_ROUTE_STOPS, CONVOY_PROFIT_SHARE } from '../../data/convoys.ts'
+import { BASE_CONVOYS, MAX_ROUTE_STOPS, CONVOY_PROFIT_SHARE } from '../../data/convoys.ts'
 import {
   LICENCE_BASE_PRICE,
   LICENCE_DAYS,
@@ -386,7 +386,7 @@ const DRAFTS: readonly Draft[] = [
     about:
       'Купи ще один корабель, найми капітана і дай маршрут. Він возитиме товари, поки ти займаєшся своїм.',
     stats: [
-      { icon: 'fleet', label: 'Кораблів', value: `до ${MAX_CONVOYS}` },
+      { icon: 'fleet', label: 'Кораблів на початку', value: `до ${BASE_CONVOYS}` },
       { icon: 'anchor', label: 'Портів у маршруті', value: `до ${MAX_ROUTE_STOPS}` },
       { icon: 'coin', label: 'Капітанові', value: `${share(CONVOY_PROFIT_SHARE)} прибутку` },
     ],
@@ -400,6 +400,11 @@ const DRAFTS: readonly Draft[] = [
       { icon: 'hull', title: '1. Корабель', text: 'Купи його на верфі для флоту.' },
       { icon: 'sailor', title: '2. Капітан', text: 'Найми в таверні того ж порту.' },
       { icon: 'dividers', title: '3. Маршрут', text: 'Познач порти й товари, які він купуватиме.' },
+      {
+        icon: 'star',
+        title: 'Звання розширює флот',
+        text: 'З кожним новим званням можна тримати ще один корабель.',
+      },
       { icon: 'cannon', title: 'Озброй його', text: 'Пірати нападають і на твої кораблі.' },
     ],
   },
