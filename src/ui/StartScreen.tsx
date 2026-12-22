@@ -13,8 +13,6 @@ import {
   CandleLight,
   Coins,
   Dividers,
-  DucatCoin,
-  LogShipSketch,
   NamePlank,
   SeaChart,
   Tome,
@@ -23,7 +21,7 @@ import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from
 import { EncyclopediaBook } from './encyclopedia/EncyclopediaBook.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
-import { placeName } from './useGame.ts'
+import { ShipsLog } from './ShipsLog.tsx'
 import { INK_BUTTON, INK_INPUT, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from './theme.ts'
 
 type StartScreenProps = {
@@ -57,7 +55,6 @@ export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) =>
         <>
           <CabinStage fit={fit}>
             <NamePlank style={positionOf(fit, 'plank')} />
-
             <Candle flame={CANDLE_FLAME[fit.layout]} />
             <CandleLight flame={CANDLE_FLAME[fit.layout]} />
           </CabinStage>
@@ -193,50 +190,6 @@ const ObjectTag = ({ zoom, left, title, note }: ObjectTagProps) => (
     {note && <span className="text-[13px] leading-4 text-stone-600 italic">{note}</span>}
   </span>
 )
-
-const SMALL_CAPS = 'font-sans text-[10.4px] leading-[13px] tracking-[0.1em] text-stone-600'
-
-/** The saved game, written up as the ship's log lying open on the desk. */
-const ShipsLog = ({ saved }: { saved: GameState }) => {
-  const atPort = saved.location.kind === 'port'
-  return (
-    <span className="cabin-lift cabin-book flex box-border rounded-md bg-[#5a1e10] p-2 shadow-[0_24px_30px_rgba(0,0,0,.6)]">
-      <span className="flex min-w-0 flex-1 flex-col gap-1 rounded-l-[3px] bg-[#f4e9cc] p-3.5 shadow-[inset_-16px_0_16px_-12px_rgba(90,58,28,.5)]">
-        <span className={SMALL_CAPS}>СУДНОВИЙ ЖУРНАЛ</span>
-        <span className="text-sm leading-[17px] text-stone-600 italic">Капітан</span>
-        <span className="truncate text-xl leading-6 font-bold text-stone-900">
-          {saved.captain.name}
-        </span>
-        <LogShipSketch />
-        <span className="truncate text-lg leading-[22px] font-bold text-[#5a3a1c] italic">
-          «{saved.captain.shipName}»
-        </span>
-        <span className="text-sm leading-[18px] text-stone-700">
-          {SHIP_TYPES[saved.ship.type].name}
-        </span>
-      </span>
-      <span className="w-0.5 bg-[#8a5a2e]" />
-      <span className="flex min-w-0 flex-1 flex-col gap-1 rounded-r-[3px] bg-[#efe1bd] bg-[repeating-linear-gradient(transparent_0_25px,rgba(90,60,32,.16)_25px_26px)] p-3.5 shadow-[inset_16px_0_16px_-12px_rgba(90,58,28,.5)]">
-        <span className={SMALL_CAPS}>ОСТАННІЙ ЗАПИС</span>
-        <span className="text-[28px] leading-[34px] font-bold text-stone-900 tabular-nums">
-          День {saved.day}
-        </span>
-        <span className="truncate text-lg leading-6 font-semibold text-stone-800">
-          {atPort ? '⚓' : '⛵'} {placeName(saved.location)}
-        </span>
-        <span className="text-sm leading-[18px] text-stone-600 italic">
-          {atPort ? 'у гавані' : 'у морі'}
-        </span>
-        <span className="my-1.5 h-px bg-amber-900/40" />
-        <span className={SMALL_CAPS}>СКАРБНИЦЯ</span>
-        <span className="flex items-center gap-1.5 text-xl leading-[26px] font-bold whitespace-nowrap text-stone-900 tabular-nums">
-          <DucatCoin />
-          {formatDucats(saved.player.gold)}
-        </span>
-      </span>
-    </span>
-  )
-}
 
 const Title = ({ subtitle }: { subtitle: string }) => (
   <header className="text-center">

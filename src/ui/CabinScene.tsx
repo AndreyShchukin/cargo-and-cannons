@@ -553,37 +553,6 @@ export const Tome = () => {
   )
 }
 
-/** The little ship sketched on the log's first page. */
-export const LogShipSketch = () => (
-  <svg width="174" height="78" viewBox="0 0 174 78" aria-hidden="true" className="block">
-    <path d="M84 8 V56" stroke="#2f1e0f" strokeWidth="2" />
-    <path d="M87 12 L132 22 L142 54 L87 54Z" fill="#e8d6a8" stroke="#2f1e0f" strokeWidth="1.5" />
-    <path d="M81 12 L36 54 L80 54Z" fill="#e8d6a8" stroke="#2f1e0f" strokeWidth="1.5" />
-    <path d="M84 8 l12 3 -12 3z" fill="#9a3412" />
-    <path
-      d="M18 56 Q28 72 86 72 Q146 72 158 54 L146 52 Q86 60 28 55Z"
-      fill="#8a5a2e"
-      stroke="#2f1e0f"
-      strokeWidth="1.5"
-    />
-    <path d="M146 52 l2 -10 h10 l0 12" fill="none" stroke="#2f1e0f" strokeWidth="1.5" />
-    <path
-      d="M4 75 q8 -4 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0"
-      fill="none"
-      stroke="#3f5a66"
-      strokeWidth="1.5"
-    />
-  </svg>
-)
-
-/** A gold ducat, as on the log's treasury line. */
-export const DucatCoin = () => (
-  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-    <circle cx="9" cy="9" r="8" fill="#d9a441" stroke="#7a5a32" strokeWidth="1.5" />
-    <circle cx="9" cy="9" r="4.5" fill="none" stroke="#7a5a32" strokeWidth="1" />
-  </svg>
-)
-
 /* ------------------------------------------------------------- the candle */
 
 /** A tallow candle in a brass dish, wax run down its side, the flame alive in the draught. */
