@@ -12,6 +12,7 @@ import {
   POINTS,
   winnerOf,
   type Alquerque,
+  type Side,
 } from '../src/engine/games/alquerque.ts'
 import { purseIn, rivalAt } from '../src/engine/games/tavernTable.ts'
 import { createRng } from '../src/engine/rng.ts'
@@ -117,8 +118,9 @@ const inPort = (learned = true): GameState => {
   }
 }
 
-const seated = (stake: number, learned = true): GameState => {
-  const outcome = sitDownHere(inPort(learned), stake)
+const seated = (stake: number, learned = true, opens: Side = 'us'): GameState => {
+  const game = inPort(learned)
+  const outcome = sitDownHere({ ...game, games: { ...gamesOf(game), opens } }, stake)
   if (!outcome.ok) throw new Error(outcome.error)
   return outcome.state
 }
@@ -182,6 +184,43 @@ describe('the gaming table', () => {
     // 20 ducats are left: too little for the big stake until the table has earned more.
     expect(sitDownHere(leaveTableHere(second), 40)).toEqual({ ok: false, error: 'purse-empty' })
     expect(purseIn(gamesOf(second), 'lisbon', second.day + 2)).toBe(40)
+  })
+
+  it('lets the rival open the first match and then takes turns', () => {
+    const turns: Side[] = []
+    let state = inPort(false)
+    for (const stake of [0, 5, 5]) {
+      const outcome = sitDownHere(state, stake)
+      if (!outcome.ok) throw new Error(outcome.error)
+      turns.push(matchHere(outcome.state)?.table.turn ?? 'us')
+      const games = gamesOf(outcome.state)
+      state = leaveTableHere({ ...outcome.state, games: { ...games, learned: ['alquerque'] } })
+    }
+    expect(turns).toEqual(['them', 'us', 'them'])
+  })
+
+  it('teaches the game with a ship’s boy across the table', () => {
+    for (let day = 1; day < 20; day++)
+      expect(tableHere({ ...inPort(false), day })?.rival.skill).toBe('boy')
+  })
+
+  it('gives a beginner a fair chance against a sailor', () => {
+    const beginner = { depth: 2, slip: 0.5 }
+    let wins = 0
+    const games = 40
+    for (let seed = 0; seed < games; seed++) {
+      const random = createRng(seed * 97 + 3)
+      let game = createAlquerque(seed % 2 ? 'us' : 'them')
+      while (!winnerOf(game)) {
+        const move = chooseMove(game, game.turn === 'us' ? beginner : RIVALS.sailor, random)
+        const next = move && playMove(game, move.from, move.to)
+        if (!next) throw new Error('no move')
+        game = next
+      }
+      if (winnerOf(game) === 'us') wins++
+    }
+    expect(wins / games).toBeGreaterThan(0.3)
+    expect(wins / games).toBeLessThan(0.7)
   })
 
   it('keeps the stake of a lost or abandoned match', () => {

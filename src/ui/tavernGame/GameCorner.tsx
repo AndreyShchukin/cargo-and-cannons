@@ -97,7 +97,7 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
         <div className="min-w-0">
           <h3 className="truncate font-serif text-lg font-semibold text-stone-900">{rival.name}</h3>
           <p className="truncate text-sm leading-tight text-stone-600">
-            {RIVALS[rival.skill].name} {PORT_FROM[rival.home]}
+            {RIVALS[rival.skill].name} {PORT_FROM[rival.home]}, {RIVALS[rival.skill].note}
           </p>
         </div>
       </header>
@@ -136,7 +136,8 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
                   : ' або матрос у команду'
               }. Програєш: −${stake}.`
             )}{' '}
-            У гаманці столу {formatAmount(purse)}.
+            У гаманці столу {formatAmount(purse)}.{' '}
+            {offer.opens === 'us' ? 'Першим ходиш ти.' : 'Першим ходить він.'}
           </p>
         </>
       )}

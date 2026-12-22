@@ -15,9 +15,11 @@ import { withDrill } from '../engine/crew.ts'
 import {
   chooseMove,
   createAlquerque,
+  otherSide,
   playMove,
   winnerOf,
   type Alquerque,
+  type Side,
 } from '../engine/games/alquerque.ts'
 import {
   matchSeed,
@@ -51,6 +53,8 @@ export type TableOffer = {
   purse: number
   /** The first match of a game new to the player is for nothing, with hints. */
   isLesson: boolean
+  /** Who moves first: the two sides take turns from match to match, as moving first is a handicap. */
+  opens: Side
 }
 
 export const tableHere = (state: GameState): TableOffer | undefined => {
@@ -58,11 +62,15 @@ export const tableHere = (state: GameState): TableOffer | undefined => {
   const gameId = portId && PORT_GAME[portId]
   if (!portId || !gameId) return undefined
   const games = gamesOf(state)
+  const isLesson = !games.learned.includes(gameId)
+  const rival = rivalAt(portId, state.day, seatNow(games, portId, state.day))
   return {
     gameId,
-    rival: rivalAt(portId, state.day, seatNow(games, portId, state.day)),
+    // The rules are best learned from somebody who plays no better.
+    rival: isLesson ? { ...rival, skill: 'boy' } : rival,
     purse: purseIn(games, portId, state.day),
-    isLesson: !games.learned.includes(gameId),
+    isLesson,
+    opens: games.opens ?? 'them',
   }
 }
 
@@ -88,7 +96,7 @@ const withGold = (state: GameState, change: number): GameState => ({
   player: { ...state.player, gold: state.player.gold + change },
 })
 
-/** Put the stake down and start a match; the player moves first. */
+/** Put the stake down and start a match. */
 export const sitDownHere = (state: GameState, stake: number): SitDownOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
@@ -103,10 +111,13 @@ export const sitDownHere = (state: GameState, stake: number): SitDownOutcome => 
     portId,
     rival: offer.rival,
     stake,
-    table: createAlquerque(),
+    table: createAlquerque(offer.opens),
     rngState: matchSeed(portId, state.day, seat) ^ 0x5bd1,
   }
-  return { ok: true, state: withGames(withGold(state, -stake), { ...games, match }) }
+  return {
+    ok: true,
+    state: withGames(withGold(state, -stake), { ...games, opens: otherSide(offer.opens), match }),
+  }
 }
 
 const added = (list: readonly TavernGameId[], id: TavernGameId): readonly TavernGameId[] =>
