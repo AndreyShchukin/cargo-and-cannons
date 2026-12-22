@@ -74,6 +74,18 @@ export const seaMiles = (from: PortId, to: PortId): number | undefined => {
   return milesBetween.get(key)
 }
 
+export type Neighbour = { portId: PortId; miles: number }
+
+/** The open ports closest by sea, nearest first. */
+export const nearestPorts = (from: PortId, count: number): Neighbour[] =>
+  OPEN_PORT_IDS.filter((portId) => portId !== from)
+    .flatMap((portId) => {
+      const miles = seaMiles(from, portId)
+      return miles === undefined ? [] : [{ portId, miles }]
+    })
+    .sort((a, b) => a.miles - b.miles)
+    .slice(0, count)
+
 const HOY_SPEED = SHIP_TYPES.hoy.speed
 
 /**

@@ -1,11 +1,9 @@
 import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
-import { GOODS } from '../data/goods.ts'
-import { PORTS, type Port, type PortId } from '../data/ports.ts'
+import type { PortId } from '../data/ports.ts'
 import { SHIP_TYPES, STARTING_SHIP_TYPE } from '../data/ships.ts'
 import { STARTING_GOLD } from '../data/player.ts'
-import { PORT_STATE, STATES } from '../data/states.ts'
-import { START_PORTS, STARTING_PORT, type GameSetup, type GameState } from '../state/game.ts'
+import { STARTING_PORT, type GameSetup, type GameState } from '../state/game.ts'
 import { formatDucats } from './format.ts'
 import {
   CabinStage,
@@ -19,9 +17,9 @@ import {
 } from './CabinScene.tsx'
 import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
-import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { ShipsLog } from './ShipsLog.tsx'
+import { StartPortPicker } from './StartPortPicker.tsx'
 import { INK_BUTTON, INK_INPUT, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from './theme.ts'
 
 type StartScreenProps = {
@@ -59,7 +57,7 @@ export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) =>
             <CandleLight flame={CANDLE_FLAME[fit.layout]} />
           </CabinStage>
           <div className="absolute inset-0 flex overflow-y-auto bg-black/45 p-3 select-text sm:p-6">
-            <div className="m-auto w-full max-w-2xl">
+            <div className="m-auto w-full max-w-4xl">
               <NewGameCard saved={saved} onStart={onStart} onBack={() => setNewGame(false)} />
             </div>
           </div>
@@ -239,26 +237,13 @@ const NewGameCard = ({ saved, onStart, onBack }: NewGameCardProps) => {
           rollLabel="Підказати назву"
         />
       </div>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-xs tracking-wide text-stone-500 uppercase">
-          Звідки починаєш
-        </legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {START_PORTS.map((portId) => (
-            <PortChoice
-              key={portId}
-              portId={portId}
-              isChosen={portId === startPort}
-              onChoose={() => setStartPort(portId)}
-            />
-          ))}
-        </div>
-        <p className="text-xs text-stone-500">
-          Скрізь однаково: старий {SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()},{' '}
-          {formatDucats(STARTING_GOLD)} і знайомі води навколо порту.
-        </p>
-      </fieldset>
-      <div className="flex flex-col gap-2">
+      <StartPortPicker chosen={startPort} onChoose={setStartPort} />
+      <p className="text-xs text-stone-500">
+        Скрізь однаково: старий {SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()},{' '}
+        {formatDucats(STARTING_GOLD)} і знайомі води навколо порту.
+      </p>
+      {/* Stays in sight while the port's description scrolls under it. */}
+      <div className="sticky -bottom-3 -mx-4 -mb-4 flex flex-col gap-1.5 rounded-b-md border-t border-amber-900/20 bg-[#f4e9cc] px-4 py-3 sm:-bottom-6 sm:-mx-8 sm:-mb-8 sm:px-8">
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <button type="submit" className={`${SEAL_BUTTON} whitespace-nowrap`}>
             ⛵ Вийти в море
@@ -310,36 +295,6 @@ const NameField = ({ label, value, onChange, onRoll, rollLabel }: NameFieldProps
     </span>
   </label>
 )
-
-type PortChoiceProps = { portId: PortId; isChosen: boolean; onChoose: () => void }
-
-const PortChoice = ({ portId, isChosen, onChoose }: PortChoiceProps) => {
-  const port: Port = PORTS[portId]
-  const stateId = PORT_STATE[portId]
-  return (
-    <button
-      type="button"
-      onClick={onChoose}
-      aria-pressed={isChosen}
-      className={`flex items-center gap-2 rounded border px-2 py-2 text-left transition-colors ${
-        isChosen
-          ? 'border-amber-900 bg-amber-900/15 shadow-inner'
-          : 'border-amber-900/30 bg-[#fbf5e4]/60 hover:bg-[#fbf5e4]'
-      }`}
-    >
-      <svg viewBox="-12 -13 24 26" className="h-9 w-8 shrink-0" aria-hidden="true">
-        <CoatOfArms stateId={stateId} x={0} y={0} size={24} />
-      </svg>
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate font-serif font-bold text-stone-900">{port.name}</span>
-        <span className="truncate text-xs text-stone-600">{STATES[stateId].name}</span>
-        <span className="text-xs leading-tight text-stone-500">
-          дешево: {port.produces.map((goodId) => GOODS[goodId].name.toLowerCase()).join(', ')}
-        </span>
-      </span>
-    </button>
-  )
-}
 
 /** A die showing five, drawn in ink. */
 const DiceIcon = () => (
