@@ -27,10 +27,12 @@ import {
   deploy,
   foeOrder,
   foeTurn,
+  menLeft,
   startDeckBattle,
   suggestedDeployment,
   type DeckBattle,
 } from '../src/engine/deckBattle.ts'
+import { SAILOR } from '../src/data/deckBattle.ts'
 import {
   captainAt,
   captainFight,
@@ -123,10 +125,10 @@ describe('the surgeon', () => {
   })
 
   const play = (heal: { us: number; them: number }) => {
-    const men = { ourMen: 12, theirMen: 12, ourWeight: 1, seed: 5 }
+    const men = { ourMen: 40, theirMen: 40, ourWeight: 1, seed: 5 }
     let battle: DeckBattle = startDeckBattle({ by: 'us', with: 0, kind: 'pirate', heal, ...men })
     battle = deploy(battle, suggestedDeployment(battle))
-    const healed: { side: string; amount: number }[] = []
+    const healed: { side: string; amount: number; men: number }[] = []
     for (let i = 0; i < 2000 && battle.phase === 'fight'; i++) {
       const man = current(battle)
       if (!man) break
@@ -138,9 +140,14 @@ describe('the surgeon', () => {
       for (const event of battle.events)
         if (event.kind === 'heal') {
           const patient = battle.fighters.find(({ id }) => id === event.id)
-          healed.push({ side: patient?.side ?? '', amount: event.amount })
+          healed.push({ side: patient?.side ?? '', amount: event.amount, men: event.men })
         }
-      for (const f of battle.fighters) expect(f.hp).toBeLessThanOrEqual(f.maxHp)
+      for (const f of battle.fighters) {
+        expect(f.hp).toBeLessThanOrEqual(f.maxHp)
+        expect(f.men).toBeLessThanOrEqual(f.mustered)
+      }
+      // Men back on their feet are no longer counted among the dead; the foe takes no prisoners.
+      expect(battle.dead.us + menLeft(battle, 'us')).toBe(40)
     }
     return healed
   }
@@ -149,7 +156,8 @@ describe('the surgeon', () => {
     expect(play({ us: 0, them: 0 })).toEqual([])
     const ours = play({ us: SURGEON_HEAL, them: 0 })
     expect(ours.length).toBeGreaterThan(0)
-    expect(ours.every(({ side, amount }) => side === 'us' && amount > 0 && amount <= SURGEON_HEAL)).toBe(true)
+    expect(ours.every(({ side, amount }) => side === 'us' && amount > 0 && amount <= SURGEON_HEAL * 40 * SAILOR.hp)).toBe(true)
+    expect(ours.some(({ men }) => men > 0)).toBe(true)
   })
 })
 

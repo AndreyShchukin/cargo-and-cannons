@@ -62,6 +62,8 @@ export type ManMark = {
   loaded: boolean
   active: boolean
   role: Role
+  /** Men left in his band. */
+  men: number
   /** His nerve: shaken, bold, running, or steady (undefined). */
   heart?: 'shaken' | 'bold' | 'running' | undefined
 }
@@ -70,7 +72,7 @@ export type ManMark = {
 export type SquareMark = { at: Square; corners: { x: number; y: number }[]; centre: { x: number; y: number } }
 
 /** Most men on the board at once, both sides, with room for the fallen still lying there. */
-const SLOTS = 64
+const SLOTS = 72
 /** How tall a man stands, in sea yards: taller than life, so he reads at this distance. */
 const HEIGHT = 4.2
 /** Seconds a fallen man lies on deck before he is carried off. */
@@ -262,6 +264,12 @@ export const createDeckCrews = (): DeckCrews => {
       }
     }
 
+    // How far a band's men stand from its foremost: about a third of a square amidships.
+    const corner = board.corners({ col: 2, row: Math.floor(DECK_ROWS / 2) })
+    const band =
+      corner.length >= 3
+        ? 0.3 * Math.min(Math.hypot(corner[1]!.x - corner[0]!.x, corner[1]!.y - corner[0]!.y), Math.hypot(corner[2]!.x - corner[1]!.x, corner[2]!.y - corner[1]!.y))
+        : 1
     // Men on the board: new ones come up where they stand, the rest keep their places.
     const shown = [
       ...deck.fighters.map((f) => ({
@@ -271,6 +279,7 @@ export const createDeckCrews = (): DeckCrews => {
         health: f.hp / f.maxHp,
         loaded: f.loaded,
         role: f.role,
+        men: f.men,
         heart: f.fleeing ? ('running' as const) : f.heart,
       })),
       ...(deck.phase === 'deploy' && view
@@ -280,7 +289,8 @@ export const createDeckCrews = (): DeckCrews => {
             at,
             health: 1,
             loaded: true,
-            role: 'sailor' as const,
+            role: battle.grapple?.ourBands[i]?.role ?? ('sailor' as const),
+            men: battle.grapple?.ourBands[i]?.men ?? 1,
             heart: undefined,
           }))
         : []),
@@ -314,6 +324,13 @@ export const createDeckCrews = (): DeckCrews => {
     for (const man of shown) {
       const f = figures.get(man.id)
       if (!f) continue
+      // While the ships are still hauled together the men stand on their squares, not walk there.
+      if (deck.phase === 'deploy') {
+        const home = board.centre(man.at)
+        f.x = home.x
+        f.y = home.y
+        f.path = []
+      }
       walk(f, board.centre(man.at))
       const acting = f.action && time >= f.action.at && time - f.action.at < ACTION_SECONDS ? f.action : undefined
       // Face the foe he is fighting, or else the nearest one.
@@ -332,6 +349,13 @@ export const createDeckCrews = (): DeckCrews => {
       const pose: Pose = acting?.kind === 'shoot' ? 'musket' : acting ? 'fight' : 'stand'
       const floor = floorOf(man.at)
       place(f, floor, time, pose)
+      // A band shows as up to three men: the foremost, and two at his shoulders a pace behind.
+      for (let k = 1; k <= Math.min(2, man.men - 1); k++) {
+        const side = k === 1 ? 1 : -1
+        const ox = -Math.cos(f.facing) * band * 1.1 + -Math.sin(f.facing) * side * band * 0.6
+        const oy = -Math.sin(f.facing) * band * 1.1 + Math.cos(f.facing) * side * band * 0.6
+        place({ ...f, x: f.x + ox, y: f.y + oy, slot: f.slot + k, phase: f.phase + k * 1.7, action: undefined }, floor, time, pose)
+      }
       if (acting) {
         const age = (time - acting.at) / ACTION_SECONDS
         if (acting.kind === 'shoot') {
@@ -352,6 +376,7 @@ export const createDeckCrews = (): DeckCrews => {
         loaded: man.loaded,
         active: view?.active === man.id,
         role: man.role,
+        men: man.men,
         heart: man.heart,
       })
     }

@@ -1,7 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { music } from '../audio/music.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
 import { browserStorage, readSave } from '../state/save.ts'
+import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { ErrandReportCard } from './ErrandReportCard.tsx'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
 import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
@@ -115,89 +116,113 @@ const GameView = ({ initial }: { initial: GameState }) => {
     levelsGained,
     dismissLevelUp,
     leavePrison,
+    isReading,
+    setReading,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
   const [skillsFromLevelUp, setSkillsFromLevelUp] = useState<{ skill: SkillId | undefined }>()
+  const [bookPlace, setBookPlace] = useState<Place | undefined>(undefined)
+  /** The button that opened the book gets the focus back when a key closes it. */
+  const bookOpener = useRef<HTMLElement | null>(null)
+  const openBook = () => {
+    bookOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setReading(true)
+  }
+  const closeBook = useCallback(
+    (byKeyboard: boolean) => {
+      setReading(false)
+      if (byKeyboard) requestAnimationFrame(() => bookOpener.current?.focus())
+    },
+    [setReading],
+  )
   const portId = dockedPort(game)
   useEffect(() => music.setMood(portId ? 'port' : 'sea'), [portId])
 
   return (
     <main className="themed-cursors fixed inset-0 overflow-hidden bg-stone-900" style={CURSORS}>
       {saveFailed && <SaveWarning text="Прогрес не збережено. Не закривай гру." retry={retrySave} />}
-      <MapScreen
-        game={game}
-        sea={sea}
-        notice={notice}
-        onEnterPort={sea.openPort}
-        onLearnSkill={learnSkill}
-        onDismissOfficer={crew.dismissOfficer}
-        convoyActions={convoy}
-      />
-      {sea.isPortShown && portId && (
-        <PortScreen
+      <div className="contents" inert={isReading}>
+        <MapScreen
           game={game}
-          portId={portId}
+          sea={sea}
           notice={notice}
-          smugglingConfirmed={smugglingConfirmed}
-          onBuy={buy}
-          onSell={sell}
-          onBuyToStore={buyToStore}
-          onSellFromStore={sellFromStore}
-          onBuyWorkshop={buyWorkshop}
-          onBuyWarehouse={buyWarehouse}
-          onUpgradeWarehouse={upgradeWarehouse}
-          onUpgradeWorkshop={upgradeWorkshop}
-          onBuyHouse={buyHouse}
-          onBuyManor={buyManor}
-          onCollectRent={collectRent}
-          onBuyLicence={buyLicence}
-          onMakeAmends={makeAmends}
-          onBuyPardon={buyPardon}
-          onStore={store}
-          onTake={take}
-          onHearRumour={hearRumour}
-          onBoardPassengers={boardPassengers}
-          onTakeErrand={takeErrand}
-          onSupplyErrand={supplyErrand}
-          crewActions={crew}
-          bankActions={bank}
-          stewardActions={steward}
+          onEnterPort={sea.openPort}
+          onLearnSkill={learnSkill}
+          onDismissOfficer={crew.dismissOfficer}
           convoyActions={convoy}
-          onBuyConvoyShip={convoy.buyShip}
-          onBuyShip={shipyard.buy}
-          onOrderShip={shipyard.order}
-          onCollectShip={shipyard.collect}
-          onCollectShipForFleet={convoy.collectOrder}
-          onBuyCannons={shipyard.buyCannons}
-          onSellCannons={shipyard.sellCannons}
-          onRepair={shipyard.repair}
-          supplies={supplies}
-          onWaitDay={nextDay}
-          onClose={sea.closePort}
+          onOpenBook={openBook}
         />
-      )}
-      {game.prison && <PrisonCard game={game} prison={game.prison} onLeave={leavePrison} />}
-      {errandReport && !sea.event && !game.encounter && !game.prison && (
-        <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
-      )}
-      {levelsGained > 0 && !errandReport && !sea.event && !game.encounter && !game.prison && (
-        <LevelUpDialog
-          game={game}
-          levelsGained={levelsGained}
-          onOpenSkills={(skill) => {
-            dismissLevelUp()
-            setSkillsFromLevelUp({ skill })
-          }}
-          onClose={dismissLevelUp}
-        />
-      )}
-      {skillsFromLevelUp && (
-        <SkillTreeDialog
-          game={game}
-          initialSkill={skillsFromLevelUp.skill}
-          onLearn={learnSkill}
-          onClose={() => setSkillsFromLevelUp(undefined)}
-        />
+        {sea.isPortShown && portId && (
+          <PortScreen
+            game={game}
+            portId={portId}
+            notice={notice}
+            smugglingConfirmed={smugglingConfirmed}
+            onBuy={buy}
+            onSell={sell}
+            onBuyToStore={buyToStore}
+            onSellFromStore={sellFromStore}
+            onBuyWorkshop={buyWorkshop}
+            onBuyWarehouse={buyWarehouse}
+            onUpgradeWarehouse={upgradeWarehouse}
+            onUpgradeWorkshop={upgradeWorkshop}
+            onBuyHouse={buyHouse}
+            onBuyManor={buyManor}
+            onCollectRent={collectRent}
+            onBuyLicence={buyLicence}
+            onMakeAmends={makeAmends}
+            onBuyPardon={buyPardon}
+            onStore={store}
+            onTake={take}
+            onHearRumour={hearRumour}
+            onBoardPassengers={boardPassengers}
+            onTakeErrand={takeErrand}
+            onSupplyErrand={supplyErrand}
+            crewActions={crew}
+            bankActions={bank}
+            stewardActions={steward}
+            convoyActions={convoy}
+            onBuyConvoyShip={convoy.buyShip}
+            onBuyShip={shipyard.buy}
+            onOrderShip={shipyard.order}
+            onCollectShip={shipyard.collect}
+            onCollectShipForFleet={convoy.collectOrder}
+            onBuyCannons={shipyard.buyCannons}
+            onSellCannons={shipyard.sellCannons}
+            onRepair={shipyard.repair}
+            supplies={supplies}
+            onWaitDay={nextDay}
+            isReading={isReading}
+            onOpenBook={openBook}
+            onClose={sea.closePort}
+          />
+        )}
+        {game.prison && <PrisonCard game={game} prison={game.prison} onLeave={leavePrison} />}
+        {errandReport && !sea.event && !game.encounter && !game.prison && (
+          <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
+        )}
+        {levelsGained > 0 && !errandReport && !sea.event && !game.encounter && !game.prison && (
+          <LevelUpDialog
+            game={game}
+            levelsGained={levelsGained}
+            onOpenSkills={(skill) => {
+              dismissLevelUp()
+              setSkillsFromLevelUp({ skill })
+            }}
+            onClose={dismissLevelUp}
+          />
+        )}
+        {skillsFromLevelUp && (
+          <SkillTreeDialog
+            game={game}
+            initialSkill={skillsFromLevelUp.skill}
+            onLearn={learnSkill}
+            onClose={() => setSkillsFromLevelUp(undefined)}
+          />
+        )}
+      </div>
+      {isReading && (
+        <EncyclopediaBook place={bookPlace} onTurn={setBookPlace} onClose={closeBook} />
       )}
     </main>
   )

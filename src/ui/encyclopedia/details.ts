@@ -173,8 +173,8 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Одужання',
       text: `З ліками хворі лежать ${formatDays(supplies.SICK_DAYS_TREATED - crew.SURGEON_DAYS_CUT.treated)} замість ${supplies.SICK_DAYS_TREATED}, без ліків ${formatDays(supplies.SICK_DAYS_UNTREATED - crew.SURGEON_DAYS_CUT.untreated)} замість ${supplies.SICK_DAYS_UNTREATED}.`,
     },
-    { label: 'Полеглих не повертає', text: 'На абордажі лікує лише живих і лише тих, хто не тікає.' },
-    { label: 'У повній команді', text: `Помирає на ${share(crew.SURGEON_DEATH_CUT * crew.FULL_TEAM_FACTOR)} менше хворих, а на абордажі лікує по ${Math.round(crew.SURGEON_HEAL * crew.FULL_TEAM_FACTOR)} здоров’я за раунд.` },
+    { label: 'Кого не рятує', text: 'На абордажі не повертає загін, що поліг увесь, і не лікує тих, хто тікає.' },
+    { label: 'У повній команді', text: `Помирає на ${share(crew.SURGEON_DEATH_CUT * crew.FULL_TEAM_FACTOR)} менше хворих, а на абордажі лікує до ${share(crew.SURGEON_HEAL * crew.FULL_TEAM_FACTOR)} команди за раунд.` },
   ],
   lieutenant: [
     { label: 'Коли є в таверні', text: MATE_SEAT_TEXT },
@@ -621,8 +621,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Критичний удар',
       text: `Шанс ${share(deck.CRITICAL.chance)}, шкода ×${deck.CRITICAL.factor}.`,
     },
-    { label: 'Лікар', text: `Щораунду повертає ${crew.SURGEON_HEAL} здоров’я найбільш пораненому. Буває і в ворога.` },
-    { label: 'Резерв', text: 'Решта команди чекає внизу й виходить на місце полеглих.' },
+    { label: 'Лікар', text: `Щораунду лікує найбільш побитий загін: до ${share(crew.SURGEON_HEAL)} здоров’я всієї команди. Буває і в ворога.` },
     {
       label: 'Коли здаються',
       text: `Втратили ${share(deck.SURRENDER.lost)} людей і лишилося менше ${share(deck.SURRENDER.outnumbered)} від кількості ворогів.`,

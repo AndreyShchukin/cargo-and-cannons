@@ -54,6 +54,7 @@ type MapScreenProps = {
   onLearnSkill: (skill: SkillId) => void
   onDismissOfficer: (role: OfficerRole) => void
   convoyActions: ConvoyActions
+  onOpenBook: () => void
 }
 
 type Ship = { at: MapPoint; heading: number }
@@ -79,6 +80,7 @@ export const MapScreen = ({
   onLearnSkill,
   onDismissOfficer,
   convoyActions,
+  onOpenBook,
 }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
@@ -163,6 +165,7 @@ export const MapScreen = ({
     <section className="chart-screen relative h-full w-full">
       <SeaMap
         isStill={sea.isPortShown}
+        onOpenBook={onOpenBook}
         currentPortId={currentPortId}
         selectedPortId={portOf(target)}
         path={path}

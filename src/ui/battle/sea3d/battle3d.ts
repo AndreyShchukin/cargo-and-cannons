@@ -539,9 +539,28 @@ const drawHeart = (ctx: CanvasRenderingContext2D, x: number, y: number, heart: N
 const ACTIVE_BEAT = 1.1
 
 /** The man whose turn it is: a gold arrow bobbing over his head. */
+/** How many men the band still has, on a dark tag over its health bar, in its side's colour. */
+const drawMenCount = (ctx: CanvasRenderingContext2D, man: ManMark) => {
+  const text = String(man.men)
+  ctx.font = 'bold 10px sans-serif'
+  const width = Math.max(14, ctx.measureText(text).width + 6)
+  const top = man.sy - 14
+  ctx.beginPath()
+  ctx.roundRect(man.sx - width / 2, top, width, 12, 3)
+  ctx.fillStyle = 'rgba(29, 26, 23, 0.85)'
+  ctx.fill()
+  ctx.lineWidth = 1
+  ctx.strokeStyle = man.side === 'us' ? '#8b9aa3' : '#c07a5f'
+  ctx.stroke()
+  ctx.fillStyle = '#f4e9cc'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, man.sx, top + 6.5)
+}
+
 const drawActiveMark = (ctx: CanvasRenderingContext2D, man: ManMark) => {
   const beat = ((performance.now() / 1000) % ACTIVE_BEAT) / ACTIVE_BEAT
-  const top = man.sy - 14 - (Math.sin(beat * Math.PI * 2) + 1) * 3
+  const top = man.sy - 18 - (Math.sin(beat * Math.PI * 2) + 1) * 3
   ctx.save()
   ctx.beginPath()
   ctx.moveTo(man.sx - 9, top - 11)
@@ -644,6 +663,7 @@ const drawDeckMarks = (ctx: CanvasRenderingContext2D, crews: DeckCrews, view: De
   for (const man of crews.men) {
     const left = man.sx - 11
     if (man.heart) drawHeart(ctx, man.sx + 23, man.sy - 2, man.heart)
+    drawMenCount(ctx, man)
     const badge = ROLE_BADGE[man.role]
     if (badge) {
       ctx.beginPath()

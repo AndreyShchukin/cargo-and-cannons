@@ -6,6 +6,7 @@ import {
   command,
   current,
   deploy,
+  deployLimit,
   foeOrder,
   foeTurn,
   menLeft,
@@ -30,19 +31,27 @@ const setup = (over: Partial<DeckSetup> = {}): DeckSetup => ({
 })
 
 describe('turn-based deck battle', () => {
-  it('sets out the foe on his own deck, at most twelve, the rest below', () => {
+  it("sets out the foe's whole crew on his own deck, in at most seven bands", () => {
     const battle = startDeckBattle(setup({ theirMen: 200 }))
     const foes = battle.fighters.filter((f) => f.side === 'them')
     expect(battle.phase).toBe('deploy')
-    expect(foes).toHaveLength(ACTIVE_MOST)
+    expect(foes.length).toBeLessThanOrEqual(ACTIVE_MOST)
+    expect(foes.reduce((sum, f) => sum + f.men, 0)).toBe(200)
     expect(foes.every((f) => f.at.col >= OUR_COLS)).toBe(true)
-    expect(battle.reserves.them).toBe(200 - ACTIVE_MOST)
+    expect(battle.reserves.them).toBe(0)
+  })
+
+  it('splits our crew into bands of one kind each, every man in one', () => {
+    const battle = startDeckBattle(setup({ ourMen: 30 }))
+    expect(battle.ourBands.length).toBeLessThanOrEqual(ACTIVE_MOST)
+    expect(battle.ourBands.reduce((sum, b) => sum + b.men, 0)).toBe(30)
+    expect(menLeft(battle, 'us')).toBe(30)
   })
 
   it('lets us place men only on our own free deck squares', () => {
     const battle = startDeckBattle(setup())
     const squares = suggestedDeployment(battle)
-    expect(squares).toHaveLength(ACTIVE_MOST)
+    expect(squares).toHaveLength(battle.ourBands.length)
     expect(squares.every((at) => canDeploy(battle, at))).toBe(true)
     expect(canDeploy(battle, { col: OUR_COLS, row: 0 })).toBe(false)
   })
@@ -50,7 +59,8 @@ describe('turn-based deck battle', () => {
   it('starts the fight after deployment and waits on our man', () => {
     const battle = deploy(startDeckBattle(setup()), suggestedDeployment(startDeckBattle(setup())).slice(0, 5))
     expect(battle.phase).toBe('fight')
-    expect(battle.fighters.filter((f) => f.side === 'us')).toHaveLength(5)
+    // Bands the player left unplaced go to the rail by themselves.
+    expect(battle.fighters.filter((f) => f.side === 'us')).toHaveLength(deployLimit(startDeckBattle(setup())))
     expect(ourTurn(battle)).toBe(true)
   })
 
@@ -243,6 +253,64 @@ describe('roles aboard', () => {
   })
 })
 
+describe('bands of men', () => {
+  const duel = (men: number, foeMen: number, rngState: number) => {
+    const start = startDeckBattle(setup())
+    const battle = deploy(start, suggestedDeployment(start))
+    const man = current(battle)!
+    const foe = battle.fighters.find((f) => f.side === 'them')!
+    return {
+      man,
+      foe,
+      battle: {
+        ...battle,
+        rngState,
+        props: [],
+        fighters: [
+          { ...man, at: { col: 4, row: 4 }, role: 'sailor' as const, men, mustered: men, strength: 4, heart: undefined },
+          { ...foe, at: { col: 5, row: 4 }, men: foeMen, mustered: foeMen, hp: 10, maxHp: 10, heart: undefined, guarding: false },
+        ],
+        queue: [man.id, foe.id],
+      },
+    }
+  }
+
+  it('a blow cuts down men of the band it lands on, and the band fights on', () => {
+    const { battle, foe } = duel(6, 20, 11)
+    const after = command(battle, { kind: 'strike', target: foe.id })
+    const hurt = after.fighters.find((f) => f.id === foe.id)!
+    const lost = 20 - hurt.men
+    expect(lost).toBeGreaterThan(0)
+    expect(hurt.hp).toBeGreaterThan(0)
+    expect(hurt.hp).toBeLessThanOrEqual(10)
+    expect(after.dead.them - battle.dead.them).toBe(lost)
+    expect(after.events).toContainEqual(expect.objectContaining({ kind: 'losses', id: foe.id, men: lost }))
+  })
+
+  it('more men in a band strike harder, about in proportion', () => {
+    const damage = (men: number) => {
+      let total = 0
+      for (let seed = 1; seed <= 60; seed++) {
+        const { battle, foe } = duel(men, 40, seed * 7919)
+        const after = command(battle, { kind: 'strike', target: foe.id })
+        for (const e of after.events) if (e.kind === 'strike' && e.target === foe.id) total += e.damage
+      }
+      return total
+    }
+    const ratio = damage(8) / damage(2)
+    expect(ratio).toBeGreaterThan(3)
+    expect(ratio).toBeLessThan(5)
+  })
+
+  it('a band losing a third of its men at once is shaken', () => {
+    const { battle, foe } = duel(10, 6, 3)
+    const after = command(battle, { kind: 'strike', target: foe.id })
+    const hurt = after.fighters.find((f) => f.id === foe.id)
+    if (hurt) expect(hurt.heart).toBe('shaken')
+    else expect(after.events.some((e) => e.kind === 'fall')).toBe(true)
+  })
+})
+
 describe('heart and prisoners', () => {
   const opening = () => {
     const start = startDeckBattle(setup())
@@ -285,8 +353,8 @@ describe('heart and prisoners', () => {
     }
     const before = battle.dead.them
     const after = command(battle, { kind: 'capture', target: foe.id })
-    expect(after.prisoners).toBe(1)
-    expect(after.dead.them).toBe(before + 1)
+    expect(after.prisoners).toBe(foe.men)
+    expect(after.dead.them).toBe(before + foe.men)
     expect(after.fighters.some((f) => f.id === foe.id)).toBe(false)
     expect(after.events.some((e) => e.kind === 'capture')).toBe(true)
   })
@@ -372,5 +440,17 @@ describe("the captain's skills on deck", () => {
       return n
     }
     expect(wins(perks)).toBeGreaterThan(wins(NO_DECK_PERKS))
+  })
+})
+
+describe('cargo on deck', () => {
+  it('never walls a man in: every open square can be walked to, no two pieces touch', async () => {
+    const { allConnected, stepsBetween } = await import('../src/engine/deckBattle.ts')
+    for (let seed = 1; seed <= 300; seed++) {
+      const { props } = startDeckBattle(setup({ seed }))
+      expect(allConnected(props)).toBe(true)
+      for (const a of props) for (const b of props) if (a !== b) expect(stepsBetween(a.at, b.at)).toBeGreaterThanOrEqual(2)
+      expect(props.filter((p) => p.kind !== 'mast').length).toBeGreaterThanOrEqual(4)
+    }
   })
 })

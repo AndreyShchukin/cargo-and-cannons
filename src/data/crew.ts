@@ -124,8 +124,8 @@ export const SURGEON_DEATH_CUT = 0.5
 /** Days sooner the sick get up under a surgeon: of the treated, and of those without medicine. */
 export const SURGEON_DAYS_CUT = { treated: 1, untreated: 2 } as const
 
-/** Health a surgeon gives back to the worst hurt man each round of a fight on the decks. */
-export const SURGEON_HEAL = 2
+/** Share of the whole crew's health a surgeon mends each round of a fight on the decks, all in the worst hurt band. */
+export const SURGEON_HEAL = 0.03
 
 /** A lieutenant's gun drill and helm: reloading faster, balls straying less, the ship quicker to turn. */
 export const LIEUTENANT_RELOAD_CUT = 0.15

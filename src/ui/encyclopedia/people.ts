@@ -270,7 +270,7 @@ const DRAFTS: readonly Draft[] = [
       {
         icon: 'sailor',
         title: 'На абордажі',
-        text: `Щораунду повертає ${SURGEON_HEAL} здоров’я найбільш пораненому бійцеві.`,
+        text: `Щораунду ставить у стрій до ${Math.round(SURGEON_HEAL * 100)}% команди в найбільш побитому загоні.`,
       },
       TEAM_TIP,
     ],

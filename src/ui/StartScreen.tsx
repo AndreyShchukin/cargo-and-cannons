@@ -18,7 +18,7 @@ import {
   Tome,
 } from './CabinScene.tsx'
 import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
-import { EncyclopediaBook } from './encyclopedia/EncyclopediaBook.tsx'
+import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { ShipsLog } from './ShipsLog.tsx'
@@ -81,6 +81,7 @@ type CabinProps = {
 const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
   const [hovered, setHovered] = useState<Hovered>(undefined)
   const [isBookOpen, setBookOpen] = useState(false)
+  const [bookPlace, setBookPlace] = useState<Place | undefined>(undefined)
   const tome = useRef<HTMLButtonElement>(null)
   const closeBook = useCallback((byKeyboard: boolean) => {
     setBookOpen(false)
@@ -168,7 +169,9 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
           </p>
         </CabinStage>
       </div>
-      {isBookOpen && <EncyclopediaBook onClose={closeBook} />}
+      {isBookOpen && (
+        <EncyclopediaBook place={bookPlace} onTurn={setBookPlace} onClose={closeBook} />
+      )}
     </>
   )
 }

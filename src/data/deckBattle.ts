@@ -3,15 +3,15 @@ import type { NpcKind } from './fleet.ts'
 /**
  * The fight for the decks, turn by turn: the two lashed ships make one board
  * of squares, ours on the left (columns 0 to 4), theirs on the right (5 to 9),
- * the bow at row 0. Each side has at most ACTIVE_MOST men on the board; the
- * rest of the crew waits below and comes up as men fall.
+ * the bow at row 0. Each side's whole crew comes on deck at once, in at most
+ * ACTIVE_MOST bands (stacks) of men of one kind, after the old tactics games.
  */
 export const DECK_COLS = 10
 export const DECK_ROWS = 8
 /** Columns of our deck; the rest are theirs. */
 export const OUR_COLS = 5
-/** Most men of one side on the board at once. */
-export const ACTIVE_MOST = 12
+/** Most bands of men one side has on the board. */
+export const ACTIVE_MOST = 7
 
 /** Masts stand in the same squares on every deck: two to a ship. */
 export const MASTS: readonly { col: number; row: number }[] = [
@@ -72,6 +72,11 @@ export const ROLE_MIX = {
  */
 export const OUR_MIX = { musketeer: 0.15, gunnersPerGun: 0.5, gunnersMost: 0.25, boarder: 0.1, perEdge: 0.15, boardersMost: 0.45 } as const
 
+/** A band's volley: each man's ball does the gun's damage times the chance, give or take this share. */
+export const VOLLEY_SPREAD = 0.15
+/** A band that loses at least this share of its men in one blow is shaken by it. */
+export const HEAVY_LOSS = 0.34
+
 /** A barrel or sacks between shooter and target spoil the aim by this much. */
 export const COVER = 0.3
 /** A cutlass cut does the striker's strength, give or take this share. */
@@ -107,7 +112,7 @@ export const SURRENDER = { lost: 0.5, outnumbered: 0.25 } as const
  * his men: once every few rounds, at any foe on the board, sure and heavy.
  * The shot is his, not a man's turn: the man whose turn it is still acts.
  */
-export const CAPTAIN_SHOT = { every: 3, hit: 0.8, damage: 8 } as const
+export const CAPTAIN_SHOT = { every: 3, hit: 0.8, damage: 12 } as const
 
 /**
  * What the captain's own skills bring to the fight on the decks, for our side
