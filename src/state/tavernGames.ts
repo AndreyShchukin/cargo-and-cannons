@@ -1,0 +1,206 @@
+import { hasBank } from '../data/bank.ts'
+import type { PortId } from '../data/ports.ts'
+import { SHIP_TYPES } from '../data/ships.ts'
+import {
+  FIRST_WIN_XP,
+  PORT_GAME,
+  PRICES_STAKE,
+  RIVALS,
+  STAKES,
+  type TavernGameId,
+} from '../data/tavernGames.ts'
+import { noteRates } from '../engine/bank.ts'
+import { gainXp } from '../engine/career.ts'
+import { withDrill } from '../engine/crew.ts'
+import {
+  chooseMove,
+  createAlquerque,
+  playMove,
+  winnerOf,
+  type Alquerque,
+} from '../engine/games/alquerque.ts'
+import {
+  matchSeed,
+  NO_GAMES,
+  purseIn,
+  rivalAt,
+  seatNow,
+  withPurse,
+  type Favour,
+  type Rival,
+  type TavernGames,
+  type TavernMatch,
+} from '../engine/games/tavernTable.ts'
+import { withRng } from '../engine/rng.ts'
+import { dockedPort, withCrew, type AtSeaError, type GameState } from './game.ts'
+
+export const gamesOf = (state: GameState): TavernGames => state.games ?? NO_GAMES
+
+const withGames = (state: GameState, games: TavernGames): GameState => ({ ...state, games })
+
+/** The match on the table in the port the ship lies in, played or just finished. */
+export const matchHere = (state: GameState): TavernMatch | undefined => {
+  const match = gamesOf(state).match
+  return match && match.portId === dockedPort(state) ? match : undefined
+}
+
+/** The gaming table of this port as the player finds it; undefined where none is played. */
+export type TableOffer = {
+  gameId: TavernGameId
+  rival: Rival
+  purse: number
+  /** The first match of a game new to the player is for nothing, with hints. */
+  isLesson: boolean
+}
+
+export const tableHere = (state: GameState): TableOffer | undefined => {
+  const portId = dockedPort(state)
+  const gameId = portId && PORT_GAME[portId]
+  if (!portId || !gameId) return undefined
+  const games = gamesOf(state)
+  return {
+    gameId,
+    rival: rivalAt(portId, state.day, seatNow(games, portId, state.day)),
+    purse: purseIn(games, portId, state.day),
+    isLesson: !games.learned.includes(gameId),
+  }
+}
+
+export type SitDownError = 'no-game' | 'bad-stake' | 'not-enough-gold' | 'purse-empty'
+export type SitDownOutcome =
+  | { ok: true; state: GameState }
+  | { ok: false; error: SitDownError | AtSeaError }
+
+/** Why this stake cannot be played for now, if it cannot. */
+export const stakeBar = (
+  state: GameState,
+  offer: TableOffer,
+  stake: number,
+): SitDownError | undefined => {
+  if (offer.isLesson) return stake === 0 ? undefined : 'bad-stake'
+  if (!STAKES.some((each) => each === stake)) return 'bad-stake'
+  if (state.player.gold < stake) return 'not-enough-gold'
+  return offer.purse < stake ? 'purse-empty' : undefined
+}
+
+const withGold = (state: GameState, change: number): GameState => ({
+  ...state,
+  player: { ...state.player, gold: state.player.gold + change },
+})
+
+/** Put the stake down and start a match; the player moves first. */
+export const sitDownHere = (state: GameState, stake: number): SitDownOutcome => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const offer = tableHere(state)
+  if (!offer) return { ok: false, error: 'no-game' }
+  const bar = stakeBar(state, offer, stake)
+  if (bar) return { ok: false, error: bar }
+  const games = gamesOf(state)
+  const seat = seatNow(games, portId, state.day)
+  const match: TavernMatch = {
+    gameId: offer.gameId,
+    portId,
+    rival: offer.rival,
+    stake,
+    table: createAlquerque(),
+    rngState: matchSeed(portId, state.day, seat) ^ 0x5bd1,
+  }
+  return { ok: true, state: withGames(withGold(state, -stake), { ...games, match }) }
+}
+
+const added = (list: readonly TavernGameId[], id: TavernGameId): readonly TavernGameId[] =>
+  list.includes(id) ? list : [...list, id]
+
+/** Puts the board after a move on the table and, if that ends the match, settles it. */
+const afterMove = (state: GameState, match: TavernMatch, table: Alquerque): GameState => {
+  const games = gamesOf(state)
+  const winner = winnerOf(table)
+  if (!winner) return withGames(state, { ...games, match: { ...match, table } })
+  const { gameId, portId, stake } = match
+  const isWon = winner === 'us'
+  const isFirstWin = isWon && !games.boards.includes(gameId)
+  const change = isWon ? -stake : winner === 'them' ? stake : 0
+  const paid = isWon ? 2 * stake : winner === 'draw' ? stake : 0
+  const settled = withPurse(games, portId, state.day, change)
+  const rewarded = isFirstWin ? { ...state, career: gainXp(state.career, FIRST_WIN_XP) } : state
+  return withGames(withGold(rewarded, paid), {
+    ...settled,
+    learned: added(games.learned, gameId),
+    boards: isWon ? added(games.boards, gameId) : games.boards,
+    match: { ...match, table, end: { winner, isFirstWin } },
+  })
+}
+
+/** The player's move; a move the rules forbid changes nothing. */
+export const playHere = (state: GameState, from: number, to: number): GameState => {
+  const match = matchHere(state)
+  if (!match || match.end || match.table.turn !== 'us') return state
+  const table = playMove(match.table, from, to)
+  return table ? afterMove(state, match, table) : state
+}
+
+/** One move of the rival's, if it is his turn. A run of jumps takes several calls. */
+export const rivalPlaysHere = (state: GameState): GameState => {
+  const match = matchHere(state)
+  if (!match || match.end || match.table.turn !== 'them') return state
+  const [move, rngState] = withRng(match.rngState, (random) =>
+    chooseMove(match.table, RIVALS[match.rival.skill], random),
+  )
+  const table = move && playMove(match.table, move.from, move.to)
+  return table ? afterMove(state, { ...match, rngState }, table) : state
+}
+
+export type FavourError = 'nothing-won' | 'stake-too-small' | 'already-known' | 'no-berths'
+
+/** Why the beaten sailor cannot give this favour in place of his money, if he cannot. */
+export const favourBar = (state: GameState, favour: Favour): FavourError | undefined => {
+  const match = matchHere(state)
+  if (match?.end?.winner !== 'us' || match.end.favour || match.stake === 0) return 'nothing-won'
+  if (favour === 'sailor')
+    return state.crew.sailors < SHIP_TYPES[state.ship.type].crew.max ? undefined : 'no-berths'
+  if (match.stake < PRICES_STAKE) return 'stake-too-small'
+  return state.seenMarkets[match.rival.home]?.day === state.day ? 'already-known' : undefined
+}
+
+const hearPrices = (state: GameState, about: PortId): GameState => ({
+  ...state,
+  seenMarkets: { ...state.seenMarkets, [about]: { day: state.day, stocks: state.market[about] } },
+  ...(hasBank(about) && { bank: noteRates(state.bank, [about], state.day) }),
+})
+
+const signOnRival = (state: GameState): GameState => {
+  const { crew, player } = state
+  const sailors = crew.sailors + 1
+  const signed = withCrew(state, {
+    ok: true,
+    player,
+    crew: withDrill(crew, sailors, crew.sailors, crew.drill),
+  })
+  return signed.ok ? signed.state : state
+}
+
+/** Hand the winnings back for a favour: his home port's prices, or the man himself for the crew. */
+export const takeFavourHere = (state: GameState, favour: Favour): GameState => {
+  const match = matchHere(state)
+  if (!match?.end || favourBar(state, favour)) return state
+  const returned = withPurse(gamesOf(state), match.portId, state.day, match.stake)
+  const paid = withGames(withGold(state, -match.stake), {
+    ...returned,
+    match: { ...match, end: { ...match.end, favour } },
+  })
+  return favour === 'prices' ? hearPrices(paid, match.rival.home) : signOnRival(paid)
+}
+
+/** Get up from the table. A match left unfinished costs the stake; the next sailor sits down. */
+export const leaveTableHere = (state: GameState): GameState => {
+  const match = matchHere(state)
+  if (!match) return state
+  const { match: _over, ...games } = gamesOf(state)
+  const { portId, stake, end } = match
+  const settled = end ? games : withPurse(games, portId, state.day, stake)
+  return withGames(state, {
+    ...settled,
+    evening: { portId, day: state.day, seat: seatNow(games, portId, state.day) + 1 },
+  })
+}

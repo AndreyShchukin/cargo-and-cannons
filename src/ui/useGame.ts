@@ -1,3 +1,13 @@
+import {
+  leaveTableHere,
+  matchHere,
+  playHere,
+  rivalPlaysHere,
+  sitDownHere,
+  takeFavourHere,
+  type SitDownError,
+} from '../state/tavernGames.ts'
+import type { TavernGameActions } from './tavernGame/GameCorner.tsx'
 import { smugglingReceipt } from './marketTrade.ts'
 import { PARDON_PRICE } from '../data/pardon.ts'
 import type { LicenceError } from '../engine/licences.ts'
@@ -216,6 +226,17 @@ const RUMOUR_ERROR_TEXT = {
   'not-enough-gold': 'Не вистачає грошей, щоб пригостити моряків.',
   'at-sea': 'Таверна є лише в порту.',
 } as const satisfies Record<RumourError | AtSeaError, string>
+
+const SIT_DOWN_ERROR_TEXT = {
+  'no-game': 'У цій таверні ні в що не грають.',
+  'bad-stake': 'На таку ставку тут не грають.',
+  'not-enough-gold': 'Не вистачає грошей на ставку.',
+  'purse-empty': 'Моряки сьогодні вже програли все, що мали.',
+  'at-sea': 'Таверна є лише в порту.',
+} as const satisfies Record<SitDownError | AtSeaError, string>
+
+/** Stakes and winnings in the account book. */
+const GAME_LABEL = 'Таверна: гра з моряками'
 
 const PASSAGE_ERROR_TEXT = {
   'no-such-offer': 'Цих мандрівників у таверні вже немає.',
@@ -687,7 +708,7 @@ export const useGame = (initial: GameState) => {
   /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
   const [justArrived, setJustArrived] = useState(false)
   /** The harbour scene is open over the map; the world waits while the player is ashore. */
-  const [isPortOpen, setPortOpen] = useState(false)
+  const [isPortOpen, setPortOpen] = useState(() => matchHere(initial) !== undefined)
   const passage = useRef<Passage>(NO_PASSAGE)
 
   const finishTrade = (next: GameState, label: string, receipt: Notice) => {
@@ -790,6 +811,22 @@ export const useGame = (initial: GameState) => {
       `Моряки ${PORT_FROM[about]} розповіли, почому там товари. Ціни записано, їх видно й на мапі.`,
       'Таверна: пригостив моряків',
     )
+
+  const tavernGame: TavernGameActions = {
+    sitDown: (stake) => {
+      const outcome = sitDownHere(game, stake)
+      if (!outcome.ok) {
+        setNotice({ tone: 'error', text: SIT_DOWN_ERROR_TEXT[outcome.error] })
+        return
+      }
+      setGame(outcome.state, GAME_LABEL)
+      setNotice(undefined)
+    },
+    play: (from, to) => setGame(playHere(game, from, to), GAME_LABEL),
+    rivalPlays: () => setGame(rivalPlaysHere(game), GAME_LABEL),
+    takeFavour: (favour) => setGame(takeFavourHere(game, favour), GAME_LABEL),
+    leave: () => setGame(leaveTableHere(game), GAME_LABEL),
+  }
 
   const boardPassengers = (id: string) => {
     const outcome = boardPassengersHere(game, id)
@@ -1605,6 +1642,7 @@ export const useGame = (initial: GameState) => {
     makeAmends,
     buyPardon,
     hearRumour: hearRumourAbout,
+    tavernGame,
     boardPassengers,
     takeErrand,
     supplyErrand,

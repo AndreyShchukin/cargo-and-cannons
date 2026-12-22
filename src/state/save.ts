@@ -1,3 +1,4 @@
+import { RIVALS, TAVERN_GAMES } from '../data/tavernGames.ts'
 import { BANKS } from '../data/bank.ts'
 import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
 import { NPCS } from '../data/fleet.ts'
@@ -553,6 +554,43 @@ const withRangedBattle = (state: Record<string, unknown>): Record<string, unknow
   }
 }
 
+const isGameList = (ids: unknown): boolean =>
+  Array.isArray(ids) && ids.every((id) => known(TAVERN_GAMES, id))
+
+const isMatch = (match: unknown): boolean =>
+  isRecord(match) &&
+  known(TAVERN_GAMES, match.gameId) &&
+  typeof match.portId === 'string' &&
+  isPortId(match.portId) &&
+  Number.isFinite(match.stake) &&
+  Number.isFinite(match.rngState) &&
+  isRecord(match.rival) &&
+  typeof match.rival.name === 'string' &&
+  typeof match.rival.home === 'string' &&
+  isPortId(match.rival.home) &&
+  known(RIVALS, match.rival.skill) &&
+  isRecord(match.table) &&
+  typeof match.table.board === 'string' &&
+  /^[ut.]{25}$/.test(match.table.board) &&
+  (match.table.turn === 'us' || match.table.turn === 'them') &&
+  Number.isInteger(match.table.quiet)
+
+/** A damaged gaming table must not cost the player the whole save: the bad part is cleared away. */
+const withSoundGames = (state: GameState): GameState => {
+  if (state.games === undefined) return state
+  const { games, ...rest } = state
+  if (
+    !isRecord(games) ||
+    !isGameList(games.boards) ||
+    !isGameList(games.learned) ||
+    !isRecord(games.purses)
+  )
+    return rest
+  if (games.match === undefined || isMatch(games.match)) return state
+  const { match: _damaged, ...sound } = games
+  return { ...state, games: sound }
+}
+
 const decode = (text: string | null): GameState | undefined => {
   if (!text) return undefined
   try {
@@ -564,7 +602,7 @@ const decode = (text: string | null): GameState | undefined => {
     const convoys = withStrandedShipsInPort(
       withPlainShipNames(state.convoys, state.captain.shipName),
     )
-    return convoys && convoys !== state.convoys ? { ...state, convoys } : state
+    return withSoundGames(convoys && convoys !== state.convoys ? { ...state, convoys } : state)
   } catch {
     return undefined
   }
