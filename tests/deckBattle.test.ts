@@ -374,3 +374,15 @@ describe("the captain's skills on deck", () => {
     expect(wins(perks)).toBeGreaterThan(wins(NO_DECK_PERKS))
   })
 })
+
+describe('cargo on deck', () => {
+  it('never walls a man in: every open square can be walked to, no two pieces touch', async () => {
+    const { allConnected, stepsBetween } = await import('../src/engine/deckBattle.ts')
+    for (let seed = 1; seed <= 300; seed++) {
+      const { props } = startDeckBattle(setup({ seed }))
+      expect(allConnected(props)).toBe(true)
+      for (const a of props) for (const b of props) if (a !== b) expect(stepsBetween(a.at, b.at)).toBeGreaterThanOrEqual(2)
+      expect(props.filter((p) => p.kind !== 'mast').length).toBeGreaterThanOrEqual(4)
+    }
+  })
+})
