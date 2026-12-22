@@ -1,5 +1,6 @@
 import { chartArt } from './chartArt.ts'
 import type { ConvoySighting } from './fleetView.ts'
+import { BookButton } from '../encyclopedia/BookButton.tsx'
 import { SoundToggle } from '../SoundToggle.tsx'
 import { flipStyle, pose } from './shipPose.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
@@ -110,6 +111,7 @@ type SeaMapProps = {
   onPickLastSeen?: (id: string) => void
   /** Hidden under the port: every animation on the map holds still. */
   isStill?: boolean
+  onOpenBook: () => void
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
@@ -142,6 +144,7 @@ export const SeaMap = ({
   lastSeen = [],
   onPickLastSeen,
   isStill = false,
+  onOpenBook,
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
@@ -361,6 +364,7 @@ export const SeaMap = ({
         onReset={reset}
         onCenter={recenter}
         canReset={isZoomed}
+        onOpenBook={onOpenBook}
       />
       {hoveredPortId && tooltipAt && renderTooltip && (
         <MapTooltip key={hoveredPortId} at={tooltipAt} pointer={pointer}>
@@ -502,11 +506,19 @@ type ZoomControlsProps = {
   onReset: () => void
   onCenter: () => void
   canReset: boolean
+  onOpenBook: () => void
 }
 
 const CONTROL_STYLE = 'chart-control'
 
-const ZoomControls = ({ onZoomIn, onZoomOut, onReset, onCenter, canReset }: ZoomControlsProps) => (
+const ZoomControls = ({
+  onZoomIn,
+  onZoomOut,
+  onReset,
+  onCenter,
+  canReset,
+  onOpenBook,
+}: ZoomControlsProps) => (
   <div className="chart-controls">
     <button type="button" onClick={onCenter} className={CONTROL_STYLE} aria-label="До корабля" title="До корабля">
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
@@ -531,7 +543,8 @@ const ZoomControls = ({ onZoomIn, onZoomOut, onReset, onCenter, canReset }: Zoom
     >
       ⤢
     </button>
-    <SoundToggle className={`${CONTROL_STYLE} mt-2`} />
+    <BookButton onOpen={onOpenBook} className={`${CONTROL_STYLE} mt-2`} />
+    <SoundToggle className={CONTROL_STYLE} />
   </div>
 )
 

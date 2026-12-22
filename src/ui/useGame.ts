@@ -679,6 +679,8 @@ export const useGame = (initial: GameState) => {
   )
   /** Set while the map has a card open over it (a ship picked out), so time waits. */
   const [isHeld, setHeld] = useState(false)
+  /** The encyclopedia is open: the world waits while the player reads. */
+  const [isReading, setReading] = useState(false)
   /** Set on the day the ship reaches a port, until the player goes ashore or sails on. */
   const [justArrived, setJustArrived] = useState(false)
   /** The harbour scene is open over the map; the world waits while the player is ashore. */
@@ -1400,6 +1402,7 @@ export const useGame = (initial: GameState) => {
       !isPortShown &&
       !seaEvent &&
       !isHeld &&
+      !isReading &&
       !game.encounter &&
       errandReports.length === 0 &&
       levelsGained === 0,
@@ -1616,6 +1619,8 @@ export const useGame = (initial: GameState) => {
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
     levelsGained,
     dismissLevelUp: () => setLevelsGained(0),
+    isReading,
+    setReading,
     sea: {
       dayFraction,
       speed: pace,

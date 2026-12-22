@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { SkillIcon } from '../map/SkillIcons.tsx'
 import { INK_BUTTON } from '../theme.ts'
 import { ArticleIcon } from './ArticleIcon.tsx'
@@ -7,38 +7,43 @@ import { CHAPTER_LIST, CHAPTERS, findArticle } from './chapters.ts'
 import type { Article, ArticleRef, Chapter, ChapterId } from './types.ts'
 
 /** Where the book lies open: a chapter, the article marked in it, and whether a phone shows the article. */
-type Place = { chapter: ChapterId; article: string; isReading: boolean }
+export type Place = { chapter: ChapterId; article: string; isReading: boolean }
 
 type EncyclopediaBookProps = {
+  /** The open page, or nothing for the contents. Whoever keeps it reopens the book where it was left. */
+  place: Place | undefined
+  onTurn: (place: Place | undefined) => void
   /** `byKeyboard` tells the cabin to give the focus back to the book on the desk. */
   onClose: (byKeyboard: boolean) => void
 }
 
 /**
- * The encyclopedia over the cabin: its contents as picture cards, then a
+ * The encyclopedia over the cabin or the game: its contents as picture cards, then a
  * chapter with the list on the left and the article on the right. On an
  * upright phone the list and the article take turns.
  */
-export const EncyclopediaBook = ({ onClose }: EncyclopediaBookProps) => {
-  const [place, setPlace] = useState<Place | undefined>(undefined)
+export const EncyclopediaBook = ({ place, onTurn, onClose }: EncyclopediaBookProps) => {
   const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => dialog.current?.focus(), [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose(true)
+      if (event.key !== 'Escape') return
+      // Caught on its way down, so the port or a card under the book does not close with it.
+      event.stopPropagation()
+      onClose(true)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
   const openChapter = (chapter: ChapterId) =>
-    setPlace({ chapter, article: CHAPTERS[chapter].articles[0]?.id ?? '', isReading: false })
+    onTurn({ chapter, article: CHAPTERS[chapter].articles[0]?.id ?? '', isReading: false })
   const openArticle = ({ chapter, article }: ArticleRef) =>
-    setPlace({ chapter, article, isReading: true })
+    onTurn({ chapter, article, isReading: true })
 
   return (
     <div
-      className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 sm:p-4 short:p-0"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 sm:p-4 short:p-0"
       onClick={() => onClose(false)}
       role="presentation"
     >
@@ -55,8 +60,8 @@ export const EncyclopediaBook = ({ onClose }: EncyclopediaBookProps) => {
           {place && (
             <BackButton
               place={place}
-              onList={() => setPlace({ ...place, isReading: false })}
-              onContents={() => setPlace(undefined)}
+              onList={() => onTurn({ ...place, isReading: false })}
+              onContents={() => onTurn(undefined)}
             />
           )}
           <h2 className="min-w-0 flex-1 truncate font-serif text-xl font-bold text-[#5a3a1c]">
