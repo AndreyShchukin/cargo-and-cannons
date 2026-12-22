@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PORTS, tradedGoods, type PortId } from '../src/data/ports.ts'
+import { PORTS, goodRole, pricingAt, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { WORKSHOPS, type WorkshopId } from '../src/data/workshops.ts'
 import { buyWorkshop, createEstate, produceDay } from '../src/engine/production.ts'
 import type { Reputation } from '../src/engine/reputation.ts'
@@ -24,6 +24,9 @@ const NEW_GOODS = [
   'glass',
   'carpets',
   'velvet',
+  'chintz',
+  'arrack',
+  'lacquer',
 ] as const
 const NEW_WORKSHOPS = ['potashWorks', 'brewery', 'fishRacks', 'bakery', 'bodega'] as const
 
@@ -83,6 +86,20 @@ describe('the great workshops', () => {
   it('dye 100 days’ cloth with 40 indigo', () => {
     const { inputs, outputPerDay } = WORKSHOPS.dyeWorks
     expect(inputs[1].perOutput * outputPerDay * 100).toBeCloseTo(40)
+  })
+})
+
+describe('the eastern workshops', () => {
+  it('stand where their raw goods are at hand', () => {
+    for (const id of ['chintzWorks', 'arrackStill', 'lacquerWorks'] as const) {
+      const { portId, inputs } = WORKSHOPS[id]
+      for (const { goodId } of inputs) expect(goodRole(portId, goodId)).toBe('produces')
+    }
+  })
+
+  it('pay no far-from-home price for sugar and wood', () => {
+    expect(pricingAt('bantam', 'sugar').markup).toBe(1)
+    expect(pricingAt('nagasaki', 'wood').markup).toBe(1)
   })
 })
 

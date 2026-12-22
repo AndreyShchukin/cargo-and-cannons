@@ -88,6 +88,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   37: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
   /** Version 39 opened the Mediterranean workshops and brought soda, olive oil, soap, glass, carpets and velvet. */
   38: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
+  /** Version 40 opened the eastern workshops and brought chintz, arrack and lacquered chests. */
+  39: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */

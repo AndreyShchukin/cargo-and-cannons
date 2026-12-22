@@ -378,6 +378,78 @@ const DRAWINGS = {
       <path d="M52 50 H62 M52 55 H62" fill="none" stroke="#c99a3b" strokeWidth="1.2" />
     </>
   ),
+  chintzWorks: (
+    <>
+      {/* printed cloth drying on a line */}
+      <path d="M4 60 V6 M60 60 V6 M2 8 H62" fill="none" stroke={WOOD} strokeWidth="3" />
+      <path d="M9 9 H30 V31 Q24 34 19 31 Q14 28 9 31 Z" fill="#f3e6c6" />
+      <path d="M34 9 H55 V29 Q49 32 44 29 Q39 26 34 29 Z" fill="#8a3a2a" />
+      <g fill="#8a3a2a" strokeWidth="0.8">
+        <circle cx="15" cy="16" r="2.6" />
+        <circle cx="24.4" cy="16" r="2.6" />
+        <circle cx="19.6" cy="24" r="2.6" />
+      </g>
+      <g fill="#f0e6cc" strokeWidth="0.8">
+        <circle cx="40" cy="15" r="2.4" />
+        <circle cx="49" cy="15" r="2.4" />
+        <circle cx="44.6" cy="22.6" r="2.4" />
+      </g>
+      {/* printing table, half the cloth done, the carved block on it */}
+      <path d="M6 44 H58 V49 H6 Z" fill={WOOD} />
+      <path d="M11 49 V60 M53 49 V60" fill="none" stroke={WOOD} strokeWidth="3.4" />
+      <path d="M8 40 H50 V44 H8 Z" fill="#f3e6c6" />
+      <path d="M11 42 H27" fill="none" stroke="#33435f" strokeWidth="2" strokeDasharray="2.4 2" />
+      <path d="M28 33 H40 V40 H28 Z" fill="#b07a45" />
+      <path d="M31 33 Q31 28.6 34 28.6 Q37 28.6 37 33" fill="none" stroke={WOOD} strokeWidth="2.4" />
+      <path d="M51 36 H60 L59 44 H52 Z" fill={STONE} />
+      <ellipse cx="55.5" cy="36" rx="4.5" ry="1.5" fill="#26344e" strokeWidth="0.9" />
+    </>
+  ),
+  arrackStill: (
+    <>
+      {/* clay still over a hearth, under a palm-leaf roof */}
+      <path d="M8 60 V20 M56 60 V20" fill="none" stroke={WOOD} strokeWidth="3" />
+      <path d="M1 22 L32 3 L63 22 Q48 18 32 18 Q16 18 1 22 Z" fill="#b89a5a" />
+      <path d="M32 4 V17 M22 9.6 L18 18 M42 9.6 L46 18 M12 15.6 L8 20 M52 15.6 L56 20" fill="none" strokeWidth="0.8" opacity="0.6" />
+      <path
+        className="workshop-flicker"
+        d="M16 60 q2 -9 5 -3 q2 -8 5 -1 q3 -5 5 4 Z"
+        fill="#d9822b"
+      />
+      <path d="M12 60 V53 H35 V60" fill="none" strokeWidth="2.6" />
+      <path d="M13 46 Q13 36 23.5 36 Q34 36 34 46 Q34 53 23.5 53 Q13 53 13 46 Z" fill="#b5653a" />
+      <path d="M17 36.6 Q17 26 23.5 26 Q30 26 30 36.6 Z" fill="#cf8250" />
+      <path d="M16.4 45 Q17 40 21 39" fill="none" stroke="#e2a87c" strokeWidth="1.6" />
+      <path d="M28.6 30 L46 41" fill="none" strokeWidth="4" />
+      <path d="M28.6 30 L46 41" fill="none" stroke="#c9b26a" strokeWidth="2.4" />
+      <path d="M42 47 H52 Q55 52 52 60 H42 Q39 52 42 47 Z" fill="#6e5234" />
+      <path d="M43 44 H51 V47.6 H43 Z" fill="#8c6a3e" />
+      <circle className="workshop-drip" cx="47" cy="43" r="1.2" fill="#e0c27a" stroke="none" />
+      <circle className="workshop-steam" cx="22" cy="23" r="2.6" fill="#efe6d4" strokeWidth="0.8" />
+    </>
+  ),
+  lacquerWorks: (
+    <>
+      {/* paper screen behind the bench */}
+      <path d="M4 6 H60 V40 H4 Z" fill="#f3ead2" />
+      <path d="M4 6 H60 V40 H4 Z M18 6 V40 M32 6 V40 M46 6 V40 M4 17 H60 M4 28 H60" fill="none" stroke={WOOD} strokeWidth="1.8" />
+      {/* the chest being painted */}
+      <path d="M12 34 Q12 22 20 22 H36 Q44 22 44 34 Z" fill="#33262a" />
+      <path d="M12 34 H44 V50 H12 Z" fill="#241a1c" />
+      <path d="M15 37 H41 V47 H15 Z" fill="none" stroke="#c99a3b" strokeWidth="1.1" />
+      <path d="M18 45 Q20 38.6 25 41.6 M38 45 Q36 38.6 31 41.6 M17 31 Q21 25 28 26.4 Q35 25 39 31" fill="none" stroke="#dfe4dc" strokeWidth="1.2" />
+      <path d="M25.6 32 H30.4 V38 Q28 40 25.6 38 Z" fill="#c99a3b" strokeWidth="0.9" />
+      <path d="M2 50 H62 V54.6 H2 Z" fill={WOOD} />
+      <path d="M8 54.6 V60 M56 54.6 V60" fill="none" stroke={WOOD} strokeWidth="3.4" />
+      {/* bowls of lacquer and silver dust, a brush at work */}
+      <path d="M48 44 H60 Q59.4 50 54 50 Q48.6 50 48 44 Z" fill="#8a3a2a" />
+      <ellipse cx="54" cy="44" rx="6" ry="1.6" fill="#241a1c" strokeWidth="0.9" />
+      <path d="M41 40 L55 25" fill="none" strokeWidth="3" />
+      <path d="M41 40 L55 25" fill="none" stroke="#d9b36a" strokeWidth="1.6" />
+      <path d="M39 42.4 L40 38.6 L42.8 41 Z" fill="#241a1c" strokeWidth="0.8" />
+      <path d="M3 45 H10 L9 50 H4 Z" fill="#dfe4dc" strokeWidth="1" />
+    </>
+  ),
 } as const satisfies Record<WorkshopId, ReactNode>
 
 type WorkshopIconProps = {

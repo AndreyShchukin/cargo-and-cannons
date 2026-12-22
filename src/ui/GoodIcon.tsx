@@ -492,6 +492,63 @@ const DRAWINGS = {
       <path d="M14 13 V24" fill="none" stroke={GOLD} strokeWidth="1.8" />
     </>
   ),
+  // A folded length of printed cotton, flowers on cream.
+  chintz: (
+    <>
+      <path d="M8 34 H40 Q44 38 40 42 H8 Q4 38 8 34 Z" fill="#d9c08c" />
+      <path d="M8 26 H40 Q44 30 40 34 H8 Q4 30 8 26 Z" fill="#e6d3a6" />
+      <path d="M10 6 H36 L40 26 H8 Z" fill="#f3e6c6" />
+      <path d="M13 24 Q15 14 24 16 Q33 18 33 9" fill="none" stroke="#6d7a45" strokeWidth="1.6" />
+      <path d="M17 17 Q13 16 13 12 Q17 12 17 17 Z M28 17 Q28 22 33 22 Q33 17 28 17 Z" fill="#6d7a45" strokeWidth="0.7" />
+      <g fill="#8a3a2a" strokeWidth="0.8">
+        <circle cx="24" cy="10.6" r="3.2" />
+        <circle cx="19.6" cy="21.6" r="2.7" />
+        <circle cx="33.4" cy="12.6" r="2.4" />
+      </g>
+      <g fill={GOLD} stroke="none">
+        <circle cx="24" cy="10.6" r="1.1" />
+        <circle cx="19.6" cy="21.6" r="1" />
+        <circle cx="33.4" cy="12.6" r="0.9" />
+      </g>
+      <path d="M11 30 H37 M11 38 H37" fill="none" stroke="#8a3a2a" strokeWidth="1.5" strokeDasharray="2 2.6" />
+    </>
+  ),
+  // A squat glazed jar with a tied cover, and a small cup.
+  arrack: (
+    <>
+      <path d="M15 14 H27 Q37 19 36 30 Q35 40 28 43 H14 Q7 40 6 30 Q5 19 15 14 Z" fill="#6e5234" />
+      <path d="M6 28 Q21 34 36 28 Q36 20 27 14 H15 Q6 20 6 28 Z" fill="#8c6a3e" />
+      <path d="M13 6 Q21 2 29 6 L30 14 Q21 17 12 14 Z" fill="#d9c08c" />
+      <path d="M12.6 11 Q21 14 29.4 11" fill="none" stroke="#8a3a2a" strokeWidth="2" />
+      <path d="M10 26 Q10 20 15 17.6" fill="none" stroke="#c9a56a" strokeWidth="1.7" />
+      <path d="M17 21 H26 V29 H17 Z" fill="#f0e6cc" strokeWidth="0.9" />
+      <path d="M19 23.6 H24 M21.5 22.4 V27.6 M19.4 26 H23.6" fill="none" strokeWidth="0.8" />
+      <path d="M32 35 H45 Q44 43 38.5 43 Q33 43 32 35 Z" fill="#dfe4dc" />
+      <ellipse cx="38.5" cy="35" rx="6.5" ry="1.9" fill="#e0c27a" strokeWidth="0.9" />
+    </>
+  ),
+  // A domed black chest with a silver vine and a shell border.
+  lacquer: (
+    <>
+      <path d="M6 22 Q6 9 16 9 H32 Q42 9 42 22 Z" fill="#33262a" />
+      <path d="M6 22 H42 V41 H6 Z" fill="#241a1c" />
+      <path d="M8.6 25 H39.4 V38.4 H8.6 Z" fill="none" stroke={GOLD} strokeWidth="1.1" />
+      <path d="M10 20 Q10 12 17 12 H31 Q38 12 38 20" fill="none" stroke={GOLD} strokeWidth="1.1" />
+      <path d="M11 35 Q14 27 19 31 M37 35 Q34 27 29 31" fill="none" stroke="#c9cdc6" strokeWidth="1.3" />
+      <g fill="#dfe4dc" stroke="none">
+        <circle cx="13.4" cy="29" r="1.5" />
+        <circle cx="17" cy="34.6" r="1.3" />
+        <circle cx="34.6" cy="29" r="1.5" />
+        <circle cx="31" cy="34.6" r="1.3" />
+        <circle cx="16" cy="16.6" r="1.2" />
+        <circle cx="24" cy="15.4" r="1.4" />
+        <circle cx="32" cy="16.6" r="1.2" />
+      </g>
+      <path d="M21 19 H27 V28 Q24 31 21 28 Z" fill={GOLD} strokeWidth="0.9" />
+      <path d="M24 23 V26" fill="none" strokeWidth="1.3" />
+      <path d="M6 41 H11 V44 H6 Z M37 41 H42 V44 H37 Z" fill={GOLD} strokeWidth="0.9" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

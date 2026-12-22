@@ -191,8 +191,8 @@ describe('settling a battle against a squadron', () => {
 
 describe('the navy hunting an outlaw', () => {
   it('comes with her escorts', () => {
-    // Seed 4: the Spanish armada off Cape St Vincent catches a wanted captain sailing Lisbon to Seville.
-    const set = setCourse(createGame(4), { kind: 'port', portId: 'seville' })
+    // Seed 32: the Spanish armada off Cape St Vincent catches a wanted captain sailing Lisbon to Seville.
+    const set = setCourse(createGame(32), { kind: 'port', portId: 'seville' })
     if (!set.ok) throw new Error(set.error)
     let game: GameState = { ...set.state, wantedUntil: 1e6, quietUntil: 0 }
     for (let day = 0; day < 40 && game.voyage && !game.encounter; day++) game = sailDay(game).state
