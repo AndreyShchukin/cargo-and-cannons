@@ -14,7 +14,8 @@ import {
   RAID_SIGHT,
   CONVOY_UNPAID_DAYS,
   DEFAULT_SELL_MARGIN,
-  MAX_CONVOYS,
+  BASE_CONVOYS,
+  LEVELS_PER_CONVOY,
   MAX_ROUTE_STOPS,
 } from '../data/convoys.ts'
 import { profitXp } from './career.ts'
@@ -72,10 +73,14 @@ import {
 } from './trade.ts'
 import { courseFix, isCourseDone, sailCourse, startCourse, type Course } from './voyage.ts'
 
-/** What the captain does in one port of the route: buy one good, up to a price. */
+/** One good the captain buys in a port, never dearer than the price set. */
+export type Purchase = { good: GoodId; maxPrice: number }
+
+/** What the captain does in one port of the route: buy a few goods, each up to a price. */
 export type RouteStop = {
   port: PortId
-  buy?: { good: GoodId; maxPrice: number }
+  /** In the order given, each to its share of the room left and no dearer than its price. */
+  buys?: readonly Purchase[]
   /** Take all of this good from the player's own warehouse here, as far as the hold allows. */
   load?: GoodId
   /** Put all of this good into the player's own warehouse here instead of selling it. */
@@ -224,8 +229,14 @@ const nextId = (convoys: Convoys): string => {
   return `c${n}`
 }
 
+/** Most ships under hired captains a captain of this level can keep. */
+export const convoysAllowed = (level: number): number =>
+  BASE_CONVOYS + Math.floor(level / LEVELS_PER_CONVOY)
+
 export type BuyConvoyShipOrder = {
   convoys: Convoys | undefined
+  /** Most ships the fleet may hold: convoysAllowed for the captain's level. */
+  limit: number
   player: Player
   yard: Yard
   portId: PortId
@@ -263,9 +274,9 @@ const newConvoy = (
 
 /** Buys a second ship off the yard at full price; she waits in port for a captain. */
 export const buyConvoyShip = (order: BuyConvoyShipOrder): BuyConvoyShipResult => {
-  const { player, yard, portId, type, name, day } = order
+  const { player, yard, portId, type, name, day, limit } = order
   const convoys = convoysOf(order.convoys)
-  if (convoys.length >= MAX_CONVOYS) return { ok: false, error: 'too-many' }
+  if (convoys.length >= limit) return { ok: false, error: 'too-many' }
   const index = yard.stock.indexOf(type)
   if (index < 0) return { ok: false, error: 'not-in-stock' }
   const price = SHIP_TYPES[type].price
@@ -282,6 +293,7 @@ export const buyConvoyShip = (order: BuyConvoyShipOrder): BuyConvoyShipResult =>
 
 export type CollectConvoyOrderInput = {
   convoys: Convoys | undefined
+  limit: number
   player: Player
   order: ShipOrder | undefined
   portId: PortId
@@ -299,11 +311,11 @@ export type CollectConvoyOrderResult =
  * for a captain like a ship bought off the yard.
  */
 export const collectOrderForConvoy = (input: CollectConvoyOrderInput): CollectConvoyOrderResult => {
-  const { player, order, portId, name, day } = input
+  const { player, order, portId, name, day, limit } = input
   const convoys = convoysOf(input.convoys)
   if (!order || order.portId !== portId) return { ok: false, error: 'no-order-here' }
   if (day < order.readyDay) return { ok: false, error: 'not-ready' }
-  if (convoys.length >= MAX_CONVOYS) return { ok: false, error: 'too-many' }
+  if (convoys.length >= limit) return { ok: false, error: 'too-many' }
   const due = Math.max(0, SHIP_TYPES[order.type].price - order.paid)
   if (player.gold < due) return { ok: false, error: 'not-enough-gold' }
   const convoy = newConvoy(convoys, order.type, portId, name, day)
@@ -605,7 +617,7 @@ const tradeAt = (
     nextEstate = unloaded.estate
     stored.push(unloaded.deal)
   }
-  const kept = new Set([stop.buy?.good, stop.load, stop.unload])
+  const kept = new Set([...(stop.buys ?? []).map(({ good }) => good), stop.load, stop.unload])
   let nextMarket = market
   let gold = player.gold
   let profit = 0
@@ -636,9 +648,10 @@ const tradeAt = (
   }
   const bought: ConvoyDeal[] = []
   let note: ConvoyNote | undefined
-  if (stop.buy) {
-    const { good, maxPrice } = stop.buy
-    const room = hold - convoyLoad(cargo)
+  const buys = stop.buys ?? []
+  for (const [index, { good, maxPrice }] of buys.entries()) {
+    // The room left is shared out among the goods still to buy, so one cheap good does not crowd out the rest.
+    const room = Math.floor((hold - convoyLoad(cargo)) / (buys.length - index))
     let units = unitsBelow(nextMarket, portId, good, room, maxPrice / ((1 + skim) * prices.buy))
     const priceOf = (n: number): number =>
       Math.ceil(quoteBuy(nextMarket, portId, good, n) * (1 + skim) * prices.buy)

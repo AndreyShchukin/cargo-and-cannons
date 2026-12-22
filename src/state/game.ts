@@ -3,6 +3,7 @@ import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
   buyConvoyShip,
+  convoysAllowed,
   collectOrderForConvoy,
   freshShipName,
   hireConvoyCaptain,
@@ -331,7 +332,7 @@ import {
 } from '../engine/voyage.ts'
 
 /** Bump when the shape of GameState changes, so old saves can be detected. */
-export const GAME_STATE_VERSION = 35
+export const GAME_STATE_VERSION = 36
 
 export const STARTING_PORT: PortId = 'lisbon'
 
@@ -2645,6 +2646,9 @@ export type ConvoyOutcome =
   | { ok: true; state: GameState }
   | { ok: false; error: ConvoyError | CommandError | 'at-sea' }
 
+/** Most ships the player may keep under hired captains: more with every title. */
+export const fleetLimitOf = (state: GameState): number => convoysAllowed(levelOf(state.career))
+
 /** Buys a ship off this port's yard to send out under a hired captain. */
 export const buyConvoyShipHere = (
   state: GameState,
@@ -2657,6 +2661,7 @@ export const buyConvoyShipHere = (
   if (bar) return { ok: false, error: bar }
   const result = buyConvoyShip({
     convoys: state.convoys,
+    limit: fleetLimitOf(state),
     player: state.player,
     yard: state.yards[portId],
     portId,
@@ -2687,6 +2692,7 @@ export const collectOrderForConvoyHere = (state: GameState): ConvoyOutcome => {
   if (!portId) return { ok: false, error: 'at-sea' }
   const result = collectOrderForConvoy({
     convoys: state.convoys,
+    limit: fleetLimitOf(state),
     player: state.player,
     order: state.order,
     portId,
