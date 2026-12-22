@@ -23,6 +23,11 @@ export const GOOD_IDS = [
   'fineSpices',
   'silk',
   'porcelain',
+  'potash',
+  'beer',
+  'stockfish',
+  'biscuit',
+  'sherry',
 ] as const
 
 export type GoodId = (typeof GOOD_IDS)[number]
@@ -61,6 +66,12 @@ export type Good = {
 
 /** The goods every European and Mediterranean market has dealt in from the start. */
 const EUROPE = ['europe'] as const
+
+/**
+ * A workshop's own good: dealt in only where it is made and where a town needs
+ * it, so that other markets' lists stay short.
+ */
+const NOWHERE = [] as const
 
 /** The goods of the Indian Ocean, from the Red Sea to Ceylon. */
 const INDIAN = ['indian'] as const
@@ -291,5 +302,53 @@ export const GOODS = {
     referenceStock: 260,
     markets: FAR_EAST,
     home: 'farEast',
+  },
+  // Ash lye boiled dry: soap, glass and bleached linen all ask for it.
+  potash: {
+    id: 'potash',
+    name: 'Поташ',
+    kind: 'crafted',
+    basePrice: 36,
+    referenceStock: 400,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  beer: {
+    id: 'beer',
+    name: 'Пиво',
+    kind: 'crafted',
+    basePrice: 17,
+    referenceStock: 700,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Cod dried on racks in the northern wind until it keeps for years.
+  stockfish: {
+    id: 'stockfish',
+    name: 'Стокфіш',
+    kind: 'crafted',
+    basePrice: 52,
+    referenceStock: 400,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  // Bread baked twice, the ships' and garrisons' daily ration.
+  biscuit: {
+    id: 'biscuit',
+    name: 'Сухарі',
+    kind: 'crafted',
+    basePrice: 24,
+    referenceStock: 520,
+    markets: NOWHERE,
+    home: 'europe',
+  },
+  sherry: {
+    id: 'sherry',
+    name: 'Херес',
+    kind: 'crafted',
+    basePrice: 46,
+    referenceStock: 320,
+    markets: NOWHERE,
+    home: 'europe',
   },
 } as const satisfies Record<GoodId, Good>

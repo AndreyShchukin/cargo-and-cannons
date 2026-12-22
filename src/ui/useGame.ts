@@ -203,6 +203,7 @@ const TRADE_ERROR_TEXT = {
 const BUY_WORKSHOP_ERROR_TEXT = {
   'wrong-port': 'Цю майстерню можна купити лише в її порту.',
   'already-owned': 'Ця майстерня вже твоя.',
+  'not-trusted': 'Ворожа країна не продасть тобі майстерню.',
   'not-enough-gold': 'Не вистачає грошей на майстерню.',
   'at-sea': 'Майстерню можна купити лише в порту.',
 } as const satisfies Record<BuyWorkshopError | AtSeaError, string>

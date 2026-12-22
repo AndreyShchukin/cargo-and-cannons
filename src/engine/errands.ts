@@ -6,6 +6,7 @@ import {
   PORT_IDS,
   PORTS,
   pricingAt,
+  goodRole,
   targetStock,
   type PortId,
 } from '../data/ports.ts'
@@ -181,7 +182,7 @@ export const errandIn = (
   if (roll < 1 / 2) {
     // Only goods some port keeps a whole lot of: a lot of ivory cannot be had anywhere yet.
   const wanted = PORTS[portId].consumes.filter(
-    (good) => nearestSource(portId, good, CONTRACT_UNITS.min) !== undefined,
+    (good) => isMadeInPorts(good) && nearestSource(portId, good, CONTRACT_UNITS.min) !== undefined,
   )
   const goodId = pick(wanted, random) ?? 'grain'
     const quantity = between(10, 25, random)
@@ -218,6 +219,10 @@ export const errandIn = (
 const restingPrice = (portId: PortId, goodId: GoodId): number =>
   unitPrice(goodId, targetStock(portId, goodId), pricingAt(portId, goodId)) * (1 - TRADE_SPREAD)
 
+/** Whether some port makes the good itself: what only a workshop makes is never had by the shipload. */
+const isMadeInPorts = (goodId: GoodId): boolean =>
+  OPEN_PORT_IDS.some((portId) => goodRole(portId, goodId) === 'produces')
+
 /**
  * Sea miles to the nearest port whose market usually holds the whole lot, so
  * it can be bought there in one go; none if no such port can reach this one.
@@ -245,7 +250,7 @@ export const contractIn = (
   const random = createRng(week * 7919 + PORT_IDS.indexOf(portId) * 104_729 + 11)
   // Only goods some port keeps a whole lot of: no port has a lot of ivory to spare.
   const wanted = PORTS[portId].consumes.filter(
-    (good) => nearestSource(portId, good, CONTRACT_UNITS.min) !== undefined,
+    (good) => isMadeInPorts(good) && nearestSource(portId, good, CONTRACT_UNITS.min) !== undefined,
   )
   const goodId = pick(wanted, random)
   if (!goodId) return undefined

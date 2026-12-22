@@ -68,6 +68,150 @@ const DRAWINGS = {
       <path d="M33 60 q4 -2 8 0 t8 0 t8 0 t8 0" fill="none" stroke="#5f7d8c" strokeWidth="1.6" />
     </>
   ),
+  potashWorks: (
+    <>
+      {/* logs waiting to burn */}
+      <circle cx="51" cy="54" r="5" fill={WOOD} />
+      <circle cx="59" cy="54" r="4.6" fill="#b07a45" />
+      <circle cx="55" cy="46" r="4.8" fill="#b07a45" />
+      <path d="M51 52 a2 2 0 1 0 0.1 0 M55 44 a2 2 0 1 0 0.1 0" fill="none" strokeWidth="0.8" />
+      {/* iron pan of lye on a stone hearth, fire below */}
+      <path
+        className="workshop-flicker"
+        d="M17 57 q2 -8 5 -3 q2 -8 5 -1 q3 -5 4 4 Z"
+        fill="#d9822b"
+      />
+      <path d="M6 59 V42 H13 V59 Z M35 59 V42 H42 V59 Z" fill={STONE} />
+      <path d="M4 59 H46" fill="none" strokeWidth="2" />
+      <path d="M5 32 H43 Q42 44 24 45 Q6 44 5 32 Z" fill="#4b4a48" />
+      <ellipse cx="24" cy="32" rx="19" ry="4.4" fill="#ece8dc" />
+      <path d="M12 38 Q16 42 22 42" fill="none" stroke="#8b8a86" strokeWidth="1.4" />
+      {/* the stirring paddle */}
+      <path d="M27 32 L41 9" fill="none" stroke={WOOD} strokeWidth="3" />
+      {/* while it works: steam off the pan */}
+      <circle className="workshop-steam" cx="15" cy="24" r="3" fill="#efe6d4" strokeWidth="0.8" />
+      <circle
+        className="workshop-steam workshop-steam-late"
+        cx="20"
+        cy="22"
+        r="2.4"
+        fill="#efe6d4"
+        strokeWidth="0.8"
+      />
+    </>
+  ),
+  brewery: (
+    <>
+      {/* copper kettle bricked in over its fire */}
+      <path d="M5 59 V40 H35 V59 Z" fill="#a8694a" />
+      <path d="M5 46 H35 M5 52 H13 M27 52 H35 M12 40 V46 M28 40 V46" fill="none" strokeWidth="0.7" opacity="0.6" />
+      <path d="M13 59 V52 Q20 46 27 52 V59 Z" fill="#3a2517" />
+      <path
+        className="workshop-flicker"
+        d="M13 59 q2 -8 5 -3 q2 -8 5 -1 q3 -5 4 4 Z"
+        fill="#d9822b"
+      />
+      <path d="M6 40 Q4 26 20 25 Q36 26 34 40 Z" fill={COPPER} />
+      <path d="M11 34 Q14 29 19 28.5" fill="none" stroke={COPPER_LIGHT} strokeWidth="2" />
+      <path d="M16 25 V17 H24 V25 Z" fill={COPPER} />
+      {/* pipe to the open tun, foam on top */}
+      <path d="M33 34 H42 V37" fill="none" stroke={COPPER} strokeWidth="3" />
+      <path d="M39 40 L37 59 H61 L59 40 Z" fill={WOOD} />
+      <path d="M38.6 45 H59.6 M37.6 54 H60.6" fill="none" strokeWidth="2" />
+      <path d="M39 41 Q38 36 43 37 Q46 33 50 36 Q56 34 57 38 Q61 39 59 42 Q49 45 39 41 Z" fill="#fbf3dc" strokeWidth="1" />
+      <circle className="workshop-steam" cx="19" cy="12" r="3" fill="#efe6d4" strokeWidth="0.8" />
+      <circle
+        className="workshop-steam workshop-steam-late"
+        cx="24"
+        cy="10"
+        r="2.4"
+        fill="#efe6d4"
+        strokeWidth="0.8"
+      />
+    </>
+  ),
+  fishRacks: (
+    <>
+      {/* the rack: two trestles and three poles over a rocky shore */}
+      <path d="M2 60 Q14 54 26 58 Q42 53 62 60 Z" fill="#9aa08e" />
+      <path d="M6 58 L15 10 L24 57 M40 57 L49 10 L58 58" fill="none" stroke={WOOD} strokeWidth="3" />
+      <path d="M5 14 H59 M9 34 H55" fill="none" stroke={WOOD} strokeWidth="2.6" />
+      {/* split cod, hung in pairs */}
+      {[
+        [19, 15],
+        [27, 15],
+        [35, 15],
+        [43, 15],
+        [23, 35],
+        [31, 35],
+        [39, 35],
+      ].map(([x = 0, y = 0]) => (
+        <g key={`${x}-${y}`}>
+          <path
+            d={`M${x - 2} ${y - 2} H${x + 2} L${x + 1} ${y + 2} Q${x + 4.4} ${y + 8} ${x} ${y + 17} Q${x - 4.4} ${y + 8} ${x - 1} ${y + 2} Z`}
+            fill="#d9c08c"
+            strokeWidth="1"
+          />
+          <path d={`M${x} ${y + 3} V${y + 14}`} fill="none" strokeWidth="0.6" opacity="0.6" />
+        </g>
+      ))}
+    </>
+  ),
+  bakery: (
+    <>
+      {/* chimney and domed brick oven */}
+      <path d="M34 28 V8 H44 V32 Z" fill="#a8694a" />
+      <path d="M32 8 H46" fill="none" strokeWidth="2.4" />
+      <path d="M4 59 V42 Q4 22 27 22 Q50 22 50 42 V59 Z" fill={STONE} />
+      <path d="M8 34 L14 37 M18 25 L20 31 M34 24 L33 30 M46 34 L40 37" fill="none" strokeWidth="0.8" opacity="0.6" />
+      <path d="M14 53 V44 Q14 34 27 34 Q40 34 40 44 V53 Z" fill="#3a2517" />
+      <path
+        className="workshop-flicker"
+        d="M16 53 q2 -8 5 -3 q2 -8 5 -1 q3 -5 4 4 Z"
+        fill="#d9822b"
+      />
+      <path d="M10 53 H44" fill="none" strokeWidth="2.6" />
+      {/* a peel with fresh biscuit */}
+      <path d="M36 57 H61" fill="none" stroke={WOOD} strokeWidth="2.4" />
+      <path d="M22 54 H39 V60 H22 Z" fill="#b07a45" />
+      <ellipse cx="27" cy="53.4" rx="4.4" ry="2.4" fill="#e4c085" strokeWidth="1" />
+      <ellipse cx="35" cy="53.4" rx="4.4" ry="2.4" fill="#e4c085" strokeWidth="1" />
+      {/* while it works: smoke from the chimney */}
+      <circle className="workshop-steam" cx="37" cy="5" r="3" fill="#efe6d4" strokeWidth="0.8" />
+      <circle
+        className="workshop-steam workshop-steam-late"
+        cx="42"
+        cy="3"
+        r="2.4"
+        fill="#efe6d4"
+        strokeWidth="0.8"
+      />
+    </>
+  ),
+  bodega: (
+    <>
+      {/* the vault of the cellar */}
+      <path d="M3 60 V30 Q3 6 32 6 Q61 6 61 30 V60 Z" fill={STONE} />
+      <path d="M9 60 V32 Q9 13 32 13 Q55 13 55 32 V60 Z" fill="#5a4030" />
+      <path d="M32 6 V13 M12 14 L17 20 M52 14 L47 20" fill="none" strokeWidth="0.9" />
+      {/* three butts, one on two */}
+      {[
+        [21, 48],
+        [43, 48],
+        [32, 29.5],
+      ].map(([x = 0, y = 0]) => (
+        <g key={`${x}-${y}`}>
+          <circle cx={x} cy={y} r="10.4" fill={WOOD} />
+          <circle cx={x} cy={y} r="7.6" fill="#b07a45" strokeWidth="1" />
+          <path d={`M${x - 3} ${y - 7} V${y + 7} M${x + 3} ${y - 7} V${y + 7}`} fill="none" strokeWidth="0.7" />
+        </g>
+      ))}
+      <path d="M4 60 H60" fill="none" strokeWidth="2" />
+      {/* the tap, and wine running into a jug */}
+      <path d="M43 52 H47 V54" fill="none" stroke="#c99a3b" strokeWidth="2" />
+      <circle className="workshop-drip" cx="47" cy="54" r="1.1" fill="#e0b46a" stroke="none" />
+    </>
+  ),
 } as const satisfies Record<WorkshopId, ReactNode>
 
 type WorkshopIconProps = {

@@ -175,8 +175,7 @@ const PortEntry = ({ game, portId }: { game: GameState; portId: PortId }) => {
               {workshopLevelOf(estate, workshopId)}:{' '}
               {made > 0 ? (
                 <>
-                  {formatAmount(made)} {GOODS[workshop.output].name.toLowerCase()} на день, сировини
-                  на {formatDays(daysOfInputLeft(workshop, stock, opened))}
+                  {GOODS[workshop.output].name.toLowerCase()}, {formatAmount(made)} на день, сировини на {formatDays(daysOfInputLeft(workshop, stock, opened))}
                 </>
               ) : (
                 <span className={LOSS_TEXT}>

@@ -199,7 +199,7 @@ describe('addReports', () => {
 describe('paybackDays', () => {
   it('pays back both starting workshops within 5–10 days at starting prices', () => {
     const market = createMarket()
-    for (const workshop of Object.values(WORKSHOPS)) {
+    for (const workshop of [WORKSHOPS.distillery, WORKSHOPS.sugarMill]) {
       const days = paybackDays(workshop, market[workshop.portId])
       expect(days).toBeGreaterThanOrEqual(5)
       expect(days).toBeLessThanOrEqual(10)

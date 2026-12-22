@@ -117,8 +117,12 @@ export const goodsToManage = (estate: Estate, portId: PortId): GoodId[] => {
 /** Share of a crafted good's base price a steward accepts when selling it by default. */
 const SELL_FLOOR_SHARE = 0.6
 
-/** Share of the break-even input price a steward pays at most by default. */
-const BUY_MARGIN_SHARE = 0.8
+/**
+ * Share of the break-even input price a steward pays at most by default. His
+ * commission and skim take over a quarter of each sale, so paying more would
+ * work the shop at a loss.
+ */
+const BUY_MARGIN_SHARE = 0.6
 
 /** Orders a new steward starts with: feed the workshops, sell what they and the land make. */
 export const defaultOrders = (

@@ -3,10 +3,10 @@ import { GOOD_IDS, GOODS } from '../src/data/goods.ts'
 import { PORT_IDS, PORTS, goodRole, targetStock } from '../src/data/ports.ts'
 
 describe('data', () => {
-  it('has 37 ports, 20 raw goods and 2 crafted goods', () => {
+  it('has 37 ports, 20 raw goods and 7 crafted goods', () => {
     expect(PORT_IDS).toHaveLength(37)
     expect(GOOD_IDS.filter((id) => GOODS[id].kind === 'raw')).toHaveLength(20)
-    expect(GOOD_IDS.filter((id) => GOODS[id].kind === 'crafted')).toHaveLength(2)
+    expect(GOOD_IDS.filter((id) => GOODS[id].kind === 'crafted')).toHaveLength(7)
   })
 
   it('never lists a good as both produced and consumed in one port', () => {
