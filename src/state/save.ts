@@ -84,6 +84,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   35: (old) => withRouteBuys(old),
   /** Version 37 opened five workshops and brought their goods: potash, beer, stockfish, biscuit and sherry. */
   36: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
+  /** Version 38 opened the great workshops of Amsterdam, London and Antwerp: refined sugar, dyed cloth, tapestries. */
+  37: (old) => withNewPortsAndGoods(old, { deepened: true, thinned: true }),
 }
 
 /** The old curve, 25 levels: 30 * (level - 1) ^ 2.3. */

@@ -9,6 +9,9 @@ export const WORKSHOP_IDS = [
   'fishRacks',
   'bakery',
   'bodega',
+  'sugarRefinery',
+  'dyeWorks',
+  'tapestryWorks',
 ] as const
 
 export type WorkshopId = (typeof WORKSHOP_IDS)[number]
@@ -33,7 +36,15 @@ export type Workshop = {
   price: number
   /** What rebuilding to the top level costs; each level takes its share of this. */
   rebuildPrice: number
+  /**
+   * A great workshop is sold only to a friend of the country who has reached
+   * this captain's level; left out, to anyone the country is not hostile to.
+   */
+  captainLevel?: number
 }
+
+/** Captain's level the great workshops, from 11,000 ducats up, ask for. */
+const GREAT_WORKSHOP_LEVEL = 10
 
 export const WORKSHOPS = {
   distillery: {
@@ -105,6 +116,45 @@ export const WORKSHOPS = {
     outputPerDay: 10,
     price: 8000,
     rebuildPrice: 8000,
+  },
+  sugarRefinery: {
+    id: 'sugarRefinery',
+    name: 'Цукрорафінадня',
+    portId: 'amsterdam',
+    inputs: [{ goodId: 'sugar', perOutput: 1.2 }],
+    output: 'refinedSugar',
+    outputPerDay: 8,
+    price: 14000,
+    rebuildPrice: 14000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
+  },
+  dyeWorks: {
+    id: 'dyeWorks',
+    name: 'Фарбарня',
+    portId: 'london',
+    inputs: [
+      { goodId: 'cloth', perOutput: 1 },
+      { goodId: 'indigo', perOutput: 0.05 },
+    ],
+    output: 'dyedCloth',
+    outputPerDay: 8,
+    price: 13000,
+    rebuildPrice: 13000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
+  },
+  tapestryWorks: {
+    id: 'tapestryWorks',
+    name: 'Гобеленова майстерня',
+    portId: 'antwerp',
+    inputs: [
+      { goodId: 'cloth', perOutput: 2 },
+      { goodId: 'cochineal', perOutput: 0.05 },
+    ],
+    output: 'tapestry',
+    outputPerDay: 3,
+    price: 14000,
+    rebuildPrice: 14000,
+    captainLevel: GREAT_WORKSHOP_LEVEL,
   },
 } as const satisfies Record<WorkshopId, Workshop>
 

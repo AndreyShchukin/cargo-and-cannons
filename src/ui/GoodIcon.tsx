@@ -356,6 +356,58 @@ const DRAWINGS = {
       <path d="M38 33 V42 M34 43 H42" fill="none" strokeWidth="1.6" />
     </>
   ),
+  // A tall sugar loaf, half out of its blue paper.
+  refinedSugar: (
+    <>
+      <path d="M24 4 Q29 4 31 13 L37 40 Q24 46 11 40 L17 13 Q19 4 24 4 Z" fill="#fbf7ec" />
+      <path d="M20 11 Q17 22 15.5 33" fill="none" strokeWidth="0.8" opacity="0.4" />
+      <path d="M14 27 L20 31 L25 26 L30 31 L34.4 27 L38 41 Q24 48 10 41 Z" fill="#4d6680" />
+      <path d="M20 31 L18.5 43.5 M30 31 L31 43" fill="none" strokeWidth="0.8" opacity="0.6" />
+      <g fill="#fbf7ec" strokeWidth="0.8">
+        <rect x="37" y="36" width="5" height="5" transform="rotate(14 39 38)" />
+        <rect x="40" y="41" width="4" height="4" transform="rotate(-10 42 43)" />
+      </g>
+    </>
+  ),
+  // Folded lengths of deep blue broadcloth under a lead seal.
+  dyedCloth: (
+    <>
+      <path d="M7 31 H37 Q42 31 42 36.5 Q42 42 37 42 H7 Q10 36.5 7 31 Z" fill="#2f3f5e" />
+      <path d="M7 20 H37 Q42 20 42 25.5 Q42 31 37 31 H7 Q10 25.5 7 20 Z" fill="#3b4d70" />
+      <path d="M7 9 H37 Q42 9 42 14.5 Q42 20 37 20 H7 Q10 14.5 7 9 Z" fill="#4f6690" />
+      <path d="M11 14.5 H37 M11 25.5 H37 M11 36.5 H37" fill="none" stroke="#8fa3c8" strokeWidth="0.9" />
+      <path d="M22 9 V42 M27 9 V42" fill="none" stroke={GOLD} strokeWidth="1.6" />
+      <circle cx="24.5" cy="25.5" r="4.6" fill="#b9bdb8" />
+      <path d="M22.6 25.5 H26.4 M24.5 23.6 V27.4" fill="none" strokeWidth="0.9" />
+    </>
+  ),
+  // A hanging on its rod: a tree and a deer in a flowered border.
+  tapestry: (
+    <>
+      <path d="M4 7 H44" fill="none" stroke="#7a4a22" strokeWidth="2.8" />
+      <path d="M8 8 H40 V41 H8 Z" fill="#8a3a2a" />
+      <path d="M12.5 12.5 H35.5 V36.5 H12.5 Z" fill="#d9c08c" strokeWidth="1" />
+      <path d="M12.5 30 Q20 26 27 30 Q32 32 35.5 29 V36.5 H12.5 Z" fill="#6d7a45" strokeWidth="0.8" />
+      <path d="M19 30 V22" fill="none" stroke="#5a3a1c" strokeWidth="1.8" />
+      <circle cx="19" cy="19" r="4.6" fill="#55683a" strokeWidth="0.9" />
+      <path d="M26 32 V28 H31.4 V32 M31 28 L32.6 23.6 M32.4 24 L30.6 21 M32.6 23.6 L34.4 21" fill="none" stroke="#7a4a22" strokeWidth="1.7" />
+      <g fill={GOLD} stroke="none">
+        {[12, 18, 24, 30, 36].map((x) => (
+          <g key={x}>
+            <circle cx={x} cy="10.3" r="1.1" />
+            <circle cx={x} cy="38.8" r="1.1" />
+          </g>
+        ))}
+        {[17, 24.5, 32].map((y) => (
+          <g key={y}>
+            <circle cx="10.3" cy={y} r="1.1" />
+            <circle cx="37.7" cy={y} r="1.1" />
+          </g>
+        ))}
+      </g>
+      <path d="M10 41 V45 M15 41 V45 M20 41 V45 M25 41 V45 M30 41 V45 M35 41 V45 M39 41 V45" fill="none" stroke={GOLD} strokeWidth="1.3" />
+    </>
+  ),
 } as const satisfies Record<GoodId, ReactNode>
 
 type GoodIconProps = { goodId: GoodId; className?: string }

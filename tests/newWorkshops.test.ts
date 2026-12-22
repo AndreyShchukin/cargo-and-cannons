@@ -2,11 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { PORTS, tradedGoods, type PortId } from '../src/data/ports.ts'
 import { WORKSHOPS, type WorkshopId } from '../src/data/workshops.ts'
 import { buyWorkshop, createEstate, produceDay } from '../src/engine/production.ts'
+import type { Reputation } from '../src/engine/reputation.ts'
 import { addToLot, createPlayer, emptyCargo } from '../src/engine/trade.ts'
 import { createGame, GAME_STATE_VERSION } from '../src/state/game.ts'
 import { loadGame, SAVE_KEY } from '../src/state/save.ts'
 
-const NEW_GOODS = ['potash', 'beer', 'stockfish', 'biscuit', 'sherry'] as const
+const NEW_GOODS = [
+  'potash',
+  'beer',
+  'stockfish',
+  'biscuit',
+  'sherry',
+  'refinedSugar',
+  'dyedCloth',
+  'tapestry',
+] as const
 const NEW_WORKSHOPS = ['potashWorks', 'brewery', 'fishRacks', 'bakery', 'bodega'] as const
 
 const deal = (workshopId: WorkshopId) => ({
@@ -45,6 +55,26 @@ describe('the northern and Atlantic workshops', () => {
       (Object.keys(PORTS) as PortId[]).filter((id) => tradedGoods(id).includes(goodId)).sort()
     expect(portsWith('beer')).toEqual(['bergen', 'gdansk', 'lubeck'])
     expect(portsWith('stockfish')).toEqual(['bergen', 'lisbon', 'seville', 'venice'])
+  })
+})
+
+describe('the great workshops', () => {
+  const refinery = (reputation: Reputation, level: number) => {
+    const result = buyWorkshop({ ...deal('sugarRefinery'), reputation, level })
+    return result.ok ? 'sold' : result.error
+  }
+
+  it('are sold only to a friend of the country at level 10', () => {
+    expect(refinery({ dutchRepublic: 25 }, 10)).toBe('sold')
+    expect(refinery({ dutchRepublic: 24 }, 10)).toBe('not-friendly')
+    expect(refinery({ dutchRepublic: 25 }, 9)).toBe('level-too-low')
+    expect(refinery({ dutchRepublic: -100 }, 60)).toBe('not-trusted')
+    expect(buyWorkshop(deal('dyeWorks'))).toEqual({ ok: false, error: 'level-too-low' })
+  })
+
+  it('dye 100 days’ cloth with 40 indigo', () => {
+    const { inputs, outputPerDay } = WORKSHOPS.dyeWorks
+    expect(inputs[1].perOutput * outputPerDay * 100).toBeCloseTo(40)
   })
 })
 

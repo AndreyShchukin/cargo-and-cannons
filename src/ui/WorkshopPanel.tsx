@@ -28,12 +28,13 @@ import {
   warehouseLevelIn,
   paybackDays,
   warehouseIn,
+  workshopBar,
   type OpenedInputs,
 } from '../engine/production.ts'
 import { freeHoldSpace, totalUnits, type Cargo, type Player } from '../engine/trade.ts'
 import type { PortId } from '../data/ports.ts'
-import { PORT_STATE } from '../data/states.ts'
-import { isHostile } from '../engine/reputation.ts'
+import { levelOf } from '../engine/career.ts'
+import { FRIENDLY_FROM } from '../engine/reputation.ts'
 import type { GameState } from '../state/game.ts'
 import {
   BUY_BUTTON,
@@ -169,8 +170,8 @@ const RecipeLine = ({ workshop }: { workshop: Workshop }) => (
 
 const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
   const payback = paybackDays(workshop, game.market[workshop.portId])
-  const isTrusted = !isHostile(game.reputation, PORT_STATE[workshop.portId])
-  const canBuy = isTrusted && game.player.gold >= workshop.price
+  const bar = workshopBar(workshop, game.reputation, levelOf(game.career))
+  const canBuy = bar === undefined && game.player.gold >= workshop.price
   return (
     <article className={`${CARD} flex flex-wrap items-center gap-4`}>
       <WorkshopIcon workshopId={workshop.id} className="h-20 w-20 shrink-0" />
@@ -178,12 +179,18 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
         <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
         <RecipeLine workshop={workshop} />
         <p className="text-sm text-stone-500">
-          {!isTrusted
+          {bar === 'not-trusted'
             ? 'Ворожа країна майстерню не продасть. Спершу поправ репутацію.'
             : payback === undefined
               ? 'Якщо купувати й продавати лише тут, не окупиться. Вози сировину й товар кораблем.'
               : `Окупиться приблизно за ${formatDays(payback)}. Склад на ${formatAmount(WAREHOUSE_CAPACITY)} місць у подарунок.`}
         </p>
+        {workshop.captainLevel !== undefined && (
+          <p className={`text-sm ${bar ? LOSS_TEXT : 'text-stone-600'}`}>
+            Потрібні рівень капітана {workshop.captainLevel} і дружба з країною (репутація{' '}
+            {FRIENDLY_FROM}).
+          </p>
+        )}
       </div>
       <button
         type="button"
