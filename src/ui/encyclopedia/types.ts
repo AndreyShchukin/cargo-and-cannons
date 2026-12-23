@@ -1,5 +1,6 @@
 import type { GoodId } from '../../data/goods.ts'
 import type { PortId } from '../../data/ports.ts'
+import type { RelicId } from '../../data/relics.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { BranchId, SkillId } from '../../data/skills.ts'
 import type { StateId } from '../../data/states.ts'
@@ -87,10 +88,12 @@ export type Picture =
   | { kind: 'branch'; branch: BranchId }
   | { kind: 'event'; event: 'storm' | 'fair-wind' | 'wreck' | 'sickness' }
   | { kind: 'art'; art: ArtId }
+  | { kind: 'relic'; relic: RelicId }
+  | { kind: 'treasure-map' }
   | { kind: 'banner'; banner: 'licence' | 'smugglers' | 'captain' }
 
-/** One entry of an article's list: a skill, a pirate, a rank. */
-export type ListItem = { name: string; text: string; skill?: SkillId }
+/** One entry of an article's list: a skill, a pirate, a rank, a relic. */
+export type ListItem = { name: string; text: string; skill?: SkillId; relic?: RelicId }
 
 export type Article = {
   id: string

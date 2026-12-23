@@ -1,0 +1,45 @@
+import { useEffect, type ReactNode } from 'react'
+import { PARCHMENT_CARD } from '../theme.ts'
+
+type OverlayProps = {
+  titleId: string
+  /** Closes on Escape; left out where the player has to choose. */
+  onClose?: () => void
+  className?: string
+  children: ReactNode
+}
+
+/** A parchment card in the middle of a darkened screen; the world waits behind it. */
+export const Overlay = ({ titleId, onClose, className = 'max-w-lg', children }: OverlayProps) => {
+  useEffect(() => {
+    if (!onClose) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-stone-900/45 p-2 sm:p-4">
+      <article
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`${PARCHMENT_CARD} sea-event-in relative flex max-h-full w-full flex-col overflow-y-auto px-4 py-4 font-serif sm:px-5 ${className}`}
+      >
+        {children}
+      </article>
+    </div>
+  )
+}
+
+export const CloseButton = ({ onClose }: { onClose: () => void }) => (
+  <button
+    type="button"
+    onClick={onClose}
+    className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center text-2xl leading-none text-stone-500 hover:text-stone-900"
+    aria-label="Закрити"
+  >
+    ×
+  </button>
+)

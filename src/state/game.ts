@@ -297,6 +297,13 @@ import {
   PRISON_DAYS,
   STANDING_AFTER_PRISON,
 } from '../data/prison.ts'
+import {
+  NO_WONDERS,
+  wonderDay,
+  wonderSeed,
+  wonderSpoils,
+  type Wonders,
+} from '../engine/treasure.ts'
 import { PORT_STATE, type StateId } from '../data/states.ts'
 import {
   barrelPrice,
@@ -418,6 +425,8 @@ export type GameState = {
   sightings?: Sightings
   /** Boards won at tavern tables, and the match being played; absent until the first one. */
   games?: TavernGames
+  /** The rare adventures: a treasure map in hand, the digging, the quiet between them; absent until the first voyage. */
+  wonders?: Wonders
   rngState: RngState
 }
 
@@ -1112,7 +1121,7 @@ const storesAfter = (stores: Stores, event: SeaEvent): Stores =>
     : stores
 
 /** The ship's speed with this crew, quickened by what the captain knows. */
-const skilledSpeed = (career: Career, crew: Crew, type: ShipTypeId): number =>
+export const skilledSpeed = (career: Career, crew: Crew, type: ShipTypeId): number =>
   Math.round(shipSpeedWith(crew, type) * speedFactor(career))
 
 /** A sailor's bounty for this captain. */
@@ -1738,7 +1747,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
 }
 
 /** The crew eats a day's rations at sea; with the barrels empty, hunger takes some of them. */
-const eatAtSea = (passed: DayOutcome): DayOutcome & { starved: number } => {
+export const eatAtSea = (passed: DayOutcome): DayOutcome & { starved: number } => {
   const meal = eatDay(passed.state.stores, passed.state.crew, rationFactorOf(passed.state.career))
   return {
     ...passed,
@@ -1972,7 +1981,7 @@ export const closeOnQuarry = (state: GameState, dayFraction: number): GameState 
  * along its course; on a chase, the course then turns after the quarry.
  */
 export const sailDay = (state: GameState): SailDayOutcome => {
-  const outcome = withWrecks(state, followChase(sailDayAlone(state)))
+  const outcome = withWonders(state, withWrecks(state, followChase(sailDayAlone(state))))
   return { ...outcome, state: noteSightings(outcome.state) }
 }
 
@@ -2020,8 +2029,20 @@ const withWrecks = (before: GameState, outcome: SailDayOutcome): SailDayOutcome 
   }
 }
 
+/** Once in a long while a day under way brings a treasure map: in the wreckage, or in a bottle. */
+const withWonders = (before: GameState, outcome: SailDayOutcome): SailDayOutcome => {
+  const { state } = outcome
+  if (!before.voyage || state.location.kind !== 'sea') return outcome
+  const wonders = wonderDay(state.wonders ?? NO_WONDERS, {
+    at: state.location.at,
+    seed: wonderSeed(state.rngState, state.day),
+    salvaged: (outcome.salvaged?.length ?? 0) > 0,
+  })
+  return wonders === state.wonders ? outcome : { ...outcome, state: { ...state, wonders } }
+}
+
 /** Spoils already fitted to the hold and store room, put there: ducats in the purse, goods below, stores aboard. */
-const takeSpoils = (
+export const takeSpoils = (
   player: Player,
   stores: Stores,
   ship: OwnedShip,
@@ -2384,6 +2405,13 @@ const concludeRound = (
         (isBeaten ? BATTLE_XP : 0) + earnedXp(hunt.results.map(({ gold }) => gold)),
       ),
       fleet,
+      ...(isBeaten &&
+        kindOf(battle.foe) === 'pirate' && {
+          wonders: wonderSpoils(state.wonders ?? NO_WONDERS, {
+            at: shipPosition(state),
+            seed: wonderSeed(rngState, state.day),
+          }),
+        }),
       encounter: {
         ...encounter,
         battle,

@@ -6,6 +6,8 @@ import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.ts
 import { ErrandReportCard } from './ErrandReportCard.tsx'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
 import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
+import { FindsDialog, FoundMapCard } from './treasure/FindsDialog.tsx'
+import { DigCard } from './treasure/TreasureHunt.tsx'
 import { StartScreen } from './StartScreen.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
@@ -119,6 +121,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     leavePrison,
     isReading,
     setReading,
+    treasure,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
   const [skillsFromLevelUp, setSkillsFromLevelUp] = useState<{ skill: SkillId | undefined }>()
@@ -136,6 +139,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     },
     [setReading],
   )
+  const hasFinds = game.wonders?.map !== undefined || (game.career.relics?.length ?? 0) > 0
   const portId = dockedPort(game)
   useEffect(() => music.setMood(portId ? 'port' : 'sea'), [portId])
 
@@ -152,6 +156,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onDismissOfficer={crew.dismissOfficer}
           convoyActions={convoy}
           onOpenBook={openBook}
+          onOpenFinds={hasFinds ? () => treasure.setFindsOpen(true) : undefined}
+          onLand={treasure.land}
         />
         {sea.isPortShown && portId && (
           <PortScreen
@@ -180,6 +186,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onBoardPassengers={boardPassengers}
             onTakeErrand={takeErrand}
             onSupplyErrand={supplyErrand}
+            onPayPilot={treasure.payPilot}
             crewActions={crew}
             bankActions={bank}
             stewardActions={steward}
@@ -203,7 +210,20 @@ const GameView = ({ initial }: { initial: GameState }) => {
         {errandReport && !sea.event && !game.encounter && !game.prison && (
           <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
         )}
-        {levelsGained > 0 && !errandReport && !sea.event && !game.encounter && !game.prison && (
+        {game.wonders?.dig && !game.encounter && (
+          <DigCard game={game} onDig={treasure.dig} onBoard={treasure.board} />
+        )}
+        {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.event && !game.encounter && (
+          <FoundMapCard map={game.wonders.map} onClose={treasure.dismissFound} />
+        )}
+        {treasure.isFindsOpen && (
+          <FindsDialog
+            game={game}
+            onDrop={treasure.drop}
+            onClose={() => treasure.setFindsOpen(false)}
+          />
+        )}
+        {levelsGained > 0 && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
           <LevelUpDialog
             game={game}
             levelsGained={levelsGained}

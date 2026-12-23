@@ -45,6 +45,9 @@ import { ErrandsCard } from './ErrandsCard.tsx'
 import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { usePrefetchScenes } from '../sceneArt.ts'
+import { LandingCard } from '../treasure/TreasureHunt.tsx'
+import type { PartyId } from '../../data/treasure.ts'
+import { isOffTreasure } from '../../state/treasure.ts'
 
 type MapScreenProps = {
   game: GameState
@@ -55,6 +58,9 @@ type MapScreenProps = {
   onDismissOfficer: (role: OfficerRole) => void
   convoyActions: ConvoyActions
   onOpenBook: () => void
+  /** Opens the treasure map and relics; left out while there are none. */
+  onOpenFinds: (() => void) | undefined
+  onLand: (party: PartyId, midDay?: MidDay) => void
 }
 
 type Ship = { at: MapPoint; heading: number }
@@ -81,6 +87,8 @@ export const MapScreen = ({
   onDismissOfficer,
   convoyActions,
   onOpenBook,
+  onOpenFinds,
+  onLand,
 }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
@@ -147,10 +155,21 @@ export const MapScreen = ({
   const [attackTarget, setAttackTarget] = useState<NpcId | undefined>(undefined)
   // A ship picked out on the map stops the clock until her card is closed.
   const { holdClock } = sea
+  /** Off the shore on the treasure map: the lookout says so once, and again only after leaving it. */
+  const isOffShore = isOffTreasure(game, unproject(ship.at)) && !game.chase && !voyage?.drifting
+  const [isLandingShut, setLandingShut] = useState(false)
+  if (!isOffShore && isLandingShut) setLandingShut(false)
+  const isLandingShown =
+    isOffShore &&
+    !isLandingShut &&
+    !game.wonders?.dig &&
+    !game.encounter &&
+    !sea.event &&
+    attackTarget === undefined
   useEffect(() => {
-    holdClock(attackTarget !== undefined)
+    holdClock(attackTarget !== undefined || isLandingShown)
     return () => holdClock(false)
-  }, [attackTarget, holdClock])
+  }, [attackTarget, isLandingShown, holdClock])
 
   const choose = (destination: Location) => {
     if (currentPortId) {
@@ -166,6 +185,7 @@ export const MapScreen = ({
       <SeaMap
         isStill={sea.isPortShown}
         onOpenBook={onOpenBook}
+        onOpenFinds={onOpenFinds}
         currentPortId={currentPortId}
         selectedPortId={portOf(target)}
         path={path}
@@ -292,7 +312,13 @@ export const MapScreen = ({
               }}
             />
           ) : (
-            <SeaPanel game={game} sea={sea} notice={notice} onAnchor={() => sea.anchor(midDay)} />
+            <SeaPanel
+              game={game}
+              sea={sea}
+              notice={notice}
+              onAnchor={() => sea.anchor(midDay)}
+              onLand={isOffShore ? () => setLandingShut(false) : undefined}
+            />
           )}
         </div>
       </aside>
@@ -306,6 +332,13 @@ export const MapScreen = ({
             setSelected(undefined)
             sea.attack(attackTarget, midDay)
           }}
+        />
+      )}
+      {isLandingShown && (
+        <LandingCard
+          game={game}
+          onLand={(party) => onLand(party, midDay)}
+          onClose={() => setLandingShut(true)}
         />
       )}
       {sea.luckyEvent && !sea.event && !game.encounter && (

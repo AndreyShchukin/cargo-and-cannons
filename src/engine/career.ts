@@ -12,16 +12,24 @@ import {
   type SkillId,
 } from '../data/skills.ts'
 import type { PortId } from '../data/ports.ts'
+import type { RelicId } from '../data/relics.ts'
 import type { Prowess } from './battle.ts'
+import { relicPower } from './relics.ts'
 import { titlePoints } from './titles.ts'
 import type { EstatePerks } from './production.ts'
 import type { SeaLuck } from './events.ts'
 
 /**
  * What the captain has learnt: experience gathered and skills chosen, in order,
- * and the ports he has called at (the first call at each teaches something).
+ * the ports he has called at (the first call at each teaches something), and
+ * the relics he has found, which help him for good.
  */
-export type Career = { xp: number; skills: readonly SkillId[]; ports?: readonly PortId[] }
+export type Career = {
+  xp: number
+  skills: readonly SkillId[]
+  ports?: readonly PortId[]
+  relics?: readonly RelicId[]
+}
 
 export const createCareer = (): Career => ({ xp: 0, skills: [] })
 
@@ -106,7 +114,8 @@ export const SAIL_MASTER_BONUS = 0.05
 export const speedFactor = (career: Career): number =>
   1 +
   rankOf(career, 'selfTaught') * SELF_TAUGHT_PER_RANK +
-  rankOf(career, 'sailMaster') * SAIL_MASTER_BONUS
+  rankOf(career, 'sailMaster') * SAIL_MASTER_BONUS +
+  relicPower(career.relics, 'speed')
 
 /** Extra speed per rank of the ocean navigator, out in the open ocean only. */
 export const OCEAN_SPEED_PER_RANK = 0.03
@@ -115,7 +124,9 @@ export const OCEAN_SPEED_PER_RANK = 0.03
 export const SCURVY_DELAY_PER_RANK = 10
 
 export const oceanSpeedFactorOf = (career: Career): number =>
-  1 + rankOf(career, 'oceanNavigator') * OCEAN_SPEED_PER_RANK
+  1 +
+  rankOf(career, 'oceanNavigator') * OCEAN_SPEED_PER_RANK +
+  relicPower(career.relics, 'oceanSpeed')
 
 export const scurvyDelayOf = (career: Career): number =>
   rankOf(career, 'oceanNavigator') * SCURVY_DELAY_PER_RANK
@@ -124,8 +135,10 @@ export const scurvyDelayOf = (career: Career): number =>
 export const HAGGLER_DISCOUNT = 0.006
 export const DEALER_SPREAD_CUT = 0.006
 
-export const haggleOf = (career: Career): number => rankOf(career, 'haggler') * HAGGLER_DISCOUNT
-export const dealOf = (career: Career): number => rankOf(career, 'dealer') * DEALER_SPREAD_CUT
+export const haggleOf = (career: Career): number =>
+  rankOf(career, 'haggler') * HAGGLER_DISCOUNT + relicPower(career.relics, 'haggle')
+export const dealOf = (career: Career): number =>
+  rankOf(career, 'dealer') * DEALER_SPREAD_CUT + relicPower(career.relics, 'deal')
 
 /** How much less prices move under a big order, per rank of the wholesaler. */
 export const WHOLESALER_PER_RANK = 0.05
@@ -154,13 +167,13 @@ export const RECRUITER_CUT = 0.4
 export const BOATSWAIN_CUT = 0.04
 
 export const wageFactorOf = (career: Career): number =>
-  1 - rankOf(career, 'boatswain') * BOATSWAIN_CUT
+  (1 - rankOf(career, 'boatswain') * BOATSWAIN_CUT) * (1 - relicPower(career.relics, 'wages'))
 
 /** How much wider a sharp lookout sees, per rank. */
 export const LOOKOUT_PER_RANK = 0.15
 
 export const lookoutFactorOf = (career: Career): number =>
-  1 + rankOf(career, 'sharpLookout') * LOOKOUT_PER_RANK
+  1 + rankOf(career, 'sharpLookout') * LOOKOUT_PER_RANK + relicPower(career.relics, 'sight')
 
 /** Per rank: volleys, boarders, escape, patching, plunder, reload, grape, helm and losses in battle. */
 export const GUNNER_BONUS = 0.03
@@ -192,10 +205,12 @@ export const DREAD_FACTOR = 0.5
 export const prowessOf = (career: Career): Prowess => ({
   spread: 1,
   heal: 0,
-  gunnery: 1 + rankOf(career, 'gunner') * GUNNER_BONUS,
-  boarding: 1 + rankOf(career, 'boarder') * BOARDER_BONUS,
+  gunnery: 1 + rankOf(career, 'gunner') * GUNNER_BONUS + relicPower(career.relics, 'gunnery'),
+  boarding:
+    1 + rankOf(career, 'boarder') * BOARDER_BONUS + relicPower(career.relics, 'boarding'),
   escape: rankOf(career, 'slippery') * SLIPPERY_BONUS,
-  repair: 1 + rankOf(career, 'carpenter') * CARPENTER_BONUS,
+  repair:
+    1 + rankOf(career, 'carpenter') * CARPENTER_BONUS + relicPower(career.relics, 'battleRepair'),
   extraRepairs: isMastered(career, 'carpenter') ? 1 : 0,
   plunder: 1 + rankOf(career, 'privateer') * PRIVATEER_BONUS,
   reload: 1 - rankOf(career, 'loader') * LOADER_CUT,
@@ -209,7 +224,7 @@ export const prowessOf = (career: Career): Prowess => ({
 /** What the warrior's skills bring to the fight on the decks. */
 export const deckPerksOf = (career: Career): DeckPerks => ({
   crit: rankOf(career, 'boarder') * DECK_CRIT_PER_BOARDER,
-  aim: rankOf(career, 'topmen') * DECK_AIM_PER_TOPMEN,
+  aim: rankOf(career, 'topmen') * DECK_AIM_PER_TOPMEN + relicPower(career.relics, 'deckAim'),
   captainEvery: NO_DECK_PERKS.captainEvery - (isMastered(career, 'loader') ? LOADER_CAPTAIN_ROUNDS : 0),
   steady: rankOf(career, 'ironDiscipline') * DECK_STEADY_PER_DISCIPLINE,
   flee: hasSkill(career, 'dreaded') ? DREAD_FLEE : NO_DECK_PERKS.flee,
@@ -261,9 +276,9 @@ export const OLD_SALT_CUT = 0.1
 export const CLEAN_HOLD_CUT = 0.15
 
 export const stormFactorOf = (career: Career): number =>
-  1 - rankOf(career, 'oldSalt') * OLD_SALT_CUT
+  (1 - rankOf(career, 'oldSalt') * OLD_SALT_CUT) * (1 - relicPower(career.relics, 'storm'))
 export const sicknessFactorOf = (career: Career): number =>
-  1 - rankOf(career, 'cleanHold') * CLEAN_HOLD_CUT
+  (1 - rankOf(career, 'cleanHold') * CLEAN_HOLD_CUT) * (1 - relicPower(career.relics, 'sickness'))
 
 /** Cargo lost to storms and rot, cut per rank of the insurer. */
 export const INSURER_CUT = 0.15
@@ -299,7 +314,8 @@ export const convoyUpkeepFactorOf = (career: Career): number =>
 export const SHIPWRIGHT_CUT = 0.1
 
 export const repairFactorOf = (career: Career): number =>
-  1 - rankOf(career, 'shipwright') * SHIPWRIGHT_CUT
+  (1 - rankOf(career, 'shipwright') * SHIPWRIGHT_CUT) *
+  (1 - relicPower(career.relics, 'yardRepair'))
 
 /** Cannons cost less per rank of the founder friend. */
 export const FOUNDER_CUT = 0.08

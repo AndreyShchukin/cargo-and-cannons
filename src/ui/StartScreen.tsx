@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
 import type { PortId } from '../data/ports.ts'
+import { RELICS, type RelicId } from '../data/relics.ts'
 import { SHIP_TYPES, STARTING_SHIP_TYPE } from '../data/ships.ts'
 import { STARTING_GOLD } from '../data/player.ts'
 import { STARTING_PORT, type GameSetup, type GameState } from '../state/game.ts'
@@ -15,11 +16,13 @@ import {
   SeaChart,
   Tome,
 } from './CabinScene.tsx'
+import { CabinRelics, RelicCard } from './CabinRelics.tsx'
 import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { ShipsLog } from './ShipsLog.tsx'
 import { StartPortPicker } from './StartPortPicker.tsx'
+import { relicEffect } from './treasure/treasureText.ts'
 import { INK_BUTTON, INK_INPUT, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from './theme.ts'
 
 type StartScreenProps = {
@@ -79,6 +82,9 @@ type CabinProps = {
 const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
   const [hovered, setHovered] = useState<Hovered>(undefined)
   const [isBookOpen, setBookOpen] = useState(false)
+  const relics = saved?.career.relics ?? []
+  const [hoveredRelic, setHoveredRelic] = useState<RelicId | undefined>(undefined)
+  const [openRelic, setOpenRelic] = useState<RelicId | undefined>(undefined)
   const [bookPlace, setBookPlace] = useState<Place | undefined>(undefined)
   const tome = useRef<HTMLButtonElement>(null)
   const closeBook = useCallback((byKeyboard: boolean) => {
@@ -98,7 +104,7 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
   })
   return (
     <>
-      <div inert={isBookOpen}>
+      <div inert={isBookOpen || openRelic !== undefined}>
         <CabinStage fit={fit}>
           <NamePlank style={positionOf(fit, 'plank')} />
           <button
@@ -157,16 +163,31 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
           <Dividers style={positionOf(fit, 'dividers')} />
           <Coins style={positionOf(fit, 'coins')} />
           <Coins style={positionOf(fit, 'coins2')} few />
+          <CabinRelics
+            layout={fit.layout}
+            relics={relics}
+            hovered={hoveredRelic}
+            onHover={setHoveredRelic}
+            onPick={(relic) => {
+              setHoveredRelic(undefined)
+              setOpenRelic(relic)
+            }}
+          />
           <CandleLight flame={CANDLE_FLAME[fit.layout]} />
           <p
             className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
             style={{ zoom: tagZoom }}
             aria-live="polite"
           >
-            {hovered ? CAPTIONS[hovered] : IDLE_CAPTION}
+            {hovered
+              ? CAPTIONS[hovered]
+              : hoveredRelic
+                ? `${RELICS[hoveredRelic].name}: ${relicEffect(hoveredRelic).toLowerCase()}`
+                : IDLE_CAPTION}
           </p>
         </CabinStage>
       </div>
+      {openRelic && <RelicCard id={openRelic} onClose={() => setOpenRelic(undefined)} />}
       {isBookOpen && (
         <EncyclopediaBook place={bookPlace} onTurn={setBookPlace} onClose={closeBook} />
       )}

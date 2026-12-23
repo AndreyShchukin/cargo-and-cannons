@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { prizeValue, towFactor } from '../../engine/prizes.ts'
 import { daysToGo, isWanted, type GameState } from '../../state/game.ts'
 import { formatDays, formatDucats } from '../format.ts'
-import { INK_BUTTON, LOSS_TEXT } from '../theme.ts'
+import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import type { Notice, useGame } from '../useGame.ts'
 import { destinationText } from './hudModel.ts'
 
@@ -16,10 +16,12 @@ type SeaPanelProps = {
   sea: ReturnType<typeof useGame>['sea']
   notice: Notice | undefined
   onAnchor: () => void
+  /** Off the shore on the treasure map: opens the landing again. */
+  onLand: (() => void) | undefined
 }
 
 /** At sea: where the ship is heading, and the controls of time and course. */
-export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
+export const SeaPanel = ({ game, sea, notice, onAnchor, onLand }: SeaPanelProps) => {
   const { voyage } = game
   const hunter = huntersOf(game.fleet)[0]
   const quarry = game.chase?.target
@@ -67,6 +69,11 @@ export const SeaPanel = ({ game, sea, notice, onAnchor }: SeaPanelProps) => {
         </p>
       )}
       {game.prizes && game.prizes.length > 0 && <TowNote game={game} onCast={sea.cutTow} />}
+      {onLand && (
+        <button type="button" onClick={onLand} className={`${SEAL_BUTTON} min-h-11 self-start`}>
+          Висадитись по скарб
+        </button>
+      )}
       {voyage && (
         <div className="flex flex-wrap gap-2">
           {!voyage.drifting && (

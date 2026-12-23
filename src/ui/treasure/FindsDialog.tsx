@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { RELIC_IDS, RELICS, type RelicId } from '../../data/relics.ts'
+import { LANDING_RANGE } from '../../data/treasure.ts'
+import type { TreasureMap } from '../../engine/treasure.ts'
+import type { GameState } from '../../state/game.ts'
+import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
+import { CoastScrap } from './CoastScrap.tsx'
+import { CloseButton, Overlay } from './Overlay.tsx'
+import { RelicArt } from './RelicArt.tsx'
+import { FOUND_STORY, relicEffect, whereabouts } from './treasureText.ts'
+
+/** A map just come by: the find, the scrap itself and how to read it. */
+export const FoundMapCard = ({ map, onClose }: { map: TreasureMap; onClose: () => void }) => (
+  <Overlay titleId="found-map-title" onClose={onClose} className="max-w-md short:max-w-2xl">
+    <div className="flex flex-col items-center gap-3 text-center short:flex-row short:items-start short:gap-5 short:text-left">
+      <CoastScrap map={map} className="w-64 max-w-full shrink-0 -rotate-2 sm:w-72 short:w-56" />
+      <div className="flex flex-col items-center gap-3 short:items-start">
+        <h2 id="found-map-title" className="text-2xl font-bold text-stone-900">
+          Мапа скарбів!
+        </h2>
+        <p className="text-stone-700 italic">{FOUND_STORY[map.source]}</p>
+        <Clue map={map} />
+        <button type="button" onClick={onClose} autoFocus className={SEAL_BUTTON}>
+          Сховати мапу
+        </button>
+      </div>
+    </div>
+  </Overlay>
+)
+
+const Clue = ({ map }: { map: TreasureMap }) => (
+  <div className="flex flex-col gap-1 font-sans text-sm text-stone-700">
+    <p>
+      На звороті напис: <strong className="text-stone-900">«{whereabouts(map)}»</strong>.
+    </p>
+    <p>
+      Знайди такий берег на морській карті. Коли підійдеш до хреста на {LANDING_RANGE} миль,
+      марсовий його впізнає.
+      {!map.hinted && ' Старий лоцман у будь-якій таверні може підказати відстань.'}
+    </p>
+  </div>
+)
+
+type FindsDialogProps = {
+  game: GameState
+  onDrop: () => void
+  onClose: () => void
+}
+
+/** The captain's rare finds: the treasure map in hand and every relic, found or still a shadow. */
+export const FindsDialog = ({ game, onDrop, onClose }: FindsDialogProps) => {
+  const map = game.wonders?.map
+  const found = game.career.relics ?? []
+  const [chosen, setChosen] = useState<RelicId | undefined>(found[0])
+  return (
+    <Overlay titleId="finds-title" onClose={onClose} className="max-w-3xl gap-3">
+      <header className="flex items-center justify-between gap-3">
+        <h2 id="finds-title" className="text-2xl font-bold text-stone-900">
+          Рідкісні знахідки
+        </h2>
+        <CloseButton onClose={onClose} />
+      </header>
+      <div className="flex flex-col gap-4 md:flex-row short:flex-row">
+        {map && (
+          <section
+            aria-label="Мапа скарбів"
+            className="flex flex-col items-center gap-3 md:w-72 md:shrink-0 short:w-60 short:shrink-0"
+          >
+            <CoastScrap map={map} className="w-64 max-w-full short:w-44" />
+            <Clue map={map} />
+            <DropMap onDrop={onDrop} />
+          </section>
+        )}
+        <section aria-label="Реліквії" className="flex min-w-0 flex-1 flex-col gap-3">
+          <h3 className="font-semibold text-stone-900">
+            Реліквії{' '}
+            <span className="font-sans text-sm font-normal text-stone-500 tabular-nums">
+              {found.length}/{RELIC_IDS.length}
+            </span>
+          </h3>
+          <ul className="grid grid-cols-5 gap-1.5">
+            {RELIC_IDS.map((id) => (
+              <li key={id}>
+                <RelicTile
+                  id={id}
+                  isFound={found.includes(id)}
+                  isChosen={chosen === id}
+                  onChoose={() => setChosen(id)}
+                />
+              </li>
+            ))}
+          </ul>
+          {chosen ? (
+            <RelicNote id={chosen} />
+          ) : (
+            <p className="font-sans text-sm text-stone-600">
+              Реліквії лежать на дні закопаних скринь. Кожна допомагає весь час, доки ти капітан.
+            </p>
+          )}
+        </section>
+      </div>
+    </Overlay>
+  )
+}
+
+type RelicTileProps = { id: RelicId; isFound: boolean; isChosen: boolean; onChoose: () => void }
+
+const RelicTile = ({ id, isFound, isChosen, onChoose }: RelicTileProps) => (
+  <button
+    type="button"
+    onClick={onChoose}
+    disabled={!isFound}
+    aria-pressed={isChosen}
+    aria-label={isFound ? RELICS[id].name : 'Ще не знайдена реліквія'}
+    title={isFound ? RELICS[id].name : undefined}
+    className={`flex aspect-square w-full items-center justify-center rounded border p-1.5 ${isChosen ? 'border-amber-900 bg-amber-900/15' : 'border-amber-900/25 bg-[#efe1bd]/60'} enabled:hover:bg-amber-900/10`}
+  >
+    <RelicArt id={id} isShadow={!isFound} className="h-full w-full" />
+  </button>
+)
+
+/** A relic's name, what it does and its tale. */
+export const RelicNote = ({
+  id,
+  titleId,
+  isShort = false,
+}: {
+  id: RelicId
+  titleId?: string
+  /** Leaves the tale out on a phone held sideways, where there is no room for it. */
+  isShort?: boolean
+}) => (
+  <div className="flex flex-col gap-1">
+    <h4 id={titleId} className="text-lg font-semibold text-stone-900">
+      {RELICS[id].name}
+    </h4>
+    <p className="font-sans text-sm font-semibold text-[#4f6b2a]">{relicEffect(id)}</p>
+    <p className={`text-sm text-stone-700 italic ${isShort ? 'short:hidden' : ''}`}>
+      {RELICS[id].tale}
+    </p>
+  </div>
+)
+
+/** Throwing the map away takes a second tap. */
+const DropMap = ({ onDrop }: { onDrop: () => void }) => {
+  const [isAsking, setAsking] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={() => (isAsking ? onDrop() : setAsking(true))}
+      onBlur={() => setAsking(false)}
+      className={`${INK_BUTTON} min-h-11`}
+    >
+      {isAsking ? 'Точно викинути?' : 'Викинути мапу'}
+    </button>
+  )
+}
