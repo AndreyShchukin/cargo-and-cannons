@@ -6,6 +6,8 @@ import { FleetIcon } from './map/HudIcons.tsx'
 import type { RelicId } from '../data/relics.ts'
 import { Antiquary } from './treasure/Antiquary.tsx'
 import { BookButton } from './encyclopedia/BookButton.tsx'
+import { playSound } from '../audio/sounds.ts'
+import { useSoundscape } from '../audio/soundscape.ts'
 import { SoundToggle } from './SoundToggle.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
@@ -195,7 +197,10 @@ export const PortScreen = (props: PortScreenProps) => {
     corner === 'hire' && guestsAt(game, portId).some(({ post }) => post === talkingTo)
   // Inside the bank: the place in the hall the player walked up to, if any.
   const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
+  // The fleet's books are looked through on the quay.
+  useSoundscape('port', view === 'fleet' ? 'quay' : view)
   const goTo = (next: View) => {
+    if (next !== view && (next === 'tavern' || next === 'bank')) playSound({ sound: 'door', volume: 0.6 })
     setTalkingTo(undefined)
     setCorner(undefined)
     setBankSpot(undefined)

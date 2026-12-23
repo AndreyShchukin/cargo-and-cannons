@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ARMS } from '../../data/kraken.ts'
 import { SAIL_LEVELS } from '../../data/liveBattle.ts'
-import { playBoom } from '../../audio/guns.ts'
+import { ourBroadside } from '../../audio/battleSounds.ts'
 import { playBellow, playSurge } from '../../audio/kraken.ts'
-import { playClang, playFall, playRoar } from '../../audio/melee.ts'
+import { BATTLE_SOUNDS, playSound, prepareSounds } from '../../audio/sounds.ts'
+import { useSoundscape } from '../../audio/soundscape.ts'
 import {
   armsLost,
   clearing,
@@ -134,7 +135,9 @@ const hudOf = (fight: KrakenFight): Hud => {
 
 /** What the last step brought, heard. */
 const playSounds = (before: KrakenFight, after: KrakenFight): void => {
-  if (BROADSIDES.some((side) => after.us.reload[side] > before.us.reload[side])) playBoom(1)
+  for (const side of BROADSIDES)
+    if (after.us.reload[side] > before.us.reload[side])
+      ourBroadside(after.chargesUsed - before.chargesUsed, after.shot, side).forEach(playSound)
   for (const [i, arm] of after.arms.entries()) {
     if (arm.state === 'rising' && before.arms[i]?.state !== 'rising') playSurge(0.5)
   }
@@ -142,15 +145,15 @@ const playSounds = (before: KrakenFight, after: KrakenFight): void => {
     if (at <= before.time) continue
     if (kind === 'slam' || kind === 'bitten') {
       playSurge(1)
-      playFall(1.6)
+      playSound({ sound: 'hullHit' })
     } else if (kind === 'missed') playSurge(0.8)
     else if (kind === 'surfaced') playBellow(1)
     else if (kind === 'severed') playBellow(0.5)
-    else if (kind === 'seized' || kind === 'swept') playFall(1.4)
+    else if (kind === 'seized' || kind === 'swept') playSound({ sound: 'fall' })
   }
-  if (after.chopping && Math.floor(after.time * 3) > Math.floor(before.time * 3)) playClang(0.35)
+  if (after.chopping && Math.floor(after.time * 3) > Math.floor(before.time * 3)) playSound({ sound: 'slash', volume: 0.5 })
   if (after.end && !before.end) {
-    if (after.end === 'slain') playRoar(1, true)
+    if (after.end === 'slain') playSound({ sound: 'cheer' })
     playBellow(1)
   }
 }
@@ -180,6 +183,9 @@ export const KrakenScene = ({ setup, opening, onFinish }: KrakenSceneProps) => {
   useEffect(() => {
     onFinishRef.current = onFinish
   }, [onFinish])
+
+  useSoundscape('battle', 'battle')
+  useEffect(() => prepareSounds(BATTLE_SOUNDS), [])
 
   const setPause = useCallback((value: boolean) => {
     pausedRef.current = value

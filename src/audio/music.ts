@@ -1,5 +1,6 @@
 /**
- * Background music and the clink of coins: calm tunes in harbour, dances at sea, one track at a time
+ * Background music and the clink of coins: calm tunes in harbour, dances at sea
+ * and merrier ones in the tavern, one track at a time
  * and never the same twice in a row. The tracks are rendered by
  * scripts/build-music.ts into public/music.
  *
@@ -7,16 +8,27 @@
  * the music waits for the first tap or key. The mute choice is remembered.
  */
 
-export type Mood = 'port' | 'sea'
+export type Mood = 'port' | 'sea' | 'tavern'
 
 export type Track = { file: string; title: string; mood: Mood }
 
 export const TRACKS: readonly Track[] = [
   { file: 'greensleeves', title: 'Greensleeves', mood: 'port' },
   { file: 'romanesca', title: 'Павана на романеску', mood: 'port' },
+  { file: 'quiet-harbour', title: 'Павана «Тиха гавань»', mood: 'port' },
+  { file: 'lagoon', title: 'Вілянела «Лагуна»', mood: 'port' },
+  { file: 'morning-quay', title: 'Алеманда «Ранок на причалі»', mood: 'port' },
+  { file: 'passacaglia', title: 'Пасакалія', mood: 'port' },
   { file: 'folia', title: 'Фолія', mood: 'sea' },
   { file: 'passamezzo-antico', title: 'Гальярда на пассамеццо антіко', mood: 'sea' },
   { file: 'passamezzo-moderno', title: 'Танець на пассамеццо модерно', mood: 'sea' },
+  { file: 'mantovana', title: 'Ла Мантована', mood: 'sea' },
+  { file: 'ciaccona', title: 'Чакона', mood: 'sea' },
+  { file: 'canario', title: 'Канаріо', mood: 'sea' },
+  { file: 'open-sea', title: 'Бранль «Відкрите море»', mood: 'sea' },
+  { file: 'bergamasca', title: 'Бергамаска', mood: 'tavern' },
+  { file: 'full-tankard', title: 'Джига «Повний кухоль»', mood: 'tavern' },
+  { file: 'tavern-branle', title: 'Подвійний бранль', mood: 'tavern' },
 ]
 
 /** At or above this many ducats the purse pours; below it, a few coins clink. */
@@ -32,6 +44,8 @@ export const MUTE_KEY = 'cargo-and-cannons/muted'
 
 /** Quiet enough to talk over: music sits under the game, not on top of it. */
 export const MUSIC_VOLUME = 0.35
+/** In a battle the band plays this much softer, so the guns are heard. */
+const QUIET_SHARE = 0.4
 
 const FADE_MS = 1500
 /** Silence between two tracks, like players turning a page. */
@@ -79,6 +93,7 @@ const createMusic = () => {
   const listeners = new Set<Listener>()
   let muted = readMuted(storage)
   let mood: Mood | undefined
+  let volume = MUSIC_VOLUME
   let unlocked = false
   let audio: HTMLAudioElement | undefined
   let playing: Track | undefined
@@ -115,7 +130,7 @@ const createMusic = () => {
     if (audio) return audio
     audio = new Audio()
     audio.preload = 'auto'
-    audio.volume = MUSIC_VOLUME
+    audio.volume = volume
     audio.addEventListener('ended', () => {
       gapTimer = setTimeout(startNext, GAP_MS)
     })
@@ -151,7 +166,7 @@ const createMusic = () => {
     const player = element()
     playing = track
     player.src = `${import.meta.env.BASE_URL}music/${track.file}.mp3`
-    player.volume = MUSIC_VOLUME
+    player.volume = volume
     player.play().catch(() => {
       // Refused (no tap yet on this browser): the next tap tries again.
     })
@@ -163,7 +178,7 @@ const createMusic = () => {
     if (!playing || playing.mood !== mood) return startNext()
     if (player.ended) return
     stopFade()
-    player.volume = MUSIC_VOLUME
+    player.volume = volume
     player.play().catch(() => {})
   }
 
@@ -207,7 +222,12 @@ const createMusic = () => {
       player.currentTime = 0
       player.play().catch(() => {})
     },
-    /** Harbour or open sea; a change fades the old tune out and starts a fitting one. */
+    /** Softer while something louder has the word; a tune fading out is left to it. */
+    setQuiet: (quiet: boolean) => {
+      volume = quiet ? MUSIC_VOLUME * QUIET_SHARE : MUSIC_VOLUME
+      if (audio && fadeTimer === undefined) audio.volume = volume
+    },
+    /** Harbour, tavern or open sea; a change fades the old tune out and starts a fitting one. */
     setMood: (next: Mood | undefined) => {
       if (next === mood) return
       mood = next

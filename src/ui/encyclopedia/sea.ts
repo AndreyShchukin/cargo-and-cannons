@@ -1,3 +1,4 @@
+import { TRACKS, type Mood } from '../../audio/music.ts'
 import {
   DEFEAT_CARGO_SHARE,
   DEFEAT_GOLD_SHARE,
@@ -68,6 +69,13 @@ const sailings = (name: string, legs: readonly ScheduledLeg[]): ListItem => ({
     )
     .join(', '),
 })
+
+/** Where the tunes of each mood are heard. */
+const WHERE_PLAYED = {
+  port: 'У порту й на головному екрані.',
+  sea: 'У морі.',
+  tavern: 'У таверні.',
+} as const satisfies Record<Mood, string>
 
 const DRAFTS: readonly Draft[] = [
   {
@@ -297,6 +305,45 @@ const DRAFTS: readonly Draft[] = [
     ],
   },
   {
+    id: 'sounds',
+    name: 'Музика й звуки',
+    note: 'що грає і що чути довкола',
+    group: 'У дорозі',
+    picture: { kind: 'place', place: 'tavern' },
+    about:
+      'У кожного місця свій голос: на причалі кричать чайки, у таверні сміються й цокають кухлями, у банку рипить перо. Музиканти теж грають усюди інше.',
+    stats: [{ icon: 'star', label: 'Мелодій', value: String(TRACKS.length) }],
+    links: [
+      {
+        label: 'Де голосніше',
+        links: [{ name: 'Морський бій', to: { chapter: 'sea', article: 'battle' } }],
+      },
+    ],
+    tips: [
+      {
+        icon: 'anchor',
+        title: 'Місце чути',
+        text: 'Ринок, банк, верф, господарство, таверна, причал і море звучать по-різному.',
+      },
+      {
+        icon: 'cannon',
+        title: 'У бою тихіше',
+        text: 'Музика стишується, щоб було чути гармати й шаблі.',
+      },
+      {
+        icon: 'sailor',
+        title: 'Хочеш тиші',
+        text: 'Кнопка з гучномовцем на карті й угорі порту вимикає все разом. Гра це запам’ятає.',
+      },
+    ],
+    list: {
+      title: 'Що грають музиканти',
+      items: TRACKS.map(({ title, mood }) => ({ name: title, text: WHERE_PLAYED[mood] })),
+    },
+    history:
+      'Капітани справді возили з собою музикантів: Френсіс Дрейк у навколосвітній подорожі обідав під віоли й труби. А фолію, чакону й бергамаску близько 1600 року знали в кожному порту від Севільї до Венеції.',
+  },
+  {
     id: 'battle',
     name: 'Морський бій',
     note: 'вітер, кермо й залпи',
@@ -324,6 +371,11 @@ const DRAFTS: readonly Draft[] = [
         icon: 'hull',
         title: 'Латай у бою',
         text: 'Теслі залатають корпус, але гармати тим часом мовчать.',
+      },
+      {
+        icon: 'warning',
+        title: 'Слухай залпи',
+        text: 'Картеч шипить, ланцюг свистить і дзвенить. З якого борту чути, з того й стріляють.',
       },
     ],
     list: {

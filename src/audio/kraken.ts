@@ -1,12 +1,12 @@
-import { battleAudio } from './guns.ts'
+import { soundDesk } from './desk.ts'
 
 /** The Kraken heard: the sea bursting open, a blow on the water, and the beast itself. Silent while muted. */
 
 /** Water thrown up: a wide hiss falling away. */
 export const playSurge = (loudness = 1, seconds = 1.2): void => {
-  const desk = battleAudio()
+  const desk = soundDesk()
   if (!desk) return
-  const { audio, noise } = desk
+  const { audio, noise, out } = desk
   const now = audio.currentTime
   const source = audio.createBufferSource()
   source.buffer = noise
@@ -19,16 +19,16 @@ export const playSurge = (loudness = 1, seconds = 1.2): void => {
   gain.gain.setValueAtTime(0.0001, now)
   gain.gain.exponentialRampToValueAtTime(0.4 * loudness, now + 0.06)
   gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds)
-  source.connect(filter).connect(gain).connect(audio.destination)
+  source.connect(filter).connect(gain).connect(out)
   source.start(now)
   source.stop(now + seconds + 0.05)
 }
 
 /** Its voice: two low tones grinding against each other, sliding down. */
 export const playBellow = (loudness = 1): void => {
-  const desk = battleAudio()
+  const desk = soundDesk()
   if (!desk) return
-  const { audio } = desk
+  const { audio, out } = desk
   const now = audio.currentTime
   const filter = audio.createBiquadFilter()
   filter.type = 'lowpass'
@@ -37,7 +37,7 @@ export const playBellow = (loudness = 1): void => {
   gain.gain.setValueAtTime(0.0001, now)
   gain.gain.exponentialRampToValueAtTime(0.4 * loudness, now + 0.35)
   gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4)
-  filter.connect(gain).connect(audio.destination)
+  filter.connect(gain).connect(out)
   for (const [from, to] of [
     [92, 46],
     [97, 41],
