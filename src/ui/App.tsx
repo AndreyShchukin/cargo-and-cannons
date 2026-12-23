@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { music } from '../audio/music.ts'
+import { useCallback, useRef, useState, type CSSProperties } from 'react'
+import { useSoundscape } from '../audio/soundscape.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
 import { browserStorage, readSave } from '../state/save.ts'
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
@@ -26,13 +26,10 @@ const CURSORS = {
 export const App = () => {
   const [{ game: saved, warning }] = useState(() => readSave(browserStorage()))
   const [game, setGame] = useState<GameState | undefined>(undefined)
-  // The start screen gets a harbour tune; it begins with the first tap.
-  useEffect(() => {
-    if (!game) music.setMood('port')
-  }, [game])
   if (!game)
     return (
       <>
+        <CabinSound />
         <StartScreen
           saved={saved}
           onContinue={() => setGame(saved)}
@@ -42,6 +39,12 @@ export const App = () => {
       </>
     )
   return <GameView initial={game} />
+}
+
+/** The start screen gets a harbour tune and the sea outside the window; they begin with the first tap. */
+const CabinSound = () => {
+  useSoundscape('ground', 'cabin')
+  return null
 }
 
 const LOAD_WARNING = {
@@ -141,7 +144,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
   )
   const hasFinds = game.wonders?.map !== undefined || (game.career.relics?.length ?? 0) > 0
   const portId = dockedPort(game)
-  useEffect(() => music.setMood(portId ? 'port' : 'sea'), [portId])
+  useSoundscape('ground', portId ? 'quay' : 'sea')
 
   return (
     <main className="themed-cursors fixed inset-0 overflow-hidden bg-stone-900" style={CURSORS}>

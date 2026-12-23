@@ -1,10 +1,10 @@
-import { battleAudio } from './guns.ts'
+import { soundDesk } from './desk.ts'
 
 /** A wooden man set down on the board: a short dry knock. Silent while sound is muted. */
 export const playKnock = (loudness = 1): void => {
-  const desk = battleAudio()
+  const desk = soundDesk()
   if (!desk) return
-  const { audio, noise } = desk
+  const { audio, noise, out } = desk
   const now = audio.currentTime
   const click = audio.createBufferSource()
   click.buffer = noise
@@ -15,7 +15,7 @@ export const playKnock = (loudness = 1): void => {
   const clickGain = audio.createGain()
   clickGain.gain.setValueAtTime(0.22 * loudness, now)
   clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045)
-  click.connect(band).connect(clickGain).connect(audio.destination)
+  click.connect(band).connect(clickGain).connect(out)
   click.start(now)
   click.stop(now + 0.06)
   const wood = audio.createOscillator()
@@ -25,7 +25,7 @@ export const playKnock = (loudness = 1): void => {
   const woodGain = audio.createGain()
   woodGain.gain.setValueAtTime(0.16 * loudness, now)
   woodGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1)
-  wood.connect(woodGain).connect(audio.destination)
+  wood.connect(woodGain).connect(out)
   wood.start(now)
   wood.stop(now + 0.12)
 }

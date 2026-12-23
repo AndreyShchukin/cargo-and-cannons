@@ -2,8 +2,11 @@
  * The game's background tunes. Every melody and bass here was public property
  * long before 1650: Greensleeves (England, c. 1580) and the grounds that
  * 16th-century players improvised divisions over (folia, romanesca,
- * passamezzo antico and moderno). The themes over the grounds and all the
- * divisions are written for this game, in the style of the time.
+ * passamezzo antico and moderno, ciaccona, bergamasca, canario, the falling
+ * bass of the passacaglia). La Mantovana follows a dance tune sung in Italy
+ * around 1600. The themes over the grounds, the pieces named after harbours
+ * and taverns, and all the divisions are written for this game, in the style
+ * of the time.
  *
  * Melody notation: "D5:2 E5:1 z:1 |" is pitch:beats, z is a rest, bars are
  * only for the eye. Chords are one per bar, or two split by "-".
@@ -148,7 +151,8 @@ const voicing = (chord: Chord, low: number, high: number): number[] => {
   return pitches
 }
 
-type Style = 'pavan' | 'galliard' | 'dance'
+/** A jig counts six quick beats to the bar, felt as two. */
+type Style = 'pavan' | 'galliard' | 'dance' | 'jig'
 
 type Section = {
   melody: 'theme' | { unit: number; chance: number; seed: number }
@@ -169,6 +173,8 @@ export type Tune = {
   style: Style
   key: number[]
   chords: string[]
+  /** The chord held at the very end, when the ground itself does not come home. */
+  final?: string
   theme: string
   sections: Section[]
   seed: number
@@ -208,6 +214,9 @@ const accompaniment = (
         if (beats >= 4) add(start + 3, 1, bass + 7, 'lute', 0.5 * soft)
       } else if (tune.style === 'galliard') {
         for (let b = 1; b < beats; b++) strike(start + b, 0.6)
+      } else if (tune.style === 'jig') {
+        for (let b = 2; b < beats; b += 3) strike(start + b, 0.55)
+        if (beats >= 6) add(start + 3, 2, bass + 7, 'lute', 0.6 * soft)
       } else {
         for (let b = 1; b < beats; b += 2) strike(start + b, 0.6)
         if (beats >= 4) add(start + 2, 1, bass + 7, 'lute', 0.6 * soft)
@@ -215,7 +224,12 @@ const accompaniment = (
     }
     if (section.viol)
       add(start, beats - 0.05, bass - 12 >= 36 ? bass - 12 : bass, 'viol', 0.9 * soft)
-    if (section.drum) {
+    if (section.drum && tune.style === 'jig') {
+      for (let b = 0; b < beats; b += 3) {
+        add(start + b, 0.2, 0, 'tabor', b === 0 ? 0.9 : 0.6)
+        add(start + b + 2, 0.2, 0, 'tabor', 0.35)
+      }
+    } else if (section.drum) {
       for (let b = 0; b < beats; b++) add(start + b, 0.2, 0, 'tabor', b === 0 ? 0.9 : 0.45)
       if (tune.style === 'dance') add(start + beats - 0.5, 0.2, 0, 'tabor', 0.35)
     }
@@ -265,7 +279,7 @@ export const arrange = (tune: Tune): Note[] => {
     notes.push(...accompaniment(tune, timeline, section, offset, beat))
   })
   // A last chord, held.
-  const last = timeline[timeline.length - 1]!.chord
+  const last = tune.final ? parseChord(tune.final) : timeline[timeline.length - 1]!.chord
   const end = tune.sections.length * expected * beat
   const bass = voicing(last, 40, 51).find((p) => p % 12 === last.root)!
   notes.push({ time: end, length: 2.5, midi: bass, instrument: 'lute', velocity: 0.8 })
@@ -277,7 +291,9 @@ export const arrange = (tune: Tune): Note[] => {
   return notes
 }
 
+const C = 0
 const D = 2
+const F = 5
 const G = 7
 const A = 9
 
@@ -513,6 +529,258 @@ export const TUNES: Tune[] = [
         drum: true,
       },
       { melody: 'theme', instrument: 'recorder', viol: true, drum: true },
+    ],
+  },
+  {
+    file: 'quiet-harbour',
+    title: 'Павана «Тиха гавань»',
+    bpm: 66,
+    beatsPerBar: 4,
+    style: 'pavan',
+    key: MINOR(D),
+    seed: 61,
+    chords: 'Dm A Dm-Gm A F C Bb-A Dm F C Gm D Bb F Gm-A Dm'.split(' '),
+    theme: `
+      D5:2 F5:1 D5:1 | C#5:2 E5:2 | F5:1 D5:1 Bb4:1 G4:1 | A4:4 |
+      A4:1 C5:1 F5:2 | E5:2 G5:1 E5:1 | D5:2 C#5:1 E5:1 | D5:4 |
+      C5:2 A5:1 F5:1 | G5:1.5 F5:0.5 E5:2 | D5:1 Bb4:1 G5:2 | F#5:2 D5:2 |
+      F5:1 D5:1 Bb5:2 | A5:1.5 G5:0.5 F5:2 | G5:1 D5:1 E5:1 C#5:1 | D5:4 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'lute', soft: true },
+      { melody: 'theme', instrument: 'recorder', viol: true, soft: true },
+      { melody: { unit: 0.5, chance: 0.5, seed: 62 }, instrument: 'lute', viol: true, soft: true },
+    ],
+  },
+  {
+    file: 'lagoon',
+    title: 'Вілянела «Лагуна»',
+    bpm: 92,
+    beatsPerBar: 3,
+    style: 'galliard',
+    key: MAJOR(F),
+    seed: 67,
+    chords: 'F Bb F C F Bb C F Bb C Bb F Gm Bb C F'.split(' '),
+    theme: `
+      A4:2 C5:1 | D5:2 Bb4:1 | C5:2 A4:1 | G4:3 |
+      A4:1 C5:1 F5:1 | D5:2 F5:1 | E5:2 C5:1 | F5:3 |
+      F5:2 D5:1 | E5:2 C5:1 | D5:1 F5:1 Bb5:1 | A5:2 F5:1 |
+      D5:2 G5:1 | F5:1 D5:1 Bb4:1 | E5:1 G5:1 E5:1 | F5:3 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'lute', soft: true },
+      { melody: 'theme', instrument: 'recorder', viol: true, soft: true },
+      { melody: { unit: 0.5, chance: 0.6, seed: 68 }, instrument: 'lute', viol: true, soft: true },
+      { melody: { unit: 0.5, chance: 0.3, seed: 69 }, instrument: 'recorder', viol: true, soft: true },
+    ],
+  },
+  {
+    file: 'morning-quay',
+    title: 'Алеманда «Ранок на причалі»',
+    bpm: 88,
+    beatsPerBar: 4,
+    style: 'pavan',
+    key: MAJOR(C),
+    seed: 71,
+    chords: 'C G Am G F C Dm-G C G Am F C F-C Dm G C'.split(' '),
+    theme: `
+      E5:1 D5:1 C5:1 G4:1 | D5:2 B4:2 | C5:1 B4:1 A4:1 C5:1 | B4:2 G4:2 |
+      A4:1 C5:1 F5:2 | E5:1 D5:1 C5:2 | D5:1 F5:1 B4:1 D5:1 | C5:4 |
+      G5:2 D5:1 B4:1 | C5:1 E5:1 A5:2 | A5:1 G5:1 F5:1 A5:1 | G5:2 E5:2 |
+      F5:1 A4:1 E5:1 C5:1 | D5:1 F5:1 A4:2 | D5:1 B4:1 G4:1 F5:1 | E5:1 D5:1 C5:2 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'recorder', viol: true, soft: true },
+      { melody: { unit: 0.5, chance: 0.6, seed: 72 }, instrument: 'lute', viol: true, soft: true },
+      { melody: { unit: 0.5, chance: 0.4, seed: 73 }, instrument: 'recorder', viol: true, soft: true },
+    ],
+  },
+  {
+    file: 'passacaglia',
+    title: 'Пасакалія (Іспанія та Італія, бл. 1600)',
+    bpm: 100,
+    beatsPerBar: 3,
+    style: 'galliard',
+    key: MINOR(D),
+    seed: 73,
+    chords: 'Dm C Bb A Dm C Bb A Dm C Bb A Dm C Bb A'.split(' '),
+    final: 'Dm',
+    theme: `
+      D5:1.5 E5:0.5 F5:1 | E5:1.5 D5:0.5 C5:1 | D5:1.5 C5:0.5 Bb4:1 | C#5:2 A4:1 |
+      F5:2 A5:1 | G5:1.5 F5:0.5 E5:1 | F5:1 D5:1 Bb4:1 | A4:1 C#5:1 E5:1 |
+      A5:1.5 G5:0.5 F5:1 | G5:1 E5:1 C5:1 | F5:1.5 E5:0.5 D5:1 | E5:1.5 D5:0.5 C#5:1 |
+      D5:1 F5:1 A5:1 | G5:1 C5:1 E5:1 | D5:1 F5:1 D5:1 | E5:1 C#5:1 A4:1 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'lute', soft: true },
+      { melody: 'theme', instrument: 'fiddle', viol: true, soft: true },
+      { melody: { unit: 0.5, chance: 0.7, seed: 74 }, instrument: 'lute', viol: true, soft: true },
+      { melody: { unit: 0.5, chance: 0.5, seed: 75 }, instrument: 'recorder', viol: true, soft: true },
+    ],
+  },
+  {
+    file: 'mantovana',
+    title: 'Ла Мантована (Італія, бл. 1600)',
+    bpm: 112,
+    beatsPerBar: 4,
+    style: 'dance',
+    key: MINOR(A),
+    seed: 79,
+    chords: 'Am Am Dm Am G C E Am C C F G G C E Am'.split(' '),
+    theme: `
+      A4:1 B4:1 C5:1 D5:1 | E5:2 E5:2 | F5:1 E5:1 F5:1 A5:1 | E5:4 |
+      D5:2 D5:1 D5:1 | C5:2 C5:2 | B4:1 A4:1 B4:1 C5:1 | A4:4 |
+      C5:1 D5:1 E5:1 F5:1 | G5:2 G5:2 | A5:1 G5:1 F5:1 E5:1 | D5:4 |
+      D5:2 D5:1 D5:1 | C5:2 C5:2 | B4:1 A4:1 B4:1 C5:1 | A4:4 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'recorder', viol: true },
+      { melody: 'theme', instrument: 'fiddle', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.7, seed: 80 }, instrument: 'lute', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.6, seed: 81 }, instrument: 'fiddle', viol: true, drum: true },
+    ],
+  },
+  {
+    file: 'ciaccona',
+    title: 'Чакона (Іспанія, бл. 1600)',
+    bpm: 138,
+    beatsPerBar: 3,
+    style: 'galliard',
+    key: MAJOR(C),
+    seed: 83,
+    chords: 'C G Am F-G C G Am F-G C G Am F-G C G Am F-G'.split(' '),
+    final: 'C',
+    theme: `
+      E5:1.5 F5:0.5 E5:1 | D5:1.5 E5:0.5 D5:1 | C5:1.5 D5:0.5 E5:1 | F5:1.5 D5:1.5 |
+      G5:2 E5:1 | D5:2 G5:1 | E5:1 C5:1 A4:1 | A4:1.5 B4:1.5 |
+      C5:1 E5:1 G5:1 | B4:1 D5:1 G5:1 | C5:1 E5:1 A5:1 | A5:1.5 G5:1.5 |
+      G5:1.5 F5:0.5 E5:1 | D5:1.5 C5:0.5 B4:1 | C5:2 E5:1 | F5:1 E5:0.5 D5:1.5 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'lute', drum: true },
+      { melody: 'theme', instrument: 'recorder', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.6, seed: 84 }, instrument: 'fiddle', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.8, seed: 85 }, instrument: 'lute', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.7, seed: 86 }, instrument: 'recorder', viol: true, drum: true },
+    ],
+  },
+  {
+    file: 'canario',
+    title: 'Канаріо (Канарські острови, XVI ст.)',
+    bpm: 372,
+    beatsPerBar: 6,
+    style: 'jig',
+    key: MAJOR(G),
+    seed: 89,
+    chords: 'G C G D G C G D G C G D G C D G'.split(' '),
+    theme: `
+      B4:2 C5:1 D5:2 B4:1 | C5:2 D5:1 E5:3 | D5:2 B4:1 G4:3 | A4:2 B4:1 A4:3 |
+      G4:1 A4:1 B4:1 D5:3 | E5:2 G5:1 E5:3 | D5:2 B4:1 D5:3 | F#5:2 E5:1 D5:3 |
+      G5:2 F#5:1 G5:3 | E5:1 F#5:1 G5:1 C5:3 | B4:1 C5:1 D5:1 G5:3 | F#5:2 G5:1 A5:3 |
+      B5:2 G5:1 D5:3 | E5:2 D5:1 C5:3 | A4:1 B4:1 C5:1 D5:2 F#4:1 | G4:6 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'recorder' },
+      { melody: { unit: 1, chance: 0.6, seed: 90 }, instrument: 'lute', drum: true },
+      { melody: 'theme', instrument: 'fiddle', viol: true, drum: true },
+      { melody: { unit: 1, chance: 0.8, seed: 91 }, instrument: 'recorder', viol: true, drum: true },
+      { melody: { unit: 1, chance: 0.7, seed: 92 }, instrument: 'fiddle', viol: true, drum: true },
+      { melody: 'theme', instrument: 'recorder', viol: true, drum: true },
+    ],
+  },
+  {
+    file: 'open-sea',
+    title: 'Бранль «Відкрите море»',
+    bpm: 126,
+    beatsPerBar: 4,
+    style: 'dance',
+    key: [2, 4, 5, 7, 9, 11, 0],
+    seed: 97,
+    chords: 'Dm C Dm Am Dm C Am Dm F C Dm Am Bb C Dm-Am Dm'.split(' '),
+    theme: `
+      D5:1 A4:1 D5:1 E5:1 | E5:1 C5:1 G4:2 | D5:1 E5:1 F5:1 D5:1 | E5:2 A4:2 |
+      D5:1 A4:1 D5:1 F5:1 | G5:1 E5:1 C5:2 | E5:1 C5:1 A4:1 C5:1 | D5:4 |
+      F5:1 A5:1 F5:1 C5:1 | E5:1 G5:1 E5:1 C5:1 | D5:1 F5:1 A5:2 | E5:1 C5:1 A4:2 |
+      Bb4:1 D5:1 F5:2 | E5:1 G5:1 C5:2 | F5:1 D5:1 C5:1 E5:1 | D5:4 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'fiddle' },
+      { melody: 'theme', instrument: 'recorder', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.7, seed: 98 }, instrument: 'fiddle', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.7, seed: 99 }, instrument: 'lute', viol: true, drum: true },
+      { melody: 'theme', instrument: 'fiddle', viol: true, drum: true },
+    ],
+  },
+  {
+    file: 'bergamasca',
+    title: 'Бергамаска (Італія, XVI ст.)',
+    bpm: 132,
+    beatsPerBar: 4,
+    style: 'dance',
+    key: MAJOR(G),
+    seed: 101,
+    chords: 'G-C D-G G-C D-G G-C D-G G-C D-G G-C D-G G-C D-G G-C D-G G-C D-G'.split(' '),
+    theme: `
+      G5:1 D5:0.5 D5:0.5 E5:1 C5:1 | D5:1 A4:1 B4:1 G4:1 |
+      B4:0.5 C5:0.5 D5:1 C5:0.5 D5:0.5 E5:1 | F#5:1 D5:1 G5:2 |
+      G5:0.5 F#5:0.5 G5:1 E5:0.5 F#5:0.5 G5:1 | A5:1 F#5:1 G5:1 D5:1 |
+      B4:1 D5:1 E5:1 C5:1 | A4:1 F#4:1 G4:2 |
+      D5:1 G5:1 G5:1 E5:1 | D5:1 F#5:1 G5:2 |
+      B5:1 G5:1 C5:1 E5:1 | D5:0.5 E5:0.5 F#5:1 D5:2 |
+      G5:1 B5:1 G5:0.5 A5:0.5 E5:1 | F#5:1 A5:1 B5:1 G5:1 |
+      D5:0.5 C5:0.5 B4:1 C5:1 E5:1 | D5:1 F#4:1 G4:2 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'fiddle', drum: true },
+      { melody: { unit: 0.5, chance: 0.6, seed: 102 }, instrument: 'lute', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.7, seed: 103 }, instrument: 'fiddle', viol: true, drum: true },
+      { melody: 'theme', instrument: 'fiddle', viol: true, drum: true },
+    ],
+  },
+  {
+    file: 'full-tankard',
+    title: 'Джига «Повний кухоль»',
+    bpm: 360,
+    beatsPerBar: 6,
+    style: 'jig',
+    key: MAJOR(D),
+    seed: 103,
+    chords: 'D D G A D D A D G D A D G D A D'.split(' '),
+    theme: `
+      D5:2 F#5:1 A5:2 F#5:1 | D5:1 E5:1 F#5:1 D5:3 | G5:2 F#5:1 G5:2 B5:1 | A5:2 E5:1 C#5:3 |
+      D5:2 F#5:1 A5:2 F#5:1 | F#5:1 E5:1 D5:1 A4:3 | C#5:1 D5:1 E5:1 A4:2 C#5:1 | D5:6 |
+      B5:2 G5:1 B5:2 G5:1 | A5:2 F#5:1 D5:3 | E5:1 F#5:1 G5:1 E5:2 C#5:1 | D5:2 E5:1 F#5:3 |
+      G5:2 B5:1 D5:3 | F#5:2 A5:1 D5:3 | E5:2 C#5:1 A4:2 C#5:1 | D5:6 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'fiddle' },
+      { melody: 'theme', instrument: 'fiddle', viol: true, drum: true },
+      { melody: { unit: 1, chance: 0.6, seed: 104 }, instrument: 'recorder', viol: true, drum: true },
+      { melody: { unit: 1, chance: 0.6, seed: 105 }, instrument: 'lute', drum: true },
+      { melody: { unit: 1, chance: 0.7, seed: 106 }, instrument: 'fiddle', viol: true, drum: true },
+      { melody: 'theme', instrument: 'fiddle', viol: true, drum: true },
+    ],
+  },
+  {
+    file: 'tavern-branle',
+    title: 'Подвійний бранль (Франція, XVI ст.)',
+    bpm: 120,
+    beatsPerBar: 4,
+    style: 'dance',
+    key: MINOR(G),
+    seed: 107,
+    chords: 'Gm Gm F Gm-D Gm Gm F-D Gm Gm Gm F Gm-D Gm Gm F-D Gm'.split(' '),
+    theme: `
+      G5:1 F5:1 G5:1 D5:1 | Bb4:1 C5:1 D5:2 | C5:1 A4:1 F5:1 C5:1 | D5:1 Bb4:1 A4:2 |
+      G4:1 A4:1 Bb4:1 G4:1 | D5:1 D5:1 G5:2 | F5:1 C5:1 A4:1 F#4:1 | G4:4 |
+      Bb5:1 A5:1 G5:1 D5:1 | G5:2 D5:2 | F5:1 A5:1 F5:1 C5:1 | Bb4:1 D5:1 F#5:2 |
+      G5:1 D5:1 Bb4:1 D5:1 | D5:1 C5:1 Bb4:2 | C5:1 F5:1 F#4:1 A4:1 | G4:4 |
+    `,
+    sections: [
+      { melody: 'theme', instrument: 'fiddle', drum: true },
+      { melody: 'theme', instrument: 'recorder', viol: true, drum: true },
+      { melody: { unit: 0.5, chance: 0.6, seed: 108 }, instrument: 'lute', drum: true },
+      { melody: { unit: 0.5, chance: 0.6, seed: 109 }, instrument: 'fiddle', viol: true, drum: true },
     ],
   },
 ]

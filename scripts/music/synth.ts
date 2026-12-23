@@ -1,12 +1,12 @@
 /**
  * A tiny offline synthesizer for the game's background music: a plucked lute,
- * a recorder, a bowed bass viol and a tabor, mixed in a small stone room.
+ * a recorder, a fiddle, a bowed bass viol and a tabor, mixed in a small stone room.
  * It knows nothing about music; scripts/music/tunes.ts says what to play.
  */
 
 export const SAMPLE_RATE = 32000
 
-export type Instrument = 'lute' | 'recorder' | 'viol' | 'tabor'
+export type Instrument = 'lute' | 'recorder' | 'fiddle' | 'viol' | 'tabor'
 
 /** One note: start and length in seconds, pitch as a MIDI number. */
 export type Note = {
@@ -109,6 +109,32 @@ const viol = (note: Note): Float32Array => {
   return out
 }
 
+/** A fiddle: a brighter bow than the viol's, with a scrape at each stroke and a quicker vibrato. */
+const fiddle = (note: Note, random: () => number): Float32Array => {
+  const tail = 0.07
+  const out = new Float32Array(Math.ceil((note.length + tail) * SAMPLE_RATE))
+  const base = frequency(note.midi)
+  const harmonics = Math.min(14, Math.floor(SAMPLE_RATE / 2.5 / base))
+  // The wooden body favours some pitches: a broad hump near 500 Hz and another near 2800 Hz.
+  const body = (hertz: number) =>
+    0.45 + Math.exp(-(((hertz - 500) / 350) ** 2)) + 0.7 * Math.exp(-(((hertz - 2800) / 900) ** 2))
+  const parts = Array.from({ length: harmonics }, (_, i) => body(base * (i + 1)) / (i + 1))
+  let phase = 0
+  let scrape = 0
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE
+    const vibrato = t > 0.18 ? 1 + 0.0045 * Math.sin(2 * Math.PI * 5.8 * t) : 1
+    phase += (2 * Math.PI * base * vibrato) / SAMPLE_RATE
+    let tone = 0
+    for (let h = 1; h <= harmonics; h++) tone += Math.sin(h * phase) * parts[h - 1]!
+    scrape = 0.5 * scrape + 0.5 * (random() * 2 - 1)
+    const attack = Math.min(1, t / 0.03)
+    const release = t > note.length ? Math.max(0, 1 - (t - note.length) / tail) : 1
+    out[i] = (tone * 0.7 + scrape * (0.03 + 0.2 * Math.exp(-t * 45))) * attack * release
+  }
+  return out
+}
+
 /** A tabor: a small rope drum, a falling thump with a little skin noise. */
 const tabor = (random: () => number): Float32Array => {
   const out = new Float32Array(Math.ceil(0.3 * SAMPLE_RATE))
@@ -124,7 +150,7 @@ const tabor = (random: () => number): Float32Array => {
   return out
 }
 
-const LEVEL: Record<Instrument, number> = { lute: 0.55, recorder: 0.34, viol: 0.2, tabor: 0.22 }
+const LEVEL: Record<Instrument, number> = { lute: 0.55, recorder: 0.34, fiddle: 0.24, viol: 0.2, tabor: 0.22 }
 
 const voice = (note: Note, random: () => number): Float32Array => {
   switch (note.instrument) {
@@ -132,6 +158,8 @@ const voice = (note: Note, random: () => number): Float32Array => {
       return lute(note, random)
     case 'recorder':
       return recorder(note, random)
+    case 'fiddle':
+      return fiddle(note, random)
     case 'viol':
       return viol(note)
     case 'tabor':

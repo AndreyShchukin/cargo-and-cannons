@@ -23,7 +23,8 @@ import {
   type Prop,
   type Square,
 } from '../../engine/deckBattle.ts'
-import { playClang, playFall, playPistol, playRoar } from '../../audio/melee.ts'
+import { playBlades, playFirelocks } from '../../audio/battleSounds.ts'
+import { playSound } from '../../audio/sounds.ts'
 import { PARCHMENT_CARD } from '../theme.ts'
 import type { DeckFloat, DeckView } from './deckView.ts'
 
@@ -402,16 +403,17 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
   }
   for (const event of after.events) {
     if (event.kind === 'strike') {
-      playClang(event.back ? 0.6 : event.crit ? 1.4 : 1)
+      playBlades(event.back ? 0.6 : 1, event.crit)
       add(where(event.target), `−${event.damage}`, 'hurt', event.crit)
     } else if (event.kind === 'captain') {
-      playPistol()
+      playFirelocks('pistol', 1)
       add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss', event.crit)
     } else if (event.kind === 'shoot') {
-      playPistol()
+      const shooter = before.fighters.find((f) => f.id === event.id)
+      playFirelocks(shooter?.role === 'musketeer' ? 'musket' : 'pistol', shooter?.men ?? 1)
       add(where(event.target), event.hit ? `−${event.damage}` : 'мимо', event.hit ? 'hurt' : 'miss', event.crit)
     } else if (event.kind === 'fall') {
-      playFall(0.8, 0.15 + delay)
+      playSound({ sound: 'fall', volume: 0.8, delay: 0.25 + delay })
       delay += 0.12
       add(event.at, '✝', 'fall')
     } else if (event.kind === 'losses') {
@@ -419,28 +421,28 @@ const eventFloaters = (before: DeckBattle, after: DeckBattle, nextKey: () => num
       const last = out.findLast((f) => same(f.at, event.at))
       if (last) last.text = `${last.text} ✝${event.men}`
       else add(event.at, `✝${event.men}`, 'hurt')
-      playFall(0.5, 0.15 + delay)
+      playSound({ sound: 'fall', volume: 0.5, delay: 0.25 + delay })
     } else if (event.kind === 'promote') {
-      playRoar(0.5)
+      playSound({ sound: 'roar', volume: 0.5 })
       add(event.at, event.rank === 'veteran' ? 'ветерани!' : 'бувалі!', 'guard')
     } else if (event.kind === 'panic') {
       add(where(event.id), 'тікає!', 'miss')
     } else if (event.kind === 'flee') {
       add(event.at, 'втік у трюм', 'miss')
     } else if (event.kind === 'capture') {
-      playRoar(0.3)
+      playSound({ sound: 'roar', volume: 0.3 })
       add(event.at, 'у полон!', 'guard')
     } else if (event.kind === 'shove') {
-      playFall(0.4, 0.2)
+      playSound({ sound: 'fall', volume: 0.5, delay: 0.2 })
       add(event.to, 'відкинуто', 'guard')
     } else if (event.kind === 'guard') {
       add(where(event.id), 'захист', 'guard')
     } else if (event.kind === 'heal') {
       add(where(event.id), event.men > 0 ? `лікар: +${event.men} у строю` : `+${event.amount} лікар`, 'heal')
     } else if (event.kind === 'reinforce') {
-      playRoar(0.4)
+      playSound({ sound: 'roar', volume: 0.4 })
     } else if (event.kind === 'surrender') {
-      playRoar(1, true)
+      playSound({ sound: 'cheer' })
     }
   }
   return out

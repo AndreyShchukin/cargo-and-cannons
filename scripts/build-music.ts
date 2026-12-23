@@ -2,7 +2,7 @@
  * Renders the background music into public/music/*.mp3 and the coin sounds
  * into public/sfx/*.mp3 (mono, small enough for a phone). Needs ffmpeg on the PATH.
  *
- *   node scripts/build-music.ts
+ *   node scripts/build-music.ts [file]
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { playSound } from "../../audio/sounds.ts";
 import type { ShipTypeId } from "../../data/ships.ts";
 import type { SeaEvent } from "../../engine/events.ts";
 import { PARCHMENT_CARD, SEAL_BUTTON } from "../theme.ts";
@@ -35,6 +36,10 @@ export const SeaEventCard = ({
     const timer = window.setTimeout(() => setDone(true), SCENE_MS[event.kind]);
     return () => window.clearTimeout(timer);
   }, [done, event.kind]);
+  const { kind } = event;
+  useEffect(() => {
+    if (kind === "storm") playSound({ sound: "storm" });
+  }, [kind]);
   const skip = () => {
     if (done) return;
     setDone(true);

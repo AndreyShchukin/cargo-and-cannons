@@ -28,8 +28,9 @@ import {
   type LiveSetup,
 } from '../../engine/liveBattle.ts'
 import type { LiveOutcome } from '../../state/game.ts'
-import { playBoom } from '../../audio/guns.ts'
-import { playClang, playRoar } from '../../audio/melee.ts'
+import { soundBattle } from '../../audio/battleSounds.ts'
+import { useSoundscape } from '../../audio/soundscape.ts'
+import { BATTLE_SOUNDS, playSound, prepareSounds } from '../../audio/sounds.ts'
 import { formatAmount } from '../format.ts'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { GAIN_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -197,33 +198,6 @@ const pointName = (offWind: number): string => {
   return 'Фордевінд'
 }
 
-/** A broadside that went off this step booms: ours loud, theirs fainter the farther off. */
-const playBooms = (before: LiveBattle, after: LiveBattle): void => {
-  const fired = (was: LiveBattle['us'], now: LiveBattle['us']) =>
-    BROADSIDES.some((side) => now.reload[side] > was.reload[side])
-  if (fired(before.us, after.us)) playBoom(1)
-  const was = foeShips(before)
-  foeShips(after).forEach((ship, index) => {
-    const then = was[index]
-    if (!then || !fired(then, ship)) return
-    const d = Math.hypot(ship.x - after.us.x, ship.y - after.us.y)
-    playBoom(Math.max(0.25, 1 - d / 700))
-  })
-}
-
-/**
- * The grapnels heard: the roar as the boarders cross and steel meeting steel,
- * and a cheer when the deck is carried. The blows on deck are heard from the board.
- */
-const playDeckSounds = (before: LiveBattle, after: LiveBattle): void => {
-  if (!before.grapple && after.grapple) {
-    playRoar(1)
-    playClang(0.8)
-  } else if (before.grapple && !after.grapple && after.lastBoarding?.carried) {
-    playRoar(after.end === 'beaten' ? 0.6 : 1, true)
-  }
-}
-
 const outcomeOf = (battle: LiveBattle): LiveOutcome => {
   const enemy: Side = {
     hull: Math.max(0, Math.round(battle.them.hull)),
@@ -316,6 +290,13 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     setPaused(value)
   }, [])
 
+  useSoundscape('battle', 'battle')
+  useEffect(() => prepareSounds(BATTLE_SOUNDS), [])
+  // Blades leave their sheaths as the captain calls to battle.
+  useEffect(() => {
+    if (started) playSound({ sound: 'drawSword', volume: 0.7 })
+  }, [started])
+
   // The game loop: steady physics steps, one drawing per screen frame.
   useEffect(() => {
     const looks = { ours: PLAYER_LOOK, theirs: NPC_LOOKS[foeKind] }
@@ -347,8 +328,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
           },
           STEP,
         )
-        playBooms(before, battle)
-        playDeckSounds(before, battle)
+        soundBattle(before, battle)
         helm.fire = undefined
         helm.board = false
         helm.repair = false
@@ -466,7 +446,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     let changed: DeckBattle | undefined
     const after = onDeck(before, (deck) => (changed = change(deck)))
     battleRef.current = after
-    playDeckSounds(before, after)
+    soundBattle(before, after)
     shownDeckRef.current = after.grapple
     setDeck(after.grapple)
     setHud(hudOf(after))
