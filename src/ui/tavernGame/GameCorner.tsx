@@ -13,7 +13,7 @@ import {
 import type { BallPace } from '../../data/bikkelen.ts'
 import type { Shot } from '../../engine/games/aimGame.ts'
 import type { Grab } from '../../engine/games/bikkelen.ts'
-import type { Favour } from '../../engine/games/tavernTable.ts'
+import type { ChanceMove, Favour } from '../../engine/games/tavernTable.ts'
 import type { GameState } from '../../state/game.ts'
 import {
   gamesOf,
@@ -38,6 +38,8 @@ export type TavernGameActions = {
   shoot: (shot: Shot) => void
   toss: (pace: BallPace) => void
   grab: (grab: Grab) => void
+  /** Fingers or dice. */
+  chance: (move: ChanceMove) => void
   rivalPlays: () => void
   takeFavour: (favour: Favour) => void
   leave: () => void
@@ -144,7 +146,11 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
               }. Програєш: −${stake}.`
             )}{' '}
             У гаманці столу {formatAmount(purse)}.{' '}
-            {offer.opens === 'us' ? 'Починаєш ти.' : 'Починає він.'}
+            {offer.gameId === 'morra'
+              ? 'Пальці викидаєте разом.'
+              : offer.opens === 'us'
+                ? 'Починаєш ти.'
+                : 'Починає він.'}
           </p>
         </>
       )}

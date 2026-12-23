@@ -1,19 +1,10 @@
-import {
-  CapsuleGeometry,
-  CylinderGeometry,
-  Group,
-  Mesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
-  RingGeometry,
-  SphereGeometry,
-  Vector3,
-} from 'three'
+import { CapsuleGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
 import { playKnock } from '../../audio/tableSounds.ts'
 import { FLIGHT, FIRST_REACH, type BallPace } from '../../data/bikkelen.ts'
 import type { Bikkelen, Bone } from '../../engine/games/bikkelen.ts'
 import type { Side } from '../../engine/games/side.ts'
 import { AFTER_TOSS_MS as AFTER_MS, SCATTER_MS } from './showTimes.ts'
+import { createRing, layMat } from './props3d.ts'
 import { HAND_REST } from './rivalFigure.ts'
 import { createRoom, smooth, type RoomOptions, type Stage } from './room3d.ts'
 
@@ -77,13 +68,7 @@ export const createBikkelenTable = (
   const { isCalm } = options
 
   // --- A round of leather to throw the bones on, the bones and the ball.
-  const mat = put(
-    new Mesh(new CylinderGeometry(2.55, 2.6, 0.05, 72), solid('#6a4527', 0.9)),
-    0,
-    0.025,
-    0,
-  )
-  mat.castShadow = false
+  layMat(room)
   const ivory = solid('#e8dabb', 0.5)
   const dyed = solid('#a9683c', 0.5)
   const bones = Array.from({ length: 6 }, (_, index) => {
@@ -93,21 +78,7 @@ export const createBikkelenTable = (
     return bone
   })
   const ball = put(new Mesh(new SphereGeometry(0.21, 24, 18), solid('#93402c', 0.6)), 0, 0, 0)
-  const rings = bones.map(() => {
-    const ring = new Mesh(
-      new RingGeometry(0.4, 0.46, 36),
-      new MeshBasicMaterial({
-        color: '#f0c35a',
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false,
-        fog: false,
-      }),
-    )
-    ring.rotation.x = -Math.PI / 2
-    scene.add(ring)
-    return ring
-  })
+  const rings = bones.map(() => createRing(room, 0.4))
 
   let shown: BikkelenView | undefined
   let show: Show | undefined

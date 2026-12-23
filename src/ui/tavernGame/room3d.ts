@@ -17,13 +17,14 @@ import {
   Scene,
   SphereGeometry,
   SpotLight,
+  Sprite,
   Texture,
   TorusGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three'
-import { createRivalFigure, HAND_REST } from './rivalFigure.ts'
+import { createRivalFigure, HAND_REST, type RivalFigure } from './rivalFigure.ts'
 import type { RivalLook } from './rivalLooks.ts'
 import { hallTexture, tableTexture } from './textures.ts'
 
@@ -54,6 +55,7 @@ type RoomPlan = RoomOptions & {
 
 export type Room = Stage & {
   scene: Scene
+  rival: RivalFigure
   /** The rival's playing hand; move it and the arm follows. */
   hand: Vector3
   solid: (color: string, roughness?: number, metalness?: number) => MeshStandardMaterial
@@ -300,6 +302,7 @@ export const createRoom = (
 
   return {
     scene,
+    rival,
     hand,
     solid,
     put,
@@ -324,7 +327,7 @@ export const createRoom = (
     dispose: () => {
       cancelAnimationFrame(frame)
       scene.traverse((each) => {
-        if (!(each instanceof Mesh)) return
+        if (!(each instanceof Mesh || each instanceof Sprite)) return
         each.geometry.dispose()
         for (const material of [each.material].flat() as Material[]) {
           if ('map' in material && material.map instanceof Texture) material.map.dispose()

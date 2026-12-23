@@ -30,6 +30,8 @@ type MatchFrameProps = {
   hint?: string | undefined
   /** Buttons that belong to this game. */
   controls?: ReactNode
+  /** The card below needs more width on a phone held sideways. */
+  isWide?: boolean
   /** How the keyboard plays this game, for screen readers. */
   keysHelp: string
   /** Something to put down before Escape means leaving; true if there was. */
@@ -50,6 +52,7 @@ export const MatchFrame = ({
   score,
   hint,
   controls,
+  isWide = false,
   keysHelp,
   onEscape,
   onKey,
@@ -147,7 +150,7 @@ export const MatchFrame = ({
         </div>
         <section
           data-hud="bottom"
-          className={`${PARCHMENT_CARD} mx-auto flex w-full max-w-xl flex-wrap items-center gap-x-4 gap-y-0.5 px-3 py-2 short:mx-0 short:w-48 short:flex-col short:items-start`}
+          className={`${PARCHMENT_CARD} mx-auto flex w-full max-w-xl flex-wrap items-center gap-x-4 gap-y-0.5 px-3 py-2 short:mx-0 short:flex-col short:items-start ${isWide ? 'short:w-64' : 'short:w-48'}`}
         >
           <p
             role="status"

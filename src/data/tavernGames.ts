@@ -1,9 +1,25 @@
 import { SHOTS_EACH } from './aimGames.ts'
 import { BONES, SWEEP_POINTS, TOSSES_EACH } from './bikkelen.ts'
+import {
+  MORRA_GOAL,
+  SEVENS_COUNTERS,
+  SEVENS_THROWS,
+  SEVENS_TURNS,
+  ZARA_RETHROWS,
+  ZARA_TURNS,
+} from './chanceGames.ts'
 import type { PortId } from './ports.ts'
 
 /** Games played with sailors at the tavern table; each country has its own. */
-export const TAVERN_GAME_IDS = ['alquerque', 'shoveGroat', 'trouMadame', 'bikkelen'] as const
+export const TAVERN_GAME_IDS = [
+  'alquerque',
+  'shoveGroat',
+  'trouMadame',
+  'bikkelen',
+  'morra',
+  'zara',
+  'sevens',
+] as const
 
 export type TavernGameId = (typeof TAVERN_GAME_IDS)[number]
 
@@ -69,6 +85,43 @@ export const TAVERN_GAMES = {
       'Не встиг зловити м’ячик, і весь кидок пропав.',
     ],
   },
+  morra: {
+    name: 'Мора',
+    origin:
+      'Гра на пальцях, відома ще з давнього Риму. Італійці грають у неї й досі, а що саме генуезькі моряки, це припущення.',
+    rules: [
+      'Обидва водночас викидають від одного до п’яти пальців і вигукують суму.',
+      'Очко тому, хто вгадав суму. Якщо вгадали обидва або ніхто, очка немає.',
+      'Перед кидком моряк зиркає ліворуч, праворуч або вгору. У кожного свої звички: той самий погляд часто означає ті самі пальці.',
+      'Добрі гравці часто дурять поглядом і помічають, що ти показуєш найчастіше.',
+      `Перемагає той, хто першим набрав ${MORRA_GOAL} очки.`,
+    ],
+  },
+  zara: {
+    name: 'Зара',
+    origin:
+      'Три кості й число, назване до кидка. Про того, хто програв у зару, писав Данте. Перекидання костей додано, щоб було над чим думати.',
+    rules: [
+      'Назви суму трьох костей і кидай. Що рідкісніша сума, то вона дорожча.',
+      `Не вийшло? До ${ZARA_RETHROWS} разів можна перекинути будь-які кості, а решту лишити.`,
+      'Влучив: забери очки або назви нове число й ризикни ними.',
+      'Не влучив: усі очки цього ходу пропали.',
+      `У кожного по ${ZARA_TURNS} ходи. Якщо порівну, граєте ще.`,
+    ],
+  },
+  sevens: {
+    name: 'Сімка',
+    origin:
+      'Німецька гра з кімнатами від 2 до 12. Схожа дошка збереглася приблизно з 1475-1525 років, а правила відомі з пізніших книжок.',
+    rules: [
+      `У кожного ${SEVENS_COUNTERS} фішок. Кинь дві кості: сума показує кімнату.`,
+      'Порожня кімната бере фішку, зайнята віддає. Четвірка нічого не робить.',
+      'Сімка лише бере. Дванадцятка віддає все з дошки, двійка все, крім сімки.',
+      'За одну фішку в сімку можна перекинути одну з костей.',
+      `За хід кидаєш від одного до ${SEVENS_THROWS} разів, спинитися можна після кожного.`,
+      `Після ${SEVENS_TURNS} ходів перемагає той, у кого більше фішок. Лишився без фішок, і програв.`,
+    ],
+  },
 } as const satisfies Record<TavernGameId, TavernGame>
 
 /** What is played in each port; a port left out has no gaming table yet. */
@@ -87,6 +140,9 @@ export const PORT_GAME: Partial<Record<PortId, TavernGameId>> = {
   london: 'shoveGroat',
   marseille: 'trouMadame',
   antwerp: 'bikkelen',
+  genoa: 'morra',
+  venice: 'zara',
+  lubeck: 'sevens',
 }
 
 /** What a captain can put on the table, in ducats: a sailor earns two a day. */
@@ -127,7 +183,7 @@ export type RivalHabits = {
  * careless) beats the boy nine times in ten, the sailor in about half the
  * matches and the boatswain in one of five; a steady player beats the
  * boatswain in about half. The other games keep their own measures of skill
- * beside their boards, tuned to the same shares.
+ * beside their boards, tuned to the same shares as far as dice allow.
  */
 export const RIVALS = {
   boy: { name: 'юнга', note: 'грає слабко', depth: 1, slip: 0.5, share: 0.4 },

@@ -122,22 +122,42 @@ const headOf = (look: RivalLook, skin: MeshStandardMaterial): Group => {
   return head
 }
 
-const handOf = (skin: MeshStandardMaterial, side: number): Group => {
-  const hand = new Group()
+export type Hand = {
+  group: Group
+  /** Stretches out so many fingers, the thumb last, and folds the rest; five is an open hand. */
+  stretchOut: (fingers: number) => void
+}
+
+/** A hand lying palm down, fingers towards +z; `side` tells on which side the thumb is. */
+export const createHand = (skin: MeshStandardMaterial, side: number): Hand => {
+  const group = new Group()
   const palm = new Mesh(new SphereGeometry(0.34, 16, 12), skin)
   palm.scale.set(0.9, 0.5, 1.1)
-  hand.add(palm)
-  for (let finger = 0; finger < 4; finger++) {
+  group.add(palm)
+  // From the finger next to the thumb to the little one.
+  const fingers = [1.5, 0.5, -0.5, -1.5].map((place) => {
     const mesh = new Mesh(new CapsuleGeometry(0.085, 0.32, 4, 8), skin)
-    mesh.position.set((finger - 1.5) * 0.17, -0.05, 0.42 - Math.abs(finger - 1.5) * 0.05)
+    const out = 0.42 - Math.abs(place) * 0.05
+    mesh.position.set(side * place * 0.17, -0.05, out)
     mesh.rotation.x = Math.PI / 2 + 0.35
-    hand.add(mesh)
-  }
+    group.add(mesh)
+    return { mesh, out }
+  })
   const thumb = new Mesh(new CapsuleGeometry(0.095, 0.24, 4, 8), skin)
-  thumb.position.set(side * 0.33, -0.04, 0.16)
-  thumb.rotation.set(Math.PI / 2, 0, side * -0.6)
-  hand.add(thumb)
-  return hand
+  group.add(thumb)
+  const stretchOut = (count: number) => {
+    for (const [index, { mesh, out }] of fingers.entries()) {
+      const isOut = index < count
+      mesh.scale.y = isOut ? 1 : 0.45
+      mesh.position.z = isOut ? out : 0.24
+    }
+    const isThumbOut = count > 4
+    thumb.scale.y = isThumbOut ? 1 : 0.6
+    thumb.position.set(side * (isThumbOut ? 0.33 : 0.2), -0.04, isThumbOut ? 0.16 : 0.22)
+    thumb.rotation.set(Math.PI / 2, 0, side * (isThumbOut ? -0.6 : 0.7))
+  }
+  stretchOut(5)
+  return { group, stretchOut }
 }
 
 /** Where his playing hand lies while he waits. */
@@ -151,6 +171,10 @@ export type RivalFigure = {
    * the body leaning after it, breathing with `time` (seconds; 0 holds still).
    */
   pose: (hand: Vector3, time: number, lookAt: Vector3) => void
+  /** His playing hand, for games in which its fingers count. */
+  playing: Hand
+  /** Turns his eyes aside, whatever is going on at the table; undefined gives them back. */
+  glance: (aside: { turn: number; nod: number } | undefined) => void
 }
 
 /** The sailor across the table, from the waist up. */
@@ -194,8 +218,8 @@ export const createRivalFigure = (look: RivalLook): RivalFigure => {
     const elbow = new Mesh(new SphereGeometry(0.37, 14, 12), shirt)
     const shoulder = new Mesh(new SphereGeometry(0.52, 16, 12), shirt)
     const cuff = new Mesh(new TorusGeometry(0.24, 0.07, 8, 18), waistcoat)
-    const hand = handOf(skin, -side)
-    group.add(upper, lower, elbow, shoulder, cuff, hand)
+    const hand = createHand(skin, -side)
+    group.add(upper, lower, elbow, shoulder, cuff, hand.group)
     return { side, upper, lower, elbow, shoulder, cuff, hand }
   })
 
@@ -203,6 +227,10 @@ export const createRivalFigure = (look: RivalLook): RivalFigure => {
     if (each instanceof Mesh) each.castShadow = true
   })
 
+  let aside: { turn: number; nod: number } | undefined
+  let away = { turn: 0, nod: 0 }
+  /** How far he has turned to where he glances, from 0 to 1. */
+  let turned = 0
   const root = new Vector3()
   const pose: RivalFigure['pose'] = (hand, time, lookAt) => {
     const reach = Math.max(0, Math.min(1, (hand.z - HAND_REST.z) / 6))
@@ -219,6 +247,10 @@ export const createRivalFigure = (look: RivalLook): RivalFigure => {
       Math.max(-0.4, Math.min(0.4, lookAt.x * 0.1)),
       0,
     )
+    turned += ((aside ? 1 : 0) - turned) * (time === 0 ? 1 : 0.14)
+    if (aside) away = aside
+    head.rotation.x += away.nod * turned
+    head.rotation.y += (away.turn - head.rotation.y) * turned
     for (const arm of arms) {
       const palm = arm.side < 0 ? hand : OTHER_REST
       root.set(arm.side * 1.55, 3.55, 0.05).applyMatrix4(body.matrixWorld)
@@ -240,8 +272,17 @@ export const createRivalFigure = (look: RivalLook): RivalFigure => {
         new Vector3(0, 0, 1),
         wrist.clone().sub(elbow).normalize(),
       )
-      arm.hand.position.copy(palm)
+      arm.hand.group.position.copy(palm)
     }
   }
-  return { group, pose }
+  const [playing] = arms
+  if (!playing) throw new Error('a sailor has two arms')
+  return {
+    group,
+    pose,
+    playing: playing.hand,
+    glance: (to) => {
+      aside = to
+    },
+  }
 }
