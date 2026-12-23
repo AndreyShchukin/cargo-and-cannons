@@ -1,3 +1,5 @@
+import { guestsAt } from './hiring/guests.ts'
+import type { Post } from './people/cast.ts'
 import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
@@ -182,19 +184,25 @@ export const PortScreen = (props: PortScreenProps) => {
   const [isAtTable] = useState(() => matchHere(game) !== undefined)
   const [view, setView] = useState<View>(isAtTable ? 'tavern' : 'quay')
   // Inside the tavern: the corner of the hall the player stands at, if any.
-  const [corner, setCorner] = useState<CornerId | undefined>(
-    isAtTable ? 'game' : undefined,
-  )
+  const [corner, setCorner] = useState<CornerId | undefined>(isAtTable ? 'game' : undefined)
+  // At the hiring table: whom the player talks to; the seat may empty when the day turns.
+  const [talkingTo, setTalkingTo] = useState<Post | undefined>(undefined)
+  const isTalking =
+    corner === 'hire' && guestsAt(game, portId).some(({ post }) => post === talkingTo)
   // Inside the bank: the place in the hall the player walked up to, if any.
   const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
   const goTo = (next: View) => {
+    setTalkingTo(undefined)
     setCorner(undefined)
     setBankSpot(undefined)
     setView(next)
   }
   const isAtCorner =
     (view === 'tavern' && corner !== undefined) || (view === 'bank' && bankSpot !== undefined)
+  // People fill these views, so a small phone gives them the room of the header and the footer.
+  const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables')
   const leaveCorner = () => {
+    setTalkingTo(undefined)
     setCorner(undefined)
     setBankSpot(undefined)
   }
@@ -202,8 +210,9 @@ export const PortScreen = (props: PortScreenProps) => {
   const ledger = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ledger.current?.scrollTo({ top: 0 })
-  }, [view, corner, bankSpot])
-  const back = () => (isAtCorner ? leaveCorner() : goTo('quay'))
+  }, [view, corner, bankSpot, isTalking])
+  const back = () =>
+    isTalking ? setTalkingTo(undefined) : isAtCorner ? leaveCorner() : goTo('quay')
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
   const places = placesIn(hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
@@ -226,13 +235,14 @@ export const PortScreen = (props: PortScreenProps) => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || isWaiting) return
       if (view === 'quay') onClose()
+      else if (isTalking) setTalkingTo(undefined)
       else if (view === 'tavern' && corner) setCorner(undefined)
       else if (view === 'bank' && bankSpot) setBankSpot(undefined)
       else setView('quay')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, view, corner, bankSpot, isWaiting])
+  }, [onClose, view, corner, bankSpot, isTalking, isWaiting])
 
   return (
     <div
@@ -248,17 +258,19 @@ export const PortScreen = (props: PortScreenProps) => {
         className="relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
       >
         {isWaiting && <DayPassing />}
-        <PortHeader
-          game={game}
-          portId={portId}
-          hasVignette={view !== 'quay'}
-          isFleetOpen={view === 'fleet'}
-          onFleet={() => goTo(view === 'fleet' ? 'quay' : 'fleet')}
-          onMakeAmends={props.onMakeAmends}
-          onBuyPardon={props.onBuyPardon}
-          onOpenBook={props.onOpenBook}
-          onClose={onClose}
-        />
+        <div className={`shrink-0 ${isHiring ? 'short:hidden' : ''}`}>
+          <PortHeader
+            game={game}
+            portId={portId}
+            hasVignette={view !== 'quay'}
+            isFleetOpen={view === 'fleet'}
+            onFleet={() => goTo(view === 'fleet' ? 'quay' : 'fleet')}
+            onMakeAmends={props.onMakeAmends}
+            onBuyPardon={props.onBuyPardon}
+            onOpenBook={props.onOpenBook}
+            onClose={onClose}
+          />
+        </div>
         {view !== 'quay' && (
           <nav className="flex shrink-0 items-center gap-1.5 border-b sm:gap-3 border-amber-900/30 px-3 py-2 sm:px-5 short:py-1!">
             <button
@@ -266,7 +278,9 @@ export const PortScreen = (props: PortScreenProps) => {
               onClick={back}
               className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
             >
-              {isAtCorner ? (
+              {isTalking ? (
+                '← До столу'
+              ) : isAtCorner ? (
                 '← До зали'
               ) : (
                 <>
@@ -277,7 +291,9 @@ export const PortScreen = (props: PortScreenProps) => {
             <h2 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">
               {view === 'tavern'
                 ? corner
-                  ? cornerLabels(portId)[corner]
+                  ? isTalking
+                    ? 'Розмова'
+                    : cornerLabels(portId)[corner]
                   : TAVERN_LOOKS[portId].name
                 : view === 'bank' && hasBank(portId)
                   ? bankSpot
@@ -319,14 +335,24 @@ export const PortScreen = (props: PortScreenProps) => {
               }
             />
           )}
-          {view === 'tavern' && <TavernPanel {...props} corner={corner} onCorner={setCorner} />}
+          {view === 'tavern' && (
+            <TavernPanel
+              {...props}
+              corner={corner}
+              onCorner={setCorner}
+              talkingTo={talkingTo}
+              onTalk={setTalkingTo}
+            />
+          )}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
           {view === 'fleet' && <FleetList game={game} actions={props.convoyActions} />}
           {view === 'bank' && hasBank(portId) && (
             <BankPanel {...props} portId={portId} spot={bankSpot} onSpot={setBankSpot} />
           )}
         </div>
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5!">
+        <footer
+          className={`flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5! ${isHiring ? 'short:hidden' : ''} ${isTalking || corner === 'tables' ? 'max-sm:hidden' : ''}`}
+        >
           <button
             type="button"
             onClick={waitDay}

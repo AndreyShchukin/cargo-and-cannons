@@ -4,16 +4,12 @@ import type { PortId } from '../data/ports.ts'
 import {
   STEWARD_BANK_FEE,
   STEWARD_COMMISSION,
-  STEWARD_SELL_LIMIT,
   STEWARDS,
   type StewardSkill,
 } from '../data/stewards.ts'
 import {
   goodsToManage,
-  hasSomethingToManage,
-  stewardAdvance,
   stewardIn,
-  stewardInTavern,
   stewardSellLimit,
   unitBuyPrice,
   unitSellPrice,
@@ -26,8 +22,8 @@ import { craftBonusOf } from '../engine/career.ts'
 import { formatAmount, formatDucats } from './format.ts'
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`
-import { Coin, GoodIcon } from './GoodIcon.tsx'
-import { INK_BUTTON, INK_INPUT, SEAL_BUTTON } from './theme.ts'
+import { GoodIcon } from './GoodIcon.tsx'
+import { INK_BUTTON, INK_INPUT, } from './theme.ts'
 
 /** The chosen order, in the walnut of the map's frame. */
 const MODE_ACTIVE =
@@ -79,54 +75,6 @@ const StewardIcon = () => (
 const skillLine = (skill: StewardSkill): string => {
   const { title, wage, skim } = STEWARDS[skill]
   return `${title}, ${formatAmount(wage)} дук. на день${skim > 0 ? `, прилипає до рук ${percent(skim)}` : ', чесний'}`
-}
-
-type TavernStewardProps = { game: GameState; portId: PortId; onHire: () => void }
-
-/** The steward looking for a post in this tavern today, for the tavern's tables. */
-export const TavernSteward = ({ game, portId, onHire }: TavernStewardProps) => {
-  const candidate = stewardInTavern(portId, game.day)
-  // Once a steward serves in this town, nobody else is looking for his post here.
-  if (!candidate || stewardIn(game.estate, portId)) return null
-  const canManage = hasSomethingToManage(game.estate, portId)
-  const advance = stewardAdvance(candidate.skill)
-  return (
-    <article className={`${CARD} flex flex-col gap-2`}>
-      <div className="flex items-start gap-3">
-        <StewardIcon />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="font-serif text-lg font-semibold text-stone-900">
-            Управитель шукає місце
-          </h3>
-          <p className="text-sm text-stone-700">
-            {candidate.name} <Stars skill={candidate.skill} />
-          </p>
-          <p className="text-sm text-stone-600">{skillLine(candidate.skill)}.</p>
-          <p className="text-xs text-stone-500">
-            Сам купуватиме сировину, продаватиме вироби (до {STEWARD_SELL_LIMIT} од. на день або
-            скільки зробить майстерня, бере{' '}
-            {percent(game.estate.perks?.commission ?? STEWARD_COMMISSION)} з продажів), збиратиме
-            оренду й відсилатиме гроші в банк, поки ти в морі.
-          </p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-amber-900/20 pt-2">
-        {!canManage && (
-          <p className="mr-auto text-sm text-stone-500">
-            Йому нічим керувати: купи тут склад або дім.
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={onHire}
-          disabled={!canManage || game.player.gold < advance}
-          className={`${SEAL_BUTTON} flex items-center gap-2 whitespace-nowrap`}
-        >
-          Найняти <Coin /> {formatAmount(advance)}
-        </button>
-      </div>
-    </article>
-  )
 }
 
 const dealsText = (deals: readonly Deal[]): string =>
