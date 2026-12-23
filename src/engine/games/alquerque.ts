@@ -37,9 +37,9 @@ const MARK = { us: 'u', them: 't' } as const satisfies Record<Side, string>
 export const otherSide = (side: Side): Side => (side === 'us' ? 'them' : 'us')
 
 /** Each side fills its two rows and the two points at its right hand in the middle row. */
-export const createAlquerque = (): Alquerque => ({
+export const createAlquerque = (first: Side = 'us'): Alquerque => ({
   board: 'tttttttttttt.uuuuuuuuuuuu',
-  turn: 'us',
+  turn: first,
   quiet: 0,
 })
 

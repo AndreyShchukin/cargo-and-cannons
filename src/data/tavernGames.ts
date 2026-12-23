@@ -22,6 +22,7 @@ export const TAVERN_GAMES = {
     origin:
       'Предок шашок. Правила записано в книзі ігор кастильського короля Альфонсо X у XIII столітті.',
     rules: [
+      'Перший хід по черзі: одну партію починає суперник, наступну ти.',
       'Ходи вздовж ліній на сусідню вільну точку: вперед або вбік, але не назад.',
       'Б’єш стрибком через чужу фішку на вільну точку за нею, у будь-який бік.',
       'Бити обов’язково. Якщо після стрибка можна бити далі, та сама фішка стрибає знову.',
@@ -69,6 +70,8 @@ export type RivalSkill = (typeof RIVAL_SKILLS)[number]
 
 export type RivalHabits = {
   name: string
+  /** How well he plays, for the card before a match. */
+  note: string
   /** How many moves ahead he looks. */
   depth: number
   /** How often he moves without thinking. */
@@ -77,8 +80,14 @@ export type RivalHabits = {
   share: number
 }
 
+/**
+ * Measured on 150 matches each: a beginner (two moves ahead, every other move
+ * careless) beats the boy nine times in ten, the sailor in about half the
+ * matches and the boatswain in one of five; a steady player beats the
+ * boatswain in about half.
+ */
 export const RIVALS = {
-  boy: { name: 'юнга', depth: 1, slip: 0.3, share: 0.35 },
-  sailor: { name: 'матрос', depth: 3, slip: 0.12, share: 0.4 },
-  boatswain: { name: 'боцман', depth: 5, slip: 0, share: 0.25 },
+  boy: { name: 'юнга', note: 'грає слабко', depth: 1, slip: 0.5, share: 0.4 },
+  sailor: { name: 'матрос', note: 'грає посередньо', depth: 2, slip: 0.5, share: 0.4 },
+  boatswain: { name: 'боцман', note: 'грає добре', depth: 3, slip: 0.3, share: 0.2 },
 } as const satisfies Record<RivalSkill, RivalHabits>

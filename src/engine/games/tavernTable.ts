@@ -9,7 +9,7 @@ import {
   type TavernGameId,
 } from '../../data/tavernGames.ts'
 import { createRng, type RngState } from '../rng.ts'
-import type { Alquerque, Winner } from './alquerque.ts'
+import type { Alquerque, Side, Winner } from './alquerque.ts'
 
 /** The sailor across the table: his name, the port he calls home, and how well he plays. */
 export type Rival = { name: string; home: PortId; skill: RivalSkill }
@@ -49,6 +49,8 @@ export type TavernGames = {
   purses: Partial<Record<PortId, { day: number; gold: number }>>
   /** How many rivals have already left the table in this port today. */
   evening?: { portId: PortId; day: number; seat: number }
+  /** Who moves first in the next match; the rival, until one has been played. */
+  opens?: Side
   match?: TavernMatch
 }
 
