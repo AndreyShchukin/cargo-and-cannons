@@ -1,21 +1,14 @@
 import { NPCS } from '../data/fleet.ts'
 import { useState } from 'react'
-import { CONVOY_PROFIT_SHARE } from '../data/convoys.ts'
-import { SAILOR_WAGE } from '../data/crew.ts'
 import { GOOD_IDS, GOODS } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
-  captainAdvance,
-  convoyCaptainInTavern,
-  convoyCrew,
   convoyDailyCost,
   convoyLoad,
   convoySpeed,
   convoysOf,
-  idleConvoyIn,
   recentProfit,
-  SAILOR_HIRE_COST,
   type Convoy,
   type ConvoyOrder,
   type ConvoyOrderKind,
@@ -24,14 +17,9 @@ import {
   type ConvoyRoute,
 } from '../engine/convoys.ts'
 import { milesLeft } from '../engine/voyage.ts'
-import { levelOf } from '../engine/career.ts'
 import {
-  captainPace,
   fleetMates,
-  captainSkim,
-  captainWage,
   fleetCaptainLevel,
-  tavernCeiling,
   type ConvoyCaptain,
 } from '../engine/fleetCaptains.ts'
 import { matesLine } from './matesText.ts'
@@ -80,62 +68,6 @@ const CaptainProgress = ({ captain }: { captain: ConvoyCaptain }) => (
     />
   </span>
 )
-
-/** In the tavern: a captain looking for a ship, when the player has one waiting here. */
-export const TavernConvoyCaptain = ({
-  game,
-  portId,
-  onHire,
-}: {
-  game: GameState
-  portId: PortId
-  onHire: () => void
-}) => {
-  const idle = idleConvoyIn(game.convoys, portId)
-  if (!idle) return null
-  const playerLevel = levelOf(game.career)
-  const captain = convoyCaptainInTavern(portId, game.day, game.convoys, playerLevel)
-  const skim = captainSkim(captain)
-  const crew = convoyCrew(idle.ship.type)
-  const advance = captainAdvance(captain) + crew * SAILOR_HIRE_COST
-  const canPay = game.player.gold >= advance
-  return (
-    <article className={CARD}>
-      <h3 className="font-serif text-lg font-semibold text-stone-900">Капітан шукає корабель</h3>
-      <p className="text-sm text-stone-800">
-        <span className="font-semibold">{captain.name}</span> · {fleetCaptainTitle(captain)}
-      </p>
-      <p className="text-sm text-stone-700">{fleetCaptainSkills(captain)} {matesLine(fleetMates(captain))}</p>
-      <p className="text-sm text-stone-600">
-        Візьме «{idle.name}» і сам набере {crew} матросів. Платня {captainWage(captain)} дук. на
-        день, матросам по {SAILOR_WAGE}, бере собі {Math.round(CONVOY_PROFIT_SHARE * 100)}% прибутку
-        з кожного рейсу.
-        {skim > 0 && ` Прилипає до рук ${Math.round(skim * 100)}%.`} Швидкість{' '}
-        {Math.round(captainPace(captain) * 100)}% від найкращої. З кожним рейсом росте в рівні й
-        просить більшу платню.
-      </p>
-      <p className="text-xs text-stone-500">
-        Сюди сідають капітани до рівня {tavernCeiling(playerLevel)}: досвідченіші йдуть лише до
-        славетніших господарів.
-      </p>
-      <button
-        type="button"
-        onClick={onHire}
-        disabled={!canPay}
-        className={`inline-flex items-center justify-center gap-2 self-start whitespace-nowrap ${SEAL_BUTTON}`}
-      >
-        Найняти
-        <span className="inline-flex items-center gap-1 text-sm font-normal opacity-90">
-          <Coin className="h-4 w-4" />
-          {formatAmount(advance)}
-        </span>
-      </button>
-      <p className={`text-xs ${canPay ? 'text-stone-500' : LOSS_TEXT}`}>
-        {canPay ? 'Аванс за 5 днів і найм матросів.' : 'Не вистачає грошей на аванс.'}
-      </p>
-    </article>
-  )
-}
 
 /** Where the ship is and what she is doing, in a few words. */
 const ORDER_GOAL = {
