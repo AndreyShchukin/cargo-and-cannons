@@ -6,6 +6,18 @@ import { Color, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three'
  * troughs drift under them and foam flecks catch on the crests. It works in
  * sea coordinates, so the water stays put as the camera slides over it.
  */
+/** How the sea is coloured, and the mist it fades into: none for a clear day. */
+export type SeaMood = {
+  deep: string
+  shallow: string
+  foam: string
+  mist?: { colour: string; near: number; far: number }
+  /** A short steep sea, lit and shaded wave by wave, for a view from low over the water. */
+  isRough?: boolean
+}
+
+const CLEAR_DAY: SeaMood = { deep: '#3f5f5f', shallow: '#7f9a90', foam: '#f1ead6' }
+
 export type Water = {
   mesh: Mesh
   update: (centreX: number, centreY: number, time: number, wind: number) => void
@@ -17,10 +29,13 @@ const SIZE = 6000
 
 const vertexShader = /* glsl */ `
   varying vec2 vSea;
+  varying float vFar;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
     vSea = world.xz;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    vec4 seen = viewMatrix * world;
+    vFar = -seen.z;
+    gl_Position = projectionMatrix * seen;
   }
 `
 
@@ -32,6 +47,10 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uDeep;
   uniform vec3 uShallow;
   uniform vec3 uFoam;
+  uniform vec3 uMist;
+  uniform vec2 uMistRange;
+  uniform float uRough;
+  varying float vFar;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -43,6 +62,31 @@ const fragmentShader = /* glsl */ `
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+
+  // The height of a short steep sea: three trains of waves crossing, broken up by noise.
+  float sea(vec2 p) {
+    vec2 across = vec2(-uWind.y, uWind.x);
+    float a = dot(p, uWind);
+    float b = dot(p, across);
+    float bend = noise(p * 0.018) * 7.0;
+    float h = sin(a * 0.13 - uTime * 1.5 + bend) * 0.5;
+    h += sin(a * 0.21 + b * 0.12 - uTime * 2.0 + bend * 1.6) * 0.3;
+    h += (noise(vec2(a * 0.16 - uTime * 1.1, b * 0.09)) - 0.5) * 1.1;
+    h += (noise(vec2(a * 0.42 - uTime * 1.6, b * 0.3)) - 0.5) * 0.4;
+    return h;
+  }
+
+  vec3 roughSea(float body) {
+    float h = sea(vSea);
+    vec2 slope = vec2(sea(vSea + vec2(2.5, 0.0)) - h, sea(vSea + vec2(0.0, 2.5)) - h);
+    // Far off the waves are smaller than a pixel: let them melt into one tone.
+    float clear = 1.0 - smoothstep(180.0, 520.0, vFar);
+    float light = dot(slope, normalize(vec2(-0.8, -0.6))) * clear;
+    vec3 colour = mix(uDeep, uShallow, 0.22 + body * 0.35 + h * 0.16 * clear);
+    colour += uShallow * light * 0.55;
+    float crest = smoothstep(0.45, 1.15, h) * (0.35 + 0.65 * noise(vSea * 0.5 + uTime * 0.3)) * noise(vSea * 0.17);
+    return mix(colour, uFoam, crest * 0.85 * clear);
   }
 
   void main() {
@@ -70,21 +114,26 @@ const fragmentShader = /* glsl */ `
     float glint = smoothstep(0.86, 0.97, noise(p * 0.06 + uTime * 0.3));
     colour = mix(colour, uFoam, glint * 0.12);
 
+    if (uRough > 0.5) colour = roughSea(body);
+    colour = mix(colour, uMist, smoothstep(uMistRange.x, uMistRange.y, vFar));
     gl_FragColor = vec4(colour, 1.0);
     #include <colorspace_fragment>
   }
 `
 
-export const createWater = (): Water => {
+export const createWater = (mood: SeaMood = CLEAR_DAY): Water => {
   const material = new ShaderMaterial({
     vertexShader,
     fragmentShader,
     uniforms: {
       uTime: { value: 0 },
       uWind: { value: new Vector2(1, 0) },
-      uDeep: { value: new Color('#3f5f5f') },
-      uShallow: { value: new Color('#7f9a90') },
-      uFoam: { value: new Color('#f1ead6') },
+      uDeep: { value: new Color(mood.deep) },
+      uShallow: { value: new Color(mood.shallow) },
+      uFoam: { value: new Color(mood.foam) },
+      uMist: { value: new Color(mood.mist?.colour ?? mood.deep) },
+      uRough: { value: mood.isRough ? 1 : 0 },
+      uMistRange: { value: new Vector2(mood.mist?.near ?? 30000, mood.mist?.far ?? 60000) },
     },
   })
   const geometry = new PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2)

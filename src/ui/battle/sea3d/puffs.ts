@@ -18,7 +18,7 @@ export type Puffs = {
   clear: () => void
   /** A puff at a sea point, `up` yards above the water, `size` yards across. */
   push: (x: number, up: number, y: number, size: number, rgb: Rgb, alpha: number) => void
-  /** Sends this frame's puffs to the screen; `pixels` is screen pixels to a sea yard. */
+  /** Sends this frame's puffs to the screen; `pixels` is screen pixels to a sea yard (at one yard's distance, under a perspective view). */
   commit: (pixels: number) => void
   dispose: () => void
 }
@@ -29,11 +29,17 @@ const vertexShader = /* glsl */ `
   attribute float size;
   attribute vec4 tint;
   uniform float uPixels;
+  uniform float uNearer;
   varying vec4 vTint;
   void main() {
     vTint = tint;
-    gl_PointSize = max(1.0, size * uPixels);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 eye = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * eye;
+    // Seen low over the water a puff would be cut in half by the sea: it is sorted as if a little nearer.
+    vec4 nearer = projectionMatrix * vec4(eye.xy, eye.z + size * uNearer, 1.0);
+    gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    // Seen from aloft w is 1; from the deck, puffs further off are smaller.
+    gl_PointSize = max(1.0, size * uPixels / gl_Position.w);
   }
 `
 
@@ -48,7 +54,7 @@ const fragmentShader = /* glsl */ `
   }
 `
 
-export const createPuffs = (capacity: number, additive = false): Puffs => {
+export const createPuffs = (capacity: number, additive = false, nearer = 0): Puffs => {
   const position = new Float32Array(capacity * 3)
   const size = new Float32Array(capacity)
   const tint = new Float32Array(capacity * 4)
@@ -64,7 +70,7 @@ export const createPuffs = (capacity: number, additive = false): Puffs => {
   const material = new ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: { uPixels: { value: 1 } },
+    uniforms: { uPixels: { value: 1 }, uNearer: { value: nearer } },
     transparent: true,
     depthWrite: false,
     blending,

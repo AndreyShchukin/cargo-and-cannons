@@ -5,6 +5,7 @@ import {
   foeShips,
   foeShot,
   gunsOn,
+  type Broadside,
   type LiveBattle,
   type Vessel,
 } from '../engine/liveBattle.ts'
@@ -59,11 +60,15 @@ const ripple = (guns: number, shot: ShotKind, volume: number, pan: number): Cue[
   }))
 }
 
+/** Our own guns, close by, from the side they stand on. */
+export const ourBroadside = (guns: number, shot: ShotKind, side: Broadside): Cue[] =>
+  ripple(guns, shot, 1, side === 'port' ? -0.4 : 0.4)
+
 const firedSides = (was: Vessel, now: Vessel) => BROADSIDES.filter((side) => now.reload[side] > was.reload[side])
 
 const gunCues = (before: LiveBattle, after: LiveBattle): Cue[] => {
   const ours = firedSides(before.us, after.us).flatMap((side) =>
-    ripple(after.chargesUsed - before.chargesUsed, after.shot, 1, side === 'port' ? -0.4 : 0.4),
+    ourBroadside(after.chargesUsed - before.chargesUsed, after.shot, side),
   )
   const was = foeShips(before)
   const theirs = foeShips(after).flatMap((ship, index) => {
