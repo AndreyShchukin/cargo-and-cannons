@@ -2,6 +2,7 @@ import { hasBank } from '../data/bank.ts'
 import type { PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
+  familyOf,
   FIRST_WIN_XP,
   PORT_GAME,
   PRICES_STAKE,
@@ -17,7 +18,9 @@ import { chooseMove, createAlquerque, playMove } from '../engine/games/alquerque
 import { createBikkelen, endToss, reachOf, tossBall, type Grab } from '../engine/games/bikkelen.ts'
 import { chooseMill, createMill, playMill } from '../engine/games/mill.ts'
 import { createMorra, playMorra } from '../engine/games/morra.ts'
+import { choosePachisi, createPachisi, playPachisi } from '../engine/games/pachisi.ts'
 import { chooseSevens, createSevens, playSevens } from '../engine/games/sevens.ts'
+import { chooseSowing, createSowing, playSowing } from '../engine/games/sowing.ts'
 import { chooseTablut, createTablut, playTablut } from '../engine/games/tablut.ts'
 import { chooseTrictrac, createTrictrac, playTrictrac } from '../engine/games/trictrac.ts'
 import { chooseZara, createZara, playZara } from '../engine/games/zara.ts'
@@ -40,6 +43,7 @@ import {
 import { RIVAL_EYES } from '../data/aimGames.ts'
 import { RIVAL_BESIEGERS, RIVAL_KINGS, RIVAL_MILLERS, RIVAL_RACERS } from '../data/boardGames.ts'
 import { RIVAL_FACES, RIVAL_HEADS } from '../data/chanceGames.ts'
+import { RIVAL_RUNNERS, RIVAL_SOWERS, SOWING_IDS, type SowingId } from '../data/raceAndSowing.ts'
 import { RIVAL_FINGERS, type BallPace } from '../data/bikkelen.ts'
 import { withRng, type Rng } from '../engine/rng.ts'
 import { dockedPort, withCrew, type AtSeaError, type GameState } from './game.ts'
@@ -122,6 +126,13 @@ const laidOut = ({ gameId, opens, rival }: TableOffer, king: Side, random: Rng):
       return { gameId, table: createTablut(opens, king) }
     case 'trictrac':
       return { gameId, table: createTrictrac(opens) }
+    case 'mangala':
+    case 'oware':
+    case 'sungka':
+    case 'mpale':
+      return { gameId, table: createSowing(gameId, opens) }
+    case 'pachisi':
+      return { gameId, table: createPachisi(opens) }
     default:
       return { gameId, table: createAimGame(gameId, opens) }
   }
@@ -157,7 +168,7 @@ const afterMove = (state: GameState, match: TavernMatch): GameState => {
   if (!winner) return withGames(state, { ...games, match })
   const { gameId, portId, stake } = match
   const isWon = winner === 'us'
-  const isFirstWin = isWon && !games.boards.includes(gameId)
+  const isFirstWin = isWon && !games.boards.some((id) => familyOf(id) === familyOf(gameId))
   const change = isWon ? -stake : winner === 'them' ? stake : 0
   const paid = isWon ? 2 * stake : winner === 'draw' ? stake : 0
   const settled = withPurse(games, portId, state.day, change)
@@ -165,7 +176,7 @@ const afterMove = (state: GameState, match: TavernMatch): GameState => {
   return withGames(withGold(rewarded, paid), {
     ...settled,
     learned: added(games.learned, gameId),
-    boards: isWon ? added(games.boards, gameId) : games.boards,
+    boards: isFirstWin ? added(games.boards, gameId) : games.boards,
     match: { ...match, end: { winner, isFirstWin } },
   })
 }
@@ -231,6 +242,11 @@ export const grabHere = (state: GameState, grab: Grab): GameState => {
   return table ? afterMove(state, { ...match, table, rngState }) : state
 }
 
+type SowingMatch = Extract<TavernMatch, { gameId: SowingId }>
+
+const isSowing = (match: TavernMatch): match is SowingMatch =>
+  SOWING_IDS.some((id) => id === match.gameId)
+
 const afterTableMove = (
   match: TavernMatch,
   { gameId, move }: TableMove,
@@ -258,6 +274,14 @@ const afterTableMove = (
   }
   if (gameId === 'trictrac' && match.gameId === 'trictrac') {
     const table = playTrictrac(match.table, move, random)
+    return table && { ...match, table }
+  }
+  if (gameId === 'pachisi' && match.gameId === 'pachisi') {
+    const table = playPachisi(match.table, move, random)
+    return table && { ...match, table }
+  }
+  if (isSowing(match) && match.gameId === gameId && typeof move === 'number') {
+    const table = playSowing(match.gameId, match.table, move)
     return table && { ...match, table }
   }
   return undefined
@@ -322,6 +346,20 @@ const rivalMove = (match: TavernMatch, random: Rng, canRaise: boolean): TavernMa
     case 'trictrac': {
       const move = chooseTrictrac(match.table, RIVAL_RACERS[skill], random, canRaise)
       const table = playTrictrac(match.table, move, random)
+      return table && { ...match, table }
+    }
+    case 'mangala':
+    case 'oware':
+    case 'sungka':
+    case 'mpale': {
+      const { gameId } = match
+      const from = chooseSowing(gameId, match.table, RIVAL_SOWERS[gameId][skill], random)
+      const table = from === undefined ? undefined : playSowing(gameId, match.table, from)
+      return table && { ...match, table }
+    }
+    case 'pachisi': {
+      const move = choosePachisi(match.table, RIVAL_RUNNERS[skill], random)
+      const table = playPachisi(match.table, move, random)
       return table && { ...match, table }
     }
     default: {

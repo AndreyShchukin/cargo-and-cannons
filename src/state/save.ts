@@ -1,6 +1,14 @@
 import { COURSES, type AimGameId } from '../data/aimGames.ts'
 import { GLANCES } from '../data/chanceGames.ts'
 import { BONES, FLIGHT } from '../data/bikkelen.ts'
+import {
+  COWRIE_WORTH,
+  PACHISI_MEN,
+  SOWING_BOARDS,
+  SOWING_IDS,
+  type SowingId,
+} from '../data/raceAndSowing.ts'
+import { HOME, WAITING } from '../engine/games/pachisi.ts'
 import { RIVALS, TAVERN_GAMES } from '../data/tavernGames.ts'
 import { BANKS } from '../data/bank.ts'
 import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
@@ -680,6 +688,32 @@ const isTablutTable = (table: Record<string, unknown>): boolean =>
   isSide(table.king) &&
   Number.isInteger(table.quiet)
 
+const isSowingTable = (table: Record<string, unknown>, id: SowingId): boolean => {
+  const pits = 2 * SOWING_BOARDS[id].pits
+  return (
+    isListOf(table.pits, (seeds) => Number.isInteger(seeds) && Number(seeds) >= 0, pits) &&
+    isScore(table.stores) &&
+    Number.isInteger(table.quiet) &&
+    typeof table.isOver === 'boolean' &&
+    (table.last === undefined ||
+      (isRecord(table.last) &&
+        isSide(table.last.side) &&
+        Number.isInteger(table.last.from) &&
+        Number.isInteger(table.last.seeds)))
+  )
+}
+
+const isManOnWay = (step: unknown): boolean =>
+  Number.isInteger(step) && Number(step) >= WAITING && Number(step) <= HOME
+
+const isPachisiTable = ({ men, mouths, isThrown, last }: Record<string, unknown>): boolean =>
+  isRecord(men) &&
+  isListOf(men.us, isManOnWay, PACHISI_MEN) &&
+  isListOf(men.them, isManOnWay, PACHISI_MEN) &&
+  (mouths === undefined ? isThrown === false : COWRIE_WORTH[Number(mouths)] !== undefined) &&
+  typeof isThrown === 'boolean' &&
+  isLastMove(last)
+
 const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (!isRecord(table) || !isSide(table.turn)) return false
   if (gameId === 'shoveGroat' || gameId === 'trouMadame') return isAimTable(table, gameId)
@@ -690,6 +724,9 @@ const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (gameId === 'mill') return isMillTable(table)
   if (gameId === 'tablut') return isTablutTable(table)
   if (gameId === 'trictrac') return isTrictracTable(table)
+  if (gameId === 'pachisi') return isPachisiTable(table)
+  const sowing = SOWING_IDS.find((id) => id === gameId)
+  if (sowing) return isSowingTable(table, sowing)
   return (
     typeof table.board === 'string' &&
     /^[ut.]{25}$/.test(table.board) &&

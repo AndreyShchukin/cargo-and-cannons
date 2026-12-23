@@ -7,7 +7,9 @@ import { BikkelenPlay } from './BikkelenPlay.tsx'
 import type { TavernGameActions } from './GameCorner.tsx'
 import { MillPlay } from './MillPlay.tsx'
 import { MorraPlay } from './MorraPlay.tsx'
+import { PachisiPlay } from './PachisiPlay.tsx'
 import { SevensPlay } from './SevensPlay.tsx'
+import { SowingPlay } from './SowingPlay.tsx'
 import { TablutPlay } from './TablutPlay.tsx'
 import { TrictracPlay } from './TrictracPlay.tsx'
 import { ZaraPlay } from './ZaraPlay.tsx'
@@ -40,6 +42,13 @@ export const MatchScreen = ({ game, match, actions }: MatchScreenProps) => {
       return <TablutPlay game={game} match={match} actions={actions} />
     case 'trictrac':
       return <TrictracPlay game={game} match={match} actions={actions} />
+    case 'pachisi':
+      return <PachisiPlay game={game} match={match} actions={actions} />
+    case 'mangala':
+    case 'oware':
+    case 'sungka':
+    case 'mpale':
+      return <SowingPlay game={game} match={match} actions={actions} />
     case 'shoveGroat':
     case 'trouMadame':
       return <AimPlay game={game} match={match} actions={actions} />
