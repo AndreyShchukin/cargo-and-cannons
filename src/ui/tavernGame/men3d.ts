@@ -28,6 +28,8 @@ export type MenView = {
   isLifted: boolean
   /** Where the selected man may go, or whom he may take. */
   targets: readonly number[]
+  /** Our men who would be taken next, pointed out to a learner. */
+  endangered?: readonly number[]
   /** The point under the keyboard's cursor. */
   cursor?: number | undefined
 }
@@ -61,6 +63,7 @@ export type MenPlan = {
 
 const GOLD = '#f0c35a'
 const OLIVE = '#b7c46a'
+const BRICK = '#c2593a'
 
 /** A man lifted from one place to another along an arc, then set down with a knock. */
 type Flight = {
@@ -72,6 +75,9 @@ type Flight = {
   length: number
   loudness: number
 }
+
+/** No single move takes more men than this: a tiger's longest jump. */
+const MOST_FALLEN = 7
 
 const HAND_REACH_MS = 380
 const FLIGHT_MS = 420
@@ -185,6 +191,7 @@ export const createMenTable = (
     }
     return {
       movable: mark(ring, OLIVE, 0.012),
+      endangered: mark(ring, BRICK, 0.013),
       target: mark(disc, GOLD, 0.014),
       targetRing: mark(ring, GOLD, 0.014),
       cursor: mark(frame, '#fff3d0', 0.016),
@@ -233,7 +240,7 @@ export const createMenTable = (
     const fallen = changed.filter((point) => point !== from && point !== to)
     const man =
       typeof from === 'number' ? men.get(from) : mark ? waiting.get(mark)?.pop() : undefined
-    if (arrived.length > 1 || (to !== undefined && !man) || fallen.length > 3) {
+    if (arrived.length > 1 || (to !== undefined && !man) || fallen.length > MOST_FALLEN) {
       fillBoard(view)
       return
     }
@@ -284,6 +291,7 @@ export const createMenTable = (
       const isTarget = view.targets.includes(point)
       const isTaken = isTarget && view.board[point] !== '.'
       mark.movable.visible = view.movable.includes(point) && point !== view.selected
+      mark.endangered.visible = view.endangered?.includes(point) === true
       mark.target.visible = isTarget && !isTaken
       mark.targetRing.visible = isTarget || point === view.selected
       mark.cursor.visible = view.cursor === point

@@ -20,6 +20,7 @@ import smugglers from '../tradeArt/smugglers.webp'
 import { CoastScrap } from '../treasure/CoastScrap.tsx'
 import { RelicArt } from '../treasure/RelicArt.tsx'
 import { WorkshopIcon } from '../WorkshopIcon.tsx'
+import { GamePicture } from './GamePicture.tsx'
 import type { ArtId, Picture } from './types.ts'
 
 const ART = {
@@ -71,6 +72,8 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <WorkshopIcon workshopId={picture.workshopId} className={className} />
     case 'place':
       return <PlaceIcon place={picture.place} className={className} />
+    case 'game':
+      return <GamePicture gameId={picture.gameId} className={className} />
     case 'branch':
       return (
         <span className={`${className} flex items-center justify-center`}>

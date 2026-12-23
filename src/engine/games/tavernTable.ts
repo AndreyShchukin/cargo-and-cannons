@@ -14,9 +14,12 @@ import type { SowingId } from '../../data/raceAndSowing.ts'
 import { aimWinner, type AimGame } from './aimGame.ts'
 import { winnerOf, type Alquerque } from './alquerque.ts'
 import { bikkelenWinner, type Bikkelen } from './bikkelen.ts'
+import { karutaWinner, type Karuta, type KarutaMove } from './karuta.ts'
 import { millWinner, type Mill, type MillMove } from './mill.ts'
 import { morraWinner, type Morra, type Throw } from './morra.ts'
 import { pachisiWinner, type Pachisi, type PachisiMove } from './pachisi.ts'
+import { patolliWinner, type Patolli, type PatolliMove } from './patolli.ts'
+import { rimauWinner, type Rimau, type RimauMove } from './rimau.ts'
 import { sevensWinner, type Sevens, type SevensMove } from './sevens.ts'
 import { sowingWinner, type Sowing } from './sowing.ts'
 import { tablutWinner, type Tablut, type TablutMove } from './tablut.ts'
@@ -51,6 +54,9 @@ export type GameTable =
   | { gameId: 'trictrac'; table: Trictrac }
   | { gameId: SowingId; table: Sowing }
   | { gameId: 'pachisi'; table: Pachisi }
+  | { gameId: 'rimau'; table: Rimau }
+  | { gameId: 'karuta'; table: Karuta }
+  | { gameId: 'patolli'; table: Patolli }
 
 /** The player's move in a game played by moves alone, without a hand to be steady. */
 export type TableMove =
@@ -63,6 +69,9 @@ export type TableMove =
   /** The pit sown from. */
   | { gameId: SowingId; move: number }
   | { gameId: 'pachisi'; move: PachisiMove }
+  | { gameId: 'rimau'; move: RimauMove }
+  | { gameId: 'karuta'; move: KarutaMove }
+  | { gameId: 'patolli'; move: PatolliMove }
 
 /** A match on the table, kept in the save move by move. */
 export type TavernMatch = GameTable & {
@@ -116,6 +125,12 @@ export const tableWinner = (on: GameTable): Winner | undefined => {
       return sowingWinner(on.gameId, on.table)
     case 'pachisi':
       return pachisiWinner(on.table)
+    case 'rimau':
+      return rimauWinner(on.table)
+    case 'karuta':
+      return karutaWinner(on.table)
+    case 'patolli':
+      return patolliWinner(on.table)
     default:
       return aimWinner(on.gameId, on.table)
   }

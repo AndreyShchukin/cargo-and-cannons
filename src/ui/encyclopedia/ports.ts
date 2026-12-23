@@ -15,6 +15,7 @@ import { HOUSE_PRICES, houseRent, MANOR_PRICE, MANORS, manorYield } from '../../
 import { SHIP_TYPES, SHIPYARD_TYPES } from '../../data/ships.ts'
 import { PORT_STATE, STATES } from '../../data/states.ts'
 import { SAILOR_POOL } from '../../data/crew.ts'
+import { PORT_GAME, TAVERN_GAMES } from '../../data/tavernGames.ts'
 import { barrelPrice, CHEAP_FOOD_PORTS } from '../../data/supplies.ts'
 import { WORKSHOPS, type Workshop } from '../../data/workshops.ts'
 import { formatAmount } from '../format.ts'
@@ -98,6 +99,7 @@ const portArticle = (id: PortId): Article => {
   const port: Port = PORTS[id]
   const stateId = PORT_STATE[id]
   const ships = SHIPYARD_TYPES[id]
+  const gameId = PORT_GAME[id]
   return {
     id,
     name: port.name,
@@ -119,6 +121,12 @@ const portArticle = (id: PortId): Article => {
           name: SHIP_TYPES[type].name,
           to: { chapter: 'ships' as const, article: type },
         })),
+      },
+      {
+        label: 'Гра в таверні',
+        links: gameId
+          ? [{ name: TAVERN_GAMES[gameId].name, to: { chapter: 'games', article: gameId } }]
+          : [],
       },
       {
         label: 'Чий порт',

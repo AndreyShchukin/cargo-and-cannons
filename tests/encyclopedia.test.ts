@@ -4,6 +4,7 @@ import { PORT_IDS } from '../src/data/ports.ts'
 import { SHIP_TYPE_IDS, SHIP_TYPES } from '../src/data/ships.ts'
 import { PORT_STATE } from '../src/data/states.ts'
 import { SKILL_IDS } from '../src/data/skills.ts'
+import { PORT_GAME, TAVERN_GAME_IDS, TAVERN_GAMES } from '../src/data/tavernGames.ts'
 import { WORKSHOP_IDS } from '../src/data/workshops.ts'
 import { CONTRACT_MIN_HOLD } from '../src/engine/errands.ts'
 import { CHAPTER_LIST, CHAPTERS, findArticle } from '../src/ui/encyclopedia/chapters.ts'
@@ -22,6 +23,17 @@ describe('encyclopedia', () => {
     expect(idsOf('goods').sort()).toEqual([...GOOD_IDS].sort())
     expect(idsOf('estate')).toEqual(expect.arrayContaining([...WORKSHOP_IDS]))
     expect(idsOf('states').sort()).toEqual([...new Set(Object.values(PORT_STATE))].sort())
+  })
+
+  it('has an article with the rules of every tavern game, linked with the ports that play it', () => {
+    expect(idsOf('games').sort()).toEqual(['gaming-table', ...TAVERN_GAME_IDS].sort())
+    for (const id of TAVERN_GAME_IDS) {
+      const article = findArticle({ chapter: 'games', article: id })
+      expect(article?.rules).toEqual(TAVERN_GAMES[id].rules)
+      const ports = article?.links?.[0]?.links.map(({ to }) => to.article) ?? []
+      expect(ports.length, id).toBeGreaterThan(0)
+      for (const portId of PORT_IDS) expect(ports.includes(portId)).toBe(PORT_GAME[portId] === id)
+    }
   })
 
   it('lists every skill once', () => {
@@ -43,7 +55,7 @@ describe('encyclopedia', () => {
     for (const article of ALL) {
       expect(article.about, article.id).not.toBe('')
       expect(article.tips.length, article.id).toBeGreaterThan(0)
-      expect(article.details.length, article.id).toBeGreaterThan(0)
+      expect(article.details.length + (article.rules?.length ?? 0), article.id).toBeGreaterThan(0)
     }
   })
 

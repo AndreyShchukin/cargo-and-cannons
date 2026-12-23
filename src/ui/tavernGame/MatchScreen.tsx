@@ -5,9 +5,12 @@ import { AimPlay } from './AimPlay.tsx'
 import { AlquerquePlay } from './AlquerquePlay.tsx'
 import { BikkelenPlay } from './BikkelenPlay.tsx'
 import type { TavernGameActions } from './GameCorner.tsx'
+import { KarutaPlay } from './KarutaPlay.tsx'
 import { MillPlay } from './MillPlay.tsx'
 import { MorraPlay } from './MorraPlay.tsx'
 import { PachisiPlay } from './PachisiPlay.tsx'
+import { PatolliPlay } from './PatolliPlay.tsx'
+import { RimauPlay } from './RimauPlay.tsx'
 import { SevensPlay } from './SevensPlay.tsx'
 import { SowingPlay } from './SowingPlay.tsx'
 import { TablutPlay } from './TablutPlay.tsx'
@@ -44,6 +47,12 @@ export const MatchScreen = ({ game, match, actions }: MatchScreenProps) => {
       return <TrictracPlay game={game} match={match} actions={actions} />
     case 'pachisi':
       return <PachisiPlay game={game} match={match} actions={actions} />
+    case 'rimau':
+      return <RimauPlay game={game} match={match} actions={actions} />
+    case 'karuta':
+      return <KarutaPlay game={game} match={match} actions={actions} />
+    case 'patolli':
+      return <PatolliPlay game={game} match={match} actions={actions} />
     case 'mangala':
     case 'oware':
     case 'sungka':

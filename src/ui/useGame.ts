@@ -826,8 +826,8 @@ export const useGame = (initial: GameState) => {
     )
 
   const tavernGame: TavernGameActions = {
-    sitDown: (stake, king) => {
-      const outcome = sitDownHere(game, stake, king)
+    sitDown: (stake, lead) => {
+      const outcome = sitDownHere(game, stake, lead)
       if (!outcome.ok) {
         setNotice({ tone: 'error', text: SIT_DOWN_ERROR_TEXT[outcome.error] })
         return
