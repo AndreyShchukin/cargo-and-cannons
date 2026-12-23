@@ -13,8 +13,11 @@ import type { AimGameId } from '../../data/aimGames.ts'
 import { aimWinner, type AimGame } from './aimGame.ts'
 import { winnerOf, type Alquerque } from './alquerque.ts'
 import { bikkelenWinner, type Bikkelen } from './bikkelen.ts'
+import { millWinner, type Mill, type MillMove } from './mill.ts'
 import { morraWinner, type Morra, type Throw } from './morra.ts'
 import { sevensWinner, type Sevens, type SevensMove } from './sevens.ts'
+import { tablutWinner, type Tablut, type TablutMove } from './tablut.ts'
+import { trictracWinner, type Trictrac, type TrictracMove } from './trictrac.ts'
 import { zaraWinner, type Zara, type ZaraMove } from './zara.ts'
 import type { Side, Winner } from './side.ts'
 
@@ -40,18 +43,24 @@ export type GameTable =
   | { gameId: 'morra'; table: Morra }
   | { gameId: 'zara'; table: Zara }
   | { gameId: 'sevens'; table: Sevens }
+  | { gameId: 'mill'; table: Mill }
+  | { gameId: 'tablut'; table: Tablut }
+  | { gameId: 'trictrac'; table: Trictrac }
 
-/** The player's move in a game of fingers or dice. */
-export type ChanceMove =
+/** The player's move in a game played by moves alone, without a hand to be steady. */
+export type TableMove =
   | { gameId: 'morra'; move: Throw }
   | { gameId: 'zara'; move: ZaraMove }
   | { gameId: 'sevens'; move: SevensMove }
+  | { gameId: 'mill'; move: MillMove }
+  | { gameId: 'tablut'; move: TablutMove }
+  | { gameId: 'trictrac'; move: TrictracMove }
 
 /** A match on the table, kept in the save move by move. */
 export type TavernMatch = GameTable & {
   portId: PortId
   rival: Rival
-  /** Ducats each side has put down; 0 in the free first match. */
+  /** Ducats each side has put down, doublings included; 0 in the free first match. */
   stake: number
   /** The luck of the match, the rival's and that of a trembling hand, so a reloaded match goes on exactly as it would have. */
   rngState: RngState
@@ -86,6 +95,12 @@ export const tableWinner = (on: GameTable): Winner | undefined => {
       return zaraWinner(on.table)
     case 'sevens':
       return sevensWinner(on.table)
+    case 'mill':
+      return millWinner(on.table)
+    case 'tablut':
+      return tablutWinner(on.table)
+    case 'trictrac':
+      return trictracWinner(on.table)
     default:
       return aimWinner(on.gameId, on.table)
   }

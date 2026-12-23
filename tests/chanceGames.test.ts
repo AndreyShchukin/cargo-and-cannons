@@ -35,7 +35,7 @@ import { createRng, type Rng } from '../src/engine/rng.ts'
 import { createGame, type GameState } from '../src/state/game.ts'
 import { loadGame, SAVE_KEY, saveGame } from '../src/state/save.ts'
 import {
-  chanceHere,
+  moveHere,
   leaveTableHere,
   matchHere,
   rivalPlaysHere,
@@ -265,14 +265,14 @@ const ourMove = (state: GameState): GameState => {
   const random = createRng(1)
   switch (match?.gameId) {
     case 'morra':
-      return chanceHere(state, { gameId: 'morra', move: { fingers: 2, call: 5 } })
+      return moveHere(state, { gameId: 'morra', move: { fingers: 2, call: 5 } })
     case 'zara':
-      return chanceHere(state, {
+      return moveHere(state, {
         gameId: 'zara',
         move: chooseZara(match.table, RIVAL_HEADS.boatswain, random),
       })
     case 'sevens':
-      return chanceHere(state, {
+      return moveHere(state, {
         gameId: 'sevens',
         move: chooseSevens(match.table, RIVAL_HEADS.boatswain, random),
       })
@@ -325,7 +325,7 @@ describe.each(PORTS_OF_STAGE)('the table in %s', (portId, gameId) => {
       gameId === 'zara'
         ? ({ gameId: 'sevens', move: { kind: 'throw' } } as const)
         : ({ gameId: 'zara', move: { kind: 'call', sum: 10 } } as const)
-    expect(chanceHere(state, strange)).toBe(state)
+    expect(moveHere(state, strange)).toBe(state)
   })
 
   it('clears away a damaged table, not the save', () => {

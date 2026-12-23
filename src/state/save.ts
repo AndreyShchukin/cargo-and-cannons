@@ -653,6 +653,33 @@ const isSevensTable = (table: Record<string, unknown>): boolean =>
   (table.dice === undefined ? !table.isOpen : isListOf(table.dice, isDie, 2)) &&
   isLastMove(table.last)
 
+const isMenOnPoints = (points: unknown): boolean => isListOf(points, Number.isInteger, 24)
+
+const isTrictracTable = (table: Record<string, unknown>): boolean =>
+  isMenOnPoints(table.points) &&
+  isScore(table.bar) &&
+  isScore(table.off) &&
+  isListOf(table.left, isDie) &&
+  (table.dice === undefined || isListOf(table.dice, isDie, 2)) &&
+  Number.isInteger(table.doublings) &&
+  (table.doubler === undefined || isSide(table.doubler)) &&
+  (table.yielded === undefined || isSide(table.yielded)) &&
+  typeof table.isAsked === 'boolean' &&
+  isLastMove(table.last)
+
+const isMillTable = (table: Record<string, unknown>): boolean =>
+  typeof table.board === 'string' &&
+  /^[ut.]{24}$/.test(table.board) &&
+  isScore(table.hands) &&
+  typeof table.isTaking === 'boolean' &&
+  Number.isInteger(table.quiet)
+
+const isTablutTable = (table: Record<string, unknown>): boolean =>
+  typeof table.board === 'string' &&
+  /^[kda.]{81}$/.test(table.board) &&
+  isSide(table.king) &&
+  Number.isInteger(table.quiet)
+
 const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (!isRecord(table) || !isSide(table.turn)) return false
   if (gameId === 'shoveGroat' || gameId === 'trouMadame') return isAimTable(table, gameId)
@@ -660,6 +687,9 @@ const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (gameId === 'morra') return isMorraTable(table)
   if (gameId === 'zara') return isZaraTable(table)
   if (gameId === 'sevens') return isSevensTable(table)
+  if (gameId === 'mill') return isMillTable(table)
+  if (gameId === 'tablut') return isTablutTable(table)
+  if (gameId === 'trictrac') return isTrictracTable(table)
   return (
     typeof table.board === 'string' &&
     /^[ut.]{25}$/.test(table.board) &&

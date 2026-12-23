@@ -15,8 +15,11 @@ import { withDrill } from '../engine/crew.ts'
 import { chooseShot, createAimGame, pushDisc, type Shot } from '../engine/games/aimGame.ts'
 import { chooseMove, createAlquerque, playMove } from '../engine/games/alquerque.ts'
 import { createBikkelen, endToss, reachOf, tossBall, type Grab } from '../engine/games/bikkelen.ts'
+import { chooseMill, createMill, playMill } from '../engine/games/mill.ts'
 import { createMorra, playMorra } from '../engine/games/morra.ts'
 import { chooseSevens, createSevens, playSevens } from '../engine/games/sevens.ts'
+import { chooseTablut, createTablut, playTablut } from '../engine/games/tablut.ts'
+import { chooseTrictrac, createTrictrac, playTrictrac } from '../engine/games/trictrac.ts'
 import { chooseZara, createZara, playZara } from '../engine/games/zara.ts'
 import { otherSide, type Side } from '../engine/games/side.ts'
 import {
@@ -27,7 +30,7 @@ import {
   seatNow,
   tableWinner,
   withPurse,
-  type ChanceMove,
+  type TableMove,
   type Favour,
   type GameTable,
   type Rival,
@@ -35,6 +38,7 @@ import {
   type TavernMatch,
 } from '../engine/games/tavernTable.ts'
 import { RIVAL_EYES } from '../data/aimGames.ts'
+import { RIVAL_BESIEGERS, RIVAL_KINGS, RIVAL_MILLERS, RIVAL_RACERS } from '../data/boardGames.ts'
 import { RIVAL_FACES, RIVAL_HEADS } from '../data/chanceGames.ts'
 import { RIVAL_FINGERS, type BallPace } from '../data/bikkelen.ts'
 import { withRng, type Rng } from '../engine/rng.ts'
@@ -100,7 +104,7 @@ const withGold = (state: GameState, change: number): GameState => ({
   player: { ...state.player, gold: state.player.gold + change },
 })
 
-const laidOut = ({ gameId, opens, rival }: TableOffer, random: Rng): GameTable => {
+const laidOut = ({ gameId, opens, rival }: TableOffer, king: Side, random: Rng): GameTable => {
   switch (gameId) {
     case 'alquerque':
       return { gameId, table: createAlquerque(opens) }
@@ -112,13 +116,19 @@ const laidOut = ({ gameId, opens, rival }: TableOffer, random: Rng): GameTable =
       return { gameId, table: createZara(opens) }
     case 'sevens':
       return { gameId, table: createSevens(opens) }
+    case 'mill':
+      return { gameId, table: createMill(opens) }
+    case 'tablut':
+      return { gameId, table: createTablut(opens, king) }
+    case 'trictrac':
+      return { gameId, table: createTrictrac(opens) }
     default:
       return { gameId, table: createAimGame(gameId, opens) }
   }
 }
 
-/** Put the stake down and start a match. */
-export const sitDownHere = (state: GameState, stake: number): SitDownOutcome => {
+/** Put the stake down and start a match. `king`: who leads the king, where there is one. */
+export const sitDownHere = (state: GameState, stake: number, king: Side = 'us'): SitDownOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const offer = tableHere(state)
@@ -128,7 +138,7 @@ export const sitDownHere = (state: GameState, stake: number): SitDownOutcome => 
   const games = gamesOf(state)
   const seat = seatNow(games, portId, state.day)
   const [laid, rngState] = withRng(matchSeed(portId, state.day, seat) ^ 0x5bd1, (random) =>
-    laidOut(offer, random),
+    laidOut(offer, king, random),
   )
   const match: TavernMatch = { ...laid, portId, rival: offer.rival, stake, rngState }
   return {
@@ -158,6 +168,26 @@ const afterMove = (state: GameState, match: TavernMatch): GameState => {
     boards: isWon ? added(games.boards, gameId) : games.boards,
     match: { ...match, end: { winner, isFirstWin } },
   })
+}
+
+/** Why the stake cannot be doubled now: either side must be able to pay it. */
+export const raiseBar = (
+  state: GameState,
+  { portId, stake }: TavernMatch,
+): 'not-enough-gold' | 'purse-empty' | undefined => {
+  if (state.player.gold < stake) return 'not-enough-gold'
+  return purseIn(gamesOf(state), portId, state.day) < 2 * stake ? 'purse-empty' : undefined
+}
+
+/** Takes the match after a move that may have doubled the stake: the player lays down as much again. */
+const afterRace = (state: GameState, before: TavernMatch, after: TavernMatch): GameState => {
+  const isRaised =
+    before.gameId === 'trictrac' &&
+    after.gameId === 'trictrac' &&
+    after.table.doublings > before.table.doublings
+  return isRaised
+    ? afterMove(withGold(state, -before.stake), { ...after, stake: 2 * before.stake })
+    : afterMove(state, after)
 }
 
 /** The match, if it is still on and `side` is to move. */
@@ -201,9 +231,9 @@ export const grabHere = (state: GameState, grab: Grab): GameState => {
   return table ? afterMove(state, { ...match, table, rngState }) : state
 }
 
-const afterChance = (
+const afterTableMove = (
   match: TavernMatch,
-  { gameId, move }: ChanceMove,
+  { gameId, move }: TableMove,
   random: Rng,
 ): TavernMatch | undefined => {
   if (gameId === 'morra' && match.gameId === 'morra') {
@@ -218,19 +248,33 @@ const afterChance = (
     const table = playSevens(match.table, move, random)
     return table && { ...match, table }
   }
+  if (gameId === 'mill' && match.gameId === 'mill') {
+    const table = playMill(match.table, move)
+    return table && { ...match, table }
+  }
+  if (gameId === 'tablut' && match.gameId === 'tablut') {
+    const table = playTablut(match.table, move)
+    return table && { ...match, table }
+  }
+  if (gameId === 'trictrac' && match.gameId === 'trictrac') {
+    const table = playTrictrac(match.table, move, random)
+    return table && { ...match, table }
+  }
   return undefined
 }
 
-/** The player's move at fingers or dice; one the rules forbid changes nothing. */
-export const chanceHere = (state: GameState, move: ChanceMove): GameState => {
+/** The player's move at fingers, dice or a board; one the rules forbid changes nothing. */
+export const moveHere = (state: GameState, move: TableMove): GameState => {
   const match = matchAwaiting(state, 'us')
   if (!match) return state
-  const [moved, rngState] = withRng(match.rngState, (random) => afterChance(match, move, random))
-  return moved ? afterMove(state, { ...moved, rngState }) : state
+  const isDoubling = move.gameId === 'trictrac' && move.move.kind === 'double'
+  if (isDoubling && raiseBar(state, match)) return state
+  const [moved, rngState] = withRng(match.rngState, (random) => afterTableMove(match, move, random))
+  return moved ? afterRace(state, match, { ...moved, rngState }) : state
 }
 
 /** One move of the rival's in whatever is being played, if he can make one. */
-const rivalMove = (match: TavernMatch, random: Rng): TavernMatch | undefined => {
+const rivalMove = (match: TavernMatch, random: Rng, canRaise: boolean): TavernMatch | undefined => {
   const { skill } = match.rival
   switch (match.gameId) {
     case 'alquerque': {
@@ -264,6 +308,22 @@ const rivalMove = (match: TavernMatch, random: Rng): TavernMatch | undefined => 
       )
       return table && { ...match, table }
     }
+    case 'mill': {
+      const move = chooseMill(match.table, RIVAL_MILLERS[skill], random)
+      const table = move && playMill(match.table, move)
+      return table && { ...match, table }
+    }
+    case 'tablut': {
+      const thinker = (match.table.king === 'us' ? RIVAL_BESIEGERS : RIVAL_KINGS)[skill]
+      const move = chooseTablut(match.table, thinker, random)
+      const table = move && playTablut(match.table, move)
+      return table && { ...match, table }
+    }
+    case 'trictrac': {
+      const move = chooseTrictrac(match.table, RIVAL_RACERS[skill], random, canRaise)
+      const table = playTrictrac(match.table, move, random)
+      return table && { ...match, table }
+    }
     default: {
       const shot = chooseShot(match.gameId, match.table, RIVAL_EYES[skill], random)
       const table = pushDisc(match.gameId, match.table, shot, random)
@@ -276,8 +336,9 @@ const rivalMove = (match: TavernMatch, random: Rng): TavernMatch | undefined => 
 export const rivalPlaysHere = (state: GameState): GameState => {
   const match = matchAwaiting(state, 'them')
   if (!match) return state
-  const [moved, rngState] = withRng(match.rngState, (random) => rivalMove(match, random))
-  return moved ? afterMove(state, { ...moved, rngState }) : state
+  const canRaise = raiseBar(state, match) === undefined
+  const [moved, rngState] = withRng(match.rngState, (random) => rivalMove(match, random, canRaise))
+  return moved ? afterRace(state, match, { ...moved, rngState }) : state
 }
 
 export type FavourError = 'nothing-won' | 'stake-too-small' | 'already-known' | 'no-berths'

@@ -140,7 +140,7 @@ const lost = (stake: number): GameState =>
 describe('the gaming table', () => {
   it('stands only in open ports whose game is ready', () => {
     for (const portId of Object.keys(PORT_GAME) as PortId[]) expect(PORTS[portId]).toBeDefined()
-    expect(tableHere({ ...inPort(), location: { kind: 'port', portId: 'gdansk' } })).toBeUndefined()
+    expect(tableHere({ ...inPort(), location: { kind: 'port', portId: 'istanbul' } })).toBeUndefined()
     expect(tableHere(inPort())?.gameId).toBe('alquerque')
   })
 

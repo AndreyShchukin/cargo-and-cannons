@@ -2,6 +2,7 @@ import type { AimGameId } from '../../data/aimGames.ts'
 import { FLIGHT } from '../../data/bikkelen.ts'
 import { runShot, type AimGame } from '../../engine/games/aimGame.ts'
 import type { Sevens } from '../../engine/games/sevens.ts'
+import type { Trictrac } from '../../engine/games/trictrac.ts'
 import type { Zara } from '../../engine/games/zara.ts'
 import type { Bikkelen } from '../../engine/games/bikkelen.ts'
 
@@ -48,4 +49,20 @@ export const sevensShowMs = (last: Sevens['last'], isCalm: boolean): number => {
   if (!last || isCalm || last.move.kind === 'pass') return 0
   const isRolled = last.move.kind === 'throw' || last.move.kind === 'nudge'
   return (isRolled ? ROLL_MS + 80 : 0) + (last.room === undefined ? 0 : COUNTERS_MS + 80)
+}
+
+/** A man goes from one point to another. */
+export const STEP_MS = 420
+
+/** The rival's hand takes hold of a man before moving him. */
+export const REACH_MS = 260
+
+/** A throw that cannot be played stays in sight long enough to be understood. */
+const STUCK_MS = 1100
+
+export const trictracShowMs = (last: Trictrac['last'], isCalm: boolean): number => {
+  if (last?.move.kind === 'throw')
+    return (isCalm ? 0 : ROLL_MS + 80) + (last.isStuck ? STUCK_MS : 0)
+  if (last?.move.kind !== 'step' || isCalm) return 0
+  return STEP_MS + (last.side === 'them' ? REACH_MS : 0) + (last.isHit ? 200 : 60)
 }

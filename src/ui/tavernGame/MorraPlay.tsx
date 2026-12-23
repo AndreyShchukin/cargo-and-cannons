@@ -41,7 +41,7 @@ export const MorraPlay = ({ game, match, actions }: PlayProps<'morra'>) => {
   }, [handle.table, table, end])
 
   const throwOut = () => {
-    if (canThrow) actions.chance({ gameId: 'morra', move: { fingers: mine, call: mine + his } })
+    if (canThrow) actions.move({ gameId: 'morra', move: { fingers: mine, call: mine + his } })
   }
 
   const onKey = (event: KeyboardEvent) => {

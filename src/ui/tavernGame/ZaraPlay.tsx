@@ -70,15 +70,15 @@ export const ZaraPlay = ({ game, match, actions }: PlayProps<'zara'>) => {
   const step = (by: number) => setSum((now) => Math.max(LOWEST, Math.min(HIGHEST, now + by)))
   const call = () => {
     if (canAct && called === undefined)
-      actions.chance({ gameId: 'zara', move: { kind: 'call', sum } })
+      actions.move({ gameId: 'zara', move: { kind: 'call', sum } })
   }
   const rethrow = () => {
     if (isRethrow && !keep.every(Boolean))
-      actions.chance({ gameId: 'zara', move: { kind: 'rethrow', keep } })
+      actions.move({ gameId: 'zara', move: { kind: 'rethrow', keep } })
   }
   const bank = () => {
     if (canAct && pot > 0 && called === undefined)
-      actions.chance({ gameId: 'zara', move: { kind: 'bank' } })
+      actions.move({ gameId: 'zara', move: { kind: 'bank' } })
   }
 
   const onKey = (event: KeyboardEvent) => {
