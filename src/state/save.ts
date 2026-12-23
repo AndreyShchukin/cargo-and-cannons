@@ -1,4 +1,5 @@
 import { COURSES, type AimGameId } from '../data/aimGames.ts'
+import { GLANCES } from '../data/chanceGames.ts'
 import { BONES, FLIGHT } from '../data/bikkelen.ts'
 import { RIVALS, TAVERN_GAMES } from '../data/tavernGames.ts'
 import { BANKS } from '../data/bank.ts'
@@ -602,10 +603,63 @@ const isBikkelenTable = ({ tosses, points, bones, aloft, last }: Record<string, 
       isListOf(last.taken, Number.isInteger) &&
       isListOf(last.times, Number.isFinite)))
 
+const isScore = (score: unknown): boolean =>
+  isRecord(score) && Number.isFinite(score.us) && Number.isFinite(score.them)
+
+const isGlance = (glance: unknown): boolean => GLANCES.some((each) => each === glance)
+
+const isFingers = (shown: unknown): boolean =>
+  isRecord(shown) && Number.isInteger(shown.fingers) && Number.isInteger(shown.call)
+
+const isMorraTable = (table: Record<string, unknown>): boolean =>
+  isScore(table.points) &&
+  isListOf(table.habit, isGlance, 3) &&
+  isGlance(table.glance) &&
+  Number.isInteger(table.fingers) &&
+  isListOf(
+    table.rounds,
+    (round) =>
+      isRecord(round) && isFingers(round.us) && isFingers(round.them) && isGlance(round.glance),
+  )
+
+const isDie = (die: unknown): boolean => [1, 2, 3, 4, 5, 6].some((each) => each === die)
+
+const isLastMove = (last: unknown): boolean =>
+  last === undefined || (isRecord(last) && isSide(last.side) && isRecord(last.move))
+
+const isZaraTable = ({
+  turns,
+  points,
+  pot,
+  rethrows,
+  called,
+  dice,
+  last,
+}: Record<string, unknown>): boolean =>
+  Number.isInteger(turns) &&
+  isScore(points) &&
+  Number.isInteger(pot) &&
+  Number.isInteger(rethrows) &&
+  (called === undefined || (Number.isInteger(called) && dice !== undefined)) &&
+  (dice === undefined || isListOf(dice, isDie, 3)) &&
+  isLastMove(last)
+
+const isSevensTable = (table: Record<string, unknown>): boolean =>
+  Number.isInteger(table.turns) &&
+  Number.isInteger(table.throws) &&
+  isScore(table.counters) &&
+  isListOf(table.rooms, Number.isInteger, 13) &&
+  typeof table.isOpen === 'boolean' &&
+  (table.dice === undefined ? !table.isOpen : isListOf(table.dice, isDie, 2)) &&
+  isLastMove(table.last)
+
 const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (!isRecord(table) || !isSide(table.turn)) return false
   if (gameId === 'shoveGroat' || gameId === 'trouMadame') return isAimTable(table, gameId)
   if (gameId === 'bikkelen') return isBikkelenTable(table)
+  if (gameId === 'morra') return isMorraTable(table)
+  if (gameId === 'zara') return isZaraTable(table)
+  if (gameId === 'sevens') return isSevensTable(table)
   return (
     typeof table.board === 'string' &&
     /^[ut.]{25}$/.test(table.board) &&

@@ -196,11 +196,12 @@ const numeral = (
   x: number,
   y: number,
   size: number,
+  ink = '#3a200e',
 ) => {
   pen.font = `600 ${size}px Georgia, serif`
   pen.textAlign = 'center'
   pen.textBaseline = 'middle'
-  pen.fillStyle = '#3a200e'
+  pen.fillStyle = ink
   pen.fillText(text, x, y)
 }
 
@@ -252,3 +253,88 @@ export const gateTexture = (width: number, arches: readonly Arch[]): CanvasTextu
     for (const { x, points } of arches)
       numeral(pen, String(points), ((x + width / 2) / width) * wide, high / 2 + 6, 118)
   })
+
+/** One side of a bone die. */
+export const pipTexture = (value: number): CanvasTexture =>
+  painted(128, 128, (pen, size) => {
+    pen.fillStyle = '#e8dabb'
+    pen.fillRect(0, 0, size, size)
+    pen.fillStyle = '#2a170b'
+    const low = size * 0.26
+    const high = size * 0.74
+    const middle = size / 2
+    const spots: [number, number][] = []
+    if (value % 2 === 1) spots.push([middle, middle])
+    if (value > 1) spots.push([low, low], [high, high])
+    if (value > 3) spots.push([low, high], [high, low])
+    if (value === 6) spots.push([low, middle], [high, middle])
+    for (const [x, y] of spots) {
+      pen.beginPath()
+      pen.arc(x, y, size * 0.09, 0, Math.PI * 2)
+      pen.fill()
+    }
+  })
+
+/** Where the rooms of the sevens board lie, in the units of the table. */
+export const roomSpot = (room: number): { x: number; z: number } => {
+  const place = ROOM_RING.indexOf(room)
+  if (place < 0) return { x: 0, z: 0 }
+  const angle = (place / ROOM_RING.length) * Math.PI * 2
+  return { x: Math.sin(angle) * 1.66, z: -Math.cos(angle) * 1.66 }
+}
+
+/** Rooms round the seven, clockwise from the far side: the king's twelve there, the pig's two here. */
+const ROOM_RING = [12, 3, 4, 5, 6, 2, 8, 9, 10, 11]
+
+export const SEVENS_SPAN = 4.7
+
+/** The sevens board: painted rounds on red-brown wood, the seven in the middle. */
+export const sevensTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    pen.fillStyle = '#7d4a2a'
+    pen.fillRect(0, 0, size, size)
+    grain(pen, { x: 0, y: 0, w: size, h: size }, 55, 0.3)
+    const unit = size / SEVENS_SPAN
+    const round = (x: number, z: number, radius: number, fill: string) => {
+      pen.beginPath()
+      pen.arc(size / 2 + x * unit, size / 2 + z * unit, radius * unit, 0, Math.PI * 2)
+      pen.fillStyle = fill
+      pen.fill()
+      pen.lineWidth = 7
+      pen.strokeStyle = '#3a200e'
+      pen.stroke()
+    }
+    pen.lineWidth = 10
+    pen.strokeStyle = '#3a200e'
+    pen.strokeRect(14, 14, size - 28, size - 28)
+    round(0, 0, 0.72, '#d9a94e')
+    numeral(pen, '7', size / 2, size / 2 - 0.42 * unit, 84)
+    for (const room of ROOM_RING) {
+      const { x, z } = roomSpot(room)
+      const isGreat = room === 12 || room === 2
+      round(x, z, 0.5, isGreat ? '#d9a94e' : room === 4 ? '#8c8a72' : '#d3b27c')
+      numeral(pen, String(room), size / 2 + x * unit, size / 2 + (z - 0.27) * unit, 62)
+    }
+  })
+
+/** A small number that floats over a pile; `write` changes it. */
+export const createTally = (): { texture: CanvasTexture; write: (text: string) => void } => {
+  const texture = painted(64, 64, () => undefined)
+  const canvas = texture.image as HTMLCanvasElement
+  return {
+    texture,
+    write: (text) => {
+      const pen = canvas.getContext('2d')
+      if (!pen) return
+      pen.clearRect(0, 0, 64, 64)
+      if (text) {
+        pen.fillStyle = 'rgba(28,16,8,0.85)'
+        pen.beginPath()
+        pen.arc(32, 32, 28, 0, Math.PI * 2)
+        pen.fill()
+        numeral(pen, text, 32, 35, 36, '#f6e7c1')
+      }
+      texture.needsUpdate = true
+    },
+  }
+}

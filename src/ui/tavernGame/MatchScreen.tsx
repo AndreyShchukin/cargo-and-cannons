@@ -5,6 +5,9 @@ import { AimPlay } from './AimPlay.tsx'
 import { AlquerquePlay } from './AlquerquePlay.tsx'
 import { BikkelenPlay } from './BikkelenPlay.tsx'
 import type { TavernGameActions } from './GameCorner.tsx'
+import { MorraPlay } from './MorraPlay.tsx'
+import { SevensPlay } from './SevensPlay.tsx'
+import { ZaraPlay } from './ZaraPlay.tsx'
 
 /** What the screen of one game is given; its table is that game's. */
 export type PlayProps<Id extends TavernGameId> = {
@@ -22,7 +25,14 @@ export const MatchScreen = ({ game, match, actions }: MatchScreenProps) => {
       return <AlquerquePlay game={game} match={match} actions={actions} />
     case 'bikkelen':
       return <BikkelenPlay game={game} match={match} actions={actions} />
-    default:
+    case 'morra':
+      return <MorraPlay game={game} match={match} actions={actions} />
+    case 'zara':
+      return <ZaraPlay game={game} match={match} actions={actions} />
+    case 'sevens':
+      return <SevensPlay game={game} match={match} actions={actions} />
+    case 'shoveGroat':
+    case 'trouMadame':
       return <AimPlay game={game} match={match} actions={actions} />
   }
 }

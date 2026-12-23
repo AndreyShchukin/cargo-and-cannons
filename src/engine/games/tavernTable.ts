@@ -13,6 +13,9 @@ import type { AimGameId } from '../../data/aimGames.ts'
 import { aimWinner, type AimGame } from './aimGame.ts'
 import { winnerOf, type Alquerque } from './alquerque.ts'
 import { bikkelenWinner, type Bikkelen } from './bikkelen.ts'
+import { morraWinner, type Morra, type Throw } from './morra.ts'
+import { sevensWinner, type Sevens, type SevensMove } from './sevens.ts'
+import { zaraWinner, type Zara, type ZaraMove } from './zara.ts'
 import type { Side, Winner } from './side.ts'
 
 /** The sailor across the table: his name, the port he calls home, and how well he plays. */
@@ -34,6 +37,15 @@ export type GameTable =
   | { gameId: 'alquerque'; table: Alquerque }
   | { gameId: AimGameId; table: AimGame }
   | { gameId: 'bikkelen'; table: Bikkelen }
+  | { gameId: 'morra'; table: Morra }
+  | { gameId: 'zara'; table: Zara }
+  | { gameId: 'sevens'; table: Sevens }
+
+/** The player's move in a game of fingers or dice. */
+export type ChanceMove =
+  | { gameId: 'morra'; move: Throw }
+  | { gameId: 'zara'; move: ZaraMove }
+  | { gameId: 'sevens'; move: SevensMove }
 
 /** A match on the table, kept in the save move by move. */
 export type TavernMatch = GameTable & {
@@ -68,6 +80,12 @@ export const tableWinner = (on: GameTable): Winner | undefined => {
       return winnerOf(on.table)
     case 'bikkelen':
       return bikkelenWinner(on.table)
+    case 'morra':
+      return morraWinner(on.table)
+    case 'zara':
+      return zaraWinner(on.table)
+    case 'sevens':
+      return sevensWinner(on.table)
     default:
       return aimWinner(on.gameId, on.table)
   }
