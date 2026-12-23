@@ -1,3 +1,5 @@
+import { RELIC_IDS } from '../../data/relics.ts'
+import { RelicArt } from '../treasure/RelicArt.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, NEW_PORT_XP, ROW_POINTS, WRECK_XP, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
@@ -38,6 +40,8 @@ import {
 type SkillTreeDialogProps = {
   game: GameState
   onLearn: (skill: SkillId) => void
+  /** Opens the collection of relics over this window. */
+  onOpenRelics: () => void
   onClose: () => void
   /** The skill to show first; by default the first one open to learn. */
   initialSkill?: SkillId | undefined
@@ -58,7 +62,13 @@ const CAPTION = `${SANS} text-[10.4px] tracking-[0.1em] text-stone-600`
  * phone one tree shows at a time under tabs, its note below or beside it.
  * The window is drawn at a fixed size and scaled to fit the screen.
  */
-export const SkillTreeDialog = ({ game, onLearn, onClose, initialSkill }: SkillTreeDialogProps) => {
+export const SkillTreeDialog = ({
+  game,
+  onLearn,
+  onOpenRelics,
+  onClose,
+  initialSkill,
+}: SkillTreeDialogProps) => {
   const { career } = game
   const fit = useSkillFit()
   const [chosen, setChosen] = useState<SkillId>(
@@ -98,6 +108,7 @@ export const SkillTreeDialog = ({ game, onLearn, onClose, initialSkill }: SkillT
     chosen,
     onChoose: setChosen,
     onLearn: () => onLearn(chosen),
+    onOpenRelics,
     branchShown,
     onShowBranch: showBranch,
   }
@@ -176,13 +187,14 @@ type LedgerParts = {
   chosen: SkillId
   onChoose: (skill: SkillId) => void
   onLearn: () => void
+  onOpenRelics: () => void
   branchShown: BranchId
   onShowBranch: (branch: BranchId) => void
 }
 
 const shipLine = (game: GameState) => `«${game.captain.shipName}» · ${SHIP_TYPES[game.ship.type].name}`
 
-const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: LedgerParts) => (
+const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics }: LedgerParts) => (
   <div className="flex h-full gap-[22px] px-[22px] py-[18px]">
     <aside className="flex min-h-0 w-[290px] shrink-0 flex-col gap-3 overflow-y-auto">
       <div className="flex flex-col gap-0.5">
@@ -214,6 +226,7 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
         </div>
       </div>
       <PointsPlaque points={points} progress={progress} size="large" />
+      <RelicsButton game={game} onOpen={onOpenRelics} />
       <div className="flex shrink-0 flex-col gap-2 rounded-md border border-[#7b3306]/40 bg-[#fbf5e4]/75 p-3.5">
         <SkillNote career={game.career} skill={chosen} layout="desk" onLearn={onLearn} />
       </div>
@@ -266,7 +279,7 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
   </div>
 )
 
-const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchShown, onShowBranch }: LedgerParts) => (
+const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, branchShown, onShowBranch }: LedgerParts) => (
   <div className="flex h-full flex-col gap-2 p-3">
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2.5 pr-9">
@@ -288,7 +301,10 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
             : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)}`}
         </span>
       </div>
-      <PointsPlaque points={points} progress={progress} size="small" />
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <PointsPlaque points={points} progress={progress} size="small" />
+        <RelicsButton game={game} onOpen={onOpenRelics} />
+      </div>
     </div>
     <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} />
     <BranchSlider
@@ -305,7 +321,7 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
   </div>
 )
 
-const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchShown, onShowBranch }: LedgerParts) => (
+const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, branchShown, onShowBranch }: LedgerParts) => (
   <div className="flex h-full gap-3 p-2.5">
     <div className="flex w-[180px] shrink-0 flex-col gap-1.5">
       <div className="flex items-center gap-2">
@@ -324,6 +340,7 @@ const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
           : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)} досвіду`}
       </span>
       <PointsPlaque points={points} progress={progress} size="small" isShort />
+      <RelicsButton game={game} onOpen={onOpenRelics} />
       <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} isStacked />
     </div>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -342,6 +359,21 @@ const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
       </NoteCard>
     </div>
   </div>
+)
+
+/** Opens the collection of relics: how many of them the captain has. */
+const RelicsButton = ({ game, onOpen }: { game: GameState; onOpen: () => void }) => (
+  <button
+    type="button"
+    onClick={onOpen}
+    className="flex min-h-9 shrink-0 items-center gap-2 rounded border border-[#7b3306]/50 bg-[#efe1bd] px-3 py-1 text-[15px] leading-5 font-semibold whitespace-nowrap text-stone-900 shadow-sm hover:bg-[#f7ecd0]"
+  >
+    <RelicArt id="compass" className="h-6 w-6 shrink-0" />
+    Реліквії
+    <span className={`${SANS} ml-auto text-xs font-normal text-stone-600 tabular-nums`}>
+      {game.career.relics?.length ?? 0}/{RELIC_IDS.length}
+    </span>
+  </button>
 )
 
 const NoteCard = ({ children }: { children: ReactNode }) => (

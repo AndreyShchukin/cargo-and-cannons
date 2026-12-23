@@ -11,7 +11,6 @@ import {
   HOLDS_CAP,
   LANDING_RANGE,
   LAYERS,
-  NO_RELIC_BONUS,
   PARTIES,
   PILOT_HINT_PRICE,
   PILOT_MAP_CHANCE,
@@ -30,7 +29,7 @@ import {
 } from '../data/treasure.ts'
 import type { Haul } from './battle.ts'
 import { findSeaPath } from './navigation.ts'
-import { unfoundRelics } from './relics.ts'
+import { rollRelic } from './relics.ts'
 import { createRng, randomInt, type Rng } from './rng.ts'
 import {
   cellAt,
@@ -240,11 +239,8 @@ export const digLayer = (map: TreasureMap, dig: Dig, digger: Digger): Dig => {
   const isLast = dig.days === LAYERS.length - 1
   const layer = worth * (LAYERS[dig.days] ?? 0)
   const goods = dig.days === 1 ? buriedLot(layer, digger.holdSpace, rng) : undefined
-  const relic = isLast ? pick(rng, unfoundRelics(digger.relics)) : undefined
-  const bonus = isLast && !relic ? worth * NO_RELIC_BONUS : 0
-  const gold = Math.round(
-    layer + bonus - (goods ? goods.quantity * GOODS[goods.goodId].basePrice : 0),
-  )
+  const relic = isLast ? rollRelic(digger.relics, rng) : undefined
+  const gold = Math.round(layer - (goods ? goods.quantity * GOODS[goods.goodId].basePrice : 0))
   const dug: Dig = {
     party: dig.party,
     days: dig.days + 1,

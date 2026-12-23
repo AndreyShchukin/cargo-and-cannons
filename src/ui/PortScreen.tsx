@@ -3,6 +3,8 @@ import type { Post } from './people/cast.ts'
 import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
+import type { RelicId } from '../data/relics.ts'
+import { Antiquary } from './treasure/Antiquary.tsx'
 import { BookButton } from './encyclopedia/BookButton.tsx'
 import { SoundToggle } from './SoundToggle.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -79,6 +81,7 @@ type PortScreenProps = {
   onTakeErrand: (id: string) => void
   onSupplyErrand: (id: string) => void
   onPayPilot: () => void
+  onSellRelic: (relic: RelicId) => void
   crewActions: CrewActions
   bankActions: BankActions
   stewardActions: StewardActions
@@ -321,7 +324,12 @@ export const PortScreen = (props: PortScreenProps) => {
               <Quay portId={portId} places={places} onPick={pick} />
             </>
           )}
-          {view === 'market' && <Market {...props} />}
+          {view === 'market' && (
+            <>
+              <Antiquary game={game} portId={portId} onSell={props.onSellRelic} />
+              <Market {...props} />
+            </>
+          )}
           {view === 'workshops' && (
             <WorkshopPanel
               {...props}

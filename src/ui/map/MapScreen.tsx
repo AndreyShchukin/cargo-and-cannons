@@ -61,6 +61,7 @@ type MapScreenProps = {
   /** Opens the treasure map and relics; left out while there are none. */
   onOpenFinds: (() => void) | undefined
   onLand: (party: PartyId, midDay?: MidDay) => void
+  onOpenRelics: () => void
 }
 
 type Ship = { at: MapPoint; heading: number }
@@ -89,6 +90,7 @@ export const MapScreen = ({
   onOpenBook,
   onOpenFinds,
   onLand,
+  onOpenRelics,
 }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
@@ -251,7 +253,12 @@ export const MapScreen = ({
         hour={hour}
       />
       {isCaptainOpen && (
-        <SkillTreeDialog game={game} onLearn={onLearnSkill} onClose={() => setCaptainOpen(false)} />
+        <SkillTreeDialog
+          game={game}
+          onLearn={onLearnSkill}
+          onOpenRelics={onOpenRelics}
+          onClose={() => setCaptainOpen(false)}
+        />
       )}
       {isLedgerOpen && (
         <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-80">

@@ -7,7 +7,6 @@ import { SHIP_TYPES } from '../src/data/ships.ts'
 import {
   LANDING_RANGE,
   LAYERS,
-  NO_RELIC_BONUS,
   PORT_CLEARANCE,
   QUIET_SEA_DAYS,
   SCRAP_LAND,
@@ -158,15 +157,21 @@ describe('digging', () => {
     expect(treasureRange(19)).toEqual(treasureRange(10))
   })
 
-  it('gives gold for goods with no room in the hold, and more gold once no relic is left', () => {
+  it('gives gold for goods with no room in the hold', () => {
     const full = quietDigs({ ...DIGGER, holdSpace: 0 })
     expect(full.every(({ goods }) => goods.length === 0)).toBe(true)
     const lean = quietDigs()
-    const rich = quietDigs({ ...DIGGER, relics: RELIC_IDS })
-    expect(rich.every(({ relic }) => relic === undefined)).toBe(true)
     const average = (digs: Dig[]) => digs.reduce((sum, dig) => sum + worth(dig), 0) / digs.length
     expect(average(full) / average(lean)).toBeCloseTo(1, 1)
-    expect(average(rich) / average(lean)).toBeCloseTo(1 + NO_RELIC_BONUS, 1)
+  })
+
+  it('may bring up a relic the captain has, but a new one more often', () => {
+    const half = RELIC_IDS.slice(0, 5)
+    const digs = quietDigs({ ...DIGGER, relics: half })
+    const again = digs.filter(({ relic }) => relic && half.includes(relic)).length / digs.length
+    expect(again).toBeGreaterThan(0.12)
+    expect(again).toBeLessThan(0.4)
+    expect(quietDigs({ ...DIGGER, relics: RELIC_IDS }).every(({ relic }) => relic)).toBe(true)
   })
 
   it('a big party meets more ambushes but beats off more of them', () => {
@@ -274,6 +279,7 @@ describe('the save', () => {
     const game = {
       ...landed,
       career: { ...landed.career, relics: ['pistol' as const] },
+      spareRelics: ['pistol' as const],
     }
     expect(saveGame(storage, game)).toBe(true)
     expect(loadGame(storage)).toEqual(game)
@@ -286,6 +292,7 @@ describe('the save', () => {
       { ...game, career: { ...game.career, relics: ['excalibur'] } },
       { ...game, wonders: { seaDays: 0, map: { seed: 1 } } },
       { ...game, wonders: { seaDays: 'many' } },
+      { ...game, spareRelics: ['excalibur'] },
     ]) {
       storage.setItem(SAVE_KEY, JSON.stringify(broken))
       expect(loadGame(storage)).toBeUndefined()

@@ -7,6 +7,7 @@ import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
 import { CoastScrap } from './CoastScrap.tsx'
 import { CloseButton, Overlay } from './Overlay.tsx'
 import { RelicArt } from './RelicArt.tsx'
+import { RelicSale } from './Antiquary.tsx'
 import { FOUND_STORY, relicEffect, whereabouts } from './treasureText.ts'
 
 /** A map just come by: the find, the scrap itself and how to read it. */
@@ -43,20 +44,30 @@ const Clue = ({ map }: { map: TreasureMap }) => (
 
 type FindsDialogProps = {
   game: GameState
+  /** Opened from the captain's window: the collection alone, without the treasure map. */
+  isRelicsOnly: boolean
   onDrop: () => void
+  onSellRelic: (relic: RelicId) => void
   onClose: () => void
 }
 
 /** The captain's rare finds: the treasure map in hand and every relic, found or still a shadow. */
-export const FindsDialog = ({ game, onDrop, onClose }: FindsDialogProps) => {
-  const map = game.wonders?.map
+export const FindsDialog = ({
+  game,
+  isRelicsOnly,
+  onDrop,
+  onSellRelic,
+  onClose,
+}: FindsDialogProps) => {
+  const map = isRelicsOnly ? undefined : game.wonders?.map
   const found = game.career.relics ?? []
-  const [chosen, setChosen] = useState<RelicId | undefined>(found[0])
+  const spares = game.spareRelics ?? []
+  const [chosen, setChosen] = useState<RelicId>(spares[0] ?? found[0] ?? RELIC_IDS[0])
   return (
     <Overlay titleId="finds-title" onClose={onClose} className="max-w-3xl gap-3">
       <header className="flex items-center justify-between gap-3">
         <h2 id="finds-title" className="text-2xl font-bold text-stone-900">
-          Рідкісні знахідки
+          {isRelicsOnly ? 'Реліквії капітана' : 'Рідкісні знахідки'}
         </h2>
         <CloseButton onClose={onClose} />
       </header>
@@ -71,51 +82,64 @@ export const FindsDialog = ({ game, onDrop, onClose }: FindsDialogProps) => {
             <DropMap onDrop={onDrop} />
           </section>
         )}
-        <section aria-label="Реліквії" className="flex min-w-0 flex-1 flex-col gap-3">
-          <h3 className="font-semibold text-stone-900">
-            Реліквії{' '}
-            <span className="font-sans text-sm font-normal text-stone-500 tabular-nums">
-              {found.length}/{RELIC_IDS.length}
-            </span>
-          </h3>
-          <ul className="grid grid-cols-5 gap-1.5">
-            {RELIC_IDS.map((id) => (
-              <li key={id}>
-                <RelicTile
-                  id={id}
-                  isFound={found.includes(id)}
-                  isChosen={chosen === id}
-                  onChoose={() => setChosen(id)}
-                />
-              </li>
-            ))}
-          </ul>
-          {chosen ? (
-            <RelicNote id={chosen} />
-          ) : (
-            <p className="font-sans text-sm text-stone-600">
-              Реліквії лежать на дні закопаних скринь. Кожна допомагає весь час, доки ти капітан.
-            </p>
-          )}
+        <section
+          aria-label="Реліквії"
+          className={`flex min-w-0 flex-1 flex-col gap-3 ${map ? '' : 'short:flex-row short:gap-5'}`}
+        >
+          <div className="flex flex-col gap-2 short:flex-1">
+            <h3 className="font-semibold text-stone-900">
+              Зібрано{' '}
+              <span className="font-sans text-sm font-normal text-stone-600 tabular-nums">
+                {found.length} з {RELIC_IDS.length}
+              </span>
+            </h3>
+            <ul className="grid grid-cols-5 gap-1.5 sm:gap-2">
+              {RELIC_IDS.map((id) => (
+                <li key={id}>
+                  <RelicTile
+                    id={id}
+                    isFound={found.includes(id)}
+                    spares={spares.filter((each) => each === id).length}
+                    isChosen={chosen === id}
+                    onChoose={() => setChosen(id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex min-h-44 flex-col gap-3 short:min-h-0 short:flex-1">
+            <RelicNote id={chosen} isMissing={!found.includes(chosen)} />
+            <RelicSale game={game} id={chosen} onSell={() => onSellRelic(chosen)} />
+          </div>
         </section>
       </div>
     </Overlay>
   )
 }
 
-type RelicTileProps = { id: RelicId; isFound: boolean; isChosen: boolean; onChoose: () => void }
+type RelicTileProps = {
+  id: RelicId
+  isFound: boolean
+  spares: number
+  isChosen: boolean
+  onChoose: () => void
+}
 
-const RelicTile = ({ id, isFound, isChosen, onChoose }: RelicTileProps) => (
+const RelicTile = ({ id, isFound, spares, isChosen, onChoose }: RelicTileProps) => (
   <button
     type="button"
     onClick={onChoose}
-    disabled={!isFound}
     aria-pressed={isChosen}
-    aria-label={isFound ? RELICS[id].name : 'Ще не знайдена реліквія'}
-    title={isFound ? RELICS[id].name : undefined}
-    className={`flex aspect-square w-full items-center justify-center rounded border p-1.5 ${isChosen ? 'border-amber-900 bg-amber-900/15' : 'border-amber-900/25 bg-[#efe1bd]/60'} enabled:hover:bg-amber-900/10`}
+    aria-label={`${RELICS[id].name}: ${isFound ? 'зібрано' : 'ще не знайдено'}${spares > 0 ? `, зайвих ${spares}` : ''}`}
+    title={RELICS[id].name}
+    className={`relative flex aspect-square w-full items-center justify-center rounded border p-1.5 hover:bg-amber-900/10 ${isChosen ? 'border-amber-900 bg-amber-900/15' : isFound ? 'border-amber-900/50 bg-[#fbf5e4]' : 'border-dashed border-amber-900/30 bg-[#efe1bd]/40'}`}
   >
-    <RelicArt id={id} isShadow={!isFound} className="h-full w-full" />
+    <RelicArt id={id} isShadow={!isFound} className="h-full w-full max-w-24" />
+    {spares > 0 && (
+      <span className="absolute right-0.5 bottom-0.5 rounded bg-[#5a3a1c] px-1 font-sans text-xs font-semibold text-amber-100">
+        +{spares}
+      </span>
+    )}
   </button>
 )
 
@@ -124,11 +148,14 @@ export const RelicNote = ({
   id,
   titleId,
   isShort = false,
+  isMissing = false,
 }: {
   id: RelicId
   titleId?: string
   /** Leaves the tale out on a phone held sideways, where there is no room for it. */
   isShort?: boolean
+  /** Not found yet: where to look for it is told instead of the tale. */
+  isMissing?: boolean
 }) => (
   <div className="flex flex-col gap-1">
     <h4 id={titleId} className="text-lg font-semibold text-stone-900">
@@ -136,7 +163,7 @@ export const RelicNote = ({
     </h4>
     <p className="font-sans text-sm font-semibold text-[#4f6b2a]">{relicEffect(id)}</p>
     <p className={`text-sm text-stone-700 italic ${isShort ? 'short:hidden' : ''}`}>
-      {RELICS[id].tale}
+      {isMissing ? 'Ще не знайдена. Реліквії лежать на дні закопаних скринь.' : RELICS[id].tale}
     </p>
   </div>
 )
