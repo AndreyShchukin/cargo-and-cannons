@@ -2292,17 +2292,18 @@ export const finishLiveBattle = (state: GameState, outcome: LiveOutcome): Encoun
   const sailors = Math.max(left, Math.min(hammocks, left + Math.max(0, Math.round(outcome.prisoners ?? 0))))
   const { intent: _spent, hint: _read, ...settled } = battle
   const fates = outcome.escorts
+  // Whoever loses the battle keeps nothing taken in it, not even an escort carried earlier.
   const trophies =
-    encounter.escorts && encounter.escorts.length > 0 && fates
-      ? trophiesOf(
+    outcome.end === 'beaten'
+      ? []
+      : trophiesOf(
           encounter.foe,
           outcome.end === 'captured',
           outcome.enemy.hull,
-          encounter.escorts,
-          fates,
+          encounter.escorts ?? [],
+          fates ?? [],
           outcome.escortHulls ?? [],
         )
-      : []
   const withFates = {
     ...encounter,
     ...(fates && fates.length > 0 && { escortFates: fates }),
