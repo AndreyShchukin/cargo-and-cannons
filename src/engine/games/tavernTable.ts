@@ -1,6 +1,9 @@
 import { OFFICER_NAMES } from '../../data/crew.ts'
 import { OPEN_PORT_IDS, PORT_IDS, type PortId } from '../../data/ports.ts'
 import {
+  COLLECTION,
+  COLLECTOR_NICKNAME,
+  familyOf,
   PURSE_PER_DAY,
   RIVAL_SKILLS,
   RIVALS,
@@ -137,6 +140,18 @@ export const tableWinner = (on: GameTable): Winner | undefined => {
 }
 
 export const NO_GAMES: TavernGames = { boards: [], learned: [], purses: {} }
+
+/** The game of this family that was won, if any was. */
+export const boardWon = (games: TavernGames, family: TavernGameId): TavernGameId | undefined =>
+  games.boards.find((id) => familyOf(id) === family)
+
+/** The boards still to be won, one for each family. */
+export const boardsMissing = (games: TavernGames): readonly TavernGameId[] =>
+  COLLECTION.filter((family) => !boardWon(games, family))
+
+/** The captain's nickname, once every board has been won. */
+export const nicknameOf = (games: TavernGames = NO_GAMES): string | undefined =>
+  boardsMissing(games).length === 0 ? COLLECTOR_NICKNAME : undefined
 
 const RIVAL_SALT = 1283
 

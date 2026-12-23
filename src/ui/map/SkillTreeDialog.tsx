@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, NEW_PORT_XP, ROW_POINTS, WRECK_XP, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
+import { FIRST_WIN_XP } from '../../data/tavernGames.ts'
 import { freePoints, type Career } from '../../engine/career.ts'
+import { nicknameOf } from '../../engine/games/tavernTable.ts'
 import type { GameState } from '../../state/game.ts'
 import { formatAmount } from '../format.ts'
 import { BranchCrest, CaptainPortrait, LevelSeal } from './CaptainArt.tsx'
@@ -182,6 +184,14 @@ type LedgerParts = {
 
 const shipLine = (game: GameState) => `«${game.captain.shipName}» · ${SHIP_TYPES[game.ship.type].name}`
 
+/** What sailors call the captain, once he has earned it. */
+const Nickname = ({ game, className }: { game: GameState; className: string }) => {
+  const nickname = nicknameOf(game.games)
+  return nickname ? (
+    <span className={`truncate font-semibold text-[#4f6b2a] ${className}`}>«{nickname}»</span>
+  ) : null
+}
+
 const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: LedgerParts) => (
   <div className="flex h-full gap-[22px] px-[22px] py-[18px]">
     <aside className="flex min-h-0 w-[290px] shrink-0 flex-col gap-3 overflow-y-auto">
@@ -196,6 +206,7 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
           <span className="text-[22px] leading-[26px] font-bold break-words text-stone-900">
             {game.captain.name}
           </span>
+          <Nickname game={game} className="text-sm leading-[18px]" />
           <span className="text-sm leading-[18px] text-[#5a3a1c] italic">{shipLine(game)}</span>
         </div>
       </div>
@@ -243,6 +254,7 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn }: Ledge
           <span>Виграний бій — {BATTLE_XP}</span>
           <span>Перший захід у новий порт — {NEW_PORT_XP}</span>
           <span>Знайдені уламки — {WRECK_XP}</span>
+          <span>Перша перемога в кожній грі таверн — {FIRST_WIN_XP}</span>
         </div>
       </details>
     </aside>
@@ -273,6 +285,7 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
         <CaptainPortrait width={52} isPlain />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-lg leading-[22px] font-bold text-stone-900">{game.captain.name}</span>
+          <Nickname game={game} className="text-[13px] leading-[17px]" />
           <span className="truncate text-[13px] leading-[17px] text-[#5a3a1c] italic">{shipLine(game)}</span>
         </div>
         <LevelSeal level={progress.level} size={52} />
@@ -312,6 +325,7 @@ const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, branchS
         <LevelSeal level={progress.level} size={44} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] leading-5 font-bold text-stone-900">{game.captain.name}</span>
+          <Nickname game={game} className="text-[11px] leading-[14px]" />
           <span className={`${SANS} truncate text-[11px] leading-[14px] text-stone-600 tabular-nums`}>
             Рівень {progress.level} з {MAX_LEVEL} · {progress.title}
           </span>

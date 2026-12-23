@@ -1,4 +1,6 @@
 import {
+  COLLECTION,
+  COLLECTOR_NICKNAME,
   FIRST_WIN_XP,
   PORT_GAME,
   PRICES_STAKE,
@@ -283,8 +285,6 @@ const gameArticle = (id: TavernGameId): Article => {
   }
 }
 
-const families = new Set(TAVERN_GAME_IDS.map(familyOf)).size
-
 const TABLE: Article = {
   id: 'gaming-table',
   name: EVENING.name,
@@ -336,7 +336,11 @@ const TABLE: Article = {
     { label: 'Моряк у команду', text: 'Можна взяти за будь-яку ставку, якщо на кораблі є місце.' },
     {
       label: 'Колекція',
-      text: `Перша перемога в грі дає її дошку й ${FIRST_WIN_XP} досвіду. Усього дощок ${families}: рідні ігри рахуються за одну.`,
+      text: `Перша перемога в грі дає її дошку й ${FIRST_WIN_XP} досвіду. Усього дощок ${COLLECTION.length}: рідні ігри рахуються за одну.`,
+    },
+    {
+      label: 'Прізвисько',
+      text: `Хто зібрав усі дошки, того моряки звуть «${COLLECTOR_NICKNAME}». Прізвисько видно на картці капітана.`,
     },
     {
       label: 'Збереження',

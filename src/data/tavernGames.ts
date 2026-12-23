@@ -309,6 +309,14 @@ const FAMILY: Partial<Record<TavernGameId, TavernGameId>> = {
 
 export const familyOf = (id: TavernGameId): TavernGameId => FAMILY[id] ?? id
 
+/** The boards of a full collection, one for each family. */
+export const COLLECTION: readonly TavernGameId[] = TAVERN_GAME_IDS.filter(
+  (id) => familyOf(id) === id,
+)
+
+/** What sailors call a captain who has won every board. */
+export const COLLECTOR_NICKNAME = 'Гравець семи морів'
+
 /** What is played in each port; a port left out has no gaming table yet. */
 export const PORT_GAME: Partial<Record<PortId, TavernGameId>> = {
   lisbon: 'alquerque',

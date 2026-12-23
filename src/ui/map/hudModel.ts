@@ -21,6 +21,7 @@ import { freePoints, levelOf, rationFactorOf, xpForLevel } from '../../engine/ca
 import { convoysOf } from '../../engine/convoys.ts'
 import { isFullTeam, sickCount } from '../../engine/crew.ts'
 import { MAX_ERRANDS } from '../../engine/errands.ts'
+import { nicknameOf } from '../../engine/games/tavernTable.ts'
 import {
   barrelsAboard,
   chargesOf,
@@ -258,6 +259,7 @@ export const captainOf = (game: GameState): Captain => {
   const to = xpForLevel(level + 1)
   const typeName = SHIP_TYPES[ship.type].name
   const title = titleOf(level).name
+  const nickname = nicknameOf(game.games)
   return {
     shipName: captain.shipName,
     level,
@@ -270,6 +272,7 @@ export const captainOf = (game: GameState): Captain => {
         { label: 'Корабель', value: `${typeName.toLowerCase()} «${captain.shipName}»` },
         { label: 'Рівень', value: String(level) },
         { label: 'Звання', value: title },
+        ...(nickname ? [{ label: 'Прізвисько', value: nickname }] : []),
         {
           label: 'Досвід',
           value: isTop ? `${formatAmount(career.xp)}, найвищий рівень` : `${formatAmount(career.xp)} з ${formatAmount(to)}`,

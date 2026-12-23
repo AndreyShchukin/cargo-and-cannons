@@ -29,6 +29,7 @@ import { chooseTrictrac, createTrictrac, playTrictrac } from '../engine/games/tr
 import { chooseZara, createZara, playZara } from '../engine/games/zara.ts'
 import { otherSide, type Side } from '../engine/games/side.ts'
 import {
+  boardWon,
   matchSeed,
   NO_GAMES,
   purseIn,
@@ -183,7 +184,7 @@ const afterMove = (state: GameState, match: TavernMatch): GameState => {
   if (!winner) return withGames(state, { ...games, match })
   const { gameId, portId, stake } = match
   const isWon = winner === 'us'
-  const isFirstWin = isWon && !games.boards.some((id) => familyOf(id) === familyOf(gameId))
+  const isFirstWin = isWon && !boardWon(games, familyOf(gameId))
   const change = isWon ? -stake : winner === 'them' ? stake : 0
   const paid = isWon ? 2 * stake : winner === 'draw' ? stake : 0
   const settled = withPurse(games, portId, state.day, change)
