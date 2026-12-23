@@ -12,8 +12,8 @@ import {
   POINTS,
   winnerOf,
   type Alquerque,
-  type Side,
 } from '../src/engine/games/alquerque.ts'
+import type { Side } from '../src/engine/games/side.ts'
 import { purseIn, rivalAt } from '../src/engine/games/tavernTable.ts'
 import { createRng } from '../src/engine/rng.ts'
 import { createGame, type GameState } from '../src/state/game.ts'
@@ -127,7 +127,7 @@ const seated = (stake: number, learned = true, opens: Side = 'us'): GameState =>
 
 const withTable = (state: GameState, table: Alquerque): GameState => {
   const games = gamesOf(state)
-  if (!games.match) throw new Error('no match')
+  if (games.match?.gameId !== 'alquerque') throw new Error('no match')
   return { ...state, games: { ...games, match: { ...games.match, table } } }
 }
 
@@ -140,7 +140,7 @@ const lost = (stake: number): GameState =>
 describe('the gaming table', () => {
   it('stands only in open ports whose game is ready', () => {
     for (const portId of Object.keys(PORT_GAME) as PortId[]) expect(PORTS[portId]).toBeDefined()
-    expect(tableHere({ ...inPort(), location: { kind: 'port', portId: 'london' } })).toBeUndefined()
+    expect(tableHere({ ...inPort(), location: { kind: 'port', portId: 'genoa' } })).toBeUndefined()
     expect(tableHere(inPort())?.gameId).toBe('alquerque')
   })
 

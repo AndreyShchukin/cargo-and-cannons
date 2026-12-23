@@ -1,7 +1,9 @@
+import { SHOTS_EACH } from './aimGames.ts'
+import { BONES, SWEEP_POINTS, TOSSES_EACH } from './bikkelen.ts'
 import type { PortId } from './ports.ts'
 
-/** Games played with sailors at the tavern table; each country will have its own. */
-export const TAVERN_GAME_IDS = ['alquerque'] as const
+/** Games played with sailors at the tavern table; each country has its own. */
+export const TAVERN_GAME_IDS = ['alquerque', 'shoveGroat', 'trouMadame', 'bikkelen'] as const
 
 export type TavernGameId = (typeof TAVERN_GAME_IDS)[number]
 
@@ -30,6 +32,43 @@ export const TAVERN_GAMES = {
       `Якщо ${QUIET_MOVES} ходів поспіль ніхто не бив, перемагає той, у кого більше фішок.`,
     ],
   },
+  shoveGroat: {
+    name: 'Шовгрот',
+    origin:
+      'Срібні гроти штовхали по столу в англійських тавернах уже за Генріха VIII. Короткої дошки зі смугами тоді, певно, ще не було: її взято з пізнішої гри.',
+    rules: [
+      `У кожного по ${SHOTS_EACH} монет, пускаєте по черзі, кожен зі свого краю.`,
+      'Потягни монету назад, як тятиву, або вперед і відпусти: що далі, то сильніше.',
+      'Середня смуга дає 3 очки, сусідні по 2, крайні по 1.',
+      'Монета на лінії нічого не дає, але її можна підбити далі.',
+      'Чужу монету можна виштовхати. Рахують, коли зіграно всі монети.',
+    ],
+  },
+  trouMadame: {
+    name: 'Тру-мадам',
+    origin:
+      'Кулі котили в одинадцять воріт. Назва французька, найдавніша згадка англійська, 1572 року.',
+    rules: [
+      `У кожного по ${SHOTS_EACH} куль, котите по черзі.`,
+      'Потягни кулю назад, як тятиву, або вперед і відпусти: що далі, то сильніше.',
+      'Число над воротами показує очки. Що вужчі ворота, то вони дорожчі.',
+      'Куля лишається у воротах і закриває їх для обох.',
+      'Кулі, що стали на дорозі, заважають. Заб’єш чужу у ворота, і очки візьме суперник.',
+      'Що сильніший кидок, то він менш точний.',
+    ],
+  },
+  bikkelen: {
+    name: 'Бікелен',
+    origin:
+      'Баранячі кісточки й м’ячик. Гра є на картині Брейгеля 1560 року, щоправда, там у неї грають діти.',
+    rules: [
+      `Підкинь м’ячик. Поки він летить, хапай кісточки, а тоді злови м’ячик. У кожного ${TOSSES_EACH} кидків.`,
+      'Кожна кісточка дає очко, але лише якщо м’ячик спіймано.',
+      'У першому кидку треба взяти щонайменше одну кісточку, у другому дві, і так до п’яти.',
+      `Хто згріб усі ${BONES}, отримує ще ${SWEEP_POINTS} очки.`,
+      'Не встиг зловити м’ячик, і весь кидок пропав.',
+    ],
+  },
 } as const satisfies Record<TavernGameId, TavernGame>
 
 /** What is played in each port; a port left out has no gaming table yet. */
@@ -45,6 +84,9 @@ export const PORT_GAME: Partial<Record<PortId, TavernGameId>> = {
   recife: 'alquerque',
   hormuz: 'alquerque',
   macao: 'alquerque',
+  london: 'shoveGroat',
+  marseille: 'trouMadame',
+  antwerp: 'bikkelen',
 }
 
 /** What a captain can put on the table, in ducats: a sailor earns two a day. */
@@ -72,9 +114,9 @@ export type RivalHabits = {
   name: string
   /** How well he plays, for the card before a match. */
   note: string
-  /** How many moves ahead he looks. */
+  /** Alquerque: how many moves ahead he looks. */
   depth: number
-  /** How often he moves without thinking. */
+  /** Alquerque: how often he moves without thinking. */
   slip: number
   /** His share of the evenings: how often he is the one at the table. */
   share: number
@@ -84,7 +126,8 @@ export type RivalHabits = {
  * Measured on 150 matches each: a beginner (two moves ahead, every other move
  * careless) beats the boy nine times in ten, the sailor in about half the
  * matches and the boatswain in one of five; a steady player beats the
- * boatswain in about half.
+ * boatswain in about half. The other games keep their own measures of skill
+ * beside their boards, tuned to the same shares.
  */
 export const RIVALS = {
   boy: { name: 'юнга', note: 'грає слабко', depth: 1, slip: 0.5, share: 0.4 },

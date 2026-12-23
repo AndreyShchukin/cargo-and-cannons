@@ -1,3 +1,5 @@
+import { COURSES, type AimGameId } from '../data/aimGames.ts'
+import { BONES, FLIGHT } from '../data/bikkelen.ts'
 import { RIVALS, TAVERN_GAMES } from '../data/tavernGames.ts'
 import { BANKS } from '../data/bank.ts'
 import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
@@ -430,8 +432,7 @@ const isBank = (bank: unknown): boolean =>
 const isContract = (contract: unknown): boolean =>
   isRecord(contract) &&
   Number.isInteger(contract.id) &&
-  (contract.kind === 'deposit' ||
-    (contract.kind === 'loan' && Number.isFinite(contract.owed))) &&
+  (contract.kind === 'deposit' || (contract.kind === 'loan' && Number.isFinite(contract.owed))) &&
   known(BANKS, contract.port) &&
   Number.isFinite(contract.principal) &&
   Number.isFinite(contract.rate) &&
@@ -557,6 +558,61 @@ const withRangedBattle = (state: Record<string, unknown>): Record<string, unknow
 const isGameList = (ids: unknown): boolean =>
   Array.isArray(ids) && ids.every((id) => known(TAVERN_GAMES, id))
 
+const isSide = (side: unknown): boolean => side === 'us' || side === 'them'
+
+const isPlace = (place: unknown): boolean =>
+  isRecord(place) && Number.isFinite(place.x) && Number.isFinite(place.z)
+
+const isListOf = (list: unknown, isSound: (item: unknown) => boolean, length?: number): boolean =>
+  Array.isArray(list) && (length === undefined || list.length === length) && list.every(isSound)
+
+const isDisc = (disc: unknown): boolean => isPlace(disc) && isRecord(disc) && isSide(disc.side)
+
+const isDiscBoard = (board: Record<string, unknown>, gates: number): boolean =>
+  isListOf(board.discs, isDisc) &&
+  isListOf(board.gates, (owner) => owner === null || isSide(owner), gates)
+
+const isAimTable = (table: Record<string, unknown>, id: AimGameId): boolean => {
+  const { last, sent } = table
+  const gates = COURSES[id].arches.length
+  return (
+    Number.isInteger(sent) &&
+    isDiscBoard(table, gates) &&
+    (last === undefined ||
+      (isRecord(last) &&
+        isSide(last.side) &&
+        isDiscBoard(last, gates) &&
+        isRecord(last.shot) &&
+        Number.isFinite(last.shot.aim) &&
+        Number.isFinite(last.shot.power)))
+  )
+}
+
+const isBikkelenTable = ({ tosses, points, bones, aloft, last }: Record<string, unknown>) =>
+  Number.isInteger(tosses) &&
+  isRecord(points) &&
+  Number.isFinite(points.us) &&
+  Number.isFinite(points.them) &&
+  isListOf(bones, isPlace, BONES) &&
+  (aloft === undefined || known(FLIGHT, aloft)) &&
+  (last === undefined ||
+    (isRecord(last) &&
+      isSide(last.side) &&
+      isListOf(last.bones, isPlace, BONES) &&
+      isListOf(last.taken, Number.isInteger) &&
+      isListOf(last.times, Number.isFinite)))
+
+const isGameTable = (gameId: unknown, table: unknown): boolean => {
+  if (!isRecord(table) || !isSide(table.turn)) return false
+  if (gameId === 'shoveGroat' || gameId === 'trouMadame') return isAimTable(table, gameId)
+  if (gameId === 'bikkelen') return isBikkelenTable(table)
+  return (
+    typeof table.board === 'string' &&
+    /^[ut.]{25}$/.test(table.board) &&
+    Number.isInteger(table.quiet)
+  )
+}
+
 const isMatch = (match: unknown): boolean =>
   isRecord(match) &&
   known(TAVERN_GAMES, match.gameId) &&
@@ -569,11 +625,7 @@ const isMatch = (match: unknown): boolean =>
   typeof match.rival.home === 'string' &&
   isPortId(match.rival.home) &&
   known(RIVALS, match.rival.skill) &&
-  isRecord(match.table) &&
-  typeof match.table.board === 'string' &&
-  /^[ut.]{25}$/.test(match.table.board) &&
-  (match.table.turn === 'us' || match.table.turn === 'them') &&
-  Number.isInteger(match.table.quiet)
+  isGameTable(match.gameId, match.table)
 
 /** A damaged gaming table must not cost the player the whole save: the bad part is cleared away. */
 const withSoundGames = (state: GameState): GameState => {
