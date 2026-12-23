@@ -8,7 +8,10 @@ import {
   SOWING_IDS,
   type SowingId,
 } from '../data/raceAndSowing.ts'
+import { KARUTA_HAND, PATOLLI_MEN, PATOLLI_WORTH } from '../data/tigersCardsAndBeans.ts'
+import { KARUTA_CARDS } from '../engine/games/karuta.ts'
 import { HOME, WAITING } from '../engine/games/pachisi.ts'
+import { PATOLLI_HOME, PATOLLI_WAITING } from '../engine/games/patolli.ts'
 import { RIVALS, TAVERN_GAMES } from '../data/tavernGames.ts'
 import { BANKS } from '../data/bank.ts'
 import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
@@ -714,6 +717,67 @@ const isPachisiTable = ({ men, mouths, isThrown, last }: Record<string, unknown>
   typeof isThrown === 'boolean' &&
   isLastMove(last)
 
+const isRimauTable = (table: Record<string, unknown>): boolean =>
+  typeof table.board === 'string' &&
+  /^[tm.]{37}$/.test(table.board) &&
+  table.board.split('t').length === 3 &&
+  isSide(table.tigers) &&
+  Number.isInteger(table.hand) &&
+  typeof table.isTaking === 'boolean' &&
+  Number.isInteger(table.hungry)
+
+const isCard = (card: unknown): boolean =>
+  Number.isInteger(card) && Number(card) >= 0 && Number(card) < KARUTA_CARDS
+
+const isCardHand = (cards: unknown): boolean =>
+  isListOf(cards, isCard) && Array.isArray(cards) && cards.length <= KARUTA_HAND
+
+const isTrick = (trick: unknown): boolean =>
+  trick === undefined ||
+  (isRecord(trick) &&
+    isSide(trick.lead) &&
+    isSide(trick.winner) &&
+    isRecord(trick.cards) &&
+    isCard(trick.cards.us) &&
+    isCard(trick.cards.them))
+
+const isKarutaTable = (table: Record<string, unknown>): boolean => {
+  const { hands, last } = table
+  return (
+    isRecord(hands) &&
+    isCardHand(hands.us) &&
+    isCardHand(hands.them) &&
+    isCard(table.trump) &&
+    (table.bids === undefined || isScore(table.bids)) &&
+    isScore(table.tricks) &&
+    isScore(table.score) &&
+    Number.isInteger(table.deals) &&
+    isSide(table.first) &&
+    (table.lead === undefined || isCard(table.lead)) &&
+    isListOf(table.played, isCard) &&
+    isLastMove(last) &&
+    (!isRecord(last) || isTrick(last.trick))
+  )
+}
+
+const isPatolliMan = (step: unknown): boolean =>
+  Number.isInteger(step) && Number(step) >= PATOLLI_WAITING && Number(step) <= PATOLLI_HOME
+
+const isPatolliTable = (table: Record<string, unknown>): boolean => {
+  const { men, marks, isThrown, last } = table
+  return (
+    isRecord(men) &&
+    isListOf(men.us, isPatolliMan, PATOLLI_MEN) &&
+    isListOf(men.them, isPatolliMan, PATOLLI_MEN) &&
+    isScore(table.purse) &&
+    Number.isInteger(table.offering) &&
+    (marks === undefined ? isThrown === false : PATOLLI_WORTH[Number(marks)] !== undefined) &&
+    typeof isThrown === 'boolean' &&
+    isLastMove(last) &&
+    (!isRecord(last) || Array.isArray(last.events))
+  )
+}
+
 const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (!isRecord(table) || !isSide(table.turn)) return false
   if (gameId === 'shoveGroat' || gameId === 'trouMadame') return isAimTable(table, gameId)
@@ -725,6 +789,9 @@ const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (gameId === 'tablut') return isTablutTable(table)
   if (gameId === 'trictrac') return isTrictracTable(table)
   if (gameId === 'pachisi') return isPachisiTable(table)
+  if (gameId === 'rimau') return isRimauTable(table)
+  if (gameId === 'karuta') return isKarutaTable(table)
+  if (gameId === 'patolli') return isPatolliTable(table)
   const sowing = SOWING_IDS.find((id) => id === gameId)
   if (sowing) return isSowingTable(table, sowing)
   return (

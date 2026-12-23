@@ -33,8 +33,8 @@ import { MatchScreen } from './MatchScreen.tsx'
 
 /** What the player can do at the gaming table. */
 export type TavernGameActions = {
-  /** `king`: who leads the king at tablut. */
-  sitDown: (stake: number, king: Side) => void
+  /** `lead`: who has the king at tablut or the tigers at rimau. */
+  sitDown: (stake: number, lead: Side) => void
   play: (from: number, to: number) => void
   /** Sends a coin or a ball. */
   shoot: (shot: Shot) => void
@@ -47,10 +47,24 @@ export type TavernGameActions = {
   leave: () => void
 }
 
-const KING_SIDES = [
-  { side: 'us', label: 'За короля' },
-  { side: 'them', label: 'За нападників' },
-] as const satisfies readonly { side: Side; label: string }[]
+/** Games whose two sides differ: the player chooses one. */
+const PARTS: Partial<Record<TavernGameId, readonly { side: Side; label: string }[]>> = {
+  tablut: [
+    { side: 'us', label: 'За короля' },
+    { side: 'them', label: 'За нападників' },
+  ],
+  rimau: [
+    { side: 'us', label: 'За тигрів' },
+    { side: 'them', label: 'За людей' },
+  ],
+}
+
+const openingText = ({ gameId, opens }: TableOffer): string => {
+  if (gameId === 'morra') return 'Пальці викидаєте разом.'
+  if (gameId === 'rimau') return 'Починають тигри.'
+  if (gameId === 'karuta') return opens === 'us' ? 'Перша карта твоя.' : 'Перша карта його.'
+  return opens === 'us' ? 'Починаєш ти.' : 'Починає він.'
+}
 
 type GameCornerProps = { game: GameState; actions: TavernGameActions }
 
@@ -95,13 +109,14 @@ export const RuleList = ({ rules }: { rules: readonly string[] }) => (
 type RivalCardProps = {
   game: GameState
   offer: TableOffer
-  onSit: (stake: number, king: Side) => void
+  onSit: (stake: number, lead: Side) => void
 }
 
 const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
   const { rival, isLesson, purse } = offer
   const [chosen, setChosen] = useState<number>(STAKES[0])
-  const [king, setKing] = useState<Side>('us')
+  const [lead, setLead] = useState<Side>('us')
+  const parts = PARTS[offer.gameId]
   const stake = isLesson ? 0 : chosen
   const bar = stakeBar(game, offer, stake)
   const [isDrawable] = useState(canDraw3D)
@@ -157,26 +172,21 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
                   : ' або матрос у команду'
               }. Програєш: −${stake}.`
             )}{' '}
-            У гаманці столу {formatAmount(purse)}.{' '}
-            {offer.gameId === 'morra'
-              ? 'Пальці викидаєте разом.'
-              : offer.opens === 'us'
-                ? 'Починаєш ти.'
-                : 'Починає він.'}
+            У гаманці столу {formatAmount(purse)}. {openingText(offer)}
           </p>
         </>
       )}
-      {offer.gameId === 'tablut' && (
+      {parts && (
         <div role="radiogroup" aria-label="Ким грати" className="grid grid-cols-2 gap-2">
-          {KING_SIDES.map(({ side, label }) => (
+          {parts.map(({ side, label }) => (
             <button
               key={side}
               type="button"
               role="radio"
-              aria-checked={side === king}
-              onClick={() => setKing(side)}
+              aria-checked={side === lead}
+              onClick={() => setLead(side)}
               className={`min-h-11 rounded border text-sm font-bold whitespace-nowrap ${
-                side === king
+                side === lead
                   ? 'border-amber-950 bg-[#5a3a1c] text-amber-100'
                   : 'border-amber-900/40 bg-[#efe1bd] text-stone-800 hover:bg-[#f7ecd0]'
               }`}
@@ -193,7 +203,7 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
       )}
       <button
         type="button"
-        onClick={() => onSit(stake, king)}
+        onClick={() => onSit(stake, lead)}
         disabled={bar !== undefined || !isDrawable}
         className={`mt-auto min-h-11 whitespace-nowrap ${SEAL_BUTTON}`}
       >
