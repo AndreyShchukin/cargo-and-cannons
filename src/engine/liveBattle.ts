@@ -245,7 +245,7 @@ export const turnBetween = (a: number, b: number): number => {
   return d > Math.PI ? d - TAU : d
 }
 
-const clamp = (value: number, min: number, max: number): number =>
+export const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
 /** How long and broad a hull of this type sits on the battle sea. */
@@ -257,7 +257,7 @@ const hullSize = (type: ShipTypeId): { length: number; beam: number } => {
   }
 }
 
-const vessel = (
+export const vessel = (
   type: ShipTypeId,
   at: { x: number; y: number; heading: number },
   hull: number,
@@ -394,10 +394,10 @@ export const reloadTime = (ship: Vessel): number => {
 export const beamOf = (ship: Vessel, side: Broadside): number =>
   ship.heading + (side === 'port' ? -Math.PI / 2 : Math.PI / 2)
 
-const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
+export const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
   Math.hypot(b.x - a.x, b.y - a.y)
 
-const bearingTo = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
+export const bearingTo = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
   Math.atan2(b.y - a.y, b.x - a.x)
 
 /** How far this kind of shot carries. */
@@ -407,7 +407,7 @@ export const reachOf = (shot: ShotKind): number => GUN_RANGE * SHOT_REACH[shot]
 export const inArc = (
   ship: Vessel,
   side: Broadside,
-  target: Vessel,
+  target: { x: number; y: number },
   reach: number = GUN_RANGE,
 ): boolean =>
   distance(ship, target) <= reach &&
@@ -581,7 +581,7 @@ export const foeHelm = (battle: LiveBattle): Helm => {
 }
 
 /** Turns, trims and moves one ship through `dt` seconds. */
-const sail = (
+export const sail = (
   ship: Vessel,
   helm: Helm,
   wind: number,
@@ -670,6 +670,9 @@ export const apartNeeded = (battle: LiveBattle): number =>
 /** Degrees either side of the aim each ball of this kind of shot may stray. */
 export const spreadOf = (shot: ShotKind): number => (shot === 'grape' ? GRAPE_SPREAD : BALL_SPREAD)
 
+/** What guns are trained on: a ship, or anything else that stands or moves on the water. */
+export type Mark = Pick<Vessel, 'x' | 'y' | 'heading' | 'speed'>
+
 export type Aim = {
   /** The way the guns are trained, radians. */
   angle: number
@@ -681,7 +684,7 @@ export type Aim = {
  * Where a broadside would be trained if it went off now: square off the side,
  * or on the target if she lies in the arc, led by her speed over the ball's flight.
  */
-export const aimOf = (ship: Vessel, side: Broadside, target: Vessel, shot: ShotKind): Aim => {
+export const aimOf = (ship: Vessel, side: Broadside, target: Mark, shot: ShotKind): Aim => {
   const beam = beamOf(ship, side)
   if (!inArc(ship, side, target, reachOf(shot))) return { angle: beam }
   const flight = distance(ship, target) / BALL_SPEED
@@ -695,10 +698,10 @@ export const aimOf = (ship: Vessel, side: Broadside, target: Vessel, shot: ShotK
 }
 
 /** A broadside goes off: balls laid along the side, trained on the target if she lies in the arc. */
-const broadside = (
+export const broadside = (
   ship: Vessel,
   side: Broadside,
-  target: Vessel,
+  target: Mark,
   guns: number,
   damage: number,
   by: Ball['by'],
@@ -743,10 +746,10 @@ export const strikes = (ship: Vessel, x: number, y: number): boolean => {
   return Math.abs(across) <= (ship.beam / 2) * Math.max(0.15, taper)
 }
 
-const FLASH_SECONDS = 1.6
+export const FLASH_SECONDS = 1.6
 
 /** What an ordinary ball does; the gunnery skill scales every kind of shot from it. */
-const BASE_BALL = VOLLEY_DAMAGE_PER_CANNON * BALL_HULL_SHARE
+export const BASE_BALL = VOLLEY_DAMAGE_PER_CANNON * BALL_HULL_SHARE
 
 /**
  * What one ball does where it strikes: round shot smashes the hull (and the
@@ -1120,7 +1123,7 @@ const hauled = (us: Vessel, them: Vessel, dt: number): Vessel => {
 export const gunsManned = (grapple: DeckBattle | undefined): boolean => grapple === undefined
 
 /** Smoke rolling from the gun ports along one side. */
-const smokeOf = (ship: Vessel, side: Broadside, time: number): Flash[] => {
+export const smokeOf = (ship: Vessel, side: Broadside, time: number): Flash[] => {
   const beam = beamOf(ship, side)
   return [-0.3, 0, 0.3].map((share) => ({
     kind: 'smoke' as const,
