@@ -2103,3 +2103,346 @@
 .skill-slider::-webkit-scrollbar {
   display: none;
 }
+
+/* The hiring table and the sailors' muster: people sized by the stage they stand on. */
+.hire-stage {
+  container-type: size;
+}
+.hire-backdrop {
+  position: absolute;
+  inset: -14px;
+  filter: blur(2.6px) brightness(0.72) saturate(0.9);
+}
+.hire-backdrop > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hire-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgb(255 206 120 / 0.2),
+    rgb(20 10 4 / 0.1) 45%,
+    rgb(20 10 4 / 0.72) 100%
+  );
+}
+.hire-guests {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 1cqw;
+  /* The figures stay behind the table's front edge, their plates lie on it. */
+  --figure: min(74cqh, 52cqw);
+}
+.hire-guests-3 {
+  --figure: min(70cqh, 40cqw);
+}
+.hire-guests-4 {
+  --figure: min(66cqh, 33cqw);
+}
+.hire-guest {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  outline: none;
+}
+.hire-guest-figure {
+  position: absolute;
+  /* Heads clear the frame on low stages; on tall ones the lap stays under the table. */
+  bottom: min(2cqh, calc(94cqh - var(--figure) * 1.4));
+  left: 50%;
+  width: var(--figure);
+  max-width: none;
+  transform: translateX(-50%);
+  transition:
+    transform 0.25s ease-out,
+    filter 0.25s ease-out;
+}
+.hire-guest:hover .hire-guest-figure,
+.hire-guest:focus-visible .hire-guest-figure {
+  transform: translate(-50%, -2%);
+  filter: brightness(1.1) drop-shadow(0 0 10px rgb(255 214 130 / 0.7));
+}
+/* The table stands before the people, the plates and stamps lie over it. */
+.hire-table {
+  z-index: 1;
+}
+.hire-plate,
+.hire-stamp {
+  z-index: 2;
+}
+.hire-plate {
+  position: absolute;
+  right: 0;
+  bottom: 3cqh;
+  left: 0;
+  width: fit-content;
+  max-width: calc(100% - 4px);
+  margin-inline: auto;
+  border: 1px solid #a98650;
+  border-radius: 2px;
+  background: linear-gradient(#fbf3dc, #ecdcb2);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.45);
+  padding: 4px 9px 5px;
+  text-align: center;
+  color: #2a1f14;
+}
+.hire-plate b {
+  display: block;
+  font-family: var(--font-serif, serif);
+  font-size: 16px;
+  line-height: 1.15;
+}
+.hire-plate small {
+  font-size: 12px;
+  line-height: 1.2;
+  color: #5a4632;
+}
+.hire-guests-4 .hire-plate b {
+  font-size: 14px;
+}
+.hire-guests-4 .hire-plate {
+  padding-inline: 5px;
+}
+.hire-guest:focus-visible .hire-plate {
+  outline: 3px solid #e8c66e;
+}
+.hire-stamp {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  transform: translateX(-50%) rotate(-5deg);
+  border: 3px solid #f0cc78;
+  border-radius: 4px;
+  background: rgb(60 30 8 / 0.78);
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: #ffe6a8;
+}
+.hire-portrait-figure {
+  position: absolute;
+  top: 4cqh;
+  left: 50%;
+  width: min(98cqw, 84cqh);
+  max-width: none;
+  transform: translateX(-50%);
+}
+.hire-speech {
+  position: relative;
+  border: 1px solid #cdb384;
+  border-radius: 10px;
+  background: #fbf5e4;
+  padding: 10px 14px;
+  font-family: var(--font-serif, serif);
+  font-size: 17px;
+  line-height: 1.35;
+  color: #2a1f14;
+}
+.hire-speech-over {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .hire-speech {
+    padding: 5px 10px;
+    font-size: 15px;
+  }
+}
+.hire-boatswain {
+  display: none;
+}
+.hire-front,
+.hire-back {
+  position: absolute;
+  max-width: none;
+  transform: translateX(-50%);
+}
+.hire-back {
+  --x: calc((var(--n) + 0.5) * 20%);
+  bottom: 24cqh;
+  left: var(--x);
+  width: 31cqw;
+  filter: brightness(0.5) saturate(0.7);
+}
+.hire-front {
+  left: calc(14% + var(--n) * 24%);
+  bottom: 0;
+  width: 35cqw;
+  filter: brightness(0.62) saturate(0.75);
+  transform: translate(-50%, -6%);
+  transition:
+    transform 0.35s ease-out,
+    filter 0.35s ease-out;
+}
+.hire-front.is-chosen {
+  transform: translate(-50%, 0);
+  filter: none;
+}
+.hire-front-0,
+.hire-back-0 {
+  --n: 0;
+}
+.hire-front-1,
+.hire-back-1 {
+  --n: 1;
+}
+.hire-front-2,
+.hire-back-2 {
+  --n: 2;
+}
+.hire-front-3,
+.hire-back-3 {
+  --n: 3;
+}
+.hire-back-4 {
+  --n: 4;
+}
+.hire-back-5 {
+  --n: 5;
+}
+.hire-back-6 {
+  --n: 6;
+}
+.hire-back-7 {
+  --n: 7;
+}
+.hire-back-8 {
+  --n: 8;
+}
+/* Narrow stages have room for five heads behind. */
+:is(.hire-back-5, .hire-back-6, .hire-back-7, .hire-back-8) {
+  display: none;
+}
+.hire-berth {
+  position: relative;
+  display: flex;
+  flex: 1;
+  height: 34px;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px dashed #a98650;
+  border-radius: 4px;
+  background: #f1e5c6;
+}
+.hire-berth > svg {
+  position: absolute;
+  top: -5px;
+  width: 58px;
+  max-width: none;
+}
+.hire-berth.is-kept {
+  border-style: solid;
+  background: #d9c08c;
+}
+.hire-berth.is-new {
+  border: 2px solid #7a4a12;
+  background: #f4dc94;
+  box-shadow: 0 0 8px #e8c66e;
+}
+.hire-berth.is-leaving {
+  border-color: #8a3a1e;
+  opacity: 0.45;
+}
+.hire-berth-bar {
+  display: flex;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid #a98650;
+  border-radius: 4px;
+  background: #f1e5c6;
+}
+.hire-berth-bar .is-kept {
+  background: #b8935a;
+}
+.hire-berth-bar .is-new {
+  background: #e8c66e;
+}
+.hire-berth-bar .is-leaving {
+  background: repeating-linear-gradient(45deg, #8a3a1e 0 4px, #c98a6a 4px 8px);
+}
+@media (min-width: 640px) and (not ((orientation: landscape) and (max-height: 500px))) {
+  .hire-plate b,
+  .hire-guests-4 .hire-plate b {
+    font-size: 18px;
+  }
+  .hire-plate small {
+    font-size: 13px;
+  }
+  .hire-speech {
+    padding: 14px 18px;
+    font-size: 20px;
+  }
+  .hire-portrait + div > .hire-speech::before {
+    content: '';
+    position: absolute;
+    top: 24px;
+    left: -7px;
+    width: 12px;
+    height: 12px;
+    transform: rotate(45deg);
+    border: solid #cdb384;
+    border-width: 0 0 1px 1px;
+    background: #fbf5e4;
+  }
+  .hire-speech-under {
+    display: none;
+  }
+  .hire-speech-over {
+    position: absolute;
+    display: block;
+    top: 4cqh;
+    left: 27cqw;
+    max-width: 44cqw;
+    padding: 9px 14px;
+    font-size: 17px;
+  }
+  .hire-boatswain {
+    position: absolute;
+    display: block;
+    left: -1cqw;
+    bottom: -16cqh;
+    width: 82cqh;
+    max-width: none;
+  }
+  .hire-back.hire-back {
+    display: block;
+    --x: calc((var(--n) + 0.5) * 11.1%);
+    bottom: 14cqh;
+    width: 47cqh;
+  }
+  .hire-front {
+    left: calc(43% + var(--n) * 15.5%);
+    bottom: -1cqh;
+    width: 57cqh;
+  }
+  .hire-berth {
+    height: 50px;
+  }
+  .hire-berth > svg {
+    top: -10px;
+    width: 96px;
+  }
+}
+.hire-flame {
+  transform-origin: 352px 22px;
+  animation: hire-flame 2.6s ease-in-out infinite;
+}
+@keyframes hire-flame {
+  50% {
+    transform: scale(0.9, 1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hire-flame {
+    animation: none;
+  }
+  .hire-guest-figure,
+  .hire-front {
+    transition: none;
+  }
+}
