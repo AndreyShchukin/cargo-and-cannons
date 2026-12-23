@@ -304,6 +304,7 @@ import {
   wonderSpoils,
   type Wonders,
 } from '../engine/treasure.ts'
+import type { RelicId } from '../data/relics.ts'
 import { PORT_STATE, type StateId } from '../data/states.ts'
 import {
   barrelPrice,
@@ -427,6 +428,8 @@ export type GameState = {
   games?: TavernGames
   /** The rare adventures: a treasure map in hand, the digging, the quiet between them; absent until the first voyage. */
   wonders?: Wonders
+  /** Second and further copies of relics, kept only to be sold. */
+  spareRelics?: readonly RelicId[]
   rngState: RngState
 }
 

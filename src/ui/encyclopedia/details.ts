@@ -9,11 +9,13 @@ import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
 import * as live from '../../data/liveBattle.ts'
 import { OLD_HOY_FOOD_DAYS, OLD_HOY_HULL, STANDING_AFTER_PRISON } from '../../data/prison.ts'
 import * as prizes from '../../data/prizes.ts'
-import { BIG_MARKETS, PORTS, TARGET_STOCK_FACTOR } from '../../data/ports.ts'
+import { BIG_MARKETS, OPEN_PORT_IDS, PORTS, TARGET_STOCK_FACTOR } from '../../data/ports.ts'
 import { FAR_PRICE } from '../../data/regions.ts'
 import { MAX_HOUSES_PER_PORT } from '../../data/realEstate.ts'
 import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
 import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
+import { RELIC_IDS } from '../../data/relics.ts'
+import { relicPrice } from '../../engine/relics.ts'
 import * as supplies from '../../data/supplies.ts'
 import { NEW_PORT_XP, ROW_POINTS } from '../../data/skills.ts'
 import { WAREHOUSE_UPKEEP_PER_LEVEL } from '../../data/workshops.ts'
@@ -41,6 +43,9 @@ const HIRE_TEXT =
   'У таверні відкрий «Наймання» й обери людину за столом. У розмові видно користь, платню й завдаток, можна розпитати. Завдаток платиш, коли вдарите по руках.'
 
 const HELPER_TEXT = `${HIRE_TEXT} Звільнити можна в порту, у вікні «Володіння».`
+
+/** What every spare relic fetches in every open port. */
+const RELIC_PRICES = RELIC_IDS.flatMap((id) => OPEN_PORT_IDS.map((portId) => relicPrice(id, portId)))
 
 const range = ({ min, max }: { min: number; max: number }): string =>
   `${formatAmount(min)}–${formatAmount(max)}`
@@ -521,7 +526,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Три сховки',
-      text: `${treasure.LAYERS.map((part) => share(part)).join(', ')} скарбу, по одному на день. Коли всі реліквії вже твої, замість неї лежить ще ${share(treasure.NO_RELIC_BONUS)} золотом.`,
+      text: `${treasure.LAYERS.map((part) => share(part)).join(', ')} скарбу, по одному на день. На дні лежить реліквія.`,
     },
     {
       label: 'Засідка',
@@ -543,8 +548,12 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: 'Усі одразу й назавжди, вдягати нічого не треба. Додаються до навичок капітана.',
     },
     {
-      label: 'Без повторів',
-      text: 'Кожна реліквія одна на світ. Яка саме лежить у скрині, наперед не видно.',
+      label: 'Повтори',
+      text: `Може трапитись і така, що вже є. Кожна нова в ${treasure.NEW_RELIC_WEIGHT} рази ймовірніша. Друга така сама не підсилює дії, її можна лише продати.`,
+    },
+    {
+      label: 'Ціна',
+      text: `Антиквар на ринку дає за зайву від ${formatAmount(Math.min(...RELIC_PRICES))} до ${formatAmount(Math.max(...RELIC_PRICES))} дукатів. У кожному порту своя ціна на кожну реліквію, і вона не змінюється.`,
     },
     { label: 'Чи можна втратити', text: 'Ні. Реліквії лишаються з тобою навіть після в’язниці.' },
   ],
