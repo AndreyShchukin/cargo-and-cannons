@@ -1,6 +1,8 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
 import { BEDS, type Arch } from '../../data/aimGames.ts'
 import { colOf, neighboursOf, POINTS, rowOf, SIZE } from '../../engine/games/alquerque.ts'
+import { MILL_LINES, MILL_POINTS, millPlace } from '../../engine/games/mill.ts'
+import { isCamp, TABLUT_SIZE, TABLUT_SQUARES, THRONE } from '../../engine/games/tablut.ts'
 import { createRng } from '../../engine/rng.ts'
 
 type Paint = (pen: CanvasRenderingContext2D, width: number, height: number) => void
@@ -337,4 +339,118 @@ export const createTally = (): { texture: CanvasTexture; write: (text: string) =
       texture.needsUpdate = true
     },
   }
+}
+
+/** Steps between the lines of the mill board, and its width with the margins. */
+export const MILL_STEP = 0.8
+export const MILL_SPAN = 6 * MILL_STEP + 1
+
+/** The mill board: three squares cut into grey-brown wood. */
+export const millTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    pen.fillStyle = '#9c7a4f'
+    pen.fillRect(0, 0, size, size)
+    grain(pen, { x: 0, y: 0, w: size, h: size }, 19, 0.32)
+    const unit = size / MILL_SPAN
+    const at = (point: number): [number, number] => {
+      const { col, row } = millPlace(point)
+      return [size / 2 + (col - 3) * MILL_STEP * unit, size / 2 + (row - 3) * MILL_STEP * unit]
+    }
+    pen.strokeStyle = '#33200f'
+    pen.lineWidth = 6
+    pen.strokeRect(20, 20, size - 40, size - 40)
+    pen.lineCap = 'round'
+    for (const [width, ink] of [
+      [19, 'rgba(60,32,12,0.3)'],
+      [8, '#33200f'],
+    ] as const) {
+      pen.lineWidth = width
+      pen.strokeStyle = ink
+      pen.beginPath()
+      for (const [first, , last] of MILL_LINES) {
+        pen.moveTo(...at(first))
+        pen.lineTo(...at(last))
+      }
+      pen.stroke()
+    }
+    for (let point = 0; point < MILL_POINTS; point++) {
+      pen.fillStyle = '#33200f'
+      pen.beginPath()
+      pen.arc(...at(point), 17, 0, Math.PI * 2)
+      pen.fill()
+    }
+  })
+
+export const TABLUT_STEP = 0.63
+export const TABLUT_SPAN = TABLUT_SIZE * TABLUT_STEP + 0.36
+
+/** The tablut board: carved squares, the camps darker, a knot on the throne. */
+export const tablutTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    pen.fillStyle = '#7a5230'
+    pen.fillRect(0, 0, size, size)
+    const unit = size / TABLUT_SPAN
+    const side = TABLUT_STEP * unit
+    const edge = (size - TABLUT_SIZE * side) / 2
+    for (let square = 0; square < TABLUT_SQUARES; square++) {
+      const x = edge + (square % TABLUT_SIZE) * side
+      const y = edge + Math.floor(square / TABLUT_SIZE) * side
+      pen.fillStyle = isCamp(square) ? '#80583a' : square === THRONE ? '#d9a94e' : '#c39a62'
+      pen.fillRect(x, y, side, side)
+      pen.strokeStyle = '#3a200e'
+      pen.lineWidth = 5
+      pen.strokeRect(x, y, side, side)
+      if (!isCamp(square)) continue
+      pen.lineWidth = 3
+      pen.strokeStyle = 'rgba(40,20,8,0.6)'
+      pen.beginPath()
+      pen.moveTo(x + 14, y + 14)
+      pen.lineTo(x + side - 14, y + side - 14)
+      pen.moveTo(x + side - 14, y + 14)
+      pen.lineTo(x + 14, y + side - 14)
+      pen.stroke()
+    }
+    // Two crossed loops, the knot of northern carvers.
+    pen.lineWidth = 6
+    pen.strokeStyle = '#5a3212'
+    for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+      pen.beginPath()
+      pen.ellipse(size / 2, size / 2, side * 0.42, side * 0.18, turn, 0, Math.PI * 2)
+      pen.stroke()
+    }
+    grain(pen, { x: 0, y: 0, w: size, h: size }, 77, 0.26)
+  })
+
+/** The trictrac board, in table units: twelve points a side, with a bar between the halves. */
+export const TRICTRAC_STEP = 0.48
+export const TRICTRAC_BAR = 0.52
+export const TRICTRAC_WIDTH = 12 * TRICTRAC_STEP + TRICTRAC_BAR
+export const TRICTRAC_LENGTH = 5.3
+
+/** Middle of a column, counted from the player's left. */
+export const columnX = (column: number): number =>
+  (column - 5.5) * TRICTRAC_STEP + (column < 6 ? -TRICTRAC_BAR / 2 : TRICTRAC_BAR / 2)
+
+/** Two tables of six long wedges at each side, dark and pale by turns. */
+export const trictracTexture = (): CanvasTexture => {
+  const unit = 160
+  return painted(TRICTRAC_WIDTH * unit, TRICTRAC_LENGTH * unit, (pen, width, height) => {
+    pen.fillStyle = '#5d3a20'
+    pen.fillRect(0, 0, width, height)
+    for (let column = 0; column < 12; column++) {
+      const x = width / 2 + columnX(column) * unit
+      const half = TRICTRAC_STEP * unit * 0.46
+      for (const isFar of [true, false]) {
+        pen.fillStyle = (column % 2 === 0) === isFar ? '#c8a067' : '#2f1b0e'
+        pen.beginPath()
+        pen.moveTo(x - half, isFar ? 0 : height)
+        pen.lineTo(x + half, isFar ? 0 : height)
+        pen.lineTo(x, isFar ? height * 0.42 : height * 0.58)
+        pen.fill()
+      }
+    }
+    pen.fillStyle = '#3f2412'
+    pen.fillRect(width / 2 - (TRICTRAC_BAR / 2) * unit, 0, TRICTRAC_BAR * unit, height)
+    grain(pen, { x: 0, y: 0, w: width, h: height }, 91, 0.3)
+  })
 }

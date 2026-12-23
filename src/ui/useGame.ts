@@ -4,7 +4,7 @@ import {
   playHere,
   rivalPlaysHere,
   sitDownHere,
-  chanceHere,
+  moveHere,
   grabHere,
   shootHere,
   takeFavourHere,
@@ -817,8 +817,8 @@ export const useGame = (initial: GameState) => {
     )
 
   const tavernGame: TavernGameActions = {
-    sitDown: (stake) => {
-      const outcome = sitDownHere(game, stake)
+    sitDown: (stake, king) => {
+      const outcome = sitDownHere(game, stake, king)
       if (!outcome.ok) {
         setNotice({ tone: 'error', text: SIT_DOWN_ERROR_TEXT[outcome.error] })
         return
@@ -830,7 +830,7 @@ export const useGame = (initial: GameState) => {
     shoot: (shot) => setGame(shootHere(game, shot), GAME_LABEL),
     toss: (pace) => setGame(tossHere(game, pace), GAME_LABEL),
     grab: (grab) => setGame(grabHere(game, grab), GAME_LABEL),
-    chance: (move) => setGame(chanceHere(game, move), GAME_LABEL),
+    move: (move) => setGame(moveHere(game, move), GAME_LABEL),
     rivalPlays: () => setGame(rivalPlaysHere(game), GAME_LABEL),
     takeFavour: (favour) => setGame(takeFavourHere(game, favour), GAME_LABEL),
     leave: () => setGame(leaveTableHere(game), GAME_LABEL),
