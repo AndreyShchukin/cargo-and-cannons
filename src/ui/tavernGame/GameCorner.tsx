@@ -13,7 +13,8 @@ import {
 import type { BallPace } from '../../data/bikkelen.ts'
 import type { Shot } from '../../engine/games/aimGame.ts'
 import type { Grab } from '../../engine/games/bikkelen.ts'
-import type { ChanceMove, Favour } from '../../engine/games/tavernTable.ts'
+import type { Side } from '../../engine/games/side.ts'
+import type { TableMove, Favour } from '../../engine/games/tavernTable.ts'
 import type { GameState } from '../../state/game.ts'
 import {
   gamesOf,
@@ -32,18 +33,24 @@ import { MatchScreen } from './MatchScreen.tsx'
 
 /** What the player can do at the gaming table. */
 export type TavernGameActions = {
-  sitDown: (stake: number) => void
+  /** `king`: who leads the king at tablut. */
+  sitDown: (stake: number, king: Side) => void
   play: (from: number, to: number) => void
   /** Sends a coin or a ball. */
   shoot: (shot: Shot) => void
   toss: (pace: BallPace) => void
   grab: (grab: Grab) => void
-  /** Fingers or dice. */
-  chance: (move: ChanceMove) => void
+  /** Fingers, dice or men on a board. */
+  move: (move: TableMove) => void
   rivalPlays: () => void
   takeFavour: (favour: Favour) => void
   leave: () => void
 }
+
+const KING_SIDES = [
+  { side: 'us', label: 'За короля' },
+  { side: 'them', label: 'За нападників' },
+] as const satisfies readonly { side: Side; label: string }[]
 
 type GameCornerProps = { game: GameState; actions: TavernGameActions }
 
@@ -85,11 +92,16 @@ export const RuleList = ({ rules }: { rules: readonly string[] }) => (
   </ul>
 )
 
-type RivalCardProps = { game: GameState; offer: TableOffer; onSit: (stake: number) => void }
+type RivalCardProps = {
+  game: GameState
+  offer: TableOffer
+  onSit: (stake: number, king: Side) => void
+}
 
 const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
   const { rival, isLesson, purse } = offer
   const [chosen, setChosen] = useState<number>(STAKES[0])
+  const [king, setKing] = useState<Side>('us')
   const stake = isLesson ? 0 : chosen
   const bar = stakeBar(game, offer, stake)
   const [isDrawable] = useState(canDraw3D)
@@ -154,6 +166,26 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
           </p>
         </>
       )}
+      {offer.gameId === 'tablut' && (
+        <div role="radiogroup" aria-label="Ким грати" className="grid grid-cols-2 gap-2">
+          {KING_SIDES.map(({ side, label }) => (
+            <button
+              key={side}
+              type="button"
+              role="radio"
+              aria-checked={side === king}
+              onClick={() => setKing(side)}
+              className={`min-h-11 rounded border text-sm font-bold whitespace-nowrap ${
+                side === king
+                  ? 'border-amber-950 bg-[#5a3a1c] text-amber-100'
+                  : 'border-amber-900/40 bg-[#efe1bd] text-stone-800 hover:bg-[#f7ecd0]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {!isDrawable && (
         <p className={`text-sm ${LOSS_TEXT}`}>
           Цей браузер не показує 3D, тож за ігровий стіл не сісти. Решта таверни працює.
@@ -161,7 +193,7 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
       )}
       <button
         type="button"
-        onClick={() => onSit(stake)}
+        onClick={() => onSit(stake, king)}
         disabled={bar !== undefined || !isDrawable}
         className={`mt-auto min-h-11 whitespace-nowrap ${SEAL_BUTTON}`}
       >

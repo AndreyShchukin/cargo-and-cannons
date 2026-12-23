@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { chooseMove, countOf, movesIn } from '../../engine/games/alquerque.ts'
+import { chooseMove, countOf, movesIn, SIZE } from '../../engine/games/alquerque.ts'
+import type { Side } from '../../engine/games/side.ts'
 import type { PlayProps } from './MatchScreen.tsx'
+import { movedCursor } from './boardCursor.ts'
 import { MatchFrame } from './MatchFrame.tsx'
 import type { RoomOptions } from './room3d.ts'
 import { TableCanvas } from './TableCanvas.tsx'
 import { useTable3D } from './useTable3D.ts'
 
 const RESULT_DELAY_MS = 1300
+
+const ownerOf = (mark: string): Side => (mark === 'u' ? 'us' : 'them')
 
 const openTable = async (canvas: HTMLCanvasElement, options: RoomOptions) =>
   (await import('./alquerque3d.ts')).createAlquerqueTable(canvas, options)
@@ -36,6 +40,7 @@ export const AlquerquePlay = ({ game, match, actions }: PlayProps<'alquerque'>) 
   useEffect(() => {
     handle.table?.show({
       board: table.board,
+      ownerOf,
       movable: moves.map(({ from }) => from),
       selected: selected ?? advice?.from,
       isLifted: selected !== undefined,
@@ -52,10 +57,10 @@ export const AlquerquePlay = ({ game, match, actions }: PlayProps<'alquerque'>) 
   }
 
   const onKey = (event: KeyboardEvent) => {
-    const step = ARROW_STEPS[event.key]
-    if (step) {
+    const next = movedCursor(event.key, cursor, SIZE)
+    if (next !== undefined) {
       event.preventDefault()
-      setCursor((now) => (now === undefined ? 22 : stepped(now, step)))
+      setCursor(next)
     } else if ((event.key === 'Enter' || event.key === ' ') && cursor !== undefined) {
       event.preventDefault()
       choose(cursor)
@@ -105,18 +110,4 @@ export const AlquerquePlay = ({ game, match, actions }: PlayProps<'alquerque'>) 
       />
     </MatchFrame>
   )
-}
-
-type Step = { rows: number; cols: number }
-
-const ARROW_STEPS: Partial<Record<string, Step>> = {
-  ArrowUp: { rows: -1, cols: 0 },
-  ArrowDown: { rows: 1, cols: 0 },
-  ArrowLeft: { rows: 0, cols: -1 },
-  ArrowRight: { rows: 0, cols: 1 },
-}
-
-const stepped = (point: number, { rows, cols }: Step): number => {
-  const within = (value: number) => Math.max(0, Math.min(4, value))
-  return within(Math.floor(point / 5) + rows) * 5 + within((point % 5) + cols)
 }

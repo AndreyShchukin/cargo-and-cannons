@@ -1,6 +1,14 @@
 import { COURSES, type AimGameId } from '../data/aimGames.ts'
 import { GLANCES } from '../data/chanceGames.ts'
 import { BONES, FLIGHT } from '../data/bikkelen.ts'
+import {
+  COWRIE_WORTH,
+  PACHISI_MEN,
+  SOWING_BOARDS,
+  SOWING_IDS,
+  type SowingId,
+} from '../data/raceAndSowing.ts'
+import { HOME, WAITING } from '../engine/games/pachisi.ts'
 import { RIVALS, TAVERN_GAMES } from '../data/tavernGames.ts'
 import { BANKS } from '../data/bank.ts'
 import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
@@ -653,6 +661,59 @@ const isSevensTable = (table: Record<string, unknown>): boolean =>
   (table.dice === undefined ? !table.isOpen : isListOf(table.dice, isDie, 2)) &&
   isLastMove(table.last)
 
+const isMenOnPoints = (points: unknown): boolean => isListOf(points, Number.isInteger, 24)
+
+const isTrictracTable = (table: Record<string, unknown>): boolean =>
+  isMenOnPoints(table.points) &&
+  isScore(table.bar) &&
+  isScore(table.off) &&
+  isListOf(table.left, isDie) &&
+  (table.dice === undefined || isListOf(table.dice, isDie, 2)) &&
+  Number.isInteger(table.doublings) &&
+  (table.doubler === undefined || isSide(table.doubler)) &&
+  (table.yielded === undefined || isSide(table.yielded)) &&
+  typeof table.isAsked === 'boolean' &&
+  isLastMove(table.last)
+
+const isMillTable = (table: Record<string, unknown>): boolean =>
+  typeof table.board === 'string' &&
+  /^[ut.]{24}$/.test(table.board) &&
+  isScore(table.hands) &&
+  typeof table.isTaking === 'boolean' &&
+  Number.isInteger(table.quiet)
+
+const isTablutTable = (table: Record<string, unknown>): boolean =>
+  typeof table.board === 'string' &&
+  /^[kda.]{81}$/.test(table.board) &&
+  isSide(table.king) &&
+  Number.isInteger(table.quiet)
+
+const isSowingTable = (table: Record<string, unknown>, id: SowingId): boolean => {
+  const pits = 2 * SOWING_BOARDS[id].pits
+  return (
+    isListOf(table.pits, (seeds) => Number.isInteger(seeds) && Number(seeds) >= 0, pits) &&
+    isScore(table.stores) &&
+    Number.isInteger(table.quiet) &&
+    typeof table.isOver === 'boolean' &&
+    (table.last === undefined ||
+      (isRecord(table.last) &&
+        isSide(table.last.side) &&
+        Number.isInteger(table.last.from) &&
+        Number.isInteger(table.last.seeds)))
+  )
+}
+
+const isManOnWay = (step: unknown): boolean =>
+  Number.isInteger(step) && Number(step) >= WAITING && Number(step) <= HOME
+
+const isPachisiTable = ({ men, mouths, isThrown, last }: Record<string, unknown>): boolean =>
+  isRecord(men) &&
+  isListOf(men.us, isManOnWay, PACHISI_MEN) &&
+  isListOf(men.them, isManOnWay, PACHISI_MEN) &&
+  (mouths === undefined ? isThrown === false : COWRIE_WORTH[Number(mouths)] !== undefined) &&
+  typeof isThrown === 'boolean' &&
+  isLastMove(last)
+
 const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (!isRecord(table) || !isSide(table.turn)) return false
   if (gameId === 'shoveGroat' || gameId === 'trouMadame') return isAimTable(table, gameId)
@@ -660,6 +721,12 @@ const isGameTable = (gameId: unknown, table: unknown): boolean => {
   if (gameId === 'morra') return isMorraTable(table)
   if (gameId === 'zara') return isZaraTable(table)
   if (gameId === 'sevens') return isSevensTable(table)
+  if (gameId === 'mill') return isMillTable(table)
+  if (gameId === 'tablut') return isTablutTable(table)
+  if (gameId === 'trictrac') return isTrictracTable(table)
+  if (gameId === 'pachisi') return isPachisiTable(table)
+  const sowing = SOWING_IDS.find((id) => id === gameId)
+  if (sowing) return isSowingTable(table, sowing)
   return (
     typeof table.board === 'string' &&
     /^[ut.]{25}$/.test(table.board) &&

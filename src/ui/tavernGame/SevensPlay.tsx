@@ -49,7 +49,7 @@ export const SevensPlay = ({ game, match, actions }: PlayProps<'sevens'>) => {
   }, [handle.table, table])
 
   const act = (move: SevensMove) => {
-    if (canAct) actions.chance({ gameId: 'sevens', move })
+    if (canAct) actions.move({ gameId: 'sevens', move })
   }
   const canNudge = canAct && isOpen && counters.us >= 2
   const canPass = canAct && !isOpen && throws > 0

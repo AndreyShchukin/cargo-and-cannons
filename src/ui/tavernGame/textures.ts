@@ -1,6 +1,9 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
 import { BEDS, type Arch } from '../../data/aimGames.ts'
 import { colOf, neighboursOf, POINTS, rowOf, SIZE } from '../../engine/games/alquerque.ts'
+import { MILL_LINES, MILL_POINTS, millPlace } from '../../engine/games/mill.ts'
+import { ARM, HOME, isCastle, pachisiSquare, RING } from '../../engine/games/pachisi.ts'
+import { isCamp, TABLUT_SIZE, TABLUT_SQUARES, THRONE } from '../../engine/games/tablut.ts'
 import { createRng } from '../../engine/rng.ts'
 
 type Paint = (pen: CanvasRenderingContext2D, width: number, height: number) => void
@@ -338,3 +341,180 @@ export const createTally = (): { texture: CanvasTexture; write: (text: string) =
     },
   }
 }
+
+/** Steps between the lines of the mill board, and its width with the margins. */
+export const MILL_STEP = 0.8
+export const MILL_SPAN = 6 * MILL_STEP + 1
+
+/** The mill board: three squares cut into grey-brown wood. */
+export const millTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    pen.fillStyle = '#9c7a4f'
+    pen.fillRect(0, 0, size, size)
+    grain(pen, { x: 0, y: 0, w: size, h: size }, 19, 0.32)
+    const unit = size / MILL_SPAN
+    const at = (point: number): [number, number] => {
+      const { col, row } = millPlace(point)
+      return [size / 2 + (col - 3) * MILL_STEP * unit, size / 2 + (row - 3) * MILL_STEP * unit]
+    }
+    pen.strokeStyle = '#33200f'
+    pen.lineWidth = 6
+    pen.strokeRect(20, 20, size - 40, size - 40)
+    pen.lineCap = 'round'
+    for (const [width, ink] of [
+      [19, 'rgba(60,32,12,0.3)'],
+      [8, '#33200f'],
+    ] as const) {
+      pen.lineWidth = width
+      pen.strokeStyle = ink
+      pen.beginPath()
+      for (const [first, , last] of MILL_LINES) {
+        pen.moveTo(...at(first))
+        pen.lineTo(...at(last))
+      }
+      pen.stroke()
+    }
+    for (let point = 0; point < MILL_POINTS; point++) {
+      pen.fillStyle = '#33200f'
+      pen.beginPath()
+      pen.arc(...at(point), 17, 0, Math.PI * 2)
+      pen.fill()
+    }
+  })
+
+export const TABLUT_STEP = 0.63
+export const TABLUT_SPAN = TABLUT_SIZE * TABLUT_STEP + 0.36
+
+/** The tablut board: carved squares, the camps darker, a knot on the throne. */
+export const tablutTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    pen.fillStyle = '#7a5230'
+    pen.fillRect(0, 0, size, size)
+    const unit = size / TABLUT_SPAN
+    const side = TABLUT_STEP * unit
+    const edge = (size - TABLUT_SIZE * side) / 2
+    for (let square = 0; square < TABLUT_SQUARES; square++) {
+      const x = edge + (square % TABLUT_SIZE) * side
+      const y = edge + Math.floor(square / TABLUT_SIZE) * side
+      pen.fillStyle = isCamp(square) ? '#80583a' : square === THRONE ? '#d9a94e' : '#c39a62'
+      pen.fillRect(x, y, side, side)
+      pen.strokeStyle = '#3a200e'
+      pen.lineWidth = 5
+      pen.strokeRect(x, y, side, side)
+      if (!isCamp(square)) continue
+      pen.lineWidth = 3
+      pen.strokeStyle = 'rgba(40,20,8,0.6)'
+      pen.beginPath()
+      pen.moveTo(x + 14, y + 14)
+      pen.lineTo(x + side - 14, y + side - 14)
+      pen.moveTo(x + side - 14, y + 14)
+      pen.lineTo(x + 14, y + side - 14)
+      pen.stroke()
+    }
+    // Two crossed loops, the knot of northern carvers.
+    pen.lineWidth = 6
+    pen.strokeStyle = '#5a3212'
+    for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+      pen.beginPath()
+      pen.ellipse(size / 2, size / 2, side * 0.42, side * 0.18, turn, 0, Math.PI * 2)
+      pen.stroke()
+    }
+    grain(pen, { x: 0, y: 0, w: size, h: size }, 77, 0.26)
+  })
+
+/** The trictrac board, in table units: twelve points a side, with a bar between the halves. */
+export const TRICTRAC_STEP = 0.48
+export const TRICTRAC_BAR = 0.52
+export const TRICTRAC_WIDTH = 12 * TRICTRAC_STEP + TRICTRAC_BAR
+export const TRICTRAC_LENGTH = 5.3
+
+/** Middle of a column, counted from the player's left. */
+export const columnX = (column: number): number =>
+  (column - 5.5) * TRICTRAC_STEP + (column < 6 ? -TRICTRAC_BAR / 2 : TRICTRAC_BAR / 2)
+
+/** Two tables of six long wedges at each side, dark and pale by turns. */
+export const trictracTexture = (): CanvasTexture => {
+  const unit = 160
+  return painted(TRICTRAC_WIDTH * unit, TRICTRAC_LENGTH * unit, (pen, width, height) => {
+    pen.fillStyle = '#5d3a20'
+    pen.fillRect(0, 0, width, height)
+    for (let column = 0; column < 12; column++) {
+      const x = width / 2 + columnX(column) * unit
+      const half = TRICTRAC_STEP * unit * 0.46
+      for (const isFar of [true, false]) {
+        pen.fillStyle = (column % 2 === 0) === isFar ? '#c8a067' : '#2f1b0e'
+        pen.beginPath()
+        pen.moveTo(x - half, isFar ? 0 : height)
+        pen.lineTo(x + half, isFar ? 0 : height)
+        pen.lineTo(x, isFar ? height * 0.42 : height * 0.58)
+        pen.fill()
+      }
+    }
+    pen.fillStyle = '#3f2412'
+    pen.fillRect(width / 2 - (TRICTRAC_BAR / 2) * unit, 0, TRICTRAC_BAR * unit, height)
+    grain(pen, { x: 0, y: 0, w: width, h: height }, 91, 0.3)
+  })
+}
+
+/** Plain wood for a carved board; `color` is its ground. */
+export const woodTexture = (color: string): CanvasTexture =>
+  painted(1024, 512, (pen, width, height) => {
+    pen.fillStyle = color
+    pen.fillRect(0, 0, width, height)
+    grain(pen, { x: 0, y: 0, w: width, h: height }, 63, 0.32)
+  })
+
+/** Side of a pachisi square, and the cloth from hem to hem. */
+export const PACHISI_STEP = 0.56
+export const PACHISI_SPAN = (2 * ARM + 3) * PACHISI_STEP + 0.24
+
+/** The pachisi cross sewn on cloth: pale squares on brown, a stitched cross on each castle. */
+export const pachisiTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    const unit = (size / PACHISI_SPAN) * PACHISI_STEP
+    const hem = size * (0.12 / PACHISI_SPAN)
+    const long = (2 * ARM + 3) * unit + 2 * hem
+    const wide = 3 * unit + 2 * hem
+    pen.clearRect(0, 0, size, size)
+    pen.fillStyle = '#6b3a24'
+    pen.fillRect((size - long) / 2, (size - wide) / 2, long, wide)
+    pen.fillRect((size - wide) / 2, (size - long) / 2, wide, long)
+    const cell = (x: number, z: number, fill: string, isCross: boolean) => {
+      const left = size / 2 + (x - 0.5) * unit
+      const top = size / 2 + (z - 0.5) * unit
+      pen.fillStyle = fill
+      pen.fillRect(left + 3, top + 3, unit - 6, unit - 6)
+      if (!isCross) return
+      pen.strokeStyle = '#6b3a24'
+      pen.lineWidth = 7
+      pen.beginPath()
+      pen.moveTo(left + 16, top + 16)
+      pen.lineTo(left + unit - 16, top + unit - 16)
+      pen.moveTo(left + unit - 16, top + 16)
+      pen.lineTo(left + 16, top + unit - 16)
+      pen.stroke()
+    }
+    for (let step = 0; step < RING; step++) {
+      const { x, z } = pachisiSquare('us', step)
+      cell(x, z, isCastle(step) ? '#d9a94e' : '#d8c196', isCastle(step))
+    }
+    for (const side of ['us', 'them'] as const)
+      for (let step = RING; step < HOME; step++) {
+        const { x, z } = pachisiSquare(side, step)
+        cell(x, z, side === 'us' ? '#ead8ae' : '#9a5a38', false)
+      }
+    const middle = 3 * unit
+    pen.fillStyle = '#8a5230'
+    pen.fillRect((size - middle) / 2 + 5, (size - middle) / 2 + 5, middle - 10, middle - 10)
+    pen.strokeStyle = '#d9a94e'
+    pen.lineWidth = 6
+    pen.strokeRect((size - middle) / 2 + 18, (size - middle) / 2 + 18, middle - 36, middle - 36)
+    // Weave: fine threads across, only where there is cloth.
+    pen.globalCompositeOperation = 'source-atop'
+    for (let i = 0; i < size; i += 4) {
+      pen.fillStyle = i % 8 === 0 ? 'rgba(30,12,4,0.09)' : 'rgba(255,235,200,0.05)'
+      pen.fillRect(0, i, size, 2)
+      pen.fillRect(i, 0, 2, size)
+    }
+    pen.globalCompositeOperation = 'source-over'
+  })
