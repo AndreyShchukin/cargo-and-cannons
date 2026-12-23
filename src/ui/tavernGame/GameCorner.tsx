@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { PORT_FROM, PORTS } from '../../data/ports.ts'
+import { OPEN_PORT_IDS, PORT_FROM, PORTS } from '../../data/ports.ts'
 import { PORT_STATE } from '../../data/states.ts'
 import {
+  COLLECTION,
   FIRST_WIN_XP,
+  PORT_GAME,
   PRICES_STAKE,
   PURSE_PER_DAY,
   RIVALS,
@@ -14,7 +16,14 @@ import type { BallPace } from '../../data/bikkelen.ts'
 import type { Shot } from '../../engine/games/aimGame.ts'
 import type { Grab } from '../../engine/games/bikkelen.ts'
 import type { Side } from '../../engine/games/side.ts'
-import type { TableMove, Favour } from '../../engine/games/tavernTable.ts'
+import {
+  boardsMissing,
+  boardWon,
+  nicknameOf,
+  type Favour,
+  type TableMove,
+  type TavernGames,
+} from '../../engine/games/tavernTable.ts'
 import type { GameState } from '../../state/game.ts'
 import {
   gamesOf,
@@ -25,6 +34,7 @@ import {
   type TableOffer,
 } from '../../state/tavernGames.ts'
 import { formatAmount } from '../format.ts'
+import { GamePicture } from '../GamePicture.tsx'
 import { Coin } from '../GoodIcon.tsx'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
 import { LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
@@ -92,7 +102,7 @@ export const GameCorner = ({ game, actions }: GameCornerProps) => {
         <h3 className="font-serif text-lg font-semibold text-stone-900">{name}</h3>
         <p className="font-serif text-sm text-stone-600 italic">{origin}</p>
         <RuleList rules={rules} />
-        <Boards won={gamesOf(game).boards} />
+        <Boards games={gamesOf(game)} />
       </article>
     </div>
   )
@@ -213,11 +223,45 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
   )
 }
 
-/** The boards won so far. */
-const Boards = ({ won }: { won: readonly TavernGameId[] }) => (
-  <p className="mt-auto border-t border-amber-900/20 pt-2 text-xs text-stone-600">
-    {won.length === 0
-      ? `За першу перемогу гра потрапить до твоєї колекції, і ще +${FIRST_WIN_XP} досвіду.`
-      : `Твоя колекція: ${won.map((id) => TAVERN_GAMES[id].name).join(', ')}.`}
-  </p>
-)
+/** With this few boards left the player is told where to win them. */
+const LAST_BOARDS = 5
+
+const whereToWin = (family: TavernGameId): string => {
+  const portId = OPEN_PORT_IDS.find((id) => PORT_GAME[id] === family)
+  return `${TAVERN_GAMES[family].name}${portId ? ` (${PORTS[portId].name})` : ''}`
+}
+
+/** The collection: a picture of every board, faint until it is won. */
+const Boards = ({ games }: { games: TavernGames }) => {
+  const missing = boardsMissing(games)
+  const nickname = nicknameOf(games)
+  return (
+    <section className="mt-auto flex flex-col gap-1.5 border-t border-amber-900/20 pt-2 text-xs text-stone-600">
+      <h4 className="font-bold">
+        Колекція: {COLLECTION.length - missing.length} з {COLLECTION.length}
+      </h4>
+      <ul className="grid grid-cols-8 gap-1">
+        {COLLECTION.map((family) => {
+          const won = boardWon(games, family)
+          const name = TAVERN_GAMES[won ?? family].name
+          return (
+            <li key={family} title={won ? name : `${name}: ще не виграно`}>
+              <GamePicture
+                gameId={won ?? family}
+                className={`aspect-square w-full max-w-10 ${won ? '' : 'opacity-25 grayscale'}`}
+              />
+              <span className="sr-only">{won ? name : `${name}: ще не виграно`}</span>
+            </li>
+          )
+        })}
+      </ul>
+      <p>
+        {nickname
+          ? `Моряки звуть тебе «${nickname}».`
+          : missing.length <= LAST_BOARDS
+            ? `Лишилося виграти: ${missing.map(whereToWin).join(', ')}.`
+            : `Перша перемога в грі дає її дошку й +${FIRST_WIN_XP} досвіду. За всі дошки моряки дадуть тобі прізвисько.`}
+      </p>
+    </section>
+  )
+}

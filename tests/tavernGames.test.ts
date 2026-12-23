@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { PORTS, type PortId } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
-import { FIRST_WIN_XP, PORT_GAME, RIVALS, TABLE_PURSE } from '../src/data/tavernGames.ts'
+import {
+  COLLECTION,
+  COLLECTOR_NICKNAME,
+  FIRST_WIN_XP,
+  PORT_GAME,
+  RIVALS,
+  TABLE_PURSE,
+  type TavernGameId,
+} from '../src/data/tavernGames.ts'
 import {
   chooseMove,
   countOf,
@@ -14,7 +22,13 @@ import {
   type Alquerque,
 } from '../src/engine/games/alquerque.ts'
 import type { Side } from '../src/engine/games/side.ts'
-import { purseIn, rivalAt } from '../src/engine/games/tavernTable.ts'
+import {
+  boardsMissing,
+  NO_GAMES,
+  nicknameOf,
+  purseIn,
+  rivalAt,
+} from '../src/engine/games/tavernTable.ts'
 import { createRng } from '../src/engine/rng.ts'
 import { createGame, type GameState } from '../src/state/game.ts'
 import { loadGame, SAVE_KEY, saveGame } from '../src/state/save.ts'
@@ -140,7 +154,9 @@ const lost = (stake: number): GameState =>
 describe('the gaming table', () => {
   it('stands only in open ports whose game is ready', () => {
     for (const portId of Object.keys(PORT_GAME) as PortId[]) expect(PORTS[portId]).toBeDefined()
-    expect(tableHere({ ...inPort(), location: { kind: 'port', portId: 'arkhangelsk' } })).toBeUndefined()
+    expect(
+      tableHere({ ...inPort(), location: { kind: 'port', portId: 'arkhangelsk' } }),
+    ).toBeUndefined()
     expect(tableHere(inPort())?.gameId).toBe('alquerque')
   })
 
@@ -184,6 +200,19 @@ describe('the gaming table', () => {
     // 20 ducats are left: too little for the big stake until the table has earned more.
     expect(sitDownHere(leaveTableHere(second), 40)).toEqual({ ok: false, error: 'purse-empty' })
     expect(purseIn(gamesOf(second), 'lisbon', second.day + 2)).toBe(40)
+  })
+
+  it('names the captain once every family has given its board', () => {
+    const withBoards = (boards: readonly TavernGameId[]) => ({ ...NO_GAMES, boards })
+    expect(nicknameOf(undefined)).toBeUndefined()
+    expect(COLLECTION).toHaveLength(15)
+    // Every board can be won in some open port.
+    for (const family of COLLECTION) expect(Object.values(PORT_GAME)).toContain(family)
+    const most = COLLECTION.filter((id) => id !== 'mangala')
+    expect(boardsMissing(withBoards(most))).toEqual(['mangala'])
+    expect(nicknameOf(withBoards(most))).toBeUndefined()
+    // A kinsman of the mangala stands for the whole family.
+    expect(nicknameOf(withBoards([...most, 'sungka']))).toBe(COLLECTOR_NICKNAME)
   })
 
   it('lets the rival open the first match and then takes turns', () => {

@@ -2,10 +2,16 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { createPortal } from 'react-dom'
 import { PORT_FROM, PORTS } from '../../data/ports.ts'
 import { PORT_STATE } from '../../data/states.ts'
-import { FIRST_WIN_XP, RIVALS, TAVERN_GAMES } from '../../data/tavernGames.ts'
-import type { MatchEnd, TavernMatch } from '../../engine/games/tavernTable.ts'
+import {
+  COLLECTION,
+  COLLECTOR_NICKNAME,
+  FIRST_WIN_XP,
+  RIVALS,
+  TAVERN_GAMES,
+} from '../../data/tavernGames.ts'
+import { boardsMissing, type MatchEnd, type TavernMatch } from '../../engine/games/tavernTable.ts'
 import type { GameState } from '../../state/game.ts'
-import { favourBar } from '../../state/tavernGames.ts'
+import { favourBar, gamesOf } from '../../state/tavernGames.ts'
 import { Coin } from '../GoodIcon.tsx'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
 import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
@@ -253,6 +259,7 @@ const RESULT_TITLES = {
 /** How the match ended, and what may be taken in place of the winnings. */
 const ResultCard = ({ game, match, end, actions }: ResultCardProps) => {
   const { stake, rival, gameId } = match
+  const left = boardsMissing(gamesOf(game)).length
   const canHear = favourBar(game, 'prices') === undefined
   const canHire = favourBar(game, 'sailor') === undefined
   return (
@@ -282,19 +289,25 @@ const ResultCard = ({ game, match, end, actions }: ResultCardProps) => {
       )}
       {end.isFirstWin && (
         <p className="rounded border border-[#4f6b2a]/40 bg-[#4f6b2a]/10 px-3 py-2 text-sm text-[#3b5220]">
-          Гра «{TAVERN_GAMES[gameId].name}» тепер у твоїй колекції. Досвід +{FIRST_WIN_XP}.
+          Гра «{TAVERN_GAMES[gameId].name}» тепер у твоїй колекції: {COLLECTION.length - left} з{' '}
+          {COLLECTION.length}. Досвід +{FIRST_WIN_XP}.
+          {left === 0 && (
+            <b className="mt-1 block font-serif text-base">
+              Зібрано всі дошки! Відтепер моряки звуть тебе «{COLLECTOR_NICKNAME}».
+            </b>
+          )}
         </p>
       )}
       {(canHear || canHire) && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-stone-600">
+        <div className="flex flex-col gap-2 short:flex-row short:flex-wrap">
+          <p className="text-xs text-stone-600 short:w-full">
             Або віддай ці {stake} дукатів і візьми натомість:
           </p>
           {canHear && (
             <button
               type="button"
               onClick={() => actions.takeFavour('prices')}
-              className={`min-h-11 ${INK_BUTTON}`}
+              className={`min-h-11 whitespace-nowrap short:flex-1 ${INK_BUTTON}`}
             >
               Ціни: {PORTS[rival.home].name}
             </button>
@@ -303,7 +316,7 @@ const ResultCard = ({ game, match, end, actions }: ResultCardProps) => {
             <button
               type="button"
               onClick={() => actions.takeFavour('sailor')}
-              className={`min-h-11 ${INK_BUTTON}`}
+              className={`min-h-11 whitespace-nowrap short:flex-1 ${INK_BUTTON}`}
             >
               Узяти його в команду
             </button>

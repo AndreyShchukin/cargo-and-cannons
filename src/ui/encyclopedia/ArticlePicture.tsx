@@ -20,7 +20,7 @@ import smugglers from '../tradeArt/smugglers.webp'
 import { CoastScrap } from '../treasure/CoastScrap.tsx'
 import { RelicArt } from '../treasure/RelicArt.tsx'
 import { WorkshopIcon } from '../WorkshopIcon.tsx'
-import { GamePicture } from './GamePicture.tsx'
+import { GamePicture } from '../GamePicture.tsx'
 import type { ArtId, Picture } from './types.ts'
 
 const ART = {
