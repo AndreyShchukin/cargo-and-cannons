@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { escortsOf } from '../src/data/fleet.ts'
+import { escortsOf, NPCS, type NpcId } from '../src/data/fleet.ts'
 import { ESCORT_GOLD_PER_GUN, SQUADRON_CHEST, TOW_LIMIT, TOW_SPEED } from '../src/data/prizes.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import { startBattle } from '../src/engine/battle.ts'
@@ -93,10 +93,29 @@ describe('beating a squadron', () => {
     expect(trophies[1]?.hull).toBe(120)
   })
 
-  it('a ship fought alone leaves no trophies to tow', () => {
-    const { escorts: _none, ...encounter } = fighting().encounter ?? { foe: 'royal-navy' as const }
-    const state = won({ ...fighting(), encounter })
-    expect(state.encounter?.trophies).toBeUndefined()
+  it('losing the battle leaves no trophies, even with an escort taken earlier', () => {
+    expect(won(fighting(), { end: 'beaten' }).encounter?.trophies).toBeUndefined()
+  })
+})
+
+describe('beating a ship that sails alone', () => {
+  const alone = (foe: NpcId, outcome: Partial<LiveOutcome> = {}): GameState => {
+    const encounter = { foe, battle: startBattle(foe, createRng(1)) }
+    return won({ ...fighting(), encounter }, { escorts: [], escortHulls: [], ...outcome })
+  }
+
+  it.each(['anna', 'sale-rover', 'royal-navy'] as const)('taken, the %s can be towed', (foe) => {
+    const state = alone(foe, { enemy: { hull: 50, cannons: 4, sailors: 0, rigging: 0.5 } })
+    expect(state.encounter?.trophies).toEqual([
+      { name: NPCS[foe].name, type: NPCS[foe].type, hull: 50 },
+    ])
+    const towing = closeEncounter(state, [0])
+    expect(towing.prizes).toHaveLength(1)
+    expect(milesToday(towing)).toBeCloseTo(milesToday(closeEncounter(state)) * TOW_SPEED[1])
+  })
+
+  it.each(['sunk', 'withdrew', 'escaped', 'beaten'] as const)('%s, she leaves nothing to tow', (end) => {
+    expect(alone('anna', { end }).encounter?.trophies).toBeUndefined()
   })
 })
 
