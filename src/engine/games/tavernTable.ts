@@ -10,12 +10,15 @@ import {
 } from '../../data/tavernGames.ts'
 import { createRng, type RngState } from '../rng.ts'
 import type { AimGameId } from '../../data/aimGames.ts'
+import type { SowingId } from '../../data/raceAndSowing.ts'
 import { aimWinner, type AimGame } from './aimGame.ts'
 import { winnerOf, type Alquerque } from './alquerque.ts'
 import { bikkelenWinner, type Bikkelen } from './bikkelen.ts'
 import { millWinner, type Mill, type MillMove } from './mill.ts'
 import { morraWinner, type Morra, type Throw } from './morra.ts'
+import { pachisiWinner, type Pachisi, type PachisiMove } from './pachisi.ts'
 import { sevensWinner, type Sevens, type SevensMove } from './sevens.ts'
+import { sowingWinner, type Sowing } from './sowing.ts'
 import { tablutWinner, type Tablut, type TablutMove } from './tablut.ts'
 import { trictracWinner, type Trictrac, type TrictracMove } from './trictrac.ts'
 import { zaraWinner, type Zara, type ZaraMove } from './zara.ts'
@@ -46,6 +49,8 @@ export type GameTable =
   | { gameId: 'mill'; table: Mill }
   | { gameId: 'tablut'; table: Tablut }
   | { gameId: 'trictrac'; table: Trictrac }
+  | { gameId: SowingId; table: Sowing }
+  | { gameId: 'pachisi'; table: Pachisi }
 
 /** The player's move in a game played by moves alone, without a hand to be steady. */
 export type TableMove =
@@ -55,6 +60,9 @@ export type TableMove =
   | { gameId: 'mill'; move: MillMove }
   | { gameId: 'tablut'; move: TablutMove }
   | { gameId: 'trictrac'; move: TrictracMove }
+  /** The pit sown from. */
+  | { gameId: SowingId; move: number }
+  | { gameId: 'pachisi'; move: PachisiMove }
 
 /** A match on the table, kept in the save move by move. */
 export type TavernMatch = GameTable & {
@@ -101,6 +109,13 @@ export const tableWinner = (on: GameTable): Winner | undefined => {
       return tablutWinner(on.table)
     case 'trictrac':
       return trictracWinner(on.table)
+    case 'mangala':
+    case 'oware':
+    case 'sungka':
+    case 'mpale':
+      return sowingWinner(on.gameId, on.table)
+    case 'pachisi':
+      return pachisiWinner(on.table)
     default:
       return aimWinner(on.gameId, on.table)
   }
