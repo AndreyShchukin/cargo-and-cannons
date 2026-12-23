@@ -1,4 +1,4 @@
-import type { GoodId } from '../data/goods.ts'
+import { GOODS, type GoodId } from '../data/goods.ts'
 import {
   PORT_IDS,
   PORTS,
@@ -106,11 +106,19 @@ export const supplyRatio = (
   return Math.min(MAX_SUPPLY_RATIO, market[portId][goodId] / need)
 }
 
-/** The town's supply as a whole: the mean ratio over all it eats; 1 is just enough. */
+/**
+ * The town's supply as a whole; 1 is just enough. Each good above or below its
+ * need counts as one share of the raw goods the town eats. Crafted goods are
+ * extras: they help a town grow, but do not make each raw good matter less.
+ */
 export const townSupply = (market: MarketState, portId: PortId, size: number): number => {
   const eats = PORTS[portId].consumes
-  const total = eats.reduce((sum, goodId) => sum + supplyRatio(market, portId, goodId, size), 0)
-  return total / eats.length
+  const staples = Math.max(1, eats.filter((goodId) => GOODS[goodId].kind === 'raw').length)
+  const surplus = eats.reduce(
+    (sum, goodId) => sum + supplyRatio(market, portId, goodId, size) - 1,
+    0,
+  )
+  return Math.min(MAX_SUPPLY_RATIO, Math.max(0, 1 + surplus / staples))
 }
 
 export type SupplyLevel = 'plenty' | 'enough' | 'short'

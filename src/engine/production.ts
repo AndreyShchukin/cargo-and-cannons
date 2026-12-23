@@ -398,13 +398,29 @@ const unitsFromInputs = (workshop: Workshop, warehouse: Cargo, opened: OpenedInp
 const fullDayOutput = ({ output, outputPerDay }: Workshop, opened: OpenedInputs): number =>
   Math.floor(outputPerDay + (opened[output] ?? 0) + ROUNDING)
 
-/** Output units the workshop will make today from the inputs in its warehouse. */
+/** Whole units of an input that leave the warehouse to make this much. */
+const unitsUsed = ({ goodId, perOutput }: WorkshopInput, made: number, opened: OpenedInputs): number =>
+  Math.max(0, Math.ceil(made * perOutput - (opened[goodId] ?? 0) - ROUNDING))
+
+const inputsUsed = ({ inputs }: Workshop, made: number, opened: OpenedInputs): number =>
+  inputs.reduce((sum, input) => sum + unitsUsed(input, made, opened), 0)
+
+/**
+ * Output units the workshop will make today from the inputs in its warehouse,
+ * as far as they fit in the places the inputs leave free.
+ */
 export const dailyOutput = (
   workshop: Workshop,
   warehouse: Cargo,
   opened: OpenedInputs = {},
-): number =>
-  Math.min(fullDayOutput(workshop, opened), unitsFromInputs(workshop, warehouse, opened))
+  /** Free places in the warehouse; left out, there is always room. */
+  room = Infinity,
+): number => {
+  const most = Math.min(fullDayOutput(workshop, opened), unitsFromInputs(workshop, warehouse, opened))
+  for (let made = most; made > 0; made--)
+    if (made - inputsUsed(workshop, made, opened) <= room) return made
+  return 0
+}
 
 /** Days the workshop keeps working on the inputs it has; a short last day counts. */
 export const daysOfInputLeft = (
@@ -432,16 +448,17 @@ export const runWorkshop = (
   workshop: Workshop,
   warehouse: Cargo,
   opened: OpenedInputs = {},
+  room = Infinity,
 ): { warehouse: Cargo; opened: OpenedInputs } => {
-  const made = dailyOutput(workshop, warehouse, opened)
+  const made = dailyOutput(workshop, warehouse, opened, room)
   if (made === 0) return { warehouse, opened }
   const next = { ...warehouse }
   const left: OpenedInputs = {}
   let cost = 0
-  for (const { goodId, perOutput } of workshop.inputs) {
-    const missing = made * perOutput - (opened[goodId] ?? 0)
-    const used = Math.max(0, Math.ceil(missing - ROUNDING))
-    const rest = used - missing
+  for (const input of workshop.inputs) {
+    const { goodId, perOutput } = input
+    const used = unitsUsed(input, made, opened)
+    const rest = used + (opened[goodId] ?? 0) - made * perOutput
     if (rest > ROUNDING) left[goodId] = rest
     cost += warehouse[goodId].averageCost * used
     next[goodId] = removeFromLot(warehouse[goodId], used)
@@ -469,11 +486,15 @@ export const produceDay = (
     const warehouse = warehouseIn(next, workshop.portId)
     if (!warehouse) continue
     const opened = openedIn(next, workshopId)
-    const output = dailyOutput(workshop, warehouse, opened)
+    const capacity = warehouseCapacityIn(next, workshop.portId)
+    const room = freeWarehouseSpace(warehouse, capacity)
+    const output = dailyOutput(workshop, warehouse, opened, room)
     if (output === 0) continue
-    const worked = runWorkshop(workshop, warehouse, opened)
-    const room = freeWarehouseSpace(worked.warehouse, warehouseCapacityIn(next, workshop.portId))
-    const extra = Math.min(Math.floor(output * bonus), room)
+    const worked = runWorkshop(workshop, warehouse, opened, room)
+    const extra = Math.min(
+      Math.floor(output * bonus),
+      freeWarehouseSpace(worked.warehouse, capacity),
+    )
     made[workshopId] = output + extra
     const lot = worked.warehouse[workshop.output]
     const stocked =

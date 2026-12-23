@@ -2,14 +2,17 @@ import type { ReactNode } from 'react'
 import { GOOD_IDS, GOODS, type GoodId } from '../../data/goods.ts'
 import { PORTS, isPortOpen, type PortId } from '../../data/ports.ts'
 import { PORT_STATE, STATES } from '../../data/states.ts'
-import { workshopsIn } from '../../data/workshops.ts'
+import { workshopsIn, type Workshop } from '../../data/workshops.ts'
 import { buyCost, pricingAt, sellRevenue, type PortStocks } from '../../engine/market.ts'
 import {
   dailyOutput,
   daysOfInputLeft,
+  freeWarehouseSpace,
+  missingInputs,
   openedIn,
   ownedWorkshop,
   ownsWorkshop,
+  warehouseCapacityIn,
   warehouseIn,
 } from '../../engine/production.ts'
 import { quoteSellAt } from '../../engine/trade.ts'
@@ -243,6 +246,15 @@ const WorkshopLines = ({ game, portId }: PortTooltipProps) => {
     .filter((workshop) => ownsWorkshop(game.estate, workshop.id))
     .map((workshop) => ownedWorkshop(game.estate, workshop.id))
   const stored = GOOD_IDS.filter((goodId) => warehouse[goodId].quantity > 0)
+  const room = freeWarehouseSpace(warehouse, warehouseCapacityIn(game.estate, portId))
+  const workOf = (workshop: Workshop): string => {
+    const opened = openedIn(game.estate, workshop.id)
+    if (dailyOutput(workshop, warehouse, opened, room) > 0)
+      return `працює ще ${formatDays(daysOfInputLeft(workshop, warehouse, opened))}`
+    return missingInputs(workshop, warehouse, opened).length > 0
+      ? 'простоює, немає сировини'
+      : 'простоює, склад повний'
+  }
   return (
     <Section title="Твоє господарство">
       {owned.map((workshop) => (
@@ -253,9 +265,7 @@ const WorkshopLines = ({ game, portId }: PortTooltipProps) => {
           <span>
             <span className="font-semibold">{workshop.name}</span>
             <span className="block text-xs text-stone-600">
-              {dailyOutput(workshop, warehouse, openedIn(game.estate, workshop.id)) > 0
-                ? `працює ще ${formatDays(daysOfInputLeft(workshop, warehouse, openedIn(game.estate, workshop.id)))}`
-                : 'простоює, немає сировини'}
+              {workOf(workshop)}
             </span>
           </span>
         </IconRow>

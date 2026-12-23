@@ -13,6 +13,7 @@ import {
 } from '../../engine/budget.ts'
 import {
   dailyOutput,
+  freeWarehouseSpace,
   daysOfInputLeft,
   missingInputs,
   openedIn,
@@ -167,7 +168,9 @@ const PortEntry = ({ game, portId }: { game: GameState; portId: PortId }) => {
           const workshop = ownedWorkshop(estate, workshopId)
           const stock = warehouse ?? EMPTY_CARGO
           const opened = openedIn(estate, workshopId)
-          const made = dailyOutput(workshop, stock, opened)
+          const room = freeWarehouseSpace(stock, warehouseCapacityIn(estate, portId))
+          const made = dailyOutput(workshop, stock, opened, room)
+          const missing = missingInputs(workshop, stock, opened)
           const doneDay = rebuildDoneDay(estate, workshopId)
           return (
             <Line key={workshopId} icon={<WorkshopIcon workshopId={workshopId} className="h-5 w-5" />}>
@@ -179,10 +182,9 @@ const PortEntry = ({ game, portId }: { game: GameState; portId: PortId }) => {
                 </>
               ) : (
                 <span className={LOSS_TEXT}>
-                  стоїть, бракує:{' '}
-                  {missingInputs(workshop, stock, opened)
-                    .map((goodId) => GOODS[goodId].name.toLowerCase())
-                    .join(', ')}
+                  {missing.length > 0
+                    ? `стоїть, бракує: ${missing.map((goodId) => GOODS[goodId].name.toLowerCase()).join(', ')}`
+                    : 'стоїть, склад повний'}
                 </span>
               )}
               {doneDay !== undefined && (

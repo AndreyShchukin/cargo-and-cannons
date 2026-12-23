@@ -27,6 +27,7 @@ import {
   workshopLevelOf,
   warehouseLevelIn,
   paybackDays,
+  warehouseCapacityIn,
   warehouseIn,
   workshopBar,
   type OpenedInputs,
@@ -107,6 +108,7 @@ export const WorkshopPanel = ({
             onUpgrade={onUpgradeWorkshop}
             warehouse={warehouse}
             opened={openedIn(game.estate, workshop.id)}
+            room={freeWarehouseSpace(warehouse, warehouseCapacityIn(game.estate, portId))}
             dayFraction={clock?.dayFraction}
             isPaused={clock?.isPaused ?? true}
           />
@@ -299,6 +301,8 @@ type WorkshopStatusProps = {
   onUpgrade: (workshopId: WorkshopId) => void
   warehouse: Cargo
   opened: OpenedInputs
+  /** Free places in the warehouse. */
+  room: number
   /** How far into the day, while the player watches; undefined when time stands still. */
   dayFraction?: number | undefined
   isPaused: boolean
@@ -306,8 +310,8 @@ type WorkshopStatusProps = {
 
 const WorkshopStatus = (props: WorkshopStatusProps) => {
   const { workshop, level, rebuildDay, today: day, gold, onUpgrade } = props
-  const { warehouse, opened, dayFraction, isPaused } = props
-  const today = dailyOutput(workshop, warehouse, opened)
+  const { warehouse, opened, room, dayFraction, isPaused } = props
+  const today = dailyOutput(workshop, warehouse, opened, room)
   const days = daysOfInputLeft(workshop, warehouse, opened)
   const missing = missingInputs(workshop, warehouse, opened)
     .map((goodId) => GOODS[goodId].name.toLowerCase())
@@ -342,7 +346,9 @@ const WorkshopStatus = (props: WorkshopStatusProps) => {
           <p className="text-sm text-stone-600">
             {isWorking
               ? `За день зробить ${formatAmount(today)}. Сировини вистачить на ${formatDays(days)}.`
-              : `Бракує сировини: ${missing}. Привези й вивантаж на склад нижче.`}
+              : missing
+                ? `Бракує сировини: ${missing}. Привези й вивантаж на склад нижче.`
+                : 'Склад повний. Забери готовий товар або розшир склад.'}
           </p>
         </div>
       </div>
@@ -366,7 +372,7 @@ const WorkshopUpgrade = ({
   today,
   gold,
   onUpgrade,
-}: Omit<WorkshopStatusProps, 'warehouse' | 'opened' | 'dayFraction' | 'isPaused'>) => {
+}: Omit<WorkshopStatusProps, 'warehouse' | 'opened' | 'room' | 'dayFraction' | 'isPaused'>) => {
   if (rebuildDay !== undefined) {
     const left = Math.max(1, rebuildDay - today)
     return (

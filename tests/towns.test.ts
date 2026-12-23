@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GOODS } from '../src/data/goods.ts'
 import { PORTS, PORT_IDS, targetStock } from '../src/data/ports.ts'
 import { houseRent } from '../src/data/realEstate.ts'
 import { createMarket, setStock } from '../src/engine/market.ts'
@@ -56,6 +57,16 @@ describe('town growth', () => {
     const market = createMarket()
     expect(townSupply(market, 'venice', 1)).toBeCloseTo(1)
     expect(sizeChange(1, townSupply(market, 'venice', 1))).toBe(0)
+  })
+
+  it('grows by its raw goods as fast as before the workshops brought theirs', () => {
+    const market = createMarket()
+    // London eats 7 raw goods and 8 crafted ones: twice the wine is one part in 7
+    const wine = setStock(market, 'london', 'wine', market.london.wine * 2)
+    const raw = PORTS.london.consumes.filter((goodId) => GOODS[goodId].kind === 'raw')
+    expect(townSupply(wine, 'london', 1)).toBeCloseTo(1 + 1 / raw.length, 2)
+    const glass = setStock(market, 'london', 'glass', market.london.glass * 2)
+    expect(townSupply(glass, 'london', 1)).toBeCloseTo(townSupply(wine, 'london', 1), 2)
   })
 
   it('a town supplied above its needs grows, a starved one shrinks', () => {

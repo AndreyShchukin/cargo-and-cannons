@@ -5,7 +5,7 @@ import { buyWorkshop, createEstate, produceDay } from '../src/engine/production.
 import type { Reputation } from '../src/engine/reputation.ts'
 import { battleSpoils, startBattle } from '../src/engine/battle.ts'
 import { createRng } from '../src/engine/rng.ts'
-import { addToLot, createPlayer, emptyCargo } from '../src/engine/trade.ts'
+import { addToLot, createPlayer, emptyCargo, totalUnits } from '../src/engine/trade.ts'
 import { createGame, GAME_STATE_VERSION } from '../src/state/game.ts'
 import { loadGame, SAVE_KEY } from '../src/state/save.ts'
 
@@ -131,6 +131,33 @@ describe('the velvet works', () => {
     }
     expect(made).toEqual([2, 3, 2, 3, undefined])
     expect(estate.warehouses.genoa.velvet).toEqual({ quantity: 10, averageCost: 20 })
+  })
+})
+
+describe('a full warehouse', () => {
+  it('stops a workshop that makes more than it uses, until there is room', () => {
+    const { estate } = { estate: { ...createEstate(), workshops: ['brewery' as const] } }
+    const empty = emptyCargo()
+    const holding = (grain: number, beer: number) => ({
+      ...estate,
+      warehouses: {
+        lubeck: {
+          ...empty,
+          grain: addToLot(empty.grain, grain, grain),
+          beer: addToLot(empty.beer, beer, beer),
+        },
+      },
+    })
+    // one beer takes the place of the grain opened for it; the next would need a new place
+    const full = produceDay(holding(100, 100))
+    expect(full.made).toEqual({ brewery: 1 })
+    expect(totalUnits(full.estate.warehouses.lubeck ?? empty)).toBe(200)
+    expect(produceDay(full.estate).made).toEqual({})
+    // 6 places: 13 beer out of 7 grain (the last one half used) fill them
+    const tight = produceDay(holding(100, 94))
+    expect(tight.made).toEqual({ brewery: 13 })
+    expect(totalUnits(tight.estate.warehouses.lubeck ?? empty)).toBe(200)
+    expect(produceDay(holding(100, 0)).made).toEqual({ brewery: 20 })
   })
 })
 
