@@ -1,4 +1,5 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
+import { BEDS, type Arch } from '../../data/aimGames.ts'
 import { colOf, neighboursOf, POINTS, rowOf, SIZE } from '../../engine/games/alquerque.ts'
 import { createRng } from '../../engine/rng.ts'
 
@@ -187,4 +188,67 @@ export const hallTexture = (): CanvasTexture =>
     small.getContext('2d')?.drawImage(pen.canvas, 0, 0, 128, 64)
     pen.imageSmoothingQuality = 'high'
     pen.drawImage(small, 0, 0, width, height)
+  })
+
+const numeral = (
+  pen: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+) => {
+  pen.font = `600 ${size}px Georgia, serif`
+  pen.textAlign = 'center'
+  pen.textBaseline = 'middle'
+  pen.fillStyle = '#3a200e'
+  pen.fillText(text, x, y)
+}
+
+/** The shovegroat board: polished oak, scored across, with the worth of each strip at both sides. */
+export const shoveTexture = (halfWidth: number, halfLength: number): CanvasTexture =>
+  painted(512, 1024, (pen, width, height) => {
+    pen.fillStyle = '#a87443'
+    pen.fillRect(0, 0, width, height)
+    grain(pen, { x: 0, y: 0, w: width, h: height }, 23, 0.26)
+    const across = width / (2 * halfWidth)
+    const along = height / (2 * halfLength)
+    for (const { from, to, points } of BEDS) {
+      for (const side of [-1, 1]) {
+        const top = height / 2 + side * from * along
+        const bottom = height / 2 + side * to * along
+        pen.fillStyle = `rgba(240,195,90,${points * 0.07})`
+        pen.fillRect(0, Math.min(top, bottom), width, Math.abs(bottom - top))
+        pen.fillStyle = '#3a200e'
+        pen.fillRect(0, bottom - 3, width, 6)
+        if (from === 0 && side > 0) continue
+        const middle = from === 0 ? height / 2 : (top + bottom) / 2
+        for (const x of [0.2, 2 * halfWidth - 0.2])
+          numeral(pen, String(points), x * across, middle, 46)
+      }
+    }
+    pen.strokeStyle = '#3a200e'
+    pen.lineWidth = 8
+    pen.strokeRect(4, 4, width - 8, height - 8)
+  })
+
+/** The green-grey cloth a ball rolls on. */
+export const clothTexture = (): CanvasTexture =>
+  painted(512, 512, (pen, size) => {
+    const random = createRng(77)
+    pen.fillStyle = '#59603c'
+    pen.fillRect(0, 0, size, size)
+    for (let i = 0; i < 9000; i++) {
+      pen.fillStyle = random() < 0.5 ? 'rgba(20,24,8,0.16)' : 'rgba(220,214,160,0.09)'
+      pen.fillRect(random() * size, random() * size, 2, 2)
+    }
+  })
+
+/** The numbers above the gates, on one strip of pale wood. */
+export const gateTexture = (width: number, arches: readonly Arch[]): CanvasTexture =>
+  painted(2048, 150, (pen, wide, high) => {
+    pen.fillStyle = '#d3b27c'
+    pen.fillRect(0, 0, wide, high)
+    grain(pen, { x: 0, y: 0, w: wide, h: high }, 31, 0.2)
+    for (const { x, points } of arches)
+      numeral(pen, String(points), ((x + width / 2) / width) * wide, high / 2 + 6, 118)
   })

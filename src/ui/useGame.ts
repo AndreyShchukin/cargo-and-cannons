@@ -4,7 +4,10 @@ import {
   playHere,
   rivalPlaysHere,
   sitDownHere,
+  grabHere,
+  shootHere,
   takeFavourHere,
+  tossHere,
   type SitDownError,
 } from '../state/tavernGames.ts'
 import type { TavernGameActions } from './tavernGame/GameCorner.tsx'
@@ -823,6 +826,9 @@ export const useGame = (initial: GameState) => {
       setNotice(undefined)
     },
     play: (from, to) => setGame(playHere(game, from, to), GAME_LABEL),
+    shoot: (shot) => setGame(shootHere(game, shot), GAME_LABEL),
+    toss: (pace) => setGame(tossHere(game, pace), GAME_LABEL),
+    grab: (grab) => setGame(grabHere(game, grab), GAME_LABEL),
     rivalPlays: () => setGame(rivalPlaysHere(game), GAME_LABEL),
     takeFavour: (favour) => setGame(takeFavourHere(game, favour), GAME_LABEL),
     leave: () => setGame(leaveTableHere(game), GAME_LABEL),

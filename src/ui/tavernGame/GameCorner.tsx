@@ -10,6 +10,9 @@ import {
   TAVERN_GAMES,
   type TavernGameId,
 } from '../../data/tavernGames.ts'
+import type { BallPace } from '../../data/bikkelen.ts'
+import type { Shot } from '../../engine/games/aimGame.ts'
+import type { Grab } from '../../engine/games/bikkelen.ts'
 import type { Favour } from '../../engine/games/tavernTable.ts'
 import type { GameState } from '../../state/game.ts'
 import {
@@ -31,6 +34,10 @@ import { MatchScreen } from './MatchScreen.tsx'
 export type TavernGameActions = {
   sitDown: (stake: number) => void
   play: (from: number, to: number) => void
+  /** Sends a coin or a ball. */
+  shoot: (shot: Shot) => void
+  toss: (pace: BallPace) => void
+  grab: (grab: Grab) => void
   rivalPlays: () => void
   takeFavour: (favour: Favour) => void
   leave: () => void
@@ -137,7 +144,7 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
               }. Програєш: −${stake}.`
             )}{' '}
             У гаманці столу {formatAmount(purse)}.{' '}
-            {offer.opens === 'us' ? 'Першим ходиш ти.' : 'Першим ходить він.'}
+            {offer.opens === 'us' ? 'Починаєш ти.' : 'Починає він.'}
           </p>
         </>
       )}
@@ -162,7 +169,7 @@ const RivalCard = ({ game, offer, onSit }: RivalCardProps) => {
 const Boards = ({ won }: { won: readonly TavernGameId[] }) => (
   <p className="mt-auto border-t border-amber-900/20 pt-2 text-xs text-stone-600">
     {won.length === 0
-      ? `За першу перемогу дошка стане твоєю, і ще +${FIRST_WIN_XP} досвіду.`
-      : `Твої дошки: ${won.map((id) => TAVERN_GAMES[id].name).join(', ')}.`}
+      ? `За першу перемогу гра потрапить до твоєї колекції, і ще +${FIRST_WIN_XP} досвіду.`
+      : `Твоя колекція: ${won.map((id) => TAVERN_GAMES[id].name).join(', ')}.`}
   </p>
 )

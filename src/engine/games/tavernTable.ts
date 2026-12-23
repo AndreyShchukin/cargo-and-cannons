@@ -9,7 +9,11 @@ import {
   type TavernGameId,
 } from '../../data/tavernGames.ts'
 import { createRng, type RngState } from '../rng.ts'
-import type { Alquerque, Side, Winner } from './alquerque.ts'
+import type { AimGameId } from '../../data/aimGames.ts'
+import { aimWinner, type AimGame } from './aimGame.ts'
+import { winnerOf, type Alquerque } from './alquerque.ts'
+import { bikkelenWinner, type Bikkelen } from './bikkelen.ts'
+import type { Side, Winner } from './side.ts'
 
 /** The sailor across the table: his name, the port he calls home, and how well he plays. */
 export type Rival = { name: string; home: PortId; skill: RivalSkill }
@@ -25,15 +29,19 @@ export type MatchEnd = {
   favour?: Favour
 }
 
+/** What lies on the table: each game has its own. */
+export type GameTable =
+  | { gameId: 'alquerque'; table: Alquerque }
+  | { gameId: AimGameId; table: AimGame }
+  | { gameId: 'bikkelen'; table: Bikkelen }
+
 /** A match on the table, kept in the save move by move. */
-export type TavernMatch = {
-  gameId: TavernGameId
+export type TavernMatch = GameTable & {
   portId: PortId
   rival: Rival
   /** Ducats each side has put down; 0 in the free first match. */
   stake: number
-  table: Alquerque
-  /** The rival's own luck, so a reloaded match goes on exactly as it would have. */
+  /** The luck of the match, the rival's and that of a trembling hand, so a reloaded match goes on exactly as it would have. */
   rngState: RngState
   /** Set once the match is over and until the player leaves the table. */
   end?: MatchEnd
@@ -52,6 +60,17 @@ export type TavernGames = {
   /** Who moves first in the next match; the rival, until one has been played. */
   opens?: Side
   match?: TavernMatch
+}
+
+export const tableWinner = (on: GameTable): Winner | undefined => {
+  switch (on.gameId) {
+    case 'alquerque':
+      return winnerOf(on.table)
+    case 'bikkelen':
+      return bikkelenWinner(on.table)
+    default:
+      return aimWinner(on.gameId, on.table)
+  }
 }
 
 export const NO_GAMES: TavernGames = { boards: [], learned: [], purses: {} }

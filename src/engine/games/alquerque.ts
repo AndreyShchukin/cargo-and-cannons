@@ -1,13 +1,12 @@
 import { QUIET_MOVES } from '../../data/tavernGames.ts'
 import type { Rng } from '../rng.ts'
+import { otherSide, type Side, type Winner } from './side.ts'
 
 /**
  * Alquerque de doce, the ancestor of draughts: twelve men a side on a board
  * of 5 × 5 points. Points are numbered row by row from the rival's side, so
  * 0-4 is his back row and 20-24 the player's.
  */
-export type Side = 'us' | 'them'
-
 export const SIZE = 5
 export const POINTS = SIZE * SIZE
 
@@ -30,11 +29,7 @@ export type Move = {
   over?: number
 }
 
-export type Winner = Side | 'draw'
-
 const MARK = { us: 'u', them: 't' } as const satisfies Record<Side, string>
-
-export const otherSide = (side: Side): Side => (side === 'us' ? 'them' : 'us')
 
 /** Each side fills its two rows and the two points at its right hand in the middle row. */
 export const createAlquerque = (first: Side = 'us'): Alquerque => ({
