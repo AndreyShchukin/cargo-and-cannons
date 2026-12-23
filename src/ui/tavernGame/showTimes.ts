@@ -3,6 +3,8 @@ import { FLIGHT } from '../../data/bikkelen.ts'
 import { runShot, type AimGame } from '../../engine/games/aimGame.ts'
 import type { Sevens } from '../../engine/games/sevens.ts'
 import type { Trictrac } from '../../engine/games/trictrac.ts'
+import type { Pachisi } from '../../engine/games/pachisi.ts'
+import type { Sowing } from '../../engine/games/sowing.ts'
 import type { Zara } from '../../engine/games/zara.ts'
 import type { Bikkelen } from '../../engine/games/bikkelen.ts'
 
@@ -65,4 +67,32 @@ export const trictracShowMs = (last: Trictrac['last'], isCalm: boolean): number 
     return (isCalm ? 0 : ROLL_MS + 80) + (last.isStuck ? STUCK_MS : 0)
   if (last?.move.kind !== 'step' || isCalm) return 0
   return STEP_MS + (last.side === 'them' ? REACH_MS : 0) + (last.isHit ? 200 : 60)
+}
+
+/** One seed after another, faster when there are many. */
+export const seedMs = (seeds: number): number => Math.min(190, 4200 / Math.max(1, seeds))
+
+/** A seed drops from the hand; the last one takes this long after its turn has come. */
+export const FALL_MS = 260
+
+/** Seeds that are won go to the store. */
+export const HARVEST_MS = 620
+
+export const sowingShowMs = (last: Sowing['last'], isCalm: boolean): number =>
+  !last || isCalm
+    ? 0
+    : last.seeds * seedMs(last.seeds) +
+      FALL_MS +
+      HARVEST_MS +
+      (last.side === 'them' ? REACH_MS : 0) +
+      80
+
+/** A man walks his squares. */
+export const WALK_MS = 760
+
+export const pachisiShowMs = (last: Pachisi['last'], isCalm: boolean): number => {
+  if (last?.move.kind === 'throw')
+    return (isCalm ? 0 : ROLL_MS + 80) + (last.isStuck ? STUCK_MS : 0)
+  if (last?.move.kind !== 'step' || isCalm) return 0
+  return WALK_MS + (last.side === 'them' ? REACH_MS : 0) + (last.isHit ? STEP_MS : 60)
 }

@@ -2,6 +2,7 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
 import { BEDS, type Arch } from '../../data/aimGames.ts'
 import { colOf, neighboursOf, POINTS, rowOf, SIZE } from '../../engine/games/alquerque.ts'
 import { MILL_LINES, MILL_POINTS, millPlace } from '../../engine/games/mill.ts'
+import { ARM, HOME, isCastle, pachisiSquare, RING } from '../../engine/games/pachisi.ts'
 import { isCamp, TABLUT_SIZE, TABLUT_SQUARES, THRONE } from '../../engine/games/tablut.ts'
 import { createRng } from '../../engine/rng.ts'
 
@@ -454,3 +455,66 @@ export const trictracTexture = (): CanvasTexture => {
     grain(pen, { x: 0, y: 0, w: width, h: height }, 91, 0.3)
   })
 }
+
+/** Plain wood for a carved board; `color` is its ground. */
+export const woodTexture = (color: string): CanvasTexture =>
+  painted(1024, 512, (pen, width, height) => {
+    pen.fillStyle = color
+    pen.fillRect(0, 0, width, height)
+    grain(pen, { x: 0, y: 0, w: width, h: height }, 63, 0.32)
+  })
+
+/** Side of a pachisi square, and the cloth from hem to hem. */
+export const PACHISI_STEP = 0.56
+export const PACHISI_SPAN = (2 * ARM + 3) * PACHISI_STEP + 0.24
+
+/** The pachisi cross sewn on cloth: pale squares on brown, a stitched cross on each castle. */
+export const pachisiTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    const unit = (size / PACHISI_SPAN) * PACHISI_STEP
+    const hem = size * (0.12 / PACHISI_SPAN)
+    const long = (2 * ARM + 3) * unit + 2 * hem
+    const wide = 3 * unit + 2 * hem
+    pen.clearRect(0, 0, size, size)
+    pen.fillStyle = '#6b3a24'
+    pen.fillRect((size - long) / 2, (size - wide) / 2, long, wide)
+    pen.fillRect((size - wide) / 2, (size - long) / 2, wide, long)
+    const cell = (x: number, z: number, fill: string, isCross: boolean) => {
+      const left = size / 2 + (x - 0.5) * unit
+      const top = size / 2 + (z - 0.5) * unit
+      pen.fillStyle = fill
+      pen.fillRect(left + 3, top + 3, unit - 6, unit - 6)
+      if (!isCross) return
+      pen.strokeStyle = '#6b3a24'
+      pen.lineWidth = 7
+      pen.beginPath()
+      pen.moveTo(left + 16, top + 16)
+      pen.lineTo(left + unit - 16, top + unit - 16)
+      pen.moveTo(left + unit - 16, top + 16)
+      pen.lineTo(left + 16, top + unit - 16)
+      pen.stroke()
+    }
+    for (let step = 0; step < RING; step++) {
+      const { x, z } = pachisiSquare('us', step)
+      cell(x, z, isCastle(step) ? '#d9a94e' : '#d8c196', isCastle(step))
+    }
+    for (const side of ['us', 'them'] as const)
+      for (let step = RING; step < HOME; step++) {
+        const { x, z } = pachisiSquare(side, step)
+        cell(x, z, side === 'us' ? '#ead8ae' : '#9a5a38', false)
+      }
+    const middle = 3 * unit
+    pen.fillStyle = '#8a5230'
+    pen.fillRect((size - middle) / 2 + 5, (size - middle) / 2 + 5, middle - 10, middle - 10)
+    pen.strokeStyle = '#d9a94e'
+    pen.lineWidth = 6
+    pen.strokeRect((size - middle) / 2 + 18, (size - middle) / 2 + 18, middle - 36, middle - 36)
+    // Weave: fine threads across, only where there is cloth.
+    pen.globalCompositeOperation = 'source-atop'
+    for (let i = 0; i < size; i += 4) {
+      pen.fillStyle = i % 8 === 0 ? 'rgba(30,12,4,0.09)' : 'rgba(255,235,200,0.05)'
+      pen.fillRect(0, i, size, 2)
+      pen.fillRect(i, 0, 2, size)
+    }
+    pen.globalCompositeOperation = 'source-over'
+  })
