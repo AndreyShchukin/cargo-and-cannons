@@ -182,8 +182,9 @@ import { project } from './map/projection.ts'
 import { isInSight, sightRadiusFor } from './map/sight.ts'
 import { addReports, rebuildDoneDay, warehouseCapacityIn } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
+import { RELICS, type RelicId } from '../data/relics.ts'
 import type { PartyId } from '../data/treasure.ts'
-import { boardHere, digHere, dropMap, landHere, payPilotHere } from '../state/treasure.ts'
+import { boardHere, digHere, dropMap, landHere, payPilotHere, sellRelicHere } from '../state/treasure.ts'
 import { milesLeft } from '../engine/voyage.ts'
 import {
   formatAmount,
@@ -678,7 +679,7 @@ export const useGame = (initial: GameState) => {
   /** A treasure map just come by, waiting for the player to look at it. */
   const [isMapFound, setMapFound] = useState(false)
   /** The map and the relics are laid out over the chart; time waits. */
-  const [isFindsOpen, setFindsOpen] = useState(false)
+  const [findsShown, setFindsShown] = useState<'all' | 'relics' | undefined>(undefined)
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const level = levelOf(game.career)
   const lastLevel = useRef(level)
@@ -1462,7 +1463,7 @@ export const useGame = (initial: GameState) => {
       !game.encounter &&
       errandReports.length === 0 &&
       !isMapFound &&
-      !isFindsOpen &&
+      findsShown === undefined &&
       levelsGained === 0,
     MS_PER_DAY / pace,
     sailOneDay,
@@ -1621,8 +1622,8 @@ export const useGame = (initial: GameState) => {
   }
 
   const treasure = {
-    isFindsOpen,
-    setFindsOpen,
+    findsShown,
+    setFindsShown,
     isMapFound,
     dismissFound: () => setMapFound(false),
     payPilot: () => {
@@ -1640,6 +1641,15 @@ export const useGame = (initial: GameState) => {
         })
     },
     drop: () => setGame(dropMap(game)),
+    sellRelic: (relic: RelicId) => {
+      const outcome = sellRelicHere(game, relic)
+      if (!outcome.ok) return
+      setGame(outcome.state, 'Антиквар: реліквія')
+      setNotice({
+        tone: 'profit',
+        text: `Антиквар забрав зайву реліквію «${RELICS[relic].name}» за ${formatDucats(outcome.price)}.`,
+      })
+    },
     /** Drops anchor off the marked shore, if under way, and sends the boats in. */
     land: (party: PartyId, midDay?: MidDay) => {
       setGame(landHere(game.voyage ? dropAnchor(game, midDay) : game, party))

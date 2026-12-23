@@ -156,8 +156,9 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onDismissOfficer={crew.dismissOfficer}
           convoyActions={convoy}
           onOpenBook={openBook}
-          onOpenFinds={hasFinds ? () => treasure.setFindsOpen(true) : undefined}
+          onOpenFinds={hasFinds ? () => treasure.setFindsShown('all') : undefined}
           onLand={treasure.land}
+          onOpenRelics={() => treasure.setFindsShown('relics')}
         />
         {sea.isPortShown && portId && (
           <PortScreen
@@ -187,6 +188,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onTakeErrand={takeErrand}
             onSupplyErrand={supplyErrand}
             onPayPilot={treasure.payPilot}
+            onSellRelic={treasure.sellRelic}
             crewActions={crew}
             bankActions={bank}
             stewardActions={steward}
@@ -216,13 +218,6 @@ const GameView = ({ initial }: { initial: GameState }) => {
         {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.event && !game.encounter && (
           <FoundMapCard map={game.wonders.map} onClose={treasure.dismissFound} />
         )}
-        {treasure.isFindsOpen && (
-          <FindsDialog
-            game={game}
-            onDrop={treasure.drop}
-            onClose={() => treasure.setFindsOpen(false)}
-          />
-        )}
         {levelsGained > 0 && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
           <LevelUpDialog
             game={game}
@@ -238,8 +233,18 @@ const GameView = ({ initial }: { initial: GameState }) => {
           <SkillTreeDialog
             game={game}
             initialSkill={skillsFromLevelUp.skill}
+            onOpenRelics={() => treasure.setFindsShown('relics')}
             onLearn={learnSkill}
             onClose={() => setSkillsFromLevelUp(undefined)}
+          />
+        )}
+        {treasure.findsShown && (
+          <FindsDialog
+            game={game}
+            isRelicsOnly={treasure.findsShown === 'relics'}
+            onDrop={treasure.drop}
+            onSellRelic={treasure.sellRelic}
+            onClose={() => treasure.setFindsShown(undefined)}
           />
         )}
       </div>

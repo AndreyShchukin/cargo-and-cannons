@@ -5,6 +5,7 @@ import { LAYERS, TREASURE_XP, type PartyId } from '../data/treasure.ts'
 import type { Spoils } from '../engine/battle.ts'
 import { stowSpoils } from '../engine/battle.ts'
 import { gainXp, levelOf } from '../engine/career.ts'
+import { relicPrice } from '../engine/relics.ts'
 import { freeHoldSpace } from '../engine/trade.ts'
 import {
   digLayer,
@@ -128,9 +129,10 @@ const haulOf = (dig: Dig): Spoils => ({
   ...(dig.goods.length > 0 && { goods: dig.goods }),
 })
 
-/** A relic found: it helps the captain from this moment on. */
+/** A relic found: it helps the captain from this moment on; a second one is put by for sale. */
 export const withRelic = (state: GameState, relic: RelicId): GameState => {
-  if (state.career.relics?.includes(relic)) return state
+  if (state.career.relics?.includes(relic))
+    return { ...state, spareRelics: [...(state.spareRelics ?? []), relic] }
   const career = { ...state.career, relics: [...(state.career.relics ?? []), relic] }
   return { ...state, career, shipSpeed: skilledSpeed(career, state.crew, state.ship.type) }
 }
@@ -148,4 +150,30 @@ export const boardHere = (state: GameState): GameState => {
     wonders: NO_WONDERS,
   }
   return dig.relic ? withRelic(laden, dig.relic) : laden
+}
+
+export type RelicSaleError = 'no-spare'
+
+/** Sells a spare relic to this port's antiquary; the one the captain uses is never sold. */
+export const sellRelicHere = (
+  state: GameState,
+  relic: RelicId,
+):
+  | { ok: true; state: GameState; price: number }
+  | { ok: false; error: RelicSaleError | AtSeaError } => {
+  const portId = dockedPort(state)
+  if (!portId) return { ok: false, error: 'at-sea' }
+  const spares = state.spareRelics ?? []
+  const at = spares.indexOf(relic)
+  if (at < 0) return { ok: false, error: 'no-spare' }
+  const price = relicPrice(relic, portId)
+  return {
+    ok: true,
+    price,
+    state: {
+      ...state,
+      player: { ...state.player, gold: state.player.gold + price },
+      spareRelics: spares.filter((_, i) => i !== at),
+    },
+  }
 }

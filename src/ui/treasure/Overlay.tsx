@@ -12,12 +12,13 @@ type OverlayProps = {
 /** A parchment card in the middle of a darkened screen; the world waits behind it. */
 export const Overlay = ({ titleId, onClose, className = 'max-w-lg', children }: OverlayProps) => {
   useEffect(() => {
-    if (!onClose) return
+    // Caught first and kept from a window underneath, which has keys of its own.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      event.stopImmediatePropagation()
+      if (event.key === 'Escape') onClose?.()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-stone-900/45 p-2 sm:p-4">

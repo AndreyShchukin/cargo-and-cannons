@@ -509,6 +509,9 @@ const looksLikeGame = (state: Table): state is GameState => {
         career.ports.every((port) => typeof port === 'string' && isPortId(port)))) &&
     (career.relics === undefined ||
       (Array.isArray(career.relics) && career.relics.every((relic) => known(RELICS, relic)))) &&
+    (state.spareRelics === undefined ||
+      (Array.isArray(state.spareRelics) &&
+        state.spareRelics.every((relic) => known(RELICS, relic)))) &&
     (state.wonders === undefined || isWonders(state.wonders)) &&
     isBank(state.bank) &&
     isRecord(state.reputation) &&

@@ -135,7 +135,14 @@ export const DigCard = ({ game, onDig, onBoard }: DigCardProps) => {
           {dig.relic && (
             <div className="flex items-center gap-3 rounded border border-amber-900/40 bg-[#fbf5e4] p-3">
               <RelicArt id={dig.relic} className="h-20 w-20 shrink-0 short:h-14 short:w-14" />
-              <RelicNote id={dig.relic} isShort />
+              <div className="flex flex-col gap-1">
+                <RelicNote id={dig.relic} isShort />
+                {game.career.relics?.includes(dig.relic) && (
+                  <p className="font-sans text-sm text-stone-700">
+                    Така в тебе вже є. Цю купить антиквар у порту.
+                  </p>
+                )}
+              </div>
             </div>
           )}
           <div className="flex flex-wrap items-center justify-center gap-2 short:justify-start">
@@ -185,9 +192,7 @@ const storyOf = (dig: Dig): string => {
     return 'Хрест припадає на місце між старими деревами. Пісок тут м’якший, ніж довкола.'
   if (dig.days === 1) return 'Лопата брязнула об глек із монетами. Але під ним земля теж копана.'
   if (dig.days === 2) return 'Ще один сховок, глибше. А знизу глухо відгукується дерево.'
-  return dig.relic
-    ? 'На самому дні стояла скриня, а в ній поверх золота лежала загорнута в шовк річ.'
-    : 'На самому дні стояла скриня, повна золота по самі вінця.'
+  return 'На самому дні стояла скриня, а в ній поверх золота лежала загорнута в шовк річ.'
 }
 
 const Haul = ({ dig }: { dig: Dig }) =>

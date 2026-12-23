@@ -52,8 +52,8 @@ export const TREASURE_VALUE = [
 /** Share of it that lies in each layer, one dug up a day. The second is goods, the last holds the relic too. */
 export const LAYERS = [0.3, 0.3, 0.4] as const
 
-/** With every relic found, the last layer holds this much more gold instead. */
-export const NO_RELIC_BONUS = 0.5
+/** A relic the captain has not found yet is this many times likelier to lie in a chest than a second one. */
+export const NEW_RELIC_WEIGHT = 3
 
 /** Goods worth burying. */
 export const BURIED_GOODS = ['silver', 'cochineal', 'fineSpices', 'ivory', 'silk'] as const
