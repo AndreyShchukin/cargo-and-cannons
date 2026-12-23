@@ -202,7 +202,7 @@ export type Encounter = {
   arrested?: true
   /** Set when the battle is over: how each escort came out of it, in order. */
   escortFates?: readonly EscortFate[]
-  /** Ships of a beaten squadron taken by boarding: to tow into port or strip for timber. */
+  /** Ships taken in this battle, alone or in a squadron: to tow into port or strip for timber. */
   trophies?: readonly Prize[]
   /** Set once her carpenters have patched her hull with the trophies' timber. */
   repaired?: true
