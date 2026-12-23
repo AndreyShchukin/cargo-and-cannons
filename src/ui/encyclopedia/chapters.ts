@@ -1,4 +1,5 @@
 import { ESTATE_ARTICLES } from './estate.ts'
+import { GAME_ARTICLES } from './games.ts'
 import { GOOD_ARTICLES } from './goods.ts'
 import { PEOPLE_ARTICLES } from './people.ts'
 import { PORT_ARTICLES } from './ports.ts'
@@ -71,6 +72,13 @@ export const CHAPTERS = {
     note: 'Шторми, пірати, залпи',
     picture: { kind: 'art', art: 'serpent' },
     articles: SEA_ARTICLES,
+  },
+  games: {
+    id: 'games',
+    name: 'Ігри',
+    note: 'За столом у таверні',
+    picture: { kind: 'game', gameId: 'zara' },
+    articles: GAME_ARTICLES,
   },
 } as const satisfies Record<ChapterId, Chapter>
 

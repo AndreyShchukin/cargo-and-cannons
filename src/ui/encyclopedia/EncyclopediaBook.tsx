@@ -117,9 +117,12 @@ const Contents = ({ onOpen }: { onOpen: (chapter: ChapterId) => void }) => (
     <p className="mb-4 text-center font-serif text-stone-600 italic short:hidden">
       Усе, що варто знати капітанові. Обери розділ.
     </p>
-    <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:flex-1 md:auto-rows-fr md:grid-cols-4 landscape:flex-1 landscape:auto-rows-fr landscape:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:flex-1 md:auto-rows-fr md:grid-cols-3 landscape:flex-1 landscape:auto-rows-fr landscape:grid-cols-5">
       {CHAPTER_LIST.map((chapter) => (
-        <li key={chapter.id} className="flex">
+        <li
+          key={chapter.id}
+          className="flex last:col-span-2 md:last:col-span-1 landscape:last:col-span-1"
+        >
           <ChapterCard chapter={chapter} onOpen={() => onOpen(chapter.id)} />
         </li>
       ))}
@@ -323,6 +326,16 @@ const ArticlePage = ({ article, onOpen }: ArticlePageProps) => (
             </li>
           ))}
         </ul>
+      </Section>
+    )}
+
+    {article.rules && (
+      <Section title="Правила">
+        <ol className="flex list-decimal flex-col gap-1.5 rounded-lg border border-amber-900/15 bg-[#fbf5e4] py-3 pr-3 pl-8 text-sm leading-snug text-stone-700 marker:font-bold marker:text-[#5a3c20]">
+          {article.rules.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ol>
       </Section>
     )}
 

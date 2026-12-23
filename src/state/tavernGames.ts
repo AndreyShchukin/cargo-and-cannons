@@ -16,9 +16,12 @@ import { withDrill } from '../engine/crew.ts'
 import { chooseShot, createAimGame, pushDisc, type Shot } from '../engine/games/aimGame.ts'
 import { chooseMove, createAlquerque, playMove } from '../engine/games/alquerque.ts'
 import { createBikkelen, endToss, reachOf, tossBall, type Grab } from '../engine/games/bikkelen.ts'
+import { chooseKaruta, createKaruta, playKaruta } from '../engine/games/karuta.ts'
 import { chooseMill, createMill, playMill } from '../engine/games/mill.ts'
 import { createMorra, playMorra } from '../engine/games/morra.ts'
 import { choosePachisi, createPachisi, playPachisi } from '../engine/games/pachisi.ts'
+import { choosePatolli, createPatolli, playPatolli } from '../engine/games/patolli.ts'
+import { chooseRimau, createRimau, playRimau } from '../engine/games/rimau.ts'
 import { chooseSevens, createSevens, playSevens } from '../engine/games/sevens.ts'
 import { chooseSowing, createSowing, playSowing } from '../engine/games/sowing.ts'
 import { chooseTablut, createTablut, playTablut } from '../engine/games/tablut.ts'
@@ -44,6 +47,12 @@ import { RIVAL_EYES } from '../data/aimGames.ts'
 import { RIVAL_BESIEGERS, RIVAL_KINGS, RIVAL_MILLERS, RIVAL_RACERS } from '../data/boardGames.ts'
 import { RIVAL_FACES, RIVAL_HEADS } from '../data/chanceGames.ts'
 import { RIVAL_RUNNERS, RIVAL_SOWERS, SOWING_IDS, type SowingId } from '../data/raceAndSowing.ts'
+import {
+  RIVAL_GAMBLERS,
+  RIVAL_HUNTERS,
+  RIVAL_SHARPS,
+  RIVAL_TIGERS,
+} from '../data/tigersCardsAndBeans.ts'
 import { RIVAL_FINGERS, type BallPace } from '../data/bikkelen.ts'
 import { withRng, type Rng } from '../engine/rng.ts'
 import { dockedPort, withCrew, type AtSeaError, type GameState } from './game.ts'
@@ -108,7 +117,7 @@ const withGold = (state: GameState, change: number): GameState => ({
   player: { ...state.player, gold: state.player.gold + change },
 })
 
-const laidOut = ({ gameId, opens, rival }: TableOffer, king: Side, random: Rng): GameTable => {
+const laidOut = ({ gameId, opens, rival }: TableOffer, lead: Side, random: Rng): GameTable => {
   switch (gameId) {
     case 'alquerque':
       return { gameId, table: createAlquerque(opens) }
@@ -123,7 +132,7 @@ const laidOut = ({ gameId, opens, rival }: TableOffer, king: Side, random: Rng):
     case 'mill':
       return { gameId, table: createMill(opens) }
     case 'tablut':
-      return { gameId, table: createTablut(opens, king) }
+      return { gameId, table: createTablut(opens, lead) }
     case 'trictrac':
       return { gameId, table: createTrictrac(opens) }
     case 'mangala':
@@ -133,13 +142,19 @@ const laidOut = ({ gameId, opens, rival }: TableOffer, king: Side, random: Rng):
       return { gameId, table: createSowing(gameId, opens) }
     case 'pachisi':
       return { gameId, table: createPachisi(opens) }
+    case 'rimau':
+      return { gameId, table: createRimau(lead) }
+    case 'karuta':
+      return { gameId, table: createKaruta(opens, random) }
+    case 'patolli':
+      return { gameId, table: createPatolli(opens) }
     default:
       return { gameId, table: createAimGame(gameId, opens) }
   }
 }
 
-/** Put the stake down and start a match. `king`: who leads the king, where there is one. */
-export const sitDownHere = (state: GameState, stake: number, king: Side = 'us'): SitDownOutcome => {
+/** Put the stake down and start a match. `lead`: who has the king or the tigers, where there are any. */
+export const sitDownHere = (state: GameState, stake: number, lead: Side = 'us'): SitDownOutcome => {
   const portId = dockedPort(state)
   if (!portId) return { ok: false, error: 'at-sea' }
   const offer = tableHere(state)
@@ -149,7 +164,7 @@ export const sitDownHere = (state: GameState, stake: number, king: Side = 'us'):
   const games = gamesOf(state)
   const seat = seatNow(games, portId, state.day)
   const [laid, rngState] = withRng(matchSeed(portId, state.day, seat) ^ 0x5bd1, (random) =>
-    laidOut(offer, king, random),
+    laidOut(offer, lead, random),
   )
   const match: TavernMatch = { ...laid, portId, rival: offer.rival, stake, rngState }
   return {
@@ -280,6 +295,18 @@ const afterTableMove = (
     const table = playPachisi(match.table, move, random)
     return table && { ...match, table }
   }
+  if (gameId === 'rimau' && match.gameId === 'rimau') {
+    const table = playRimau(match.table, move)
+    return table && { ...match, table }
+  }
+  if (gameId === 'karuta' && match.gameId === 'karuta') {
+    const table = playKaruta(match.table, move, RIVAL_SHARPS[match.rival.skill], random)
+    return table && { ...match, table }
+  }
+  if (gameId === 'patolli' && match.gameId === 'patolli') {
+    const table = playPatolli(match.table, move, random)
+    return table && { ...match, table }
+  }
   if (isSowing(match) && match.gameId === gameId && typeof move === 'number') {
     const table = playSowing(match.gameId, match.table, move)
     return table && { ...match, table }
@@ -360,6 +387,22 @@ const rivalMove = (match: TavernMatch, random: Rng, canRaise: boolean): TavernMa
     case 'pachisi': {
       const move = choosePachisi(match.table, RIVAL_RUNNERS[skill], random)
       const table = playPachisi(match.table, move, random)
+      return table && { ...match, table }
+    }
+    case 'rimau': {
+      const thinker = (match.table.tigers === 'us' ? RIVAL_HUNTERS : RIVAL_TIGERS)[skill]
+      const move = chooseRimau(match.table, thinker, random)
+      const table = move && playRimau(match.table, move)
+      return table && { ...match, table }
+    }
+    case 'karuta': {
+      const move = chooseKaruta(match.table, RIVAL_SHARPS[skill], random)
+      const table = move && playKaruta(match.table, move, RIVAL_SHARPS[skill], random)
+      return table && { ...match, table }
+    }
+    case 'patolli': {
+      const move = choosePatolli(match.table, RIVAL_GAMBLERS[skill], random)
+      const table = playPatolli(match.table, move, random)
       return table && { ...match, table }
     }
     default: {

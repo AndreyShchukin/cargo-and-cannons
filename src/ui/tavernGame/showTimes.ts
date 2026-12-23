@@ -3,6 +3,8 @@ import { FLIGHT } from '../../data/bikkelen.ts'
 import { runShot, type AimGame } from '../../engine/games/aimGame.ts'
 import type { Sevens } from '../../engine/games/sevens.ts'
 import type { Trictrac } from '../../engine/games/trictrac.ts'
+import type { Karuta } from '../../engine/games/karuta.ts'
+import type { Patolli } from '../../engine/games/patolli.ts'
 import type { Pachisi } from '../../engine/games/pachisi.ts'
 import type { Sowing } from '../../engine/games/sowing.ts'
 import type { Zara } from '../../engine/games/zara.ts'
@@ -95,4 +97,36 @@ export const pachisiShowMs = (last: Pachisi['last'], isCalm: boolean): number =>
     return (isCalm ? 0 : ROLL_MS + 80) + (last.isStuck ? STUCK_MS : 0)
   if (last?.move.kind !== 'step' || isCalm) return 0
   return WALK_MS + (last.side === 'them' ? REACH_MS : 0) + (last.isHit ? STEP_MS : 60)
+}
+
+export const patolliShowMs = (last: Patolli['last'], isCalm: boolean): number => {
+  if (last?.move.kind === 'throw')
+    return (isCalm ? 0 : ROLL_MS + 80) + (last.events.length > 0 ? STUCK_MS : 0)
+  if (last?.move.kind !== 'step' || isCalm) return 0
+  return (
+    WALK_MS +
+    (last.side === 'them' ? REACH_MS : 0) +
+    (last.events.includes('hit') ? STEP_MS : 60) +
+    (last.events.some((event) => event === 'toll' || event === 'home') ? 500 : 0)
+  )
+}
+
+/** A card goes from hand to table. */
+export const CARD_MS = 380
+
+/** Both cards of a trick lie in sight this long before the winner takes them. */
+export const TRICK_MS = 1000
+
+/** The winner draws the trick to himself. */
+export const SWEEP_MS = 420
+
+/** One card after another is dealt. */
+export const DEAL_MS = 90
+
+export const karutaShowMs = (table: Karuta, isCalm: boolean): number => {
+  const { last } = table
+  if (last?.move.kind === 'deal')
+    return isCalm ? 0 : CARD_MS + DEAL_MS * (table.hands.us.length + table.hands.them.length + 1)
+  if (last?.move.kind !== 'play') return 0
+  return (isCalm ? 0 : CARD_MS) + (last.trick ? TRICK_MS + (isCalm ? 0 : SWEEP_MS) : 60)
 }

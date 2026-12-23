@@ -1,6 +1,7 @@
 import { CircleGeometry, Group, Mesh, SphereGeometry, Vector3 } from 'three'
 import { playKnock } from '../../audio/tableSounds.ts'
 import { COWRIES } from '../../data/raceAndSowing.ts'
+import { PATOLLI_BEANS } from '../../data/tigersCardsAndBeans.ts'
 import { smooth, type Room } from './room3d.ts'
 import { ROLL_MS } from './showTimes.ts'
 
@@ -10,15 +11,40 @@ const LENGTH = 0.21
 const WIDTH = 0.15
 const HEIGHT = 0.13
 
+/** Things thrown in place of dice, each falling on one side or the other. */
+type Throwing = {
+  count: number
+  back: string
+  under: string
+  /** Colour and size of the mark on the flat side, beside the thing's own length and width. */
+  mark: { color: string; long: number; wide: number }
+}
+
 /** Six cowrie shells: a round back, and a flat side with a long toothed mouth. */
-export const createCowries = (room: Room) => {
+export const COWRIE_SHELLS: Throwing = {
+  count: COWRIES,
+  back: '#ead9b0',
+  under: '#f6ecd2',
+  mark: { color: '#3a200e', long: 0.8, wide: 0.2 },
+}
+
+/** Dark beans with a white dot scraped on one side. */
+export const MARKED_BEANS: Throwing = {
+  count: PATOLLI_BEANS,
+  back: '#3b1d12',
+  under: '#4a2617',
+  mark: { color: '#f6ecd2', long: 0.42, wide: 0.56 },
+}
+
+export const createCowries = (room: Room, throwing: Throwing = COWRIE_SHELLS) => {
+  const { count, mark } = throwing
   const { solid, scene } = room
   const back = new SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)
   const flat = new CircleGeometry(1, 24)
-  const pale = solid('#ead9b0', 0.28)
-  const under = solid('#f6ecd2', 0.45)
-  const dark = solid('#3a200e', 0.9)
-  const shells = Array.from({ length: COWRIES }, () => {
+  const pale = solid(throwing.back, 0.28)
+  const under = solid(throwing.under, 0.45)
+  const dark = solid(mark.color, 0.9)
+  const shells = Array.from({ length: count }, () => {
     const shell = new Group()
     const dome = new Mesh(back, pale)
     dome.scale.set(LENGTH, HEIGHT, WIDTH)
@@ -29,7 +55,7 @@ export const createCowries = (room: Room) => {
     const mouth = new Mesh(flat, dark)
     mouth.rotation.x = Math.PI / 2
     mouth.position.y = -0.006
-    mouth.scale.set(LENGTH * 0.8, WIDTH * 0.2, 1)
+    mouth.scale.set(LENGTH * mark.long, WIDTH * mark.wide, 1)
     shell.add(dome, belly, mouth)
     shell.visible = false
     scene.add(shell)
@@ -39,7 +65,7 @@ export const createCowries = (room: Room) => {
   let isHeard = false
 
   const spotOf = (middle: Vector3, index: number): Vector3 => {
-    const angle = (index / COWRIES) * Math.PI * 2 + 0.4
+    const angle = (index / count) * Math.PI * 2 + 0.4
     const reach = 0.42 + (index % 2) * 0.16
     return new Vector3(
       middle.x + Math.cos(angle) * reach,

@@ -1,14 +1,13 @@
 import { Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three'
-import { playKnock } from '../../audio/tableSounds.ts'
 import { PACHISI_MEN } from '../../data/raceAndSowing.ts'
 import { HOME, pachisiSquare, WAITING, type Pachisi } from '../../engine/games/pachisi.ts'
 import type { Side } from '../../engine/games/side.ts'
 import { createCowries } from './cowries3d.ts'
 import { manShape } from './men3d.ts'
-import { createCarry, createFling, createRing } from './props3d.ts'
-import { createRoom, smooth, type RoomOptions, type Stage } from './room3d.ts'
-import { REACH_MS, STEP_MS, WALK_MS } from './showTimes.ts'
+import { createFling, createRing } from './props3d.ts'
+import { createRoom, type RoomOptions, type Stage } from './room3d.ts'
 import { PACHISI_SPAN, PACHISI_STEP, pachisiTexture } from './textures.ts'
+import { createWalkers } from './walkers3d.ts'
 
 export type PachisiView = {
   game: Pachisi
@@ -23,16 +22,6 @@ export type PachisiTable = Stage & {
   show: (view: PachisiView) => void
   /** Our man, or the square he may go to, under this place of the canvas. */
   pointAt: (x: number, y: number) => number | 'target' | undefined
-}
-
-type Man = {
-  mesh: Mesh
-  side: Side
-  /** The places he passes, the last one being where he stops. */
-  way: readonly Vector3[]
-  start: number
-  length: number
-  hop: number
 }
 
 const TOP = 0.03
@@ -65,16 +54,15 @@ export const createPachisiTable = (
   const room = createRoom(canvas, {
     ...options,
     half: { x: PACHISI_SPAN / 2, z: PACHISI_SPAN / 2 },
-    isBusy: () => isMoving || shells.isFalling() || fling.isOn() || carry.isOn(),
+    isBusy: () => walkers.isOn() || shells.isFalling() || fling.isOn(),
     onFrame: (now) => {
       shells.onFrame(now)
       fling.onFrame(now)
-      moveMen(now)
-      carry.onFrame(now)
-      return shells.isFalling() ? shells.watched() : walker?.mesh.position
+      walkers.onFrame(now)
+      return shells.isFalling() ? shells.watched() : walkers.watched()
     },
   })
-  const { put, solid, scene } = room
+  const { solid, scene } = room
   const cloth = new Mesh(
     new PlaneGeometry(PACHISI_SPAN, PACHISI_SPAN),
     new MeshStandardMaterial({ map: pachisiTexture(), roughness: 0.95, alphaTest: 0.5 }),
@@ -86,97 +74,22 @@ export const createPachisiTable = (
 
   const shells = createCowries(room)
   const fling = createFling(room)
-  const carry = createCarry(room)
-  const shape = manShape()
-  const looks = { us: solid('#ead8ae', 0.42), them: solid('#4b2416', 0.4) }
-  const menOf = (side: Side): Man[] =>
-    Array.from({ length: PACHISI_MEN }, () => {
-      const mesh = put(new Mesh(shape, looks[side]), 0, TOP, 0)
-      mesh.scale.setScalar(SCALE)
-      return { mesh, side, way: [], start: 0, length: 0, hop: 0 }
-    })
-  const men: Record<Side, readonly Man[]> = { us: menOf('us'), them: menOf('them') }
-  const movableRings = men.us.map(() => createRing(room, 0.25, '#b7c46a'))
+  const walkers = createWalkers(room, {
+    count: PACHISI_MEN,
+    shape: manShape(),
+    looks: { us: solid('#ead8ae', 0.42), them: solid('#4b2416', 0.4) },
+    scale: SCALE,
+    waiting: WAITING,
+    home: HOME,
+    spotOf,
+  })
+  const movableRings = Array.from({ length: PACHISI_MEN }, () => createRing(room, 0.25, '#b7c46a'))
   const chosenRing = createRing(room, 0.25)
   const targetRing = createRing(room, 0.22)
   const targetDot = createRing(room, 0.05)
 
   let shown: Pachisi | undefined
-  let isMoving = false
-  let walker: Man | undefined
   let goal: Vector3 | undefined
-
-  const standsAt = (game: Pachisi, side: Side, man: number): Vector3 => {
-    const steps = game.men[side]
-    const step = steps[man] ?? WAITING
-    const mates = steps.flatMap((each, index) => (each === step ? [index] : []))
-    return spotOf(side, step, man, mates.indexOf(man), mates.length)
-  }
-
-  /** Lays every man where the game says; those who moved walk there if `now` is given. */
-  const settle = (game: Pachisi, before: Pachisi | undefined, now: number | undefined) => {
-    walker = undefined
-    const { last } = game
-    const start = (now ?? 0) + (last?.side === 'them' ? REACH_MS : 0)
-    for (const side of ['us', 'them'] as const)
-      for (const [index, man] of men[side].entries()) {
-        const to = standsAt(game, side, index)
-        const old = before?.men[side][index]
-        const step = game.men[side][index] ?? WAITING
-        if (now === undefined || old === undefined) {
-          man.mesh.position.copy(to)
-          man.way = []
-          continue
-        }
-        const from = man.mesh.position.clone()
-        if (old === step) {
-          // Only makes room for a mate who came or went.
-          Object.assign(man, { way: [from, to], start, length: STEP_MS, hop: 0 })
-          continue
-        }
-        const isHit = step === WAITING
-        const passed = isHit
-          ? []
-          : Array.from({ length: Math.max(0, Math.min(step, HOME) - old - 1) }, (_, each) =>
-              spotOf(side, old + 1 + each, index, 0, 1),
-            )
-        Object.assign(man, {
-          way: [from, ...passed, to],
-          start: isHit ? start + WALK_MS : start,
-          length: isHit ? STEP_MS : WALK_MS,
-          hop: isHit ? 1.1 : 0.16,
-        })
-        if (!isHit) walker = man
-      }
-    isMoving = now !== undefined
-    if (walker && now !== undefined && last?.side === 'them') {
-      const [from] = walker.way
-      const to = walker.way.at(-1)
-      if (from && to) carry.begin({ man: walker.mesh, from, to, start, length: WALK_MS }, REACH_MS)
-    }
-  }
-
-  const moveMen = (now: number) => {
-    if (!isMoving) return
-    room.wake()
-    let isDone = true
-    for (const { mesh, way, start, length, hop } of [...men.us, ...men.them]) {
-      if (way.length < 2) continue
-      const t = Math.min(1, Math.max(0, (now - start) / length))
-      const at = smooth(t) * (way.length - 1)
-      const leg = Math.min(way.length - 2, Math.floor(at))
-      const from = way[leg]
-      const to = way[leg + 1]
-      if (!from || !to) continue
-      mesh.position.lerpVectors(from, to, at - leg)
-      mesh.position.y += Math.sin(Math.PI * (at - leg)) * hop
-      if (t < 1) isDone = false
-    }
-    if (!isDone) return
-    isMoving = false
-    walker = undefined
-    playKnock(0.6)
-  }
 
   return {
     show: ({ game, movable, selected, target }) => {
@@ -194,7 +107,8 @@ export const createPachisiTable = (
           shells.toss(mouths, shellSpot(thrower), from, now + (isTheirs ? 90 : 0))
         } else if (mouths !== undefined && !shells.isFalling() && !isPlayed)
           shells.lay(mouths, shellSpot(thrower))
-        if (!before || before.men !== game.men) settle(game, before, isPlayed ? now : undefined)
+        if (!before || before.men !== game.men)
+          walkers.settle(game.men, before?.men, isPlayed ? now : undefined, last?.side)
       }
       const ringUnder = (ring: Mesh, at: Vector3 | undefined) => {
         ring.visible = at !== undefined
@@ -203,10 +117,15 @@ export const createPachisiTable = (
       movableRings.forEach((ring, man) =>
         ringUnder(
           ring,
-          movable.includes(man) && man !== selected ? standsAt(game, 'us', man) : undefined,
+          movable.includes(man) && man !== selected
+            ? walkers.standsAt(game.men, 'us', man)
+            : undefined,
         ),
       )
-      ringUnder(chosenRing, selected === undefined ? undefined : standsAt(game, 'us', selected))
+      ringUnder(
+        chosenRing,
+        selected === undefined ? undefined : walkers.standsAt(game.men, 'us', selected),
+      )
       goal =
         target === undefined || selected === undefined
           ? undefined
@@ -217,18 +136,7 @@ export const createPachisiTable = (
     },
     pointAt: (x, y) => {
       const place = room.placeAt(x, y, TOP + 0.1)
-      if (!place) return undefined
-      let near: number | 'target' | undefined
-      let nearest = 0.42
-      const consider = (spot: Vector3, what: number | 'target') => {
-        const far = Math.hypot(spot.x - place.x, spot.z - place.z)
-        if (far >= nearest) return
-        near = what
-        nearest = far
-      }
-      for (const [man, { mesh }] of men.us.entries()) consider(mesh.position, man)
-      if (goal) consider(goal, 'target')
-      return near
+      return place && walkers.nearest(place, goal)
     },
     setInsets: room.setInsets,
     dispose: room.dispose,

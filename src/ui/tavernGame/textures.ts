@@ -3,12 +3,21 @@ import { BEDS, type Arch } from '../../data/aimGames.ts'
 import { colOf, neighboursOf, POINTS, rowOf, SIZE } from '../../engine/games/alquerque.ts'
 import { MILL_LINES, MILL_POINTS, millPlace } from '../../engine/games/mill.ts'
 import { ARM, HOME, isCastle, pachisiSquare, RING } from '../../engine/games/pachisi.ts'
+import {
+  isArmEnd,
+  isMiddle,
+  isToll,
+  PATOLLI_ARM,
+  PATOLLI_RING,
+  patolliSquare,
+} from '../../engine/games/patolli.ts'
+import { RIMAU_LINES, RIMAU_POINTS, rimauPlace } from '../../engine/games/rimau.ts'
 import { isCamp, TABLUT_SIZE, TABLUT_SQUARES, THRONE } from '../../engine/games/tablut.ts'
 import { createRng } from '../../engine/rng.ts'
 
 type Paint = (pen: CanvasRenderingContext2D, width: number, height: number) => void
 
-const painted = (width: number, height: number, paint: Paint): CanvasTexture => {
+export const painted = (width: number, height: number, paint: Paint): CanvasTexture => {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -517,4 +526,128 @@ export const pachisiTexture = (): CanvasTexture =>
       pen.fillRect(i, 0, 2, size)
     }
     pen.globalCompositeOperation = 'source-over'
+  })
+
+/** The tiger board, in table units; the mountains are drawn a little lower than the square. */
+export const RIMAU_STEP = 0.84
+export const RIMAU_WIDTH = 4 * RIMAU_STEP + 0.9
+export const RIMAU_LENGTH = 7.2 * RIMAU_STEP + 0.9
+
+export const rimauSpot = (point: number): { x: number; z: number } => {
+  const { col, row } = rimauPlace(point)
+  const beyond = Math.max(0, Math.abs(row) - 2)
+  return {
+    x: col * RIMAU_STEP * (beyond > 0 ? 0.8 : 1),
+    z: Math.sign(row) * (Math.min(2, Math.abs(row)) + beyond * 0.8) * RIMAU_STEP,
+  }
+}
+
+/** The square with its two mountains, cut into reddish wood. */
+export const rimauTexture = (): CanvasTexture => {
+  const unit = 170
+  return painted(RIMAU_WIDTH * unit, RIMAU_LENGTH * unit, (pen, width, height) => {
+    pen.fillStyle = '#a5713f'
+    pen.fillRect(0, 0, width, height)
+    grain(pen, { x: 0, y: 0, w: width, h: height }, 53, 0.3)
+    const at = (point: number): [number, number] => {
+      const { x, z } = rimauSpot(point)
+      return [width / 2 + x * unit, height / 2 + z * unit]
+    }
+    pen.strokeStyle = '#38200f'
+    pen.lineWidth = 6
+    pen.strokeRect(18, 18, width - 36, height - 36)
+    pen.lineCap = 'round'
+    pen.lineJoin = 'round'
+    for (const [wide, ink] of [
+      [18, 'rgba(66,32,12,0.3)'],
+      [7, '#38200f'],
+    ] as const) {
+      pen.lineWidth = wide
+      pen.strokeStyle = ink
+      pen.beginPath()
+      for (const line of RIMAU_LINES)
+        for (const [index, point] of line.entries())
+          if (index === 0) pen.moveTo(...at(point))
+          else pen.lineTo(...at(point))
+      pen.stroke()
+    }
+    pen.fillStyle = '#38200f'
+    for (let point = 0; point < RIMAU_POINTS; point++) {
+      pen.beginPath()
+      pen.arc(...at(point), 12, 0, Math.PI * 2)
+      pen.fill()
+    }
+  })
+}
+
+/** A square of the patolli cross and the whole mat, in table units. */
+export const PATOLLI_STEP = 0.66
+export const PATOLLI_SPAN = 6.1
+
+/** Where a square of the cross lies on the mat: the cross stands on two arms, like an X. */
+export const patolliSpot = (side: 'us' | 'them', step: number): { x: number; z: number } => {
+  const { x, z } = patolliSquare(side, step)
+  return { x: (x - z) * Math.SQRT1_2 * PATOLLI_STEP, z: (x + z) * Math.SQRT1_2 * PATOLLI_STEP }
+}
+
+/** A reed mat with the cross painted in rubber: dark wedges take a bean, round ends give a throw. */
+export const patolliTexture = (): CanvasTexture =>
+  painted(1024, 1024, (pen, size) => {
+    const unit = size / PATOLLI_SPAN
+    pen.fillStyle = '#b39a62'
+    pen.fillRect(0, 0, size, size)
+    // Plaited reeds, over and under.
+    const reed = 16
+    for (let row = 0; row * reed < size; row++)
+      for (let col = 0; col * reed < size; col++) {
+        const isOver = (row + col) % 2 === 0
+        pen.fillStyle = isOver ? 'rgba(255,236,178,0.16)' : 'rgba(70,46,14,0.2)'
+        pen.fillRect(col * reed, row * reed, reed - 1, reed - 1)
+      }
+    pen.strokeStyle = '#6b4a22'
+    pen.lineWidth = 16
+    pen.strokeRect(8, 8, size - 16, size - 16)
+    const side = PATOLLI_STEP * unit
+    for (let step = 0; step < PATOLLI_RING; step++) {
+      const { x, z } = patolliSpot('us', step)
+      pen.save()
+      pen.translate(size / 2 + x * unit, size / 2 + z * unit)
+      // Turned so that a wedge or a round end looks out along its arm.
+      pen.rotate(Math.PI / 4 + (Math.floor(step / (2 * PATOLLI_ARM + 1)) * Math.PI) / 2)
+      const half = side / 2 - 2
+      const isFirst = step % (2 * PATOLLI_ARM + 1) === PATOLLI_ARM
+      pen.fillStyle = isMiddle(step) ? '#a5532f' : '#e6d6ab'
+      pen.strokeStyle = '#33200f'
+      pen.lineWidth = 6
+      pen.beginPath()
+      if (isArmEnd(step))
+        pen.roundRect(
+          -half,
+          -half,
+          2 * half,
+          2 * half,
+          isFirst ? [0, 0, half * 1.3, 0] : [0, 0, 0, half * 1.3],
+        )
+      else pen.rect(-half, -half, 2 * half, 2 * half)
+      pen.fill()
+      pen.stroke()
+      if (isToll(step)) {
+        pen.fillStyle = '#33200f'
+        pen.beginPath()
+        for (const way of [-1, 1]) {
+          pen.moveTo(-half, way * half)
+          pen.lineTo(half, way * half)
+          pen.lineTo(0, way * half * 0.12)
+        }
+        pen.fill()
+      }
+      if (isArmEnd(step)) {
+        pen.strokeStyle = '#4d6a2c'
+        pen.lineWidth = 8
+        pen.beginPath()
+        pen.arc(0, 0, half * 0.42, 0.6, Math.PI * 2)
+        pen.stroke()
+      }
+      pen.restore()
+    }
   })
