@@ -16,6 +16,7 @@ import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
 import * as supplies from '../../data/supplies.ts'
 import { NEW_PORT_XP, ROW_POINTS } from '../../data/skills.ts'
 import { WAREHOUSE_UPKEEP_PER_LEVEL } from '../../data/workshops.ts'
+import * as treasure from '../../data/treasure.ts'
 import * as wrecks from '../../data/wrecks.ts'
 import { PORTERAGE_SHARE } from '../../engine/depot.ts'
 import * as errands from '../../engine/errands.ts'
@@ -259,6 +260,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
   rumours: [
     { label: 'Хто сидить', text: 'Щодня за столами моряки з різних портів. Завтра прийдуть інші.' },
     {
+      label: 'Старий лоцман',
+      text: 'Зрідка продає мапу скарбів, а за плату підкаже, скільки плисти за тією, що в тебе є.',
+    },
+    {
       label: 'Що розкажуть',
       text: 'Усі ціни свого порту на сьогодні, вигідні товари та чутки про корсарів неподалік.',
     },
@@ -476,6 +481,52 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Скриня',
       text: `У ${share(wrecks.WRECK_CHEST_CHANCE)} випадків замість товару там золото. Часом є ще заряди, ліки або їжа.`,
     },
+  ],
+  'treasure-map': [
+    {
+      label: 'Де взяти',
+      text: `З пляшки у хвилях, у ${share(treasure.WRECK_MAP_CHANCE)} уламків, у ${share(treasure.PIRATE_MAP_CHANCE)} переможених піратів або в старого лоцмана, який буває в ${share(treasure.PILOT_MAP_CHANCE)} таверн.`,
+    },
+    {
+      label: 'Як часто',
+      text: `Після кожного скарбу море мовчить ${formatDays(treasure.QUIET_SEA_DAYS)} у дорозі. Далі шанс на пляшку повільно росте щодня. Дві мапи водночас не трапляються.`,
+    },
+    {
+      label: 'Відстань',
+      text: `Хрест стоїть за ${range(treasure.TREASURE_DISTANCE)} миль навпростець від місця знахідки. Марсовий впізнає берег за ${treasure.LANDING_RANGE} миль. Строку немає, а непотрібну мапу можна викинути.`,
+    },
+    {
+      label: 'Скільки в скрині',
+      text: `Залежить від рівня капітана: ${treasure.TREASURE_VALUE.map(({ level, min, max }) => `з ${level}-го ${range({ min, max })}`).join(', ')} дукатів.`,
+    },
+    {
+      label: 'Три сховки',
+      text: `${treasure.LAYERS.map((part) => share(part)).join(', ')} скарбу, по одному на день. Коли всі реліквії вже твої, замість неї лежить ще ${share(treasure.NO_RELIC_BONUS)} золотом.`,
+    },
+    {
+      label: 'Засідка',
+      text: `Для кількох людей ризик по днях ${treasure.PARTIES.few.ambush.map(share).join(', ')}, відбиваються у ${share(treasure.PARTIES.few.holds)} випадків. Для половини команди ${treasure.PARTIES.many.ambush.map(share).join(', ')}, відбиваються у ${share(treasure.PARTIES.many.holds)}. Навички абордажу допомагають.`,
+    },
+    {
+      label: 'Якщо не відбилися',
+      text: `Гине ${range(treasure.AMBUSH_DEAD.beaten)} матроси, пропадає ${share(treasure.AMBUSH_LOOT_LOSS)} здобичі, а копати далі вже не можна.`,
+    },
+    {
+      label: 'Лоцман',
+      text: `За мапу просить ${share(treasure.PILOT_MAP_PRICE)} найменшого скарбу для твого рівня, за підказку ${share(treasure.PILOT_HINT_PRICE)}.`,
+    },
+    { label: 'Досвід', text: `До ${treasure.TREASURE_XP} за скарб, викопаний до дна.` },
+  ],
+  relics: [
+    {
+      label: 'Як діють',
+      text: 'Усі одразу й назавжди, вдягати нічого не треба. Додаються до навичок капітана.',
+    },
+    {
+      label: 'Без повторів',
+      text: 'Кожна реліквія одна на світ. Яка саме лежить у скрині, наперед не видно.',
+    },
+    { label: 'Чи можна втратити', text: 'Ні. Реліквії лишаються з тобою навіть після в’язниці.' },
   ],
   storm: [
     {

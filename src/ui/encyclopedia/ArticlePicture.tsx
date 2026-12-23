@@ -2,6 +2,7 @@ import type { PortId } from '../../data/ports.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { PORT_STATE, type StateId } from '../../data/states.ts'
 import type { SeaEvent } from '../../engine/events.ts'
+import type { TreasureMap } from '../../engine/treasure.ts'
 import captain from '../captainArt/captain.webp'
 import { GoodIcon } from '../GoodIcon.tsx'
 import { BranchCrest } from '../map/CaptainArt.tsx'
@@ -16,6 +17,8 @@ import { hasStandInArt } from '../sceneStandIns.ts'
 import { ShipPicture } from '../ShipCatalog.tsx'
 import licence from '../tradeArt/licence.webp'
 import smugglers from '../tradeArt/smugglers.webp'
+import { CoastScrap } from '../treasure/CoastScrap.tsx'
+import { RelicArt } from '../treasure/RelicArt.tsx'
 import { WorkshopIcon } from '../WorkshopIcon.tsx'
 import type { ArtId, Picture } from './types.ts'
 
@@ -78,11 +81,23 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <img src={EVENT_ART[picture.event]} alt="" className={`${className} object-contain`} />
     case 'art':
       return <img src={ART[picture.art]} alt="" className={`${className} object-contain`} />
+    case 'relic':
+      return <RelicArt id={picture.relic} className={className} />
+    case 'treasure-map':
+      return <CoastScrap map={SAMPLE_MAP} className={className} />
     case 'banner':
       return (
         <img src={BANNERS[picture.banner]} alt="" className={`${className} rounded object-cover`} />
       )
   }
+}
+
+/** Any map will do for a picture: this one shows the Balearic shores. */
+const SAMPLE_MAP: TreasureMap = {
+  seed: 7,
+  cross: { lat: 39.9, lon: 3 },
+  offing: { lat: 39.95, lon: 3.15 },
+  source: 'bottle',
 }
 
 const EVENT_ART = {

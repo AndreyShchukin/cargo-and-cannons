@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { RelicArt } from '../treasure/RelicArt.tsx'
 import { SkillIcon } from '../map/SkillIcons.tsx'
 import { INK_BUTTON } from '../theme.ts'
 import { ArticleIcon } from './ArticleIcon.tsx'
@@ -331,6 +332,11 @@ const ArticlePage = ({ article, onOpen }: ArticlePageProps) => (
         <ul className="divide-y divide-amber-900/15 rounded-lg border border-amber-900/15 bg-[#fbf5e4]">
           {article.list.items.map((item) => (
             <li key={item.name} className="flex items-center gap-3 px-3 py-2">
+              {item.relic && (
+                <span className="mt-0.5 shrink-0">
+                  <RelicArt id={item.relic} className="h-9 w-9" />
+                </span>
+              )}
               {item.skill && (
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#b7791f] bg-[#5a3a1c] text-[#f3d79b]">
                   <SkillIcon skill={item.skill} className="h-6 w-6" />

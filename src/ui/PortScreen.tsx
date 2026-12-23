@@ -78,6 +78,7 @@ type PortScreenProps = {
   onBoardPassengers: (id: string) => void
   onTakeErrand: (id: string) => void
   onSupplyErrand: (id: string) => void
+  onPayPilot: () => void
   crewActions: CrewActions
   bankActions: BankActions
   stewardActions: StewardActions

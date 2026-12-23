@@ -14,6 +14,7 @@ npx vitest run --config sim/vitest.config.ts sim/visits.sim.ts --silent=false  #
 npx vitest run --config sim/vitest.config.ts sim/contracts.sim.ts --silent=false  # great contracts: net ducats a day per big ship
 npx vitest run --config sim/vitest.config.ts sim/pace.sim.ts --silent=false        # days and est. real minutes to each ship and level (SEEDS=1 DAYS=500 PORT_SECONDS=45), ~2 min a seed
 npx vitest run --config sim/vitest.config.ts sim/circuits.sim.ts --silent=false   # best 2-4 port circuit per ship and region, vs Europe ±20% (SHIPS, PORTS, LEGS, STORE_DAYS)
+npx vitest run --config sim/vitest.config.ts sim/treasure.sim.ts --silent=false   # how often a treasure map turns up, and what a chest brings (SEEDS)
 ```
 
 `run.sim.ts` takes `SEEDS`, `DAYS` and `POL` (a JSON list of policies, see `Policy` in `bot.ts`) from the environment.

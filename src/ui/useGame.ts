@@ -22,6 +22,7 @@ import { music } from '../audio/music.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { errandReport, type ErrandReport } from './errandReport.ts'
+import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
 import { addSpoiled, hasSpoiled, type Spoiled } from '../engine/spoilage.ts'
@@ -181,6 +182,8 @@ import { project } from './map/projection.ts'
 import { isInSight, sightRadiusFor } from './map/sight.ts'
 import { addReports, rebuildDoneDay, warehouseCapacityIn } from '../engine/production.ts'
 import { useSeaClock } from './useSeaClock.ts'
+import type { PartyId } from '../data/treasure.ts'
+import { boardHere, digHere, dropMap, landHere, payPilotHere } from '../state/treasure.ts'
 import { milesLeft } from '../engine/voyage.ts'
 import {
   formatAmount,
@@ -666,11 +669,16 @@ export const useGame = (initial: GameState) => {
     setGameRaw({ ...next, ledger: record(ledger, next.day, label, rest) })
     const report = errandReport(game, next)
     if (report) setErrandReports((waiting) => [...waiting, report])
+    if (next.wonders?.map && !game.wonders?.map) setMapFound(true)
     const clink = coinsHeard(label, next.player.gold - game.player.gold, parts)
     if (clink) music.playCoins(clink)
   }
   /** Errands just done or failed, each waiting for the player to read its pop-up. */
   const [errandReports, setErrandReports] = useState<ErrandReport[]>([])
+  /** A treasure map just come by, waiting for the player to look at it. */
+  const [isMapFound, setMapFound] = useState(false)
+  /** The map and the relics are laid out over the chart; time waits. */
+  const [isFindsOpen, setFindsOpen] = useState(false)
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const level = levelOf(game.career)
   const lastLevel = useRef(level)
@@ -1453,6 +1461,8 @@ export const useGame = (initial: GameState) => {
       !isReading &&
       !game.encounter &&
       errandReports.length === 0 &&
+      !isMapFound &&
+      !isFindsOpen &&
       levelsGained === 0,
     MS_PER_DAY / pace,
     sailOneDay,
@@ -1610,6 +1620,46 @@ export const useGame = (initial: GameState) => {
     },
   }
 
+  const treasure = {
+    isFindsOpen,
+    setFindsOpen,
+    isMapFound,
+    dismissFound: () => setMapFound(false),
+    payPilot: () => {
+      const outcome = payPilotHere(game)
+      if (!outcome.ok) {
+        if (outcome.error === 'not-enough-gold')
+          setNotice({ tone: 'error', text: 'Бракує дукатів для лоцмана.' })
+        return
+      }
+      setGame(outcome.state, 'Таверна: старий лоцман')
+      if (game.wonders?.map && outcome.state.wonders?.map)
+        setNotice({
+          tone: 'info',
+          text: `Лоцман упізнав берег: ${whereabouts(outcome.state.wonders.map)}.`,
+        })
+    },
+    drop: () => setGame(dropMap(game)),
+    /** Drops anchor off the marked shore, if under way, and sends the boats in. */
+    land: (party: PartyId, midDay?: MidDay) => {
+      setGame(landHere(game.voyage ? dropAnchor(game, midDay) : game, party))
+      setNotice(undefined)
+    },
+    dig: () => {
+      const day = digHere(game)
+      if (!day) return
+      setGame(day.state, DAY_COSTS, dayParts(day))
+      if (day.lapsed) setNotice({ tone: 'loss', text: describeLapsed(day.lapsed).trim() })
+      if (day.starved) setNotice(hungerNotice(day.starved))
+    },
+    board: () => {
+      const dig = game.wonders?.dig
+      setGame(boardHere(game), 'Скарб')
+      if (dig?.gold)
+        setNotice({ tone: 'profit', text: `Скарб на борту: ${formatDucats(dig.gold)}.` })
+    },
+  }
+
   /** Out of gaol: buys the old hoy at the gate. */
   const leavePrison = () => {
     const outcome = buyOldHoy(game)
@@ -1664,6 +1714,7 @@ export const useGame = (initial: GameState) => {
     steward,
     convoy,
     learnSkill,
+    treasure,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
     levelsGained,

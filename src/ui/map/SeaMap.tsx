@@ -1,6 +1,7 @@
 import { chartArt } from './chartArt.ts'
 import type { ConvoySighting } from './fleetView.ts'
 import { BookButton } from '../encyclopedia/BookButton.tsx'
+import { FindsButton } from '../treasure/FindsButton.tsx'
 import { SoundToggle } from '../SoundToggle.tsx'
 import { flipStyle, pose } from './shipPose.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
@@ -112,6 +113,8 @@ type SeaMapProps = {
   /** Hidden under the port: every animation on the map holds still. */
   isStill?: boolean
   onOpenBook: () => void
+  /** Opens the treasure map and relics; left out while there are none. */
+  onOpenFinds?: (() => void) | undefined
 }
 
 const pathPoints = (path: readonly MapPoint[]): string =>
@@ -145,6 +148,7 @@ export const SeaMap = ({
   onPickLastSeen,
   isStill = false,
   onOpenBook,
+  onOpenFinds,
 }: SeaMapProps) => {
   /** The other ship under the pointer, or tapped on a touch screen. */
   const [shownNpcId, setShownNpcId] = useState<NpcId | undefined>(undefined)
@@ -365,6 +369,7 @@ export const SeaMap = ({
         onCenter={recenter}
         canReset={isZoomed}
         onOpenBook={onOpenBook}
+        onOpenFinds={onOpenFinds}
       />
       {hoveredPortId && tooltipAt && renderTooltip && (
         <MapTooltip key={hoveredPortId} at={tooltipAt} pointer={pointer}>
@@ -507,6 +512,7 @@ type ZoomControlsProps = {
   onCenter: () => void
   canReset: boolean
   onOpenBook: () => void
+  onOpenFinds: (() => void) | undefined
 }
 
 const CONTROL_STYLE = 'chart-control'
@@ -518,6 +524,7 @@ const ZoomControls = ({
   onCenter,
   canReset,
   onOpenBook,
+  onOpenFinds,
 }: ZoomControlsProps) => (
   <div className="chart-controls">
     <button type="button" onClick={onCenter} className={CONTROL_STYLE} aria-label="До корабля" title="До корабля">
@@ -544,6 +551,7 @@ const ZoomControls = ({
       ⤢
     </button>
     <BookButton onOpen={onOpenBook} className={`${CONTROL_STYLE} mt-2`} />
+    {onOpenFinds && <FindsButton onOpen={onOpenFinds} className={CONTROL_STYLE} />}
     <SoundToggle className={CONTROL_STYLE} />
   </div>
 )

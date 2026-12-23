@@ -15,7 +15,7 @@ import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
 import { NPCS } from '../data/fleet.ts'
 import { SKILLS } from '../data/skills.ts'
 import { WORKSHOPS } from '../data/workshops.ts'
-import { GOOD_IDS } from '../data/goods.ts'
+import { GOOD_IDS, GOODS } from '../data/goods.ts'
 import { MARKET_SCALE, PORT_IDS, marketDepth, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { STARTING_FOOD_DAYS } from '../data/supplies.ts'
@@ -24,6 +24,8 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
+import { RELICS } from '../data/relics.ts'
+import { PARTIES } from '../data/treasure.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
@@ -448,6 +450,26 @@ const isContract = (contract: unknown): boolean =>
   Number.isInteger(contract.signed) &&
   Number.isInteger(contract.ends)
 
+const isTreasureMap = (map: unknown): boolean =>
+  isRecord(map) && Number.isInteger(map.seed) && isPoint(map.cross) && isPoint(map.offing)
+
+const isDig = (dig: unknown): boolean =>
+  isRecord(dig) &&
+  known(PARTIES, dig.party) &&
+  Number.isInteger(dig.days) &&
+  Number.isFinite(dig.gold) &&
+  Array.isArray(dig.goods) &&
+  dig.goods.every(
+    (lot) => isRecord(lot) && known(GOODS, lot.goodId) && Number.isInteger(lot.quantity),
+  ) &&
+  (dig.relic === undefined || known(RELICS, dig.relic))
+
+const isWonders = (wonders: unknown): boolean =>
+  isRecord(wonders) &&
+  Number.isInteger(wonders.seaDays) &&
+  (wonders.map === undefined || isTreasureMap(wonders.map)) &&
+  (wonders.dig === undefined || (wonders.map !== undefined && isDig(wonders.dig)))
+
 /** Check the structures used by the log book, map and first day after loading. */
 const looksLikeGame = (state: Table): state is GameState => {
   const { captain, player, career, estate, market, yards, voyage, convoys } = state
@@ -485,6 +507,9 @@ const looksLikeGame = (state: Table): state is GameState => {
     (career.ports === undefined ||
       (Array.isArray(career.ports) &&
         career.ports.every((port) => typeof port === 'string' && isPortId(port)))) &&
+    (career.relics === undefined ||
+      (Array.isArray(career.relics) && career.relics.every((relic) => known(RELICS, relic)))) &&
+    (state.wonders === undefined || isWonders(state.wonders)) &&
     isBank(state.bank) &&
     isRecord(state.reputation) &&
     isRecord(player) &&

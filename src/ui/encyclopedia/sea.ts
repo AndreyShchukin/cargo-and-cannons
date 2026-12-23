@@ -29,6 +29,7 @@ import {
   type ScheduledLeg,
 } from '../../data/fleet.ts'
 import { GOODS } from '../../data/goods.ts'
+import { RELIC_IDS, RELICS } from '../../data/relics.ts'
 import { SIGHT_RANGE } from '../../data/player.ts'
 import { portTo } from '../../data/ports.ts'
 import { ARREST_GOLD_SHARE, OLD_HOY_PRICE, PRISON_DAYS } from '../../data/prison.ts'
@@ -43,9 +44,11 @@ import {
   PATIENTS_PER_CHEST,
   RATIONS_PER_BARREL,
 } from '../../data/supplies.ts'
+import { LAYERS, TREASURE_VALUE } from '../../data/treasure.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
 import { HOSTILE_BELOW } from '../../engine/reputation.ts'
 import { formatAmount, formatDays } from '../format.ts'
+import { relicEffect } from '../treasure/treasureText.ts'
 import { withDetails } from './details.ts'
 import type { Article, Draft, ListItem } from './types.ts'
 import { share, shareRange } from './words.ts'
@@ -157,6 +160,7 @@ const DRAFTS: readonly Draft[] = [
         text: 'Уламки видно на карті. Торкнися їх, щоб підійти.',
       },
       { icon: 'cask', title: 'Лишай місце', text: 'Візьмеш лише те, що влізе в трюм.' },
+      { icon: 'scroll', title: 'Придивись', text: 'Зрідка серед уламків плаває мапа скарбів.' },
     ],
   },
   {
@@ -422,6 +426,81 @@ const DRAFTS: readonly Draft[] = [
     },
     history:
       'За два з половиною століття ворогам лише кілька разів вдалося захопити манільський галеон, а весь срібний флот цілком дістався голландцю Піту Гейну 1628 року.',
+  },
+  {
+    id: 'treasure-map',
+    name: 'Мапа скарбів',
+    note: 'хрест на незнайомому березі',
+    group: 'Дива',
+    picture: { kind: 'treasure-map' },
+    about:
+      'Клапоть пергаменту зі справжнім берегом, але без жодної назви. Знайди таке місце на карті, підійди туди й копай.',
+    stats: [
+      { icon: 'coin', label: 'Вартість скарбу', value: `${formatAmount(TREASURE_VALUE[0].min)}–${formatAmount(TREASURE_VALUE[3].max)}` },
+      { icon: 'hourglass', label: 'Днів копати', value: String(LAYERS.length) },
+    ],
+    links: [
+      {
+        label: 'Що ще в скрині',
+        links: [{ name: 'Реліквії', to: { chapter: 'sea', article: 'relics' } }],
+      },
+    ],
+    tips: [
+      {
+        icon: 'dividers',
+        title: 'Впізнай берег',
+        text: 'Порівняй обрис із морською картою. На звороті сказано, у який бік пливти.',
+      },
+      {
+        icon: 'sailor',
+        title: 'Розпитай лоцмана',
+        text: 'Він сидить у таверні й за плату скаже, скільки миль до хреста.',
+      },
+      {
+        icon: 'warning',
+        title: 'Не жадібничай',
+        text: 'Що глибше копаєш, то більший ризик засідки. Забрати знайдене можна будь-коли.',
+      },
+      {
+        icon: 'cask',
+        title: 'Лишай місце',
+        text: 'Другий сховок буває з товаром. Що не влізе в трюм, перепаде золотом.',
+      },
+    ],
+    history:
+      'Пірати рідко закопували здобич: її ділили й проїдали за тижні. Але ще 1573 року Френсіс Дрейк, узявши караван срібла в Панамі, мусив закопати частину, бо не міг її понести.',
+  },
+  {
+    id: 'relics',
+    name: 'Реліквії',
+    note: 'знахідки, що допомагають завжди',
+    group: 'Дива',
+    picture: { kind: 'relic', relic: 'compass' },
+    about:
+      'Рідкісні речі з дна закопаних скринь. Кожна діє сама, щойно потрапила до тебе, і лежить на столі каюти.',
+    stats: [{ icon: 'star', label: 'Усього реліквій', value: String(RELIC_IDS.length) }],
+    links: [
+      {
+        label: 'Де шукати',
+        links: [{ name: 'Мапа скарбів', to: { chapter: 'sea', article: 'treasure-map' } }],
+      },
+    ],
+    tips: [
+      { icon: 'chest', title: 'Копай до дна', text: 'Реліквія лежить лише в останньому сховку.' },
+      {
+        icon: 'scroll',
+        title: 'Подивись на свої',
+        text: 'Кнопка з мапою праворуч на морській карті або стіл у каюті на початку гри.',
+      },
+    ],
+    list: {
+      title: 'Що робить кожна',
+      items: RELIC_IDS.map((relic) => ({
+        name: RELICS[relic].name,
+        text: `${relicEffect(relic)}.`,
+        relic,
+      })),
+    },
   },
 ]
 
