@@ -3,6 +3,7 @@ import type { PortId } from '../../data/ports.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { BranchId, SkillId } from '../../data/skills.ts'
 import type { StateId } from '../../data/states.ts'
+import type { TavernGameId } from '../../data/tavernGames.ts'
 import type { WorkshopId } from '../../data/workshops.ts'
 import type { PlaceId } from '../PortScene.tsx'
 
@@ -16,6 +17,7 @@ export const CHAPTER_IDS = [
   'people',
   'trade',
   'sea',
+  'games',
 ] as const
 
 export type ChapterId = (typeof CHAPTER_IDS)[number]
@@ -81,6 +83,7 @@ export type Picture =
   | { kind: 'state'; stateId: StateId }
   | { kind: 'workshop'; workshopId: WorkshopId }
   | { kind: 'place'; place: PlaceId }
+  | { kind: 'game'; gameId: TavernGameId }
   | { kind: 'branch'; branch: BranchId }
   | { kind: 'event'; event: 'storm' | 'fair-wind' | 'wreck' | 'sickness' }
   | { kind: 'art'; art: ArtId }
@@ -103,6 +106,8 @@ export type Article = {
   links?: readonly LinkRow[]
   /** How it works in the game. */
   tips: readonly Tip[]
+  /** The rules of a tavern game, one a line. */
+  rules?: readonly string[]
   /** The full rules, for those who want every figure. */
   details: readonly Detail[]
   list?: { title: string; items: readonly ListItem[] }

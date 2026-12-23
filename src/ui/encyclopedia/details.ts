@@ -1,3 +1,4 @@
+import { FIRST_WIN_XP } from '../../data/tavernGames.ts'
 import * as bank from '../../data/bank.ts'
 import * as battle from '../../data/battle.ts'
 import * as convoys from '../../data/convoys.ts'
@@ -110,6 +111,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Новий порт',
       text: `${NEW_PORT_XP} досвіду лише за перший захід. «Картограф» збільшує цю нагороду.`,
+    },
+    {
+      label: 'Гра в таверні',
+      text: `${FIRST_WIN_XP} досвіду за першу перемогу в кожній грі.`,
     },
     { label: 'Збиток', text: 'Невдала угода досвіду не дає, але й не забирає.' },
   ],
