@@ -35,6 +35,11 @@ import { share, shareRange } from './words.ts'
 const SEAT_TEXT = `Штурман або купець шукає корабель у ${share(crew.OFFICER_CHANCE)} таверн. Наступного дня там може бути інший.`
 const MATE_SEAT_TEXT = `Кок, лікар або офіцер шукає корабель у ${share(crew.SHIPS_MATE_CHANCE)} таверн. Наступного дня там може бути інший.`
 
+const HIRE_TEXT =
+  'У таверні відкрий «Наймання» й обери людину за столом. У розмові видно користь, платню й завдаток, можна розпитати. Завдаток платиш, коли вдарите по руках.'
+
+const HELPER_TEXT = `${HIRE_TEXT} Звільнити можна в порту, у вікні «Володіння».`
+
 const range = ({ min, max }: { min: number; max: number }): string =>
   `${formatAmount(min)}–${formatAmount(max)}`
 
@@ -133,6 +138,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
   ],
   sailors: [
     {
+      label: 'Як найняти',
+      text: 'У таверні підійди до столів моряків і скажи боцманові, скільки людей береш. Гроші підуть, коли підтвердиш. Там само можна списати зайвих на берег, але завдатку вони не повернуть.',
+    },
+    {
       label: 'Скільки охочих',
       text: 'Залежить від порту й дня: від кількох у малій фортеці до 45 в Амстердамі.',
     },
@@ -150,6 +159,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
   ],
   navigator: [
+    { label: 'Як найняти', text: HELPER_TEXT },
     { label: 'Погоня', text: `Додає ${share(battle.FLEE_NAVIGATOR)} до шансу втекти.` },
     {
       label: 'Коли є в таверні',
@@ -159,6 +169,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     { label: 'У повній команді', text: `Швидкість +${share(crew.NAVIGATOR_SPEED_BONUS * crew.FULL_TEAM_FACTOR)}, шкода від шторму −${share(events.NAVIGATOR_STORM_CUT * crew.FULL_TEAM_FACTOR)}.` },
   ],
   merchant: [
+    { label: 'Як найняти', text: HELPER_TEXT },
     {
       label: 'Коли є в таверні',
       text: SEAT_TEXT,
@@ -167,11 +178,13 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     { label: 'У повній команді', text: `Купує на ${share(crew.MERCHANT_BUY_DISCOUNT * crew.FULL_TEAM_FACTOR)} дешевше й продає без втрат.` },
   ],
   cook: [
+    { label: 'Як найняти', text: HELPER_TEXT },
     { label: 'Коли є в таверні', text: MATE_SEAT_TEXT },
     { label: 'Разом із навичками', text: 'Його економія множиться на навичку «Комірник на борту».' },
     { label: 'У повній команді', text: `Їжі йде на ${share(crew.COOK_SAVING * crew.FULL_TEAM_FACTOR)} менше.` },
   ],
   surgeon: [
+    { label: 'Як найняти', text: HELPER_TEXT },
     { label: 'Коли є в таверні', text: MATE_SEAT_TEXT },
     {
       label: 'Одужання',
@@ -181,11 +194,13 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     { label: 'У повній команді', text: `Помирає на ${share(crew.SURGEON_DEATH_CUT * crew.FULL_TEAM_FACTOR)} менше хворих, а на абордажі лікує до ${share(crew.SURGEON_HEAL * crew.FULL_TEAM_FACTOR)} команди за раунд.` },
   ],
   lieutenant: [
+    { label: 'Як найняти', text: HELPER_TEXT },
     { label: 'Коли є в таверні', text: MATE_SEAT_TEXT },
     { label: 'Разом із навичками', text: 'Його перезарядка й кермо множаться на навички бойової гілки.' },
     { label: 'У повній команді', text: `Перезарядка −${share(crew.LIEUTENANT_RELOAD_CUT * crew.FULL_TEAM_FACTOR)}, розкид −${share(crew.LIEUTENANT_SPREAD_CUT * crew.FULL_TEAM_FACTOR)}, поворот +${share(crew.LIEUTENANT_HELM_BONUS * crew.FULL_TEAM_FACTOR)}.` },
   ],
   'fleet-captain': [
+    { label: 'Як найняти', text: `Спершу треба мати вільний корабель у цьому порту. ${HIRE_TEXT}` },
     {
       label: 'Платня',
       text: `${convoys.FLEET_CAPTAIN_PAY.base} дукатів на день і ще ${formatPrice(convoys.FLEET_CAPTAIN_PAY.perLevel)} за кожен рівень. Наперед бере ${convoys.CONVOY_ADVANCE_DAYS} днів.`,
@@ -641,13 +656,25 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: `З води виловиш лише ${share(battle.SUNK_CARGO_SHARE)} вантажу.`,
     },
     {
+      label: 'Як узяти на буксир',
+      text: `Після перемоги познач корабель у розділі «Трофеї». Разом можна вести до ${prizes.TOW_LIMIT}. Кого не візьмеш, підпалять.`,
+    },
+    {
       label: 'Хід із призом',
       text: `З одним ${share(prizes.TOW_SPEED[1])} швидкості, з двома ${share(prizes.TOW_SPEED[2])}.`,
     },
-    { label: 'Скільки дають', text: 'Ціна залежить від того, наскільки цілий корпус приза.' },
+    {
+      label: 'Продаж',
+      text: 'Призовий суд купить його сам, щойно зайдеш у будь-який порт. Що ціліший корпус, то більше дадуть.',
+    },
+    {
+      label: 'Якщо треба тікати',
+      text: 'Буксир можна кинути в морі. Корабель тоді пропаде, зате хід повернеться.',
+    },
+    { label: 'Після поразки', text: 'Програв бій, і кораблі, захоплені в ньому, теж утрачено.' },
     {
       label: 'На ремонт',
-      text: `Теслі беруть ${share(prizes.PRIZE_REPAIR_SHARE)} міцності його корпусу.`,
+      text: `Теслі беруть ${share(prizes.PRIZE_REPAIR_SHARE)} міцності його корпусу. За бій латають один раз.`,
     },
     {
       label: 'Супровід і ескадри',
