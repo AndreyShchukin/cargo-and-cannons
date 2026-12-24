@@ -55,6 +55,8 @@ type KrakenSceneProps = {
   setup: KrakenSetup
   opening: string
   onFinish: (fight: KrakenFight) => void
+  /** The way out where the device cannot draw the fight. */
+  onCannotShow?: () => void
 }
 
 const STEP = 1 / 60
@@ -159,7 +161,7 @@ const playSounds = (before: KrakenFight, after: KrakenFight): void => {
 }
 
 /** The fight with the Kraken, full screen: our ship from over the stern, its arms about her. */
-export const KrakenScene = ({ setup, opening, onFinish }: KrakenSceneProps) => {
+export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSceneProps) => {
   const glRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const sceneRef = useRef<Kraken3D | undefined>(undefined)
@@ -471,9 +473,21 @@ export const KrakenScene = ({ setup, opening, onFinish }: KrakenSceneProps) => {
               </li>
             </ul>
             {ready === 'failed' ? (
-              <p className="text-stone-700">
-                Цей пристрій не може показати 3D, тож Кракен пливе геть.
-              </p>
+              <>
+                <p className="text-stone-700">
+                  Цей пристрій не може показати 3D, тож Кракен пливе геть.
+                </p>
+                {onCannotShow && (
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={onCannotShow}
+                    className={`${SEAL_BUTTON} mx-auto w-44 shrink-0`}
+                  >
+                    Плисти далі
+                  </button>
+                )}
+              </>
             ) : (
               <button
                 type="button"

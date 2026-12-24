@@ -262,6 +262,7 @@ type BarProps = {
 export const TavernBar = ({ game, portId, onHear, onPayPilot }: BarProps) => (
   <>
     <PilotCard game={game} onPay={onPayPilot} />
+    <KrakenFame game={game} />
     <TownGossip game={game} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {sailorsIn(portId, game.day).map((about) => (
@@ -280,6 +281,20 @@ export const TavernBar = ({ game, portId, onHear, onPayPilot }: BarProps) => (
     </p>
   </>
 )
+
+const KRAKEN_TALES = [
+  '«Тихо, це ж капітан, що поклав Кракена! Місце біля вогню!»',
+  '«Кажуть, друге око звіра лежить у капітанській каюті й світиться вночі.»',
+  '«Онуки не повірять, що я сидів за сусіднім столом із тим, хто вбив Кракена.»',
+] as const
+
+/** The room knows who has walked in, once the captain has slain the Kraken. */
+const KrakenFame = ({ game }: { game: GameState }) =>
+  game.career.krakens ? (
+    <p className="font-serif text-stone-700 italic">
+      Шепочуться за столами: {KRAKEN_TALES[game.day % KRAKEN_TALES.length]}
+    </p>
+  ) : null
 
 /** Free talk at the bar: where a shortage or a glut is on, so a good fetches a high or low price there. */
 const TownGossip = ({ game }: { game: GameState }) => {

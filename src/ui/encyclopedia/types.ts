@@ -90,6 +90,7 @@ export type Picture =
   | { kind: 'art'; art: ArtId }
   | { kind: 'relic'; relic: RelicId }
   | { kind: 'treasure-map' }
+  | { kind: 'kraken' }
   | { kind: 'island' }
   | { kind: 'banner'; banner: 'licence' | 'smugglers' | 'captain' }
 

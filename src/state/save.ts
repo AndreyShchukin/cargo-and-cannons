@@ -468,10 +468,27 @@ const isDig = (dig: unknown): boolean =>
   ) &&
   (dig.relic === undefined || known(RELICS, dig.relic))
 
+const isKraken = (kraken: unknown): boolean =>
+  isRecord(kraken) &&
+  Number.isInteger(kraken.seed) &&
+  isPoint(kraken.lair) &&
+  (kraken.stage === 'omen' ||
+    kraken.stage === 'fight' ||
+    (kraken.stage === 'over' &&
+      isRecord(kraken.result) &&
+      ['slain', 'beaten', 'escaped'].includes(String(kraken.result.end)) &&
+      [
+        kraken.result.gold,
+        kraken.result.drowned,
+        kraken.result.pulledOut,
+        kraken.result.cargoLost,
+      ].every(Number.isFinite)))
+
 const isWonders = (wonders: unknown): boolean =>
   isRecord(wonders) &&
   Number.isInteger(wonders.seaDays) &&
   (wonders.map === undefined || isTreasureMap(wonders.map)) &&
+  (wonders.kraken === undefined || isKraken(wonders.kraken)) &&
   (wonders.dig === undefined || (wonders.map !== undefined && isDig(wonders.dig)))
 
 /** Check the structures used by the log book, map and first day after loading. */
@@ -511,6 +528,7 @@ const looksLikeGame = (state: Table): state is GameState => {
     (career.ports === undefined ||
       (Array.isArray(career.ports) &&
         career.ports.every((port) => typeof port === 'string' && isPortId(port)))) &&
+    (career.krakens === undefined || Number.isInteger(career.krakens)) &&
     (career.relics === undefined ||
       (Array.isArray(career.relics) && career.relics.every((relic) => known(RELICS, relic)))) &&
     (state.spareRelics === undefined ||

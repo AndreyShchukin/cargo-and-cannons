@@ -4,6 +4,7 @@ import { huntersOf } from '../../engine/battle.ts'
 import { portTo } from '../../data/ports.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { useState } from 'react'
+import { mastFactor } from '../../engine/krakenMeeting.ts'
 import { prizeValue, towFactor } from '../../engine/prizes.ts'
 import { daysToGo, isWanted, type GameState } from '../../state/game.ts'
 import { formatDays, formatDucats } from '../format.ts'
@@ -68,6 +69,12 @@ export const SeaPanel = ({ game, sea, notice, onAnchor, onLand, onGoAshore }: Se
           {game.fleet.find(({ id }) => id === hunter)?.chase?.arrest
             ? `За нами женеться ескадра: ${NPCS[hunter].name} з ескортом. Хочуть нас затримати! Тікай у порт або тримай повний хід.`
             : `За нами женеться ${NPCS[hunter].name}! Тікай у порт або тримай повний хід.`}
+        </p>
+      )}
+      {game.ship.brokenMast && (
+        <p className={`text-sm ${LOSS_TEXT}`}>
+          Щоглу зламано, хід {Math.round(mastFactor(game.ship) * 100)}% від звичайного. У порту
+          поставлять нову.
         </p>
       )}
       {game.prizes && game.prizes.length > 0 && <TowNote game={game} onCast={sea.cutTow} />}

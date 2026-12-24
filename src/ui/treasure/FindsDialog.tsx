@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RELIC_IDS, RELICS, type RelicId } from '../../data/relics.ts'
+import { KRAKEN_RELIC, RELIC_IDS, RELICS, type RelicId } from '../../data/relics.ts'
 import { LANDING_RANGE } from '../../data/treasure.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import type { GameState } from '../../state/game.ts'
@@ -163,7 +163,11 @@ export const RelicNote = ({
     </h4>
     <p className="font-sans text-sm font-semibold text-[#4f6b2a]">{relicEffect(id)}</p>
     <p className={`text-sm text-stone-700 italic ${isShort ? 'short:hidden' : ''}`}>
-      {isMissing ? 'Ще не знайдена. Реліквії лежать на дні закопаних скринь.' : RELICS[id].tale}
+      {!isMissing
+        ? RELICS[id].tale
+        : id === KRAKEN_RELIC
+          ? 'Ще не здобуте. Його можна взяти лише в переможеного Кракена.'
+          : 'Ще не знайдена. Реліквії лежать на дні закопаних скринь.'}
     </p>
   </div>
 )

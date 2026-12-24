@@ -82,3 +82,34 @@ export const BEATEN_CREW = 0.25
 export const LAIR = { radius: 420, follows: 8, warns: 0.6 } as const
 /** A fight that drags on so long ends with the beast going down. */
 export const KRAKEN_SECONDS = 420
+
+/** Meeting it at sea: only captains of this level and above, and only with guns aboard. */
+export const KRAKEN_LEVEL = 10
+
+/** Chance on a day in its waters, once the seas have been quiet long enough, and how it grows with each day more. */
+export const KRAKEN_CHANCE = 0.02
+export const KRAKEN_CHANCE_STEP = 0.0002
+
+/** Besides the open ocean it haunts the Norwegian Sea, this many miles off any shore. */
+export const NORWEGIAN_SEA = { south: 62, north: 73, west: -8, east: 14, offShore: 60 } as const
+
+/** The beast waits where the ship would be tomorrow; ending the day further off than this, she never meets it. */
+export const LAIR_MILES = 55
+
+/** Days under way before the next wonder may come, once the captain has turned away from the dark water. */
+export const AVOIDED_QUIET_DAYS = 30
+
+/** Fewer guns than this and the fight is hard, or all but lost: the mate says so beforehand. */
+export const GUNS_ADVISED = 10
+export const GUNS_HOPELESS = 6
+
+/** Beating it brings this many times a treasure chest's worth, and experience. */
+export const KRAKEN_WORTH = 2
+export const KRAKEN_XP = 900
+
+/** Of the sailors washed over the side, this share is pulled out of the water afterwards. */
+export const PULLED_OUT = 0.5
+
+/** Beaten, the ship gives up this share of every good, and sails so slowly under a broken mast until the next port. */
+export const KRAKEN_CARGO_SHARE = 0.3
+export const BROKEN_MAST_SPEED = 0.6

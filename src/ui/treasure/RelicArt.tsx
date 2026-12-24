@@ -345,6 +345,36 @@ const DRAWINGS: Record<RelicId, ReactNode> = {
       />
     </g>
   ),
+  krakenEye: (
+    <>
+      <path
+        d="M22 82 Q50 96 78 82 L72 70 H28 Z"
+        fill={WALNUT}
+        stroke={INK}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path d="M26 80 Q50 91 74 80" fill="none" stroke={WALNUT_LIT} strokeWidth="2" />
+      <circle cx="50" cy="44" r="36" fill="#a8641c" stroke={INK} strokeWidth="2" />
+      <circle cx="50" cy="44" r="29" fill="#d08f2c" />
+      <path
+        d="M50 15 V24 M50 64 V73 M21 44 H31 M69 44 H79 M29.5 23.5 l7 7 M63.5 57.5 l7 7 M70.5 23.5 l-7 7 M36.5 57.5 l-7 7 M39 17 l3 9 M61 17 l-3 9 M39 71 l3 -9 M61 71 l-3 -9 M23 33 l9 4 M77 33 l-9 4 M23 55 l9 -4 M77 55 l-9 -4"
+        stroke="#8a4f14"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <circle cx="50" cy="44" r="19" fill="#eabb52" />
+      <path d="M50 21 Q60 44 50 67 Q40 44 50 21 Z" fill="#1c120a" />
+      <path d="M27 34 Q32 19 46 15" fill="none" stroke="#fbe7b4" strokeWidth="5" strokeLinecap="round" />
+      <path
+        d="M18 58 Q24 82 50 84 Q76 82 82 58"
+        fill="none"
+        stroke={BRASS}
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
 }
 
 type RelicArtProps = {
