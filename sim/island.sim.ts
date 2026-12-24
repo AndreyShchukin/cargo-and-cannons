@@ -13,7 +13,7 @@ import {
   setCourse,
   toPort,
   type GameState,
-  type Place,
+  type Location,
 } from '../src/state/game.ts'
 import { netWorth, play, type Policy } from './bot.ts'
 
@@ -40,7 +40,7 @@ const trader: Policy = {
   ports: ['madeira', 'lisbon', 'seville'],
 }
 
-const sail = (start: GameState, to: Place): GameState => {
+const sail = (start: GameState, to: Location): GameState => {
   const set = setCourse(start, to)
   if (!set.ok) throw new Error(set.error)
   let state = set.state

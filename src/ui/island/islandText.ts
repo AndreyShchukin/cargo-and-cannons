@@ -1,5 +1,11 @@
 import type { GoodId } from '../../data/goods.ts'
-import { BUILDING_IDS, BUILDINGS, type BuildingId } from '../../data/island.ts'
+import {
+  BUILDING_IDS,
+  BUILDINGS,
+  CAMP_GRAIN_ROOM,
+  STOREHOUSE_GRAIN_ROOM,
+  type BuildingId,
+} from '../../data/island.ts'
 import {
   grainDays,
   isCampComplete,
@@ -39,7 +45,7 @@ export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
   },
   store: {
     why: 'Стіни старого міста ще міцні. Їм потрібен дах.',
-    gives: 'місце для їжі на 60 днів замість 20.',
+    gives: `місце для їжі на ${formatDays(STOREHOUSE_GRAIN_ROOM)} замість ${CAMP_GRAIN_ROOM}.`,
     line: { text: 'Спершу дах для зерна. Ми під парусиною потерпимо.', who: ILSE },
   },
   garden: {
