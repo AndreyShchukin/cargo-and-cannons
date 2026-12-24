@@ -4,35 +4,21 @@ import { QUIET_SEA_DAYS } from '../data/treasure.ts'
 import {
   AMBERGRIS_PRICE,
   AMBERGRIS_TASTE,
-  DIVE_CHANCE,
   DIVED_DEAD,
   DIVED_LOSS,
-  HOURS_ASHORE,
   WHALE_CHANCE,
   WHALE_CHANCE_STEP,
-  WHALE_DEEDS,
   WHALE_XP,
-  type WhaleDeed,
 } from '../data/whale.ts'
 import { isOpenOcean } from './openSea.ts'
 import { createRng, randomInt } from './rng.ts'
 import { isWonderDue, treasureRange, type Wonders } from './treasure.ts'
 
-/** The island that is a whale: the sighting, the hours on its back, and the ambergris carried off. */
-
-/** The party on the whale's back. */
-export type Shore = {
-  /** Hours gone since the landing. */
-  hours: number
-  /** How far the whale has been stirred: the more, the likelier it dives. */
-  stir: number
-  /** Ambergris in the boats: a share of all there is, 0 to 1. */
-  share: number
-}
+/** The island that is a whale: the sighting, the landing on its back, and the ambergris carried off. */
 
 export type WhaleMeeting = { seed: number } & (
   | { stage: 'sighted' }
-  | { stage: 'ashore'; shore: Shore }
+  | { stage: 'ashore' }
   | {
       stage: 'over'
       /** Whether it dived with the party still on its back. */
@@ -64,30 +50,11 @@ export const whalePounds = (seed: number, level: number): number => {
   return Math.round(randomInt(createRng(seed + 53), min, max) / AMBERGRIS_PRICE)
 }
 
-export const isDusk = (shore: Shore): boolean => shore.hours >= HOURS_ASHORE
+/** What the landing came to, as the live game leaves it: a share of the ambergris in the boat. */
+export type Landing = { share: number; dived: boolean }
 
-const stirAfter = (shore: Shore, deed: WhaleDeed): number =>
-  Math.min(DIVE_CHANCE.length - 1, Math.max(0, shore.stir + WHALE_DEEDS[deed].stir))
-
-/** Chance that it dives in the hour spent so. While everyone keeps still, it sleeps. */
-export const diveRisk = (shore: Shore, deed: WhaleDeed): number =>
-  deed === 'wait' ? 0 : (DIVE_CHANCE[stirAfter(shore, deed)] ?? 0) + WHALE_DEEDS[deed].risk
-
-/** Whether there is any use in this now: ambergris left to take, or a restless whale to let sleep. */
-export const canDo = (shore: Shore, deed: WhaleDeed): boolean =>
-  !isDusk(shore) && (deed === 'wait' ? shore.stir > 0 : shore.share < 1)
-
-/** An hour on the whale's back; undefined when it dives. */
-export const spendHour = (seed: number, shore: Shore, deed: WhaleDeed): Shore | undefined => {
-  if (!canDo(shore, deed)) return shore
-  // Each hour has its own luck, whatever was done before it.
-  if (createRng(seed + 7919 * (shore.hours + 1))() < diveRisk(shore, deed)) return undefined
-  return {
-    hours: shore.hours + 1,
-    stir: stirAfter(shore, deed),
-    share: Math.min(1, shore.share + WHALE_DEEDS[deed].share),
-  }
-}
+/** What the sailors gather by themselves, where the live game cannot be shown. */
+export const GATHERED_UNSEEN: Landing = { share: 0.4, dived: false }
 
 /** It has dived: what of this many pounds is saved, and sailors not pulled out of the water. */
 export const whenItDives = (

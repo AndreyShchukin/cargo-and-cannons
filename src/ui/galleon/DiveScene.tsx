@@ -1,5 +1,5 @@
-import { BELL_AIR, LIFTS } from '../../data/galleon.ts'
-import { leftInWreck, type Galleon } from '../../engine/galleon.ts'
+import { LOADS } from '../../data/galleon.ts'
+import { countLoads, leftInWreck, type Galleon } from '../../engine/galleon.ts'
 import { INK } from '../treasure/sceneParts.ts'
 
 type DiveSceneProps = { galleon: Galleon; className?: string }
@@ -25,15 +25,15 @@ const GUNS = [
 
 /** The sea cut open: the ship above, the bell on its chain, and the galleon on her side below. */
 export const DiveScene = ({ galleon, className = '' }: DiveSceneProps) => {
-  const { dive, parted } = galleon
-  const left = leftInWreck(galleon)
+  const { isBelow, parted } = galleon
+  const left = countLoads(leftInWreck(galleon))
   return (
     <svg
       viewBox="0 0 560 300"
       className={className}
       role="img"
       aria-label={
-        dive ? 'Водолазний дзвін біля затонулого галеона' : 'Затонулий галеон під кораблем'
+        isBelow ? 'Водолазний дзвін біля затонулого галеона' : 'Затонулий галеон під кораблем'
       }
     >
       <defs>
@@ -63,10 +63,10 @@ export const DiveScene = ({ galleon, className = '' }: DiveSceneProps) => {
       />
       <path d="M0 284 Q120 268 260 282 T560 272 V300 H0 Z" fill="#8c7950" />
       <Wreck hasCabin={left.cabin > 0} />
-      {CHESTS.slice(LIFTS.chests.count - left.chests).map(([x, y, turn]) => (
+      {CHESTS.slice(LOADS.chest.count - left.chest).map(([x, y, turn]) => (
         <SilverChest key={x} x={x} y={y} turn={turn} />
       ))}
-      {GUNS.slice(LIFTS.guns.count - left.guns).map(([x, y, turn]) => (
+      {GUNS.slice(LOADS.guns.count - left.guns).map(([x, y, turn]) => (
         <BronzeGun key={x} x={x} y={y} turn={turn} />
       ))}
       <Weed x={40} y={266} />
@@ -83,14 +83,14 @@ export const DiveScene = ({ galleon, className = '' }: DiveSceneProps) => {
             strokeDasharray="5 2.5"
           />
           <g transform={`translate(${BELL_X + 26} 236) rotate(68)`}>
-            <Bell air={0} />
+            <Bell isFlooded />
           </g>
           <Bubbles x={BELL_X + 40} y={214} />
         </>
       ) : (
-        <HangingBell air={dive?.air} trips={dive?.trips ?? 0} />
+        <HangingBell isBelow={isBelow === true} />
       )}
-      {dive && (
+      {isBelow && (
         <>
           <Diver x={262} y={206} />
           <Bubbles x={250} y={184} />
@@ -120,11 +120,10 @@ const Surface = () => (
   </g>
 )
 
-/** The longer below, the more it sways on its chain. */
-const HangingBell = ({ air, trips }: { air: number | undefined; trips: number }) => {
-  const y = air === undefined ? BELL_Y.up : BELL_Y.down
+const HangingBell = ({ isBelow }: { isBelow: boolean }) => {
+  const y = isBelow ? BELL_Y.down : BELL_Y.up
   return (
-    <g transform={`rotate(${air === undefined ? 0 : trips * -1.6} ${BELL_X} 6)`}>
+    <g>
       <path
         d={`M${BELL_X} 44 V${y}`}
         stroke={INK}
@@ -133,39 +132,33 @@ const HangingBell = ({ air, trips }: { air: number | undefined; trips: number })
         fill="none"
       />
       <g transform={`translate(${BELL_X} ${y})`}>
-        <Bell air={air ?? BELL_AIR} />
+        <Bell />
       </g>
     </g>
   )
 }
 
-/** An open bell of leaded oak: the water stands higher in it with every breath spent. */
-const Bell = ({ air }: { air: number }) => {
-  const level = 66 - (air / BELL_AIR) * 46
-  return (
-    <g stroke={INK} strokeWidth="1.8" strokeLinejoin="round">
-      <path d="M-14 0 Q-30 8 -36 66 H36 Q30 8 14 0 Z" fill="#7a5a34" />
-      <path d="M-15 14 Q-24 26 -27 62 H27 Q24 26 15 14 Z" fill="#e9dfb4" strokeWidth="1.2" />
-      {air < BELL_AIR && (
-        <path
-          d={`M${-27 + (62 - Math.min(62, level)) * 0.14} ${Math.min(62, level)} H${27 - (62 - Math.min(62, level)) * 0.14} L27 62 H-27 Z`}
-          fill="#48686c"
-          stroke="none"
-        />
-      )}
-      <path d="M-32 34 H-24 M24 34 H32 M-36 66 H36" stroke="#3a3f40" strokeWidth="4.5" />
-      <circle cy="-5" r="5" fill="none" strokeWidth="2.6" />
-      <path d="M-26 66 V80 M26 66 V80" strokeWidth="1.4" />
-      <path d="M-33 80 h14 l-2 8 h-10 Z M19 80 h14 l-2 8 h-10 Z" fill="#3a3f40" />
-    </g>
-  )
-}
+/** An open bell of leaded oak; a lost one is full of water. */
+const Bell = ({ isFlooded = false }: { isFlooded?: boolean }) => (
+  <g stroke={INK} strokeWidth="1.8" strokeLinejoin="round">
+    <path d="M-14 0 Q-30 8 -36 66 H36 Q30 8 14 0 Z" fill="#7a5a34" />
+    <path
+      d="M-15 14 Q-24 26 -27 62 H27 Q24 26 15 14 Z"
+      fill={isFlooded ? '#48686c' : '#e9dfb4'}
+      strokeWidth="1.2"
+    />
+    <path d="M-32 34 H-24 M24 34 H32 M-36 66 H36" stroke="#3a3f40" strokeWidth="4.5" />
+    <circle cy="-5" r="5" fill="none" strokeWidth="2.6" />
+    <path d="M-26 66 V80 M26 66 V80" strokeWidth="1.4" />
+    <path d="M-33 80 h14 l-2 8 h-10 Z M19 80 h14 l-2 8 h-10 Z" fill="#3a3f40" />
+  </g>
+)
 
 /** The bell by itself, for lists and links. */
 export const BellArt = ({ className = '' }: { className?: string }) => (
   <svg viewBox="-52 -18 104 112" className={className} aria-hidden="true">
     <path d="M0 -18 V-8" stroke={INK} strokeWidth="3" />
-    <Bell air={BELL_AIR} />
+    <Bell />
   </svg>
 )
 

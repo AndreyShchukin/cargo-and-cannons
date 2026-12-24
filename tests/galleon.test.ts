@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BELL_AIR,
-  DIVES,
   GALLEON_XP,
-  LIFT_IDS,
-  LIFTS,
   WRECK_NEAREST,
   WRECK_SITE_IDS,
   WRECK_SITES,
@@ -14,17 +10,18 @@ import { PORT_POSITIONS } from '../src/data/map.ts'
 import { OPEN_PORT_IDS } from '../src/data/ports.ts'
 import { QUIET_SEA_DAYS } from '../src/data/treasure.ts'
 import {
+  diveSetup,
+  diveUnseen,
+  endDive,
   hearOfGalleon,
   isDivingOver,
   leftInWreck,
-  liftedGold,
-  liftFrom,
-  liftRisk,
+  loadsGold,
   lowerBell,
-  NOTHING_LIFTED,
   sitesFrom,
   type Galleon,
 } from '../src/engine/galleon.ts'
+import { loadsOf } from '../src/engine/diving.ts'
 import { findSeaPath } from '../src/engine/navigation.ts'
 import { milesToLand } from '../src/engine/openSea.ts'
 import { treasureRange } from '../src/engine/treasure.ts'
@@ -33,15 +30,20 @@ import {
   diveHere,
   diverHere,
   dropGalleon,
+  finishDive,
   leaveGalleon,
-  liftHere,
   moorHere,
   payDiverHere,
-  raiseHere,
 } from '../src/state/galleon.ts'
 import { loadGame, saveGame } from '../src/state/save.ts'
 
-const wreck = (seed = 1): Galleon => ({ seed, site: 'stVincent', dives: 0, raised: NOTHING_LIFTED })
+const wreck = (seed = 1): Galleon => ({
+  seed,
+  site: 'stVincent',
+  dives: 0,
+  raised: [],
+  chain: 1,
+})
 
 /** A captain in Lisbon with a full purse, on a day the diver is in. */
 const withDiver = (): GameState => {
@@ -118,56 +120,37 @@ describe('the old diver', () => {
 })
 
 describe('the bell', () => {
-  it('holds only so much air', () => {
-    let galleon = lowerBell({ ...wreck(), seed: 5 })
-    let trips = 0
-    while (galleon.dive && liftRisk(galleon, 'chests') !== undefined) {
-      galleon = liftFrom(galleon, 'chests', 0)
-      trips++
-    }
-    expect(trips).toBeLessThanOrEqual(BELL_AIR)
-  })
-
-  it('grows more dangerous with every trip and with bronze aboard', () => {
-    const down = lowerBell(wreck())
-    const first = liftRisk(down, 'chests') ?? 0
-    const dive = { air: 3, trips: 1, lifted: { ...NOTHING_LIFTED, guns: 1 } }
-    const later = liftRisk({ ...down, dive }, 'chests') ?? 0
-    const lighter = liftRisk({ ...down, dive: { ...dive, lifted: NOTHING_LIFTED } }, 'chests') ?? 0
-    expect(lighter).toBeGreaterThan(first)
-    expect(later).toBeGreaterThan(lighter)
-  })
-
-  it('parts as often as the risk shown', () => {
-    const dive = { air: 2, trips: 3, lifted: { ...NOTHING_LIFTED, guns: 1 } }
-    const risk = liftRisk({ ...wreck(), dive }, 'guns') ?? 0
-    const parted = Array.from({ length: 4000 }, (_, i) =>
-      liftFrom({ ...wreck(i * 131), dive }, 'guns', 5),
-    ).filter((galleon) => galleon.parted).length
-    expect(parted / 4000).toBeCloseTo(risk, 1)
+  it('brings on deck what lay in it, and the chain as worn as it is', () => {
+    const up = endDive(
+      lowerBell({ ...wreck(), dives: 1, raised: ['cabin-0'] }),
+      { stowed: ['chest-1', 'guns-0'], chain: 0.6, end: 'raised' },
+      5,
+    )
+    expect(up).toMatchObject({ dives: 2, chain: 0.6, raised: ['cabin-0', 'chest-1', 'guns-0'] })
+    expect(up.isBelow).toBeUndefined()
+    expect(leftInWreck(up)).toHaveLength(7)
+    expect(diveSetup(up)).toMatchObject({ dive: 2, chain: 0.6 })
   })
 
   it('takes only what lay in it when the chain parts', () => {
-    const dive = { air: 2, trips: 4, lifted: { chests: 2, guns: 1, cabin: 0 } }
-    const raised = { chests: 3, guns: 0, cabin: 1 }
-    const parted = Array.from({ length: 200 }, (_, i) =>
-      liftFrom({ ...wreck(i * 17), dives: 1, raised, dive }, 'guns', 5),
-    ).find((galleon) => galleon.parted)
-    expect(parted?.raised).toEqual(raised)
-    expect(parted?.parted?.lost).toEqual(dive.lifted)
-    expect(parted && isDivingOver(parted)).toBe(true)
+    const outcome = { stowed: ['chest-1'], chain: 0, end: 'parted', drowned: true } as const
+    const parted = endDive(lowerBell({ ...wreck(), raised: ['cabin-0'] }), outcome, 5)
+    expect(parted.raised).toEqual(['cabin-0'])
+    expect(parted.parted).toEqual({ lost: ['chest-1'], drowned: 1 })
+    expect(isDivingOver(parted)).toBe(true)
+    // The last hands the ship needs are never taken.
+    expect(endDive(lowerBell(wreck()), outcome, 0).parted?.drowned).toBe(0)
   })
 
-  it('never takes more out of the wreck than lies in her', () => {
-    const emptied: Galleon = { ...wreck(), dives: 1, raised: { chests: 6, guns: 3, cabin: 1 } }
+  it('is not let down to an empty wreck', () => {
+    const emptied: Galleon = { ...wreck(), dives: 1, raised: loadsOf(1).map(({ id }) => id) }
     expect(isDivingOver(emptied)).toBe(true)
     expect(lowerBell(emptied)).toBe(emptied)
-    expect(LIFT_IDS.every((id) => leftInWreck(emptied)[id] === 0)).toBe(true)
   })
 
-  it('can bring up everything in the dives there are', () => {
-    const air = LIFT_IDS.reduce((sum, id) => sum + LIFTS[id].air * LIFTS[id].count, 0)
-    expect(air).toBeLessThanOrEqual(DIVES * BELL_AIR)
+  it('still brings something where the dive cannot be shown', () => {
+    const down = lowerBell(wreck())
+    expect(endDive(down, diveUnseen(down), 5).raised).toHaveLength(3)
   })
 })
 
@@ -188,12 +171,12 @@ describe('working the wreck on a voyage', () => {
     const down = diveHere(moored)
     if (!down) throw new Error('no dive')
     expect(down.state.day).toBe(moored.day + 1)
-    const up = raiseHere(liftHere(down.state, 'chests'))
+    const up = finishDive(down.state, { stowed: ['chest-0'], chain: 0.8, end: 'raised' })
     const galleon = up.wonders?.galleon
     if (!galleon) throw new Error('no galleon')
-    expect(galleon.raised.chests).toBe(1)
+    expect(galleon.raised).toEqual(['chest-0'])
     const left = leaveGalleon(up)
-    expect(left.player.gold - up.player.gold).toBe(liftedGold(galleon, galleon.raised, 1))
+    expect(left.player.gold - up.player.gold).toBe(loadsGold(galleon, galleon.raised, 1))
     expect(left.career.xp - up.career.xp).toBeGreaterThan(0)
     expect(left.career.xp - up.career.xp).toBeLessThan(GALLEON_XP)
     expect(left.wonders).toEqual({ seaDays: 0 })
@@ -201,9 +184,21 @@ describe('working the wreck on a voyage', () => {
 
   it('is worth about a chest of treasure when cleared to the last', () => {
     const { min, max } = treasureRange(10)
-    const gold = liftedGold(wreck(), { chests: 6, guns: 3, cabin: 1 }, 10)
+    const gold = loadsGold(
+      wreck(),
+      loadsOf(1).map(({ id }) => id),
+      10,
+    )
     expect(gold).toBeGreaterThan(min)
     expect(gold).toBeLessThan(max * 1.2)
+  })
+
+  it('costs a sailor when a diver is drowned', () => {
+    const down = diveHere(moorHere(overWreck()))
+    if (!down) throw new Error('no dive')
+    const crewed = { ...down.state, crew: { ...down.state.crew, sailors: 30 } }
+    const after = finishDive(crewed, { stowed: [], chain: 0, end: 'parted', drowned: true })
+    expect(after.crew.sailors).toBe(29)
   })
 
   it('can be given up', () => {

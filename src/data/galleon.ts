@@ -1,6 +1,6 @@
 import type { GeoPoint } from './map.ts'
 
-/** The sunken galleon of the silver fleet: where she may lie, and what a diving bell can bring up. */
+/** The sunken galleon of the silver fleet: where she may lie, and what divers can bring up from her. */
 
 /** Chance an old diver sits in a tavern on a day with word of the wreck, and his price as a share of the least she may hold. */
 export const DIVER_CHANCE = 0.08
@@ -41,36 +41,97 @@ export type WreckSiteId = keyof typeof WRECK_SITES
 
 export const WRECK_SITE_IDS = Object.keys(WRECK_SITES) as WreckSiteId[]
 
-/** Times the bell can be lowered, one a day, and the breaths of air in it each time. */
+/** Times the bell can be lowered, one a day. */
 export const DIVES = 3
-export const BELL_AIR = 5
 
 /**
- * What lies in the wreck: how many trips from the bell it takes to clear, the share of her worth
- * each trip brings, the air it takes and what it adds to the danger of that trip.
+ * What lies in and about the wreck: how many loads, the share of her worth in each, how a diver
+ * swims with it beside swimming free, seconds to get hold of it, and how it weighs on the chain.
  */
-export const LIFTS = {
-  chests: { count: 6, share: 0.08, air: 1, risk: 0 },
-  guns: { count: 3, share: 0.14, air: 2, risk: 0.03 },
-  cabin: { count: 1, share: 0.25, air: 2, risk: 0.05 },
+export const LOADS = {
+  chest: { count: 6, share: 0.08, pace: 0.72, grab: 0.7, weight: 1 },
+  guns: { count: 3, share: 0.14, pace: 0.52, grab: 1.4, weight: 2.5 },
+  cabin: { count: 1, share: 0.25, pace: 0.7, grab: 2, weight: 1 },
 } as const
 
-export type LiftId = keyof typeof LIFTS
+export type LoadKind = keyof typeof LOADS
 
-export const LIFT_IDS = Object.keys(LIFTS) as LiftId[]
+export const LOAD_KINDS = Object.keys(LOADS) as LoadKind[]
 
-/** Bronze guns brought up in one trip. */
-export const GUNS_A_LIFT = 2
+/** Bronze guns brought up in one load. */
+export const GUNS_A_LOAD = 2
 
-/** Chance that the chain parts on each trip of a dive: the longer below, the worse the sway. */
-export const CHAIN_RISK = [0, 0.02, 0.05, 0.1, 0.17] as const
+/** The bottom is a disc this wide around the wreck, in yards; the bell hangs over its near side. */
+export const SEA_FLOOR = { x: 46, y: 30 } as const
+export const BELL = { x: 4, y: 17, radius: 3.6 } as const
 
-/** The chain wears with every dive already made, and strains under the bronze already in the bell. */
-export const WORN_CHAIN_RISK = 0.01
-export const HEAVY_BELL_RISK = 0.03
+/** Spots where the chests and the guns may lie, more than there are of either; the cabin is in the stern. */
+export const CHEST_SPOTS = [
+  { x: 5, y: 7 },
+  { x: -7, y: 11 },
+  { x: 17, y: 9 },
+  { x: -1, y: -1 },
+  { x: 13, y: -3 },
+  { x: -15, y: 17 },
+  { x: 26, y: 18 },
+  { x: -9, y: -14 },
+  { x: 8, y: -17 },
+  { x: 24, y: -10 },
+] as const
+export const GUN_SPOTS = [
+  { x: 33, y: 7 },
+  { x: -29, y: 13 },
+  { x: 20, y: 22 },
+  { x: -20, y: -13 },
+  { x: 1, y: -20 },
+  { x: 31, y: -8 },
+] as const
+export const CABIN_SPOT = { x: -20, y: 0 } as const
 
-/** Chance that a diver is lost with the bell. */
-export const DIVER_LOST = 0.4
+/** The diver: yards a second, seconds of breath, how fast the bell gives it back, how close a hand reaches. */
+export const DIVER = { speed: 8.5, breath: 18, refill: 9, reach: 3 } as const
+
+/** A burst of speed: how much faster, for how long, the breath it costs and the rest after it. */
+export const SPURT = { pace: 2, seconds: 0.8, breath: 2, rest: 1.6 } as const
+
+/** Seconds of air in the bell for those who wait in it, and what each second of a diver's breath takes from it. */
+export const BELL_AIR = 65
+export const REFILL_COST = 0.45
+
+/** A diver out of breath is hauled in on his line: yards a second, and the bell's air spent on reviving him. */
+export const HAULED = { speed: 15, air: 12 } as const
+
+/** Wear of the chain, of 1 for a sound one: each second, and each second for a unit of weight in the bell. */
+export const CHAIN_WEAR = { idle: 0.0022, weight: 0.0007 } as const
+
+/** The swell above: seconds between surges, of warning and of the surge; how it carries a diver and tears at the chain. */
+export const SURGE = {
+  every: { min: 9, max: 14 },
+  warning: 1.6,
+  seconds: 2.2,
+  push: 6.5,
+  tear: { min: 0.03, max: 0.075 },
+  weight: 0.01,
+} as const
+
+/** Below this the chain is heard to crack. */
+export const CHAIN_CRACKS = 0.3
+
+/** Sharks: how many on each dive, how they swim, from how far they turn on a diver, and what a bite costs. */
+export const SHARK = {
+  onDive: [1, 1, 2],
+  cruise: 6,
+  charge: 19,
+  sight: 15,
+  turning: 1.1,
+  chargeSeconds: 1.5,
+  bite: 2.4,
+  breath: 5,
+  rest: 7,
+} as const
+
+/** The chain has parted: a diver outside the bell with less breath than this does not come up. */
+export const LAST_BREATH = 6
 
 /** Experience for a wreck cleared to the last chest; less for a part of her. */
 export const GALLEON_XP = 400

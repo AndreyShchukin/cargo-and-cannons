@@ -30,7 +30,7 @@ import { captainFromTier } from '../engine/fleetCaptains.ts'
 import { BUILDING_IDS } from '../data/island.ts'
 import { RELICS } from '../data/relics.ts'
 import { PARTIES } from '../data/treasure.ts'
-import { LIFT_IDS, WRECK_SITES } from '../data/galleon.ts'
+import { LOADS, WRECK_SITES } from '../data/galleon.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
@@ -485,34 +485,29 @@ const isKraken = (kraken: unknown): boolean =>
         kraken.result.cargoLost,
       ].every(Number.isFinite)))
 
-const isLifted = (lifted: unknown): boolean =>
-  isRecord(lifted) && LIFT_IDS.every((id) => Number.isInteger(lifted[id]))
+const isLoads = (loads: unknown): boolean =>
+  Array.isArray(loads) &&
+  loads.every(
+    (id) => typeof id === 'string' && /^[a-z]+-\d+$/.test(id) && known(LOADS, id.split('-')[0]),
+  )
 
 const isGalleon = (galleon: unknown): boolean =>
   isRecord(galleon) &&
   Number.isInteger(galleon.seed) &&
   known(WRECK_SITES, galleon.site) &&
   Number.isInteger(galleon.dives) &&
-  isLifted(galleon.raised) &&
-  (galleon.dive === undefined ||
-    (isRecord(galleon.dive) &&
-      Number.isInteger(galleon.dive.air) &&
-      Number.isInteger(galleon.dive.trips) &&
-      isLifted(galleon.dive.lifted))) &&
+  Number.isFinite(galleon.chain) &&
+  isLoads(galleon.raised) &&
   (galleon.parted === undefined ||
     (isRecord(galleon.parted) &&
-      isLifted(galleon.parted.lost) &&
+      isLoads(galleon.parted.lost) &&
       Number.isInteger(galleon.parted.drowned)))
 
 const isWhale = (whale: unknown): boolean =>
   isRecord(whale) &&
   Number.isInteger(whale.seed) &&
   (whale.stage === 'sighted' ||
-    (whale.stage === 'ashore' &&
-      isRecord(whale.shore) &&
-      Number.isInteger(whale.shore.hours) &&
-      Number.isInteger(whale.shore.stir) &&
-      Number.isFinite(whale.shore.share)) ||
+    whale.stage === 'ashore' ||
     (whale.stage === 'over' &&
       [whale.pounds, whale.lost, whale.drowned].every(Number.isInteger)))
 

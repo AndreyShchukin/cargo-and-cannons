@@ -1,16 +1,15 @@
-import type { LiftId } from '../data/galleon.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { gainXp, levelOf } from '../engine/career.ts'
 import {
   diverPrice,
+  endDive,
   galleonXp,
   hearOfGalleon,
   isDivingOver,
   isOverWreck,
-  liftedGold,
-  liftFrom,
+  loadsGold,
   lowerBell,
-  raiseBell,
+  type DiveOutcome,
   type Galleon,
 } from '../engine/galleon.ts'
 import { NO_WONDERS, wonderSeed } from '../engine/treasure.ts'
@@ -83,28 +82,22 @@ export const moorHere = (state: GameState): GameState => {
 /** Lets the bell down for the day: the world goes on and the crew eats. */
 export const diveHere = (state: GameState): DigDayOutcome | undefined => {
   const galleon = state.wonders?.galleon
-  if (!galleon?.isMoored || galleon.dive || isDivingOver(galleon)) return undefined
+  if (!galleon?.isMoored || galleon.isBelow || isDivingOver(galleon)) return undefined
   const day = eatAtSea(passDay(state))
   const after = { ...day.state, daysAtSea: day.state.daysAtSea + 1 }
   return { ...day, state: withGalleon(after, lowerBell(galleon)) }
 }
 
-/** Sends the divers from the bell for one more load. */
-export const liftHere = (state: GameState, lift: LiftId): GameState => {
+/** The bell is up again, or lost: what the dive brought, and a diver less if one was drowned. */
+export const finishDive = (state: GameState, outcome: DiveOutcome): GameState => {
   const galleon = state.wonders?.galleon
-  if (!galleon?.dive) return state
-  const next = liftFrom(galleon, lift, spareHands(state))
+  if (!galleon?.isBelow) return state
+  const next = endDive(galleon, outcome, spareHands(state))
   const drowned = next.parted?.drowned ?? 0
   const after = withGalleon(state, next)
   if (drowned === 0) return after
   const crew = { ...state.crew, sailors: state.crew.sailors - drowned }
   return { ...after, crew, shipSpeed: skilledSpeed(state.career, crew, state.ship.type) }
-}
-
-/** Winds the bell up with all that lies in it. */
-export const raiseHere = (state: GameState): GameState => {
-  const galleon = state.wonders?.galleon
-  return galleon?.dive ? withGalleon(state, raiseBell(galleon)) : state
 }
 
 /**
@@ -113,12 +106,12 @@ export const raiseHere = (state: GameState): GameState => {
  */
 export const leaveGalleon = (state: GameState): GameState => {
   const galleon = state.wonders?.galleon
-  if (!galleon?.isMoored || galleon.dive) return state
+  if (!galleon?.isMoored || galleon.isBelow) return state
   if (galleon.dives === 0) {
     const { isMoored: _weighed, ...waiting } = galleon
     return withGalleon(state, waiting)
   }
-  const gold = liftedGold(galleon, galleon.raised, levelOf(state.career))
+  const gold = loadsGold(galleon, galleon.raised, levelOf(state.career))
   return {
     ...state,
     player: { ...state.player, gold: state.player.gold + gold },

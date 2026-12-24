@@ -2,38 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { PORT_IDS } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import { QUIET_SEA_DAYS } from '../src/data/treasure.ts'
-import {
-  AMBERGRIS_PRICE,
-  AMBERGRIS_TASTE,
-  HOURS_ASHORE,
-  WHALE_CHANCE,
-  WHALE_DEEDS,
-} from '../src/data/whale.ts'
-import {
-  ambergrisPrice,
-  bestAmbergrisPort,
-  canDo,
-  diveRisk,
-  spendHour,
-  whaleChance,
-  whenItDives,
-  type Shore,
-} from '../src/engine/whale.ts'
+import { AMBERGRIS_PRICE, AMBERGRIS_TASTE, WHALE_CHANCE } from '../src/data/whale.ts'
+import { ambergrisPrice, bestAmbergrisPort, whaleChance, whenItDives } from '../src/engine/whale.ts'
 import { createGame, sailDay, sailTo, setCourse, type GameState } from '../src/state/game.ts'
 import { loadGame, saveGame } from '../src/state/save.ts'
 import {
   endWhale,
+  finishLanding,
   landOnWhale,
-  leaveWhale,
   passWhale,
-  poundsAshore,
   sellAmbergrisHere,
-  spendHourHere,
 } from '../src/state/whale.ts'
 
 const MID_OCEAN = { lat: 35, lon: -40 }
 const WEST = { kind: 'sea' as const, at: { lat: 32, lon: -60 } }
-const LANDED: Shore = { hours: 0, stir: 0, share: 0 }
 
 /** Deep in the Atlantic on a ship without guns, so that no Kraken comes, the seas long quiet. */
 const inOcean = (seed = 1, days = 9000): GameState => {
@@ -87,30 +69,7 @@ describe('sighting the island', () => {
   })
 })
 
-describe('the hours ashore', () => {
-  it('is louder with axes and safe while everyone keeps still', () => {
-    expect(diveRisk(LANDED, 'hew')).toBeGreaterThan(diveRisk(LANDED, 'gather'))
-    expect(diveRisk({ ...LANDED, stir: 6 }, 'wait')).toBe(0)
-    expect(canDo(LANDED, 'wait')).toBe(false)
-  })
-
-  it('wakes with work and settles with stillness', () => {
-    const worked = spendHour(3, { ...LANDED, stir: 2 }, 'wait')
-    expect(worked).toEqual({ hours: 1, stir: 0, share: 0 })
-  })
-
-  it('dives as often as the risk shown', () => {
-    const restless: Shore = { hours: 3, stir: 5, share: 0.4 }
-    const dived = Array.from({ length: 4000 }, (_, i) => spendHour(i * 131, restless, 'hew'))
-    const risk = diveRisk(restless, 'hew')
-    expect(dived.filter((shore) => !shore).length / 4000).toBeCloseTo(risk, 1)
-  })
-
-  it('ends at dusk', () => {
-    const dusk: Shore = { hours: HOURS_ASHORE, stir: 1, share: 0.5 }
-    expect(spendHour(1, dusk, 'gather')).toBe(dusk)
-  })
-
+describe('the landing', () => {
   it('takes half and never the last hands when it dives', () => {
     for (let seed = 0; seed < 50; seed++) {
       expect(whenItDives(seed, 100, 0)).toEqual({ pounds: 50, lost: 50, drowned: 0 })
@@ -119,28 +78,29 @@ describe('the hours ashore', () => {
 })
 
 describe('the whale on a voyage', () => {
-  it('gives the ambergris gathered in good time', () => {
-    const ashore = spendHourHere(landOnWhale(sighted()), 'gather')
-    const pounds = poundsAshore(ashore)
-    expect(pounds).toBeGreaterThan(0)
-    const back = leaveWhale(ashore)
-    expect(back.ambergris).toBe(pounds)
+  it('gives all the ambergris in the boat to those who left in time', () => {
+    const ashore = landOnWhale(sighted())
+    const back = finishLanding(ashore, { share: 0.5, dived: false })
+    const all = finishLanding(ashore, { share: 1, dived: false })
+    expect(back.ambergris).toBeGreaterThan(0)
+    expect(all.ambergris).toBeGreaterThanOrEqual((back.ambergris ?? 0) * 2 - 1)
+    expect(back.career.xp).toBeGreaterThan(ashore.career.xp)
     expect(endWhale(back).wonders).toEqual({ seaDays: 0 })
   })
 
   it('loses a part when it dives, and the ship sails on', () => {
-    let game: GameState | undefined
-    for (let seed = 1; seed < 60 && !game; seed++) {
-      const ashore = landOnWhale(sighted())
-      const whale = { stage: 'ashore' as const, seed, shore: { hours: 4, stir: 8, share: 0.6 } }
-      const next = spendHourHere({ ...ashore, wonders: { seaDays: 0, whale } }, 'hew')
-      if (next.wonders?.whale?.stage === 'over') game = next
-    }
-    const whale = game?.wonders?.whale
-    if (whale?.stage !== 'over') throw new Error('never dived')
+    const game = finishLanding(landOnWhale(sighted()), { share: 0.6, dived: true })
+    const whale = game.wonders?.whale
+    if (whale?.stage !== 'over') throw new Error('not over')
     expect(whale.dived).toBe(true)
-    expect(game?.ambergris).toBe(whale.pounds)
-    expect(game?.crew.sailors).toBe(36 - whale.drowned)
+    expect(whale.lost).toBeGreaterThan(0)
+    expect(game.ambergris).toBe(whale.pounds)
+    expect(game.crew.sailors).toBe(36 - whale.drowned)
+  })
+
+  it('brings nothing to those who came back empty-handed', () => {
+    const game = finishLanding(landOnWhale(sighted()), { share: 0, dived: false })
+    expect(game.ambergris).toBeUndefined()
   })
 
   it('comes back from the save', () => {
@@ -150,7 +110,7 @@ describe('the whale on a voyage', () => {
       setItem: (key: string, value: string) => void kept.set(key, value),
       removeItem: (key: string) => void kept.delete(key),
     } as unknown as Storage
-    const game = { ...spendHourHere(landOnWhale(sighted()), 'gather'), ambergris: 12 }
+    const game = { ...landOnWhale(sighted()), ambergris: 12 }
     saveGame(storage, game)
     expect(loadGame(storage)?.wonders).toEqual(game.wonders)
     expect(loadGame(storage)?.ambergris).toBe(12)
@@ -177,9 +137,5 @@ describe('selling ambergris', () => {
     if (!sold.ok) throw new Error(sold.error)
     expect(sold.state.player.gold - game.player.gold).toBe(sold.total)
     expect(sellAmbergrisHere(sold.state)).toEqual({ ok: false, error: 'no-ambergris' })
-  })
-
-  it('brings more for an hour of axes than of hands', () => {
-    expect(WHALE_DEEDS.hew.share).toBeGreaterThan(WHALE_DEEDS.gather.share)
   })
 })

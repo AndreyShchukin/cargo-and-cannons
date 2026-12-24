@@ -54,8 +54,8 @@ import {
   RATIONS_PER_BARREL,
 } from '../../data/supplies.ts'
 import { LAYERS, TREASURE_VALUE } from '../../data/treasure.ts'
-import { BELL_AIR, DIVES } from '../../data/galleon.ts'
-import { HOURS_ASHORE } from '../../data/whale.ts'
+import { DIVER, DIVES } from '../../data/galleon.ts'
+import { DAYLIGHT } from '../../data/whale.ts'
 import { PORT_IDS } from '../../data/ports.ts'
 import { ambergrisPrice } from '../../engine/whale.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
@@ -657,7 +657,7 @@ const DRAFTS: readonly Draft[] = [
       'Корабель срібного флоту, що сів на мілину й затонув. Місце знає старий нирець, а дістати срібло можна з водолазного дзвона.',
     stats: [
       { icon: 'hourglass', label: 'Занурень', value: String(DIVES) },
-      { icon: 'coin', label: 'Повітря в дзвоні', value: `${BELL_AIR} подихів` },
+      { icon: 'sailor', label: 'Подих нирця', value: `${DIVER.breath} с` },
     ],
     links: [],
     tips: [
@@ -668,18 +668,18 @@ const DRAFTS: readonly Draft[] = [
       },
       {
         icon: 'warning',
-        title: 'Слухай ланцюг',
-        text: 'Кожен вихід із дзвона небезпечніший за попередній. Обірветься ланцюг, і пропаде все, що в дзвоні.',
+        title: 'Стеж за ланцюгом',
+        text: 'Він стирається весь час, а хвилі рвуть його дужче. Обірветься, і пропаде все, що в дзвоні.',
       },
       {
         icon: 'cannon',
         title: 'Гармати важкі',
-        text: 'Бронза дорожча за скриню срібла, але тягне дзвін униз, і далі ризик більший.',
+        text: 'Бронза дорожча за скриню срібла, але з нею пливеш удвічі повільніше, і вона тягне ланцюг.',
       },
       {
         icon: 'chest',
         title: 'Піднімай частіше',
-        text: 'Що вже на палубі, те не пропаде. Каюту капітана краще брати на початку занурення.',
+        text: 'Що вже на палубі, те не пропаде. Акула кидається прямо, тож відпливай убік ривком.',
       },
     ],
     history:
@@ -694,7 +694,7 @@ const DRAFTS: readonly Draft[] = [
     about:
       'Посеред океану трапляється низький острів із піском і кущами. Насправді це спина сплячого кита, а на ній лежить амбра.',
     stats: [
-      { icon: 'hourglass', label: 'Годин до темряви', value: String(HOURS_ASHORE) },
+      { icon: 'hourglass', label: 'До темряви', value: `${DAYLIGHT} с` },
       {
         icon: 'coin',
         label: 'Ціна фунта амбри',
@@ -705,18 +705,18 @@ const DRAFTS: readonly Draft[] = [
     tips: [
       {
         icon: 'sailor',
-        title: 'Тихо чи швидко',
-        text: 'Сокирами збирають удвічі більше, але кожен удар будить кита.',
+        title: 'Носи до шлюпки',
+        text: 'Твоє лише те, що вже в шлюпці. Малі брили бери руками, великі рубай, та кожен удар будить кита.',
       },
       {
         icon: 'hourglass',
         title: 'Завмри',
-        text: 'Година тиші присипляє його, та до темряви лишається менше часу.',
+        text: 'Коли острів гуде й прислухається, стій як камінь. Тиша ще й присипляє його.',
       },
       {
         icon: 'warning',
-        title: 'Дивись на знаки',
-        text: 'Тепла земля, струмінь води, а потім око. Після ока краще бігти до шлюпок.',
+        title: 'Тікай вчасно',
+        text: 'Прокинувся, і за кілька секунд він піде під воду. Не відходь далеко, коли він уже тривожний.',
       },
       {
         icon: 'coin',

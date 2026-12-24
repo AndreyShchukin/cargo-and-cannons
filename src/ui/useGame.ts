@@ -31,24 +31,22 @@ import {
 } from '../state/kraken.ts'
 import {
   diveHere,
+  finishDive,
   dropGalleon,
   leaveGalleon,
-  liftHere,
   moorHere,
   payDiverHere,
-  raiseHere,
 } from '../state/galleon.ts'
 import {
   endWhale,
+  finishLanding,
   landOnWhale,
-  leaveWhale,
   passWhale,
   sellAmbergrisHere,
-  spendHourHere,
 } from '../state/whale.ts'
-import { isWreckPoint } from '../engine/galleon.ts'
-import { WRECK_SITES, type LiftId } from '../data/galleon.ts'
-import type { WhaleDeed } from '../data/whale.ts'
+import { isWreckPoint, type DiveOutcome } from '../engine/galleon.ts'
+import { WRECK_SITES } from '../data/galleon.ts'
+import type { Landing } from '../engine/whale.ts'
 import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
@@ -1785,8 +1783,7 @@ export const useGame = (initial: GameState) => {
       if (day.lapsed) setNotice({ tone: 'loss', text: describeLapsed(day.lapsed).trim() })
       if (day.starved) setNotice(hungerNotice(day.starved))
     },
-    lift: (lift: LiftId) => setGame(liftHere(game, lift)),
-    raise: () => setGame(raiseHere(game)),
+    finish: (outcome: DiveOutcome) => setGame(finishDive(game, outcome)),
     leave: () => {
       const next = leaveGalleon(game)
       const gold = next.player.gold - game.player.gold
@@ -1801,8 +1798,7 @@ export const useGame = (initial: GameState) => {
       setGame(passWhale(game))
       setNotice({ tone: 'info', text: 'Дивний острів лишився за кормою.' })
     },
-    spend: (deed: WhaleDeed) => setGame(spendHourHere(game, deed)),
-    leave: () => setGame(leaveWhale(game)),
+    finish: (landing: Landing) => setGame(finishLanding(game, landing)),
     close: () => setGame(endWhale(game)),
     sellAmbergris: () => {
       const outcome = sellAmbergrisHere(game)

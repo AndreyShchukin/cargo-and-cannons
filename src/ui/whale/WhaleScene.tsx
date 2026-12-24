@@ -1,4 +1,3 @@
-import { DIVE_CHANCE, HOURS_ASHORE } from '../../data/whale.ts'
 import type { WhaleMeeting } from '../../engine/whale.ts'
 import { Digger, FarShip } from '../treasure/sceneFigures.tsx'
 import { INK, SHIRTS } from '../treasure/sceneParts.ts'
@@ -10,9 +9,8 @@ const HIDE = '#5d6561'
 
 /** The island no chart shows, from the first sight of it to the water closing over its tail. */
 export const WhaleScene = ({ whale, className = '' }: WhaleSceneProps) => {
-  const shore = whale.stage === 'ashore' ? whale.shore : undefined
   const isEvening = whale.stage === 'over' && !whale.dived
-  const dusk = isEvening ? 0.8 : (shore?.hours ?? 0) / HOURS_ASHORE
+  const dusk = isEvening ? 0.8 : 0
   return (
     <svg viewBox="0 0 560 270" className={className} role="img" aria-label={labelOf(whale)}>
       <defs>
@@ -40,7 +38,7 @@ export const WhaleScene = ({ whale, className = '' }: WhaleSceneProps) => {
         opacity="0.5"
       />
       {whale.stage === 'sighted' && <Sighted />}
-      {shore && <Ashore stir={shore.stir} share={shore.share} />}
+      {whale.stage === 'ashore' && <Ashore stir={6} share={0.4} />}
       {whale.stage === 'over' && (whale.dived ? <Dived /> : <Asleep hasAmber={whale.pounds > 0} />)}
       <rect width="560" height="270" fill="#3a2a3a" opacity={dusk * 0.22} />
     </svg>
@@ -127,7 +125,7 @@ const Ashore = ({ stir, share }: { stir: number; share: number }) => (
     </g>
     <Boat x={196} y={240} load={share} />
     <Shoreline from={14} to={548} y={234} isRough={stir >= 3} />
-    {stir >= DIVE_CHANCE.length - 5 && <Shoreline from={0} to={560} y={250} isRough />}
+    {stir >= 8 && <Shoreline from={0} to={560} y={250} isRough />}
   </>
 )
 

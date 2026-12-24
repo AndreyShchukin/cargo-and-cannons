@@ -3,7 +3,7 @@ import type { ShipTypeId } from '../../data/ships.ts'
 import { PORT_STATE, type StateId } from '../../data/states.ts'
 import type { SeaEvent } from '../../engine/events.ts'
 import { createIsland } from '../../engine/island.ts'
-import { NOTHING_LIFTED, type Galleon } from '../../engine/galleon.ts'
+import type { Galleon } from '../../engine/galleon.ts'
 import type { WhaleMeeting } from '../../engine/whale.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import captain from '../captainArt/captain.webp'
@@ -120,21 +120,18 @@ const SAMPLE_MAP: TreasureMap = {
   source: 'bottle',
 }
 
-/** The bell on its second trip to the wreck. */
+/** The bell at the wreck, a diver swimming from it. */
 const SAMPLE_GALLEON: Galleon = {
   seed: 1,
   site: 'cadiz',
   dives: 0,
-  raised: NOTHING_LIFTED,
-  dive: { air: 4, trips: 1, lifted: { ...NOTHING_LIFTED, chests: 1 } },
+  raised: [],
+  chain: 1,
+  isBelow: true,
 }
 
 /** The party at work, and the island beginning to stir. */
-const SAMPLE_WHALE: WhaleMeeting = {
-  seed: 1,
-  stage: 'ashore',
-  shore: { hours: 2, stir: 3, share: 0.25 },
-}
+const SAMPLE_WHALE: WhaleMeeting = { seed: 1, stage: 'ashore' }
 
 /** The camp as the captain first finds it. */
 const CAMP = createIsland()
