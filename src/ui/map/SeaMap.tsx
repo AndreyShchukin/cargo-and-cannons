@@ -57,6 +57,7 @@ import type { NpcId } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
+import { IslandMarker } from './IslandMarker.tsx'
 import { WreckMarker } from './WreckMarker.tsx'
 import { LastSeenMark, type LastSeen } from './LastSeenMark.tsx'
 import { wreckLabel, type WreckSighting } from './wreckText.ts'
@@ -110,6 +111,9 @@ type SeaMapProps = {
   lastSeen?: readonly LastSeen[]
   /** Clicking a last-seen mark: sail there. */
   onPickLastSeen?: (id: string) => void
+  /** Picking the island; left out while the captain doesn't know of it. */
+  onPickIsland?: (() => void) | undefined
+  isIslandSelected?: boolean
   /** Hidden under the port: every animation on the map holds still. */
   isStill?: boolean
   onOpenBook: () => void
@@ -146,6 +150,8 @@ export const SeaMap = ({
   onPickWreck,
   lastSeen = [],
   onPickLastSeen,
+  onPickIsland,
+  isIslandSelected = false,
   isStill = false,
   onOpenBook,
   onOpenFinds,
@@ -310,6 +316,15 @@ export const SeaMap = ({
                 }}
               />
             ))}
+            {onPickIsland && (
+              <IslandMarker
+                isSelected={isIslandSelected}
+                showName={tier === 'near'}
+                markScale={markScale}
+                hitRadius={hitRadius}
+                onSelect={onPickIsland}
+              />
+            )}
             {/* other ships under the ports, so a tap near a port always reaches the port */}
             {npcs.map(({ id, kind, type, at, heading, escorts }) => (
               <NpcShipMarker

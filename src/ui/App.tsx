@@ -8,6 +8,10 @@ import { LevelUpDialog } from './map/LevelUpDialog.tsx'
 import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
 import { FindsDialog, FoundMapCard } from './treasure/FindsDialog.tsx'
 import { DigCard } from './treasure/TreasureHunt.tsx'
+import { IslandScreen } from './island/IslandScreen.tsx'
+import { LetterCard } from './island/LetterCard.tsx'
+import { Prologue } from './island/Prologue.tsx'
+import { letterHere } from '../state/island.ts'
 import { StartScreen } from './StartScreen.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
@@ -26,6 +30,16 @@ const CURSORS = {
 export const App = () => {
   const [{ game: saved, warning }] = useState(() => readSave(browserStorage()))
   const [game, setGame] = useState<GameState | undefined>(undefined)
+  /** A game just begun, waiting for its first picture to be read. */
+  const [begun, setBegun] = useState<GameState | undefined>(undefined)
+  const setOut = useCallback(() => setGame(begun), [begun])
+  if (begun && !game)
+    return (
+      <>
+        <CabinSound />
+        <Prologue onDone={setOut} />
+      </>
+    )
   if (!game)
     return (
       <>
@@ -33,7 +47,7 @@ export const App = () => {
         <StartScreen
           saved={saved}
           onContinue={() => setGame(saved)}
-          onStart={(setup: GameSetup) => setGame(createGame(randomSeed(), setup))}
+          onStart={(setup: GameSetup) => setBegun(createGame(randomSeed(), setup))}
         />
         {warning && <SaveWarning text={LOAD_WARNING[warning]} />}
       </>
@@ -125,6 +139,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     isReading,
     setReading,
     treasure,
+    island,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
   const [skillsFromLevelUp, setSkillsFromLevelUp] = useState<{ skill: SkillId | undefined }>()
@@ -144,6 +159,11 @@ const GameView = ({ initial }: { initial: GameState }) => {
   )
   const hasFinds = game.wonders?.map !== undefined || (game.career.relics?.length ?? 0) > 0
   const portId = dockedPort(game)
+  /** A letter from the island waits until nothing else speaks to the captain. */
+  const letter =
+    errandReport || sea.event || game.encounter || game.prison || treasure.isMapFound
+      ? undefined
+      : letterHere(game)
   useSoundscape('ground', portId ? 'quay' : 'sea')
 
   return (
@@ -162,6 +182,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onOpenFinds={hasFinds ? () => treasure.setFindsShown('all') : undefined}
           onLand={treasure.land}
           onOpenRelics={() => treasure.setFindsShown('relics')}
+          onGoAshore={island.land}
         />
         {sea.isPortShown && portId && (
           <PortScreen
@@ -211,6 +232,20 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onClose={sea.closePort}
           />
         )}
+        {island.isShown && game.island && (
+          <IslandScreen
+            game={game}
+            island={game.island}
+            news={island.news}
+            onGiveGrain={island.giveGrain}
+            onBuild={island.build}
+            onTakeWood={island.takeWood}
+            onLeave={island.leave}
+          />
+        )}
+        {letter && (
+          <LetterCard letter={letter} island={game.island} onRead={island.readLetter} />
+        )}
         {game.prison && <PrisonCard game={game} prison={game.prison} onLeave={leavePrison} />}
         {errandReport && !sea.event && !game.encounter && !game.prison && (
           <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
@@ -221,7 +256,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
         {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.event && !game.encounter && (
           <FoundMapCard map={game.wonders.map} onClose={treasure.dismissFound} />
         )}
-        {levelsGained > 0 && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
+        {levelsGained > 0 && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
           <LevelUpDialog
             game={game}
             levelsGained={levelsGained}

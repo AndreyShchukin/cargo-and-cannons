@@ -5,6 +5,7 @@ import * as convoys from '../../data/convoys.ts'
 import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
+import * as island from '../../data/island.ts'
 import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
 import * as live from '../../data/liveBattle.ts'
 import { OLD_HOY_FOOD_DAYS, OLD_HOY_HULL, STANDING_AFTER_PRISON } from '../../data/prison.ts'
@@ -551,6 +552,40 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: `За мапу просить ${share(treasure.PILOT_MAP_PRICE)} найменшого скарбу для твого рівня, за підказку ${share(treasure.PILOT_HINT_PRICE)}.`,
     },
     { label: 'Досвід', text: `До ${treasure.TREASURE_XP} за скарб, викопаний до дна.` },
+  ],
+  'free-port': [
+    {
+      label: 'Висадка',
+      text: `Шлюпки сідають на берег за ${island.ISLAND_LANDING_RANGE} миль від острова. Поки ти на березі, час стоїть.`,
+    },
+    {
+      label: 'Скільки їдять',
+      text: `${island.CAMP_DAILY_GRAIN} од. зерна на день на весь табір, а з власними городами ${share(island.GARDEN_GRAIN_SHARE)} від цього. На початку в таборі є ${island.CAMP_FIRST_GRAIN} од.`,
+    },
+    {
+      label: 'Місце для зерна',
+      text: `${island.CAMP_GRAIN_ROOM} од. під парусиною, ${island.STOREHOUSE_GRAIN_ROOM} од. у складі. Зайвого не візьмуть.`,
+    },
+    {
+      label: 'Перша зима',
+      text: `Триває ${formatDays(island.FIRST_WINTER_DAYS)} від першої висадки. Вона вважається доброю, якщо голодних днів було не більше ${island.GOOD_WINTER_HUNGRY_DAYS}.`,
+    },
+    {
+      label: 'Криниця',
+      text: 'Щойно вона є, на острові одужують усі хворі, а дні в морі для цинги рахуються заново.',
+    },
+    {
+      label: 'Уламки',
+      text: `З розбитого корабля на березі можна один раз забрати ${island.WRECK_WOOD} од. дерева.`,
+    },
+    {
+      label: 'Лист з острова',
+      text: `Якщо зима триває ${formatDays(island.WINTER_LETTER_DAY)} або довше, у порту тебе чекає лист: скільки лишилося їжі й чого бракує.`,
+    },
+    {
+      label: 'Досвід',
+      text: `${island.LANDING_XP} за перше повернення, ${island.BUILDING_XP} за кожну будівлю, ${island.WINTER_XP.good} за добру зиму або ${island.WINTER_XP.hungry} за голодну.`,
+    },
   ],
   relics: [
     {

@@ -2,6 +2,7 @@ import type { PortId } from '../../data/ports.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { PORT_STATE, type StateId } from '../../data/states.ts'
 import type { SeaEvent } from '../../engine/events.ts'
+import { createIsland } from '../../engine/island.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import captain from '../captainArt/captain.webp'
 import { GoodIcon } from '../GoodIcon.tsx'
@@ -15,6 +16,8 @@ import { PlaceIcon } from '../PlaceIcon.tsx'
 import { useSceneArt } from '../sceneArt.ts'
 import { hasStandInArt } from '../sceneStandIns.ts'
 import { ShipPicture } from '../ShipCatalog.tsx'
+import { BUILDING_ART } from '../island/islandArt.ts'
+import { IslandScene } from '../island/IslandScene.tsx'
 import licence from '../tradeArt/licence.webp'
 import smugglers from '../tradeArt/smugglers.webp'
 import { CoastScrap } from '../treasure/CoastScrap.tsx'
@@ -88,6 +91,8 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <RelicArt id={picture.relic} className={className} />
     case 'treasure-map':
       return <CoastScrap map={SAMPLE_MAP} className={className} />
+    case 'island':
+      return <img src={BUILDING_ART.store} alt="" className={`${className} rounded object-cover`} />
     case 'banner':
       return (
         <img src={BANNERS[picture.banner]} alt="" className={`${className} rounded object-cover`} />
@@ -102,6 +107,9 @@ const SAMPLE_MAP: TreasureMap = {
   offing: { lat: 39.95, lon: 3.15 },
   source: 'bottle',
 }
+
+/** The camp as the captain first finds it. */
+const CAMP = createIsland()
 
 const EVENT_ART = {
   storm: chartArt.serpent,
@@ -130,6 +138,8 @@ export const HeadPicture = ({ picture }: { picture: Picture }) => {
         }
       />
     )
+  if (picture.kind === 'island')
+    return <IslandScene island={CAMP} label="Табір на острові" spots={[]} onPick={() => {}} />
   if (picture.kind === 'ship') return <ShipAtSea type={picture.type} />
   return (
     <div

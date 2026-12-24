@@ -1,0 +1,556 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  BUILDING_IDS,
+  BUILDINGS,
+  CAMP_PEOPLE,
+  WRECK_WOOD,
+  type BuildingId,
+  type BuildingSpec,
+} from '../../data/island.ts'
+import { SHIP_TYPES } from '../../data/ships.ts'
+import {
+  builtCount,
+  givenTo,
+  grainDays,
+  grainRoom,
+  isCampComplete,
+  isGoodWinter,
+  journalOf,
+  winterEnd,
+  type Island,
+  type IslandEvent,
+} from '../../engine/island.ts'
+import { freeHoldSpace } from '../../engine/trade.ts'
+import type { GameState } from '../../state/game.ts'
+import { goodsToGive, grainToGive } from '../../state/island.ts'
+import { formatDays } from '../format.ts'
+import { Figure } from '../people/Person.tsx'
+import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
+import campArt from './art/camp.svg?url'
+import { BUILDING_ART } from './islandArt.ts'
+import { ILSE_LOOK } from './islandLooks.ts'
+import { Chip, EpochTrack, Panel, Quote, SupplyBar, TentMark } from './IslandParts.tsx'
+import { IslandScene, type IslandSpot } from './IslandScene.tsx'
+import {
+  BUILDING_TEXT,
+  campLine,
+  eventNews,
+  EVENT_TITLE,
+  ISLAND_NAME,
+  listGoods,
+  siteStatus,
+} from './islandText.ts'
+
+type PlaceId = 'camp' | 'houses' | 'wreck' | 'ship'
+
+type View = 'harbour' | 'camp' | 'build' | 'wreck' | 'journal'
+
+type IslandScreenProps = {
+  game: GameState
+  island: Island
+  /** What happened since the last landing, told once on coming ashore. */
+  news: readonly IslandEvent[]
+  onGiveGrain: () => void
+  onBuild: (id: BuildingId) => void
+  onTakeWood: () => void
+  onLeave: () => void
+}
+
+const placesOf = (shipName: string): readonly (IslandSpot<PlaceId> & { note: string })[] => [
+  {
+    id: 'camp',
+    label: 'Табір',
+    note: 'Люди і припаси',
+    at: { x: 150, y: 318 },
+    box: { x: 10, y: 300, w: 390, h: 126 },
+  },
+  {
+    id: 'houses',
+    label: 'Старі будинки',
+    note: 'Будівництво',
+    at: { x: 650, y: 272 },
+    box: { x: 430, y: 256, w: 430, h: 170 },
+  },
+  {
+    id: 'wreck',
+    label: 'Уламки',
+    note: 'Дошки з розбитого корабля',
+    at: { x: 990, y: 330 },
+    box: { x: 880, y: 312, w: 226, h: 136 },
+  },
+  {
+    id: 'ship',
+    label: `Твій ${shipName}`,
+    note: 'Відпливти',
+    at: { x: 262, y: 520 },
+    box: { x: 180, y: 430, w: 170, h: 112 },
+  },
+]
+
+const SITE_SPOTS: readonly IslandSpot<BuildingId>[] = [
+  { id: 'well', label: 'Криниця', at: { x: 404, y: 336 }, box: { x: 340, y: 318, w: 128, h: 100 } },
+  { id: 'store', label: 'Склад', at: { x: 562, y: 270 }, box: { x: 500, y: 252, w: 126, h: 166 } },
+  { id: 'garden', label: 'Городи', at: { x: 890, y: 270 }, box: { x: 830, y: 252, w: 250, h: 100 } },
+]
+
+/** The camp on the island: the harbour view, and the windows that open from it. */
+export const IslandScreen = ({
+  game,
+  island,
+  news,
+  onGiveGrain,
+  onBuild,
+  onTakeWood,
+  onLeave,
+}: IslandScreenProps) => {
+  const [view, setView] = useState<View>('harbour')
+  const [building, setBuilding] = useState<BuildingId>(() => firstOpen(island))
+  const dialog = useRef<HTMLDivElement>(null)
+  useEffect(() => dialog.current?.focus(), [])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (view === 'harbour') onLeave()
+      else setView('harbour')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view, onLeave])
+
+  const places = placesOf(SHIP_TYPES[game.ship.type].name.toLowerCase())
+  const pick = (place: PlaceId) => {
+    if (place === 'ship') onLeave()
+    else setView(place === 'houses' ? 'build' : place)
+  }
+
+  const harbourButtons = (
+    <>
+      <button
+        type="button"
+        onClick={() => setView('journal')}
+        className={`${INK_BUTTON} min-h-11 flex-1 px-5! sm:flex-none short:flex-1`}
+      >
+        Журнал
+      </button>
+      <button
+        type="button"
+        onClick={() => setView('build')}
+        className={`${SEAL_BUTTON} min-h-11 flex-1 px-5! sm:flex-none short:flex-1`}
+      >
+        Будувати
+      </button>
+    </>
+  )
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 backdrop-blur-[1px] sm:p-3 short:p-0!">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="island-title"
+        tabIndex={-1}
+        className="relative flex h-full w-full max-w-6xl flex-col border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60 outline-none sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double short:h-full! short:max-w-none! short:rounded-none! short:border-0!"
+      >
+        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-900/30 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-5 short:py-1.5!">
+          <TentMark className="h-11 w-10 shrink-0 short:h-8 short:w-7" />
+          <div className="mr-auto min-w-0">
+            <h1
+              id="island-title"
+              className="text-2xl leading-tight font-bold text-stone-900 sm:text-3xl short:text-xl!"
+            >
+              Табір на острові
+            </h1>
+            <p className="font-sans text-sm text-stone-600 short:hidden">{ISLAND_NAME}</p>
+          </div>
+          <ul className="flex w-full gap-1.5 font-sans text-sm sm:w-auto sm:gap-2 sm:text-base short:w-auto short:text-sm!">
+            <Chip>
+              <b>{CAMP_PEOPLE}</b> людей
+            </Chip>
+            <Chip>
+              <b className={grainDays(island) < 5 ? LOSS_TEXT : ''}>
+                {grainDays(island) === 0 ? 'Хліба немає' : `Їжі на ${formatDays(grainDays(island))}`}
+              </b>
+            </Chip>
+            <Chip>
+              До села:{' '}
+              <b>
+                {builtCount(island)} з {BUILDING_IDS.length}
+              </b>
+            </Chip>
+          </ul>
+          {view !== 'harbour' && (
+            <button
+              type="button"
+              onClick={() => setView('harbour')}
+              className={`${INK_BUTTON} hidden min-h-11 whitespace-nowrap font-sans short:block`}
+            >
+              До гавані
+            </button>
+          )}
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:px-3! short:py-2!">
+          {view === 'harbour' && (
+            <Harbour
+              island={island}
+              news={news}
+              places={places}
+              onPick={pick}
+              buttons={harbourButtons}
+            />
+          )}
+          {view === 'build' && (
+            <BuildView
+              game={game}
+              island={island}
+              building={building}
+              onPick={setBuilding}
+              onGive={() => onBuild(building)}
+            />
+          )}
+          {view === 'camp' && <CampView game={game} island={island} onGive={onGiveGrain} />}
+          {view === 'wreck' && <WreckView game={game} island={island} onTake={onTakeWood} />}
+          {view === 'journal' && <JournalView island={island} />}
+        </div>
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] font-sans sm:px-5 short:hidden">
+          {view === 'harbour' ? (
+            harbourButtons
+          ) : (
+            <button
+              type="button"
+              onClick={() => setView('harbour')}
+              className={`${INK_BUTTON} min-h-11 flex-1 px-5! sm:flex-none`}
+            >
+              До гавані
+            </button>
+          )}
+        </footer>
+      </div>
+    </div>
+  )
+}
+
+/** The first building not yet standing, to open its card. */
+const firstOpen = (island: Island): BuildingId =>
+  BUILDING_IDS.find((id) => island.sites[id].builtOn === undefined) ?? 'well'
+
+type HarbourProps = {
+  island: Island
+  news: readonly IslandEvent[]
+  places: ReturnType<typeof placesOf>
+  onPick: (place: PlaceId) => void
+  /** On a phone held sideways these stand under the list: there is no room for a footer. */
+  buttons: ReactNode
+}
+
+const Harbour = ({ island, news, places, onPick, buttons }: HarbourProps) => (
+  <div className="flex flex-col gap-3 short:min-h-0 short:flex-1 short:flex-row">
+    <div className="flex min-w-0 flex-col gap-3 short:w-[58%] short:gap-2">
+      <div className="mx-auto w-full max-w-[calc((100dvh-20rem)*2)] max-sm:max-w-none short:max-w-[calc((100dvh-8.5rem)*2)]!">
+        <IslandScene island={island} label="Острів: куди піти" spots={places} onPick={onPick} />
+      </div>
+      <Hearsay island={island} news={news} />
+      <EpochTrack className="short:hidden" />
+    </div>
+    <ul className="flex flex-col gap-1.5 font-sans sm:hidden short:flex! short:flex-1">
+      {places.map(({ id, label, note }) => (
+        <li key={id}>
+          <button
+            type="button"
+            onClick={() => onPick(id)}
+            className="flex min-h-12 w-full items-center justify-between gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98] short:min-h-11"
+          >
+            <span className="font-semibold whitespace-nowrap text-stone-900">{label}</span>
+            <span className="truncate text-sm text-stone-600">{note}</span>
+          </button>
+        </li>
+      ))}
+      <li className="mt-auto hidden gap-2 short:flex">{buttons}</li>
+    </ul>
+  </div>
+)
+
+/** The news on coming ashore, or, with none, a word from someone in the camp. */
+const Hearsay = ({ island, news }: { island: Island; news: readonly IslandEvent[] }) =>
+  news.length > 0 ? (
+    <ul
+      role="status"
+      className="flex flex-col gap-1.5 rounded border border-amber-900/30 bg-[#fbf5e4] px-3.5 py-2.5 text-base text-stone-800 sm:text-lg short:text-sm!"
+    >
+      {news.map((event) => (
+        <li key={`${event.kind}-${event.kind === 'built' ? event.building : ''}`}>
+          {eventNews(event)}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <Quote line={campLine(island)} className="text-center max-sm:text-left" />
+  )
+
+type BuildViewProps = {
+  game: GameState
+  island: Island
+  building: BuildingId
+  onPick: (id: BuildingId) => void
+  onGive: () => void
+}
+
+const BuildView = ({ game, island, building, onPick, onGive }: BuildViewProps) => (
+  <div className="flex flex-1 shrink-0 flex-col gap-3 lg:grid lg:grid-cols-[1.32fr_1fr] lg:gap-4 short:flex! short:flex-row">
+    <div className="flex flex-col gap-3 short:w-44 short:shrink-0">
+      <div className="hidden lg:block short:hidden!">
+        <IslandScene
+          island={island}
+          label="Острів: що будувати"
+          spots={SITE_SPOTS}
+          picked={building}
+          onPick={onPick}
+        />
+      </div>
+      <EpochTrack className="hidden lg:grid short:hidden!" />
+      <ul className="grid grid-cols-3 gap-2 font-sans short:grid-cols-1 short:gap-1.5">
+        {BUILDING_IDS.map((id) => (
+          <li key={id} className="min-w-0">
+            <button
+              type="button"
+              aria-pressed={building === id}
+              onClick={() => onPick(id)}
+              className={`flex h-full w-full flex-col items-center gap-1 rounded border-2 p-1.5 text-center sm:flex-row sm:gap-2.5 sm:text-left short:flex-row! short:gap-2! short:text-left! ${
+                building === id
+                  ? 'border-[#5a3a20] bg-[#ecdcb6]'
+                  : 'border-amber-900/25 bg-[#fbf5e4] hover:bg-[#f7ecd0]'
+              }`}
+            >
+              <img
+                src={BUILDING_ART[id]}
+                alt=""
+                className="h-12 w-full rounded object-cover sm:w-16 short:h-10! short:w-12!"
+              />
+              <span className="min-w-0">
+                <span className="block font-semibold text-stone-900">{BUILDINGS[id].name}</span>
+                <span className="block text-xs text-stone-600 sm:text-sm short:text-xs!">
+                  {siteStatus(island.sites[id], id)}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <BuildingPanel key={building} game={game} island={island} id={building} onGive={onGive} />
+  </div>
+)
+
+type BuildingPanelProps = { game: GameState; island: Island; id: BuildingId; onGive: () => void }
+
+const BuildingPanel = ({ game, island, id, onGive }: BuildingPanelProps) => {
+  const spec: BuildingSpec = BUILDINGS[id]
+  const text = BUILDING_TEXT[id]
+  const site = island.sites[id]
+  const goods = goodsToGive(game, id)
+  const isGathering = site.builtOn === undefined && site.daysLeft === undefined
+  return (
+    <Panel
+      title={spec.name}
+      picture={<img src={BUILDING_ART[id]} alt="" className="h-full w-full object-cover" />}
+    >
+      {isGathering && (
+        <>
+          <p className="text-[15px] leading-snug sm:text-base short:text-sm!">{text.why}</p>
+          {spec.needs.map(({ goodId, units }) => (
+            <SupplyBar
+              key={goodId}
+              goodId={goodId}
+              have={givenTo(island, id, goodId)}
+              total={units}
+              aboard={game.player.cargo[goodId].quantity}
+            />
+          ))}
+        </>
+      )}
+      {site.daysLeft !== undefined && (
+        <div>
+          <p className="mb-1.5 flex justify-between gap-2 font-semibold text-stone-900">
+            Будівництво йде
+            <span className="font-normal text-stone-600">ще {formatDays(site.daysLeft)}</span>
+          </p>
+          <div
+            aria-hidden="true"
+            className="h-3 overflow-hidden rounded-full border border-[#b89a6a] bg-[#e4d3a8]"
+          >
+            <div
+              className="h-full bg-[#6f7a45]"
+              style={{ width: `${(1 - site.daysLeft / spec.days) * 100}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-sm text-stone-600">
+            {grainDays(island) === 0
+              ? 'Без хліба робота стоїть. Привези зерна.'
+              : 'Повертайся в море, тут впораються без тебе.'}
+          </p>
+        </div>
+      )}
+      {site.builtOn !== undefined && (
+        <p className="font-semibold text-[#4f6b2a]">Збудовано, день {site.builtOn}</p>
+      )}
+      <p className="border-t border-dashed border-[#cdb88e] pt-2.5 text-[15px] leading-snug short:pt-1.5 short:text-sm!">
+        <b>{site.builtOn === undefined ? 'Що дасть:' : 'Дає:'}</b> {text.gives}
+      </p>
+      <Quote line={text.line} className="short:hidden" />
+      {isGathering && (
+        <button
+          type="button"
+          onClick={onGive}
+          disabled={goods.length === 0}
+          className={`${SEAL_BUTTON} mt-auto min-h-11 w-full whitespace-nowrap`}
+        >
+          {goods.length > 0 ? `Передати ${listGoods(goods)}` : 'У трюмі цього немає'}
+        </button>
+      )}
+    </Panel>
+  )
+}
+
+type CampViewProps = { game: GameState; island: Island; onGive: () => void }
+
+const CampView = ({ game, island, onGive }: CampViewProps) => {
+  const units = grainToGive(game)
+  const aboard = game.player.cargo.grain.quantity
+  const isFull = island.grain > grainRoom(island) - 1
+  return (
+    <Panel
+      title="Люди і припаси"
+      picture={
+        <div
+          className="relative h-full w-full overflow-hidden bg-[length:330%_auto] bg-[position:2%_72%] sm:bg-[length:180%_auto] short:bg-[length:480%_auto]!"
+          style={{ backgroundImage: `url("${campArt}")` }}
+        >
+          <Figure
+            look={ILSE_LOOK}
+            className="absolute top-2 left-1/2 w-32 -translate-x-1/2 sm:w-56 short:w-64!"
+          />
+        </div>
+      }
+    >
+      <Quote line={campLine(island)} />
+      <SupplyBar
+        goodId="grain"
+        name="Зерно в таборі"
+        have={island.grain}
+        total={grainRoom(island)}
+        aboard={aboard}
+      />
+      <p className="text-[15px] leading-snug short:text-sm!">
+        {island.sites.garden.builtOn === undefined
+          ? 'Сорок людей з’їдають 1 од. зерна на день.'
+          : 'Городи годують половину табору, тож 1 од. зерна вистачає на 2 дні.'}{' '}
+        Без зерна всі живі, але будівництво стоїть.
+      </p>
+      <WinterNote island={island} day={game.day} />
+      <button
+        type="button"
+        onClick={onGive}
+        disabled={units === 0}
+        className={`${SEAL_BUTTON} mt-auto min-h-11 w-full whitespace-nowrap`}
+      >
+        {units > 0
+          ? `Передати ${units} зерна`
+          : isFull
+            ? 'Місця для зерна немає'
+            : 'У трюмі немає зерна'}
+      </button>
+    </Panel>
+  )
+}
+
+const WinterNote = ({ island, day }: { island: Island; day: number }) => {
+  const end = winterEnd(island)
+  const { winter } = island
+  return (
+    <p className="border-t border-dashed border-[#cdb88e] pt-2.5 text-[15px] leading-snug short:pt-1.5 short:text-sm!">
+      <b>Перша зима:</b>{' '}
+      {winter
+        ? isGoodWinter(winter)
+          ? 'позаду, хліба вистачило.'
+          : `позаду, без хліба було ${formatDays(winter.hungryDays)}.`
+        : `ще ${formatDays(Math.max(0, (end ?? day) - day))}. ${
+            island.hungryDays > 0
+              ? `Без хліба вже було ${formatDays(island.hungryDays)}.`
+              : 'Голодних днів не було.'
+          }`}
+    </p>
+  )
+}
+
+type WreckViewProps = { game: GameState; island: Island; onTake: () => void }
+
+const WreckView = ({ game, island, onTake }: WreckViewProps) => {
+  const hasRoom = freeHoldSpace(game.player) >= WRECK_WOOD
+  return (
+    <Panel
+      title="Уламки"
+      picture={
+        <div
+          className="h-full w-full bg-[length:330%_auto] bg-[position:96%_82%]"
+          style={{ backgroundImage: `url("${campArt}")` }}
+        />
+      }
+    >
+      <p className="text-[15px] leading-snug sm:text-base short:text-sm!">
+        На цьому кораблі всі вони пливли через океан. Шторм зламав щогли, а течія винесла корпус на
+        пісок.
+      </p>
+      <Quote
+        line={{
+          text: island.wreckTaken
+            ? 'Решта дощок гнила. Хай стоїть, дітям є де гратися.'
+            : 'Обшивка з правого борту ще добра. На криницю вистачить.',
+          who: 'Томе, корабельний тесля',
+        }}
+      />
+      {!island.wreckTaken && (
+        <button
+          type="button"
+          onClick={onTake}
+          disabled={!hasRoom}
+          className={`${SEAL_BUTTON} mt-auto min-h-11 w-full whitespace-nowrap`}
+        >
+          {hasRoom ? `Забрати ${WRECK_WOOD} дерева` : `У трюмі треба ${WRECK_WOOD} місця`}
+        </button>
+      )}
+    </Panel>
+  )
+}
+
+const JournalView = ({ island }: { island: Island }) => (
+  <article className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+    <h2 className="text-2xl font-bold text-stone-900">Журнал</h2>
+    <ol className="flex flex-col gap-3">
+      <Entry when="Осінь 1599 року" title="Тисяча дукатів">
+        Сорок людей віддали все, що мали, і лишилися чекати на березі.
+      </Entry>
+      {journalOf(island).map((event) => (
+        <Entry
+          key={`${event.kind}-${event.day}-${EVENT_TITLE(event)}`}
+          when={`День ${event.day}`}
+          title={EVENT_TITLE(event)}
+        >
+          {eventNews(event)}
+        </Entry>
+      ))}
+    </ol>
+    {isCampComplete(island) && (
+      <p className="border-t border-dashed border-[#cdb88e] pt-3 text-stone-700 italic">
+        Табір став на ноги. Село ще попереду.
+      </p>
+    )}
+  </article>
+)
+
+const Entry = ({ when, title, children }: { when: string; title: string; children: string }) => (
+  <li className="border-l-2 border-[#b89a6a] pl-3.5">
+    <p className="font-sans text-sm text-stone-600">{when}</p>
+    <p className="text-lg leading-tight font-bold text-stone-900">{title}</p>
+    <p className="text-base leading-snug text-stone-800">{children}</p>
+  </li>
+)

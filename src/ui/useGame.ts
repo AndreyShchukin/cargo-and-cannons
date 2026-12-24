@@ -61,6 +61,16 @@ import {
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { isFullTeam, type CrewError } from '../engine/crew.ts'
 import { isLuckyEvent, type SeaEvent } from '../engine/events.ts'
+import { isIslandPoint, type IslandEvent } from '../engine/island.ts'
+import {
+  canLandOnIsland,
+  giveGrain,
+  giveToBuilding,
+  landOnIsland,
+  readLetter,
+  takeWreckWood,
+} from '../state/island.ts'
+import type { BuildingId } from '../data/island.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -646,9 +656,11 @@ const describeSpoiled = (spoiled: Spoiled | undefined): string =>
 /** The world's clock never starts a day afresh: setting sail mid-day counts the hours gone. */
 const NO_RESET = 'world'
 
-/** «Лісабон», or «відкрите море» for a point at sea. */
-export const placeName = (location: Location): string =>
-  location.kind === 'port' ? PORTS[location.portId].name : 'відкрите море'
+/** «Лісабон», «Острів Святого Брендана», or «відкрите море» for any other point at sea. */
+export const placeName = (location: Location): string => {
+  if (location.kind === 'port') return PORTS[location.portId].name
+  return isIslandPoint(location.at) ? 'Острів Святого Брендана' : 'відкрите море'
+}
 
 /** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
 export const useGame = (initial: GameState) => {
@@ -723,6 +735,14 @@ export const useGame = (initial: GameState) => {
   /** The harbour scene is open over the map; the world waits while the player is ashore. */
   const [isPortOpen, setPortOpen] = useState(() => matchHere(initial) !== undefined)
   const passage = useRef<Passage>(NO_PASSAGE)
+  /** The captain is ashore on the island, with the news told at the landing. */
+  const [islandNews, setIslandNews] = useState<readonly IslandEvent[] | undefined>(undefined)
+
+  /** Goes ashore from `from`, the state just set: the landing itself costs no ducats. */
+  const goAshore = (from: GameState) => {
+    setIslandNews(landOnIsland(from).news)
+    setGameRaw((now) => landOnIsland(now).state)
+  }
 
   const finishTrade = (next: GameState, label: string, receipt: Notice) => {
     setGame(next, label)
@@ -1346,7 +1366,9 @@ export const useGame = (initial: GameState) => {
     const reached =
       arrived.kind === 'port'
         ? `Прибули: ${placeName(arrived)}.`
-        : 'Стали на якір у відкритому морі.'
+        : isIslandPoint(arrived.at)
+          ? 'Стали на якір біля острова.'
+          : 'Стали на якір у відкритому морі.'
     if (seized) {
       setNotice({
         tone: 'loss',
@@ -1361,6 +1383,8 @@ export const useGame = (initial: GameState) => {
       })
     }
     setJustArrived(arrived.kind === 'port')
+    if (arrived.kind === 'sea' && isIslandPoint(arrived.at) && canLandOnIsland(state))
+      goAshore(state)
   }
 
   /** In harbour: the scene opens over the map when the player goes ashore or has just arrived. */
@@ -1670,6 +1694,25 @@ export const useGame = (initial: GameState) => {
     },
   }
 
+  const island = {
+    /** Ashore; a ship that has moved off is not. */
+    isShown: islandNews !== undefined && !game.voyage && canLandOnIsland(game),
+    news: islandNews ?? [],
+    /** Drops anchor off the beach, if under way, and takes the boat in. */
+    land: (midDay?: MidDay) => {
+      const lying = game.voyage ? dropAnchor(game, midDay) : game
+      if (!canLandOnIsland(lying)) return
+      setGame(lying)
+      goAshore(lying)
+      setNotice(undefined)
+    },
+    leave: () => setIslandNews(undefined),
+    giveGrain: () => setGame(giveGrain(game)),
+    build: (id: BuildingId) => setGame(giveToBuilding(game, id)),
+    takeWood: () => setGame(takeWreckWood(game)),
+    readLetter: () => setGame(readLetter(game)),
+  }
+
   /** Out of gaol: buys the old hoy at the gate. */
   const leavePrison = () => {
     const outcome = buyOldHoy(game)
@@ -1725,6 +1768,7 @@ export const useGame = (initial: GameState) => {
     convoy,
     learnSkill,
     treasure,
+    island,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
     levelsGained,

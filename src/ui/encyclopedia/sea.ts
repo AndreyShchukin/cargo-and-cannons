@@ -30,9 +30,16 @@ import {
   type ScheduledLeg,
 } from '../../data/fleet.ts'
 import { GOODS } from '../../data/goods.ts'
+import {
+  BUILDING_IDS,
+  BUILDINGS,
+  CAMP_GRAIN_ROOM,
+  CAMP_PEOPLE,
+  FIRST_WINTER_DAYS,
+} from '../../data/island.ts'
 import { RELIC_IDS, RELICS } from '../../data/relics.ts'
 import { SIGHT_RANGE } from '../../data/player.ts'
-import { portTo } from '../../data/ports.ts'
+import { PORTS, portTo } from '../../data/ports.ts'
 import { ARREST_GOLD_SHARE, OLD_HOY_PRICE, PRISON_DAYS } from '../../data/prison.ts'
 import { PRIZE_SALE_SHARE, TOW_LIMIT } from '../../data/prizes.ts'
 import { CANNON_PRICE } from '../../data/ships.ts'
@@ -49,6 +56,7 @@ import { LAYERS, TREASURE_VALUE } from '../../data/treasure.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
 import { HOSTILE_BELOW } from '../../engine/reputation.ts'
 import { formatAmount, formatDays } from '../format.ts'
+import { BUILDING_TEXT, listGoods } from '../island/islandText.ts'
 import { relicEffect } from '../treasure/treasureText.ts'
 import { withDetails } from './details.ts'
 import type { Article, Draft, ListItem } from './types.ts'
@@ -483,6 +491,64 @@ const DRAFTS: readonly Draft[] = [
     },
     history:
       'За два з половиною століття ворогам лише кілька разів вдалося захопити манільський галеон, а весь срібний флот цілком дістався голландцю Піту Гейну 1628 року.',
+  },
+  {
+    id: 'free-port',
+    name: 'Острів Святого Брендана',
+    note: 'табір, якого немає на картах',
+    group: 'Вільний порт',
+    picture: { kind: 'island' },
+    about:
+      'На острові, якого ніхто не може знайти двічі, живуть втікачі з усієї Європи. У новій грі перша тисяча дукатів зібрана ними. Вони хочуть побудувати вільне місто, і без корабля їм не впоратися.',
+    stats: [
+      { icon: 'sailor', label: 'Людей у таборі', value: String(CAMP_PEOPLE) },
+      { icon: 'bread', label: 'Місця для їжі', value: formatDays(CAMP_GRAIN_ROOM) },
+      { icon: 'hourglass', label: 'Перша зима', value: formatDays(FIRST_WINTER_DAYS) },
+    ],
+    links: [
+      {
+        label: 'Що возити',
+        links: [
+          { name: GOODS.grain.name, to: { chapter: 'goods', article: 'grain' } },
+          { name: GOODS.wood.name, to: { chapter: 'goods', article: 'wood' } },
+        ],
+      },
+      {
+        label: 'Найближчий порт',
+        links: [{ name: PORTS.madeira.name, to: { chapter: 'ports', article: 'madeira' } }],
+      },
+    ],
+    tips: [
+      {
+        icon: 'dividers',
+        title: 'Лише ти знаєш дорогу',
+        text: 'Острів позначено на твоїй карті. Торкнись його й прокладай курс, як до порту.',
+      },
+      {
+        icon: 'bread',
+        title: 'Привозь зерно',
+        text: 'Без нього всі лишаються живі, але будівництво стоїть.',
+      },
+      {
+        icon: 'hull',
+        title: 'Привозь дерево',
+        text: 'З нього ремонтують старі будинки. Матеріали можна передавати частинами.',
+      },
+      {
+        icon: 'hourglass',
+        title: 'Не поспішай',
+        text: 'Табір не гине й не розбігається. Час там рушає лише після твого першого повернення.',
+      },
+    ],
+    list: {
+      title: 'Що можна збудувати',
+      items: BUILDING_IDS.map((id) => ({
+        name: BUILDINGS[id].name,
+        text: `${listGoods(BUILDINGS[id].needs)}, ${formatDays(BUILDINGS[id].days)} роботи. Дасть ${BUILDING_TEXT[id].gives}`,
+      })),
+    },
+    history:
+      'Острів Святого Брендана малювали на картах і глобусі Мартіна Бегайма 1492 року. 1566 року влада Канарів наказала розпитати про нього моряків на трьох островах, а 1721 року ще шукала його з кораблем. Нічого не знайшли.',
   },
   {
     id: 'treasure-map',

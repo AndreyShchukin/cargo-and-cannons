@@ -1,0 +1,156 @@
+import type { GoodId } from '../data/goods.ts'
+import {
+  BUILDING_XP,
+  LANDING_XP,
+  WINTER_XP,
+  WRECK_WOOD,
+  type BuildingId,
+} from '../data/island.ts'
+import type { GeoPoint } from '../data/map.ts'
+import { gainXp } from '../engine/career.ts'
+import { recoverAll } from '../engine/crew.ts'
+import {
+  createIsland,
+  giveToSite,
+  grainWanted,
+  isBuilt,
+  isOffIsland,
+  isWinterLetterDue,
+  lacking,
+  newsOf,
+  type Island,
+  type IslandEvent,
+} from '../engine/island.ts'
+import { addToLot, freeHoldSpace, removeFromLot } from '../engine/trade.ts'
+import {
+  dockedPort,
+  shipPosition,
+  skilledSpeed,
+  type GameState,
+} from './game.ts'
+
+/** The island as the player deals with it: the landing, the goods brought, the letters. */
+
+/** Whether the ship lies, or at `at` under way passes, close enough to land. */
+export const canLandOnIsland = (state: GameState, at: GeoPoint = shipPosition(state)): boolean =>
+  state.island !== undefined &&
+  state.location.kind === 'sea' &&
+  !state.encounter &&
+  !state.chase &&
+  !state.voyage?.drifting &&
+  isOffIsland(at)
+
+const xpOf = (event: IslandEvent): number => {
+  switch (event.kind) {
+    case 'landing':
+      return LANDING_XP
+    case 'built':
+      return BUILDING_XP
+    case 'winter':
+      return event.isGood ? WINTER_XP.good : WINTER_XP.hungry
+  }
+}
+
+/** Fresh water and a night ashore: the sick get up and the voyage counts from here. */
+const refreshed = (state: GameState): GameState => {
+  const crew = recoverAll(state.crew)
+  return {
+    ...state,
+    crew,
+    daysAtSea: 0,
+    shipSpeed: skilledSpeed(state.career, crew, state.ship.type),
+  }
+}
+
+/** The captain goes ashore, hears the news, and is thanked for it. The ship must lie at anchor. */
+export const landOnIsland = (state: GameState): { state: GameState; news: IslandEvent[] } => {
+  const { island } = state
+  if (!island || state.voyage || !canLandOnIsland(state)) return { state, news: [] }
+  const isFirst = island.landedOn === undefined
+  const landed: Island = {
+    ...island,
+    landedOn: island.landedOn ?? state.day,
+    visitedOn: state.day,
+  }
+  const news: IslandEvent[] = isFirst ? [{ kind: 'landing', day: state.day }] : newsOf(island)
+  const career = gainXp(
+    state.career,
+    news.reduce((sum, event) => sum + xpOf(event), 0),
+  )
+  const ashore = { ...state, career, island: landed }
+  return { state: isBuilt(landed, 'well') ? refreshed(ashore) : ashore, news }
+}
+
+const withoutGoods = (state: GameState, goodId: GoodId, units: number): GameState => {
+  const { player } = state
+  const cargo = { ...player.cargo, [goodId]: removeFromLot(player.cargo[goodId], units) }
+  return { ...state, player: { ...player, cargo } }
+}
+
+/** Grain the captain can hand over now: what is aboard, as far as there is room for it. */
+export const grainToGive = (state: GameState): number =>
+  state.island ? Math.min(grainWanted(state.island), state.player.cargo.grain.quantity) : 0
+
+export const giveGrain = (state: GameState): GameState => {
+  const units = grainToGive(state)
+  if (!state.island || !canLandOnIsland(state) || units === 0) return state
+  return {
+    ...withoutGoods(state, 'grain', units),
+    island: { ...state.island, grain: state.island.grain + units },
+  }
+}
+
+/** Goods aboard that this building still lacks. */
+export const goodsToGive = (
+  state: GameState,
+  id: BuildingId,
+): { goodId: GoodId; units: number }[] =>
+  state.island && state.island.sites[id].builtOn === undefined
+    ? lacking(state.island, id)
+        .map(({ goodId, units }) => ({
+          goodId,
+          units: Math.min(units, state.player.cargo[goodId].quantity),
+        }))
+        .filter(({ units }) => units > 0)
+    : []
+
+/** Hands over everything aboard that the building lacks. */
+export const giveToBuilding = (state: GameState, id: BuildingId): GameState => {
+  if (!canLandOnIsland(state)) return state
+  return goodsToGive(state, id).reduce<GameState>(
+    (now, { goodId, units }) =>
+      now.island
+        ? {
+            ...withoutGoods(now, goodId, units),
+            island: giveToSite(now.island, id, goodId, units),
+          }
+        : now,
+    state,
+  )
+}
+
+/** Takes the sound planks of the wreck aboard, if the hold has room for them all. */
+export const takeWreckWood = (state: GameState): GameState => {
+  const { island, player } = state
+  if (!island || island.wreckTaken || !canLandOnIsland(state)) return state
+  if (freeHoldSpace(player) < WRECK_WOOD) return state
+  const cargo = { ...player.cargo, wood: addToLot(player.cargo.wood, WRECK_WOOD, 0) }
+  return { ...state, player: { ...player, cargo }, island: { ...island, wreckTaken: true } }
+}
+
+export type IslandLetter = 'summons' | 'winter'
+
+/** A letter waiting in this port: from people the captain has never heard of, or from the camp in winter. */
+export const letterHere = (state: GameState): IslandLetter | undefined => {
+  if (!dockedPort(state)) return undefined
+  if (!state.island) return 'summons'
+  return isWinterLetterDue(state.island, state.day) ? 'winter' : undefined
+}
+
+/** The letter is read: the first one puts the island on the captain's chart. */
+export const readLetter = (state: GameState): GameState => {
+  const letter = letterHere(state)
+  if (!letter) return state
+  const island = state.island ?? createIsland()
+  return { ...state, island: letter === 'winter' ? { ...island, letterRead: true } : island }
+}

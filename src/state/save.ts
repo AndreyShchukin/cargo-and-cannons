@@ -27,6 +27,7 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
+import { BUILDING_IDS } from '../data/island.ts'
 import { RELICS } from '../data/relics.ts'
 import { PARTIES } from '../data/treasure.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
@@ -843,6 +844,41 @@ const isMatch = (match: unknown): boolean =>
   known(RIVALS, match.rival.skill) &&
   isGameTable(match.gameId, match.table)
 
+const isOptionalDay = (day: unknown): boolean => day === undefined || Number.isInteger(day)
+
+const isSite = (site: unknown): boolean =>
+  isRecord(site) &&
+  isRecord(site.given) &&
+  Object.entries(site.given).every(
+    ([goodId, units]) => known(GOODS, goodId) && Number.isFinite(units),
+  ) &&
+  isOptionalDay(site.daysLeft) &&
+  isOptionalDay(site.builtOn)
+
+const isIsland = (island: unknown): boolean => {
+  if (!isRecord(island)) return false
+  const { sites, winter } = island
+  return (
+    Number.isFinite(island.grain) &&
+    Number.isInteger(island.hungryDays) &&
+    isOptionalDay(island.landedOn) &&
+    isOptionalDay(island.visitedOn) &&
+    isRecord(sites) &&
+    BUILDING_IDS.every((id) => isSite(sites[id])) &&
+    (winter === undefined ||
+      (isRecord(winter) &&
+        Number.isInteger(winter.endedOn) &&
+        Number.isInteger(winter.hungryDays)))
+  )
+}
+
+/** A damaged camp is dropped, not the whole game: its letter comes again in the next port. */
+const withSoundIsland = (state: GameState): GameState => {
+  if (state.island === undefined || isIsland(state.island)) return state
+  const { island: _damaged, ...rest } = state
+  return rest
+}
+
 /** A damaged gaming table must not cost the player the whole save: the bad part is cleared away. */
 const withSoundGames = (state: GameState): GameState => {
   if (state.games === undefined) return state
@@ -870,7 +906,9 @@ const decode = (text: string | null): GameState | undefined => {
     const convoys = withStrandedShipsInPort(
       withPlainShipNames(state.convoys, state.captain.shipName),
     )
-    return withSoundGames(convoys && convoys !== state.convoys ? { ...state, convoys } : state)
+    return withSoundIsland(
+      withSoundGames(convoys && convoys !== state.convoys ? { ...state, convoys } : state),
+    )
   } catch {
     return undefined
   }

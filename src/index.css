@@ -1610,6 +1610,46 @@
   }
 }
 
+/* The hoy sails out of the first picture of a new game (src/ui/island/Prologue.tsx). */
+.prologue-hoy {
+  animation: prologue-rock 5s ease-in-out infinite;
+}
+
+@keyframes prologue-rock {
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+.prologue-letter {
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s ease;
+}
+
+.prologue-leaving .prologue-letter {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.prologue-leaving .prologue-hoy {
+  animation: prologue-sail 1.8s ease-in forwards;
+}
+
+@keyframes prologue-sail {
+  to {
+    opacity: 0;
+    transform: translateX(45%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prologue-hoy,
+  .prologue-leaving .prologue-hoy {
+    animation: none;
+  }
+}
+
 /* Parchment over a painted port or tavern scene while its picture comes in (src/ui/SceneLoader.tsx). */
 .scene-loader {
   background:
