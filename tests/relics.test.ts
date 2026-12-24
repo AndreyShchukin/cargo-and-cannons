@@ -27,6 +27,7 @@ const figures = (of: career.Career) => {
     boarding: prowess.boarding,
     repair: prowess.repair,
     aim: prowess.deck?.aim ?? 0,
+    dread: career.dreadOf(of),
   }
 }
 
@@ -45,7 +46,7 @@ describe('relics', () => {
   it('help the captain, never hinder', () => {
     const all = figures(having(...RELIC_IDS))
     const none = figures(plain)
-    for (const cost of ['wages', 'storm', 'sickness', 'yard'] as const)
+    for (const cost of ['wages', 'storm', 'sickness', 'yard', 'dread'] as const)
       expect(all[cost]).toBeLessThan(none[cost])
     for (const gain of [
       'speed',

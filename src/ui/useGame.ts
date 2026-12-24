@@ -22,6 +22,13 @@ import { music } from '../audio/music.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
 import { errandReport, type ErrandReport } from './errandReport.ts'
+import {
+  finishKraken,
+  holdCourse,
+  leaveKraken,
+  turnFromKraken,
+  type KrakenOutcome,
+} from '../state/kraken.ts'
 import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
@@ -638,6 +645,13 @@ const driftNotice = (state: GameState): Notice => {
     text: `Бракує матросів (ще ${short}), кермувати нема кому. Корабель дрейфує${where}.`,
   }
 }
+
+/** The Kraken has shown itself and the captain has something to decide, fight or read. */
+const isKrakenNear = ({ wonders }: GameState): boolean =>
+  wonders?.kraken !== undefined && !(wonders.kraken.stage === 'omen' && wonders.kraken.held)
+
+const hasNewMast = (before: GameState, after: GameState): boolean =>
+  before.ship.brokenMast === true && !after.ship.brokenMast
 
 /** Days and workshop output since the ship last left a port or changed course. */
 type Passage = { days: number; made: ProductionReport; spoiled: Spoiled }
@@ -1360,6 +1374,8 @@ export const useGame = (initial: GameState) => {
       prizesSold?: readonly PrizeSale[]
       dues?: number
       spoiled?: Spoiled
+      /** The mast the Kraken broke has been replaced. */
+      newMast?: boolean
     } = {},
   ) => {
     const production = describeProduction(made)
@@ -1377,7 +1393,7 @@ export const useGame = (initial: GameState) => {
     } else {
       setNotice({
         tone: errands.lapsed ? 'loss' : 'info',
-        text: `${reached} ${formatDays(days)} у морі.${errands.dues ? ` Портовий збір: ${formatDucats(errands.dues)}.` : ''}${describeSpoiled(errands.spoiled)}${describePrizeSales(errands.prizesSold)}${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
+        text: `${reached} ${formatDays(days)} у морі.${errands.dues ? ` Портовий збір: ${formatDucats(errands.dues)}.` : ''}${errands.newMast ? ' Теслі поставили нову щоглу.' : ''}${describeSpoiled(errands.spoiled)}${describePrizeSales(errands.prizesSold)}${describeFares(fares)}${describeDelivered(errands.delivered)}${describeLapsed(errands.lapsed)}${
           production ? ` Поки ти плавав: ${production}.` : ''
         }${loanReminder(state)}`,
       })
@@ -1435,6 +1451,8 @@ export const useGame = (initial: GameState) => {
     const lucky: SeaEvent | undefined = found ? { kind: 'wreck', spoils: found } : event
     if (lucky && isLuckyEvent(lucky))
       setLuckyEvent((last) => ({ event: lucky, seq: (last?.seq ?? 0) + 1 }))
+    if (game.wonders?.kraken && !state.wonders?.kraken && !arrived)
+      setNotice({ tone: 'info', text: 'Темна вода лишилася осторонь.' })
     if (chaseEnded) setNotice({ tone: 'info', text: CHASE_END_TEXT[chaseEnded] })
     if (state.encounter?.ourAttack) setNotice(undefined)
     const lookout = project(shipPosition(state))
@@ -1464,6 +1482,7 @@ export const useGame = (initial: GameState) => {
     if (!arrived) return
     reportArrival(arrived, passage.current.made, passage.current.days, state, seized, fares, {
       ...(dues && { dues }),
+      newMast: hasNewMast(game, state),
       ...(hasSpoiled(passage.current.spoiled) && { spoiled: passage.current.spoiled }),
       ...(delivered && { delivered }),
       ...(lapsed && { lapsed }),
@@ -1487,6 +1506,7 @@ export const useGame = (initial: GameState) => {
       !game.encounter &&
       errandReports.length === 0 &&
       !isMapFound &&
+      !isKrakenNear(game) &&
       findsShown === undefined &&
       levelsGained === 0,
     MS_PER_DAY / pace,
@@ -1571,12 +1591,13 @@ export const useGame = (initial: GameState) => {
         event: { kind: 'wreck', spoils: found },
         seq: (last?.seq ?? 0) + 1,
       }))
-    if (outcome.state.encounter) {
+    if (outcome.state.encounter || outcome.state.wonders?.kraken) {
       passage.current = { days, made: total, spoiled }
       return
     }
     reportArrival(destination, total, days, outcome.state, outcome.seized, outcome.fares, {
       ...(outcome.dues && { dues: outcome.dues }),
+      newMast: hasNewMast(game, outcome.state),
       ...(hasSpoiled(spoiled) && { spoiled }),
       ...(outcome.delivered && { delivered: outcome.delivered }),
       ...(outcome.lapsed && { lapsed: outcome.lapsed }),
@@ -1694,6 +1715,22 @@ export const useGame = (initial: GameState) => {
     },
   }
 
+  const kraken = {
+    hold: () => {
+      setGame(holdCourse(game))
+      setNotice({ tone: 'info', text: 'Тримаємо курс у темну воду. До завтра ще можна звернути.' })
+    },
+    turn: () => {
+      setGame(turnFromKraken(game))
+      setNotice({ tone: 'info', text: 'Обійшли темну воду стороною.' })
+    },
+    finish: (outcome: KrakenOutcome) => {
+      setGame(finishKraken(game, outcome), 'Кракен: здобич')
+      setNotice(undefined)
+    },
+    leave: () => setGame(leaveKraken(game)),
+  }
+
   const island = {
     /** Ashore; a ship that has moved off is not. */
     isShown: islandNews !== undefined && !game.voyage && canLandOnIsland(game),
@@ -1768,6 +1805,7 @@ export const useGame = (initial: GameState) => {
     convoy,
     learnSkill,
     treasure,
+    kraken,
     island,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),

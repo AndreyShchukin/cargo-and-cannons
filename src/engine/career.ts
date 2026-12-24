@@ -29,6 +29,8 @@ export type Career = {
   skills: readonly SkillId[]
   ports?: readonly PortId[]
   relics?: readonly RelicId[]
+  /** Krakens slain; the taverns talk of nothing else. */
+  krakens?: number
 }
 
 export const createCareer = (): Career => ({ xp: 0, skills: [] })
@@ -231,7 +233,8 @@ export const deckPerksOf = (career: Career): DeckPerks => ({
 })
 
 /** How readily pirates catch sight of the captain, against the usual. */
-export const dreadOf = (career: Career): number => (hasSkill(career, 'dreaded') ? DREAD_FACTOR : 1)
+export const dreadOf = (career: Career): number =>
+  (hasSkill(career, 'dreaded') ? DREAD_FACTOR : 1) * (1 - relicPower(career.relics, 'awe'))
 
 /** Per rank: warehouses hold more, houses bring more rent. */
 export const STOREKEEPER_PER_RANK = 0.1

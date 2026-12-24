@@ -4,6 +4,7 @@ import { createGame, dockedPort, type GameSetup, type GameState } from '../state
 import { browserStorage, readSave } from '../state/save.ts'
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { ErrandReportCard } from './ErrandReportCard.tsx'
+import { KrakenMeeting } from './kraken/KrakenMeeting.tsx'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
 import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
 import { FindsDialog, FoundMapCard } from './treasure/FindsDialog.tsx'
@@ -139,6 +140,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     isReading,
     setReading,
     treasure,
+    kraken,
     island,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
@@ -161,7 +163,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
   const portId = dockedPort(game)
   /** A letter from the island waits until nothing else speaks to the captain. */
   const letter =
-    errandReport || sea.event || game.encounter || game.prison || treasure.isMapFound
+    errandReport || sea.event || game.encounter || game.wonders?.kraken || game.prison || treasure.isMapFound
       ? undefined
       : letterHere(game)
   useSoundscape('ground', portId ? 'quay' : 'sea')
@@ -256,7 +258,10 @@ const GameView = ({ initial }: { initial: GameState }) => {
         {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.event && !game.encounter && (
           <FoundMapCard map={game.wonders.map} onClose={treasure.dismissFound} />
         )}
-        {levelsGained > 0 && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
+        {!sea.event && !game.encounter && !errandReport && (
+          <KrakenMeeting game={game} actions={kraken} />
+        )}
+        {levelsGained > 0 && !game.wonders?.kraken && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
           <LevelUpDialog
             game={game}
             levelsGained={levelsGained}

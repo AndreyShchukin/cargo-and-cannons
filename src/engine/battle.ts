@@ -348,7 +348,7 @@ export const tribute = (player: Player, factor = 1): number =>
   )
 
 /** Takes a share of every good in the hold. */
-const takeCargo = (cargo: Cargo, share: number): Cargo =>
+export const takeCargo = (cargo: Cargo, share: number): Cargo =>
   Object.fromEntries(
     GOOD_IDS.map((goodId) => {
       const lot = cargo[goodId]

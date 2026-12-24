@@ -18,7 +18,13 @@ import { randomInt, type Rng } from './rng.ts'
 import { cargoLoad, type Player } from './trade.ts'
 
 /** The ship the player sails: her type, what is left of her hull, and the cannons in her gun ports. */
-export type OwnedShip = { type: ShipTypeId; hull: number; cannons: number }
+export type OwnedShip = {
+  type: ShipTypeId
+  hull: number
+  cannons: number
+  /** The Kraken broke a mast: she sails slowly until the next port steps a new one. */
+  brokenMast?: true
+}
 
 /** A yard's ships ready for sale (never two of a kind), and the day it launches the next ones. */
 export type Yard = { stock: readonly ShipTypeId[]; restockDay: number }

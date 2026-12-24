@@ -11,9 +11,13 @@ export const RELIC_IDS = [
   'icon',
   'quadrant',
   'mallet',
+  'krakenEye',
 ] as const
 
 export type RelicId = (typeof RELIC_IDS)[number]
+
+/** The rest lie at the bottom of buried chests; this one is taken from the Kraken alone. */
+export const KRAKEN_RELIC = 'krakenEye' satisfies RelicId
 
 /** What a relic can add to, each a share: 0.1 is ten per cent. */
 export type RelicPower =
@@ -30,6 +34,7 @@ export type RelicPower =
   | 'gunnery'
   | 'yardRepair'
   | 'battleRepair'
+  | 'awe'
 
 export type Relic = {
   name: string
@@ -116,5 +121,12 @@ export const RELICS = {
     tale: 'Самшитова голівка і клеймо майстра з Арсеналу. Дошка під ним лягає щільно з першого удару.',
     powers: { yardRepair: 0.1, battleRepair: 0.15 },
     value: 5000,
+  },
+  krakenEye: {
+    name: 'Око Кракена',
+    effect: 'Пірати на {awe} рідше наважуються гнатися за тобою',
+    tale: 'Бурштинова куля завбільшки з людську голову. Вона не тьмяніє, і здається, що зіниця стежить за тобою.',
+    powers: { awe: 0.3 },
+    value: 25_000,
   },
 } as const satisfies Record<RelicId, Relic>

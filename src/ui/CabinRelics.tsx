@@ -24,6 +24,7 @@ const PLACES: Record<CabinLayout, Record<RelicId, Place>> = {
     ring: { left: 1034, top: 588, size: 46, turn: 12 },
     quadrant: { left: 936, top: 690, size: 74, turn: 14 },
     mallet: { left: 1176, top: 690, size: 96, turn: 60 },
+    krakenEye: { left: 746, top: 474, size: 72, turn: 0, isUpright: true },
   },
   portrait: {
     icon: { left: 44, top: 742, size: 96, turn: -3, isUpright: true },
@@ -36,6 +37,7 @@ const PLACES: Record<CabinLayout, Record<RelicId, Place>> = {
     ring: { left: 126, top: 968, size: 48, turn: -10 },
     pistol: { left: 382, top: 1204, size: 126, turn: 4 },
     mallet: { left: 120, top: 1214, size: 100, turn: 60 },
+    krakenEye: { left: 620, top: 1200, size: 92, turn: 0, isUpright: true },
   },
 }
 

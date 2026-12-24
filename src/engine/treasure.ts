@@ -28,6 +28,7 @@ import {
   type PartyId,
 } from '../data/treasure.ts'
 import type { Haul } from './battle.ts'
+import type { KrakenMeeting } from './krakenMeeting.ts'
 import { findSeaPath } from './navigation.ts'
 import { rollRelic } from './relics.ts'
 import { createRng, randomInt, type Rng } from './rng.ts'
@@ -73,17 +74,18 @@ export type Dig = {
 
 /** The rare adventures: how long since the last, and the one going on. */
 export type Wonders = {
-  /** Days under way since the last map was found or lost. */
+  /** Days under way since the last map was found or lost, or the Kraken met. */
   seaDays: number
   map?: TreasureMap
   dig?: Dig
+  kraken?: KrakenMeeting
 }
 
 export const NO_WONDERS: Wonders = { seaDays: 0 }
 
 /** Whether the seas have been quiet long enough for something rare. */
 export const isWonderDue = (wonders: Wonders): boolean =>
-  !wonders.map && wonders.seaDays >= QUIET_SEA_DAYS
+  !wonders.map && !wonders.kraken && wonders.seaDays >= QUIET_SEA_DAYS
 
 /** The day's chance of a bottle with a map in it: nothing while the seas are quiet, then a little more every day. */
 export const bottleChance = (wonders: Wonders): number =>

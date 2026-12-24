@@ -1,5 +1,6 @@
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import {
+  KRAKEN_RELIC,
   RELIC_IDS,
   RELIC_TASTE,
   RELICS,
@@ -14,11 +15,13 @@ import { createRng, type Rng } from './rng.ts'
 export const relicPower = (relics: readonly RelicId[] | undefined, power: RelicPower): number =>
   (relics ?? []).reduce((sum, id) => sum + ((RELICS[id] as Relic).powers[power] ?? 0), 0)
 
+const BURIED_RELICS = RELIC_IDS.filter((id) => id !== KRAKEN_RELIC)
+
 /** The relic at the bottom of a chest: any may turn up again, but a new one is likelier. */
 export const rollRelic = (relics: readonly RelicId[] | undefined, rng: Rng): RelicId => {
   const weightOf = (id: RelicId): number => (relics?.includes(id) ? 1 : NEW_RELIC_WEIGHT)
-  let left = rng() * RELIC_IDS.reduce((sum, id) => sum + weightOf(id), 0)
-  return RELIC_IDS.find((id) => (left -= weightOf(id)) < 0) ?? RELIC_IDS[0]
+  let left = rng() * BURIED_RELICS.reduce((sum, id) => sum + weightOf(id), 0)
+  return BURIED_RELICS.find((id) => (left -= weightOf(id)) < 0) ?? RELIC_IDS[0]
 }
 
 /** What the antiquary of a port pays for a spare relic: the same on every visit. */

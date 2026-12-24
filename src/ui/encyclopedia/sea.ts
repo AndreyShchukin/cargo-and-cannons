@@ -37,7 +37,8 @@ import {
   CAMP_PEOPLE,
   FIRST_WINTER_DAYS,
 } from '../../data/island.ts'
-import { RELIC_IDS, RELICS } from '../../data/relics.ts'
+import { ARMS, KRAKEN_LEVEL, KRAKEN_WORTH, LOST_PER_HEAD } from '../../data/kraken.ts'
+import { KRAKEN_RELIC, RELIC_IDS, RELICS } from '../../data/relics.ts'
 import { SIGHT_RANGE } from '../../data/player.ts'
 import { PORTS, portTo } from '../../data/ports.ts'
 import { ARREST_GOLD_SHARE, OLD_HOY_PRICE, PRISON_DAYS } from '../../data/prison.ts'
@@ -594,6 +595,53 @@ const DRAFTS: readonly Draft[] = [
       'Пірати рідко закопували здобич: її ділили й проїдали за тижні. Але ще 1573 року Френсіс Дрейк, узявши караван срібла в Панамі, мусив закопати частину, бо не міг її понести.',
   },
   {
+    id: 'kraken',
+    name: 'Кракен',
+    note: 'звір із темної води',
+    group: 'Дива',
+    picture: { kind: 'kraken' },
+    about:
+      'Чудовисько з глибин відкритого океану й Норвезького моря. Битва з ним іде за штурвалом, у тому самому морі, що й бої з кораблями.',
+    stats: [
+      { icon: 'star', label: 'Рівень капітана', value: `від ${KRAKEN_LEVEL}` },
+      {
+        icon: 'coin',
+        label: 'Здобич',
+        value: `${formatAmount(TREASURE_VALUE[1].min * KRAKEN_WORTH)}–${formatAmount(TREASURE_VALUE[3].max * KRAKEN_WORTH)}`,
+      },
+    ],
+    links: [
+      {
+        label: 'Що ще здобудеш',
+        links: [{ name: 'Реліквії', to: { chapter: 'sea', article: 'relics' } }],
+      },
+    ],
+    tips: [
+      {
+        icon: 'warning',
+        title: 'Вода темніє',
+        text: 'Це знак за день до зустрічі. Можна обійти це місце, і нічого не втратиш.',
+      },
+      {
+        icon: 'cannon',
+        title: 'Рубай щупальця',
+        text: `Їх ${ARMS}, книпелі ріжуть їх найкраще. Смуга на воді показує, куди впаде удар.`,
+      },
+      {
+        icon: 'sailor',
+        title: 'Схопив корабель',
+        text: 'Тримай «Рубати», а коли щупальце замахнеться, відпусти, щоб команда залягла.',
+      },
+      {
+        icon: 'star',
+        title: 'Бий у голову',
+        text: `Вона виринає після кожних ${LOST_PER_HEAD} відрубаних щупалець. Бий ядрами: лише так його можна вбити.`,
+      },
+    ],
+    history:
+      'Норвезькі рибалки розповідали про звіра, схожого на острів, який тягне кораблі на дно. 1752 року єпископ Берґена Ерік Понтоппідан описав його в книзі про природу Норвегії. Мабуть, за байками стоять справжні велетенські кальмари.',
+  },
+  {
     id: 'relics',
     name: 'Реліквії',
     note: 'знахідки, що допомагають завжди',
@@ -605,11 +653,14 @@ const DRAFTS: readonly Draft[] = [
     links: [
       {
         label: 'Де шукати',
-        links: [{ name: 'Мапа скарбів', to: { chapter: 'sea', article: 'treasure-map' } }],
+        links: [
+          { name: 'Мапа скарбів', to: { chapter: 'sea', article: 'treasure-map' } },
+          { name: 'Кракен', to: { chapter: 'sea', article: 'kraken' } },
+        ],
       },
     ],
     tips: [
-      { icon: 'chest', title: 'Копай до дна', text: 'Реліквія лежить лише в останньому сховку.' },
+      { icon: 'chest', title: 'Копай до дна', text: `Реліквія лежить лише в останньому сховку. А «${RELICS[KRAKEN_RELIC].name}» беруть тільки в бою з ним.` },
       {
         icon: 'scroll',
         title: 'Подивись на свої',

@@ -17,6 +17,7 @@ import { GOODS } from '../../data/goods.ts'
 import { RATIONS_PER_BARREL } from '../../data/supplies.ts'
 import { useState } from 'react'
 import { TOW_LIMIT } from '../../data/prizes.ts'
+import { mastFactor } from '../../engine/krakenMeeting.ts'
 import { prizeValue, towFactor } from '../../engine/prizes.ts'
 import {
   contrabandAboard,
@@ -80,7 +81,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
           ourAttack: encounter.ourAttack === true,
           ship: game.ship,
           sailors: game.crew.sailors,
-          speed: game.shipSpeed,
+          speed: game.shipSpeed * mastFactor(game.ship),
           charges: chargesOf(game.stores, game.ship.cannons),
           prowess: prowessHere(game),
           theirProwess: npcProwess(foeOf(game, battle.foe)),

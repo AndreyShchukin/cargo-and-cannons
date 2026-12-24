@@ -15,6 +15,7 @@ import { FAR_PRICE } from '../../data/regions.ts'
 import { MAX_HOUSES_PER_PORT } from '../../data/realEstate.ts'
 import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
 import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
+import * as kraken from '../../data/kraken.ts'
 import { RELIC_IDS } from '../../data/relics.ts'
 import { relicPrice } from '../../engine/relics.ts'
 import * as supplies from '../../data/supplies.ts'
@@ -553,6 +554,40 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     { label: 'Досвід', text: `До ${treasure.TREASURE_XP} за скарб, викопаний до дна.` },
   ],
+  kraken: [
+    {
+      label: 'Де чатує',
+      text: `У відкритому океані за ${events.OPEN_OCEAN_MILES} миль від берегів і в Норвезькому морі за ${kraken.NORWEGIAN_SEA.offShore}. Нападає на кораблі з гарматами, коли капітан має ${kraken.KRAKEN_LEVEL}-й рівень або вищий.`,
+    },
+    {
+      label: 'Як часто',
+      text: `Після кожного дива море мовчить ${formatDays(treasure.QUIET_SEA_DAYS)} у дорозі. Далі шанс у його водах ${share(kraken.KRAKEN_CHANCE)} на день і поволі росте.`,
+    },
+    {
+      label: 'Як розминутися',
+      text: `Обійти його можна одразу або змінити курс протягом дня. Досить відійти від темної води на ${kraken.LAIR_MILES} миль. Знову він може з’явитися не раніше ніж за ${formatDays(kraken.AVOIDED_QUIET_DAYS)} у дорозі.`,
+    },
+    {
+      label: 'Скільки гармат',
+      text: `Радимо від ${kraken.GUNS_ADVISED}. Коли їх менше за ${kraken.GUNS_HOPELESS}, це майже певна поразка.`,
+    },
+    {
+      label: 'Перемога',
+      text: `Удвічі більше за скриню скарбів для твого рівня, ${kraken.KRAKEN_XP} досвіду, «Око Кракена» і розмови в кожній таверні.`,
+    },
+    {
+      label: 'Поразка',
+      text: `Коли корпус нижчий за ${share(kraken.BEATEN_HULL)} або команда менша за ${share(kraken.BEATEN_CREW)}, звір забирає ${share(kraken.KRAKEN_CARGO_SHARE)} вантажу, ламає щоглу й відпускає корабель. Зі зламаною щоглою хід ${share(kraken.BROKEN_MAST_SPEED)} від звичайного. У порту нову поставлять безкоштовно.`,
+    },
+    {
+      label: 'Відступ',
+      text: 'Відійди подалі, і він відстане. Здобичі не буде, але й вантаж лишиться цілим.',
+    },
+    {
+      label: 'Люди за бортом',
+      text: `Після бою ${share(kraken.PULLED_OUT)} тих, кого змило, витягують із води.`,
+    },
+  ],
   'free-port': [
     {
       label: 'Висадка',
@@ -594,7 +629,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Повтори',
-      text: `Може трапитись і така, що вже є. Кожна нова в ${treasure.NEW_RELIC_WEIGHT} рази ймовірніша. Друга така сама не підсилює дії, її можна лише продати.`,
+      text: `Може трапитись і така, що вже є. У скрині кожна нова в ${treasure.NEW_RELIC_WEIGHT} рази ймовірніша. Друга така сама не підсилює дії, її можна лише продати.`,
     },
     {
       label: 'Ціна',

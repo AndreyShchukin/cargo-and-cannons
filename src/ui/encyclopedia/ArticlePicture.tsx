@@ -9,6 +9,7 @@ import { GoodIcon } from '../GoodIcon.tsx'
 import { BranchCrest } from '../map/CaptainArt.tsx'
 import { chartArt } from '../map/chartArt.ts'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
+import { KrakenCrest, KrakenView } from '../kraken/KrakenView.tsx'
 import { SeaEventScene } from '../map/SeaEventScene.tsx'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { PLAYER_LOOK } from '../ships/shipLooks.ts'
@@ -89,6 +90,8 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <img src={ART[picture.art]} alt="" className={`${className} object-contain`} />
     case 'relic':
       return <RelicArt id={picture.relic} className={className} />
+    case 'kraken':
+      return <KrakenCrest className={className} />
     case 'treasure-map':
       return <CoastScrap map={SAMPLE_MAP} className={className} />
     case 'island':
@@ -126,6 +129,7 @@ export const HeadPicture = ({ picture }: { picture: Picture }) => {
     return <Harbour portId={picture.portId} />
   if (picture.kind === 'event')
     return <SeaEventScene event={EVENTS[picture.event]} shipType="caravel" still />
+  if (picture.kind === 'kraken') return <KrakenView shipType="fluyt" moment="omen" />
   if (picture.kind === 'banner')
     return (
       <img
