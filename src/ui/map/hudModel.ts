@@ -1,3 +1,4 @@
+import { isWreckPoint } from '../../engine/galleon.ts'
 import { isIslandPoint } from '../../engine/island.ts'
 import { titleOf } from '../../engine/titles.ts'
 /**
@@ -413,7 +414,8 @@ const formatSignedAmount = (value: number): string =>
 /** «до Генуї» for a port, «до острова Святого Брендана», «у відкрите море» for any other point at sea. */
 export const destinationText = (destination: Location): string => {
   if (destination.kind === 'port') return portTo(destination.portId)
-  return isIslandPoint(destination.at) ? 'до острова Святого Брендана' : 'у відкрите море'
+  if (isIslandPoint(destination.at)) return 'до острова Святого Брендана'
+  return isWreckPoint(destination.at) ? 'до затонулого галеона' : 'у відкрите море'
 }
 
 /** «Зайти в порт Лісабон». */

@@ -91,6 +91,8 @@ export type Picture =
   | { kind: 'relic'; relic: RelicId }
   | { kind: 'treasure-map' }
   | { kind: 'kraken' }
+  | { kind: 'galleon' }
+  | { kind: 'whale' }
   | { kind: 'island' }
   | { kind: 'banner'; banner: 'licence' | 'smugglers' | 'captain' }
 

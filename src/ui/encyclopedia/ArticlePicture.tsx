@@ -3,12 +3,17 @@ import type { ShipTypeId } from '../../data/ships.ts'
 import { PORT_STATE, type StateId } from '../../data/states.ts'
 import type { SeaEvent } from '../../engine/events.ts'
 import { createIsland } from '../../engine/island.ts'
+import { NOTHING_LIFTED, type Galleon } from '../../engine/galleon.ts'
+import type { WhaleMeeting } from '../../engine/whale.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import captain from '../captainArt/captain.webp'
 import { GoodIcon } from '../GoodIcon.tsx'
 import { BranchCrest } from '../map/CaptainArt.tsx'
 import { chartArt } from '../map/chartArt.ts'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
+import { BellArt, DiveScene } from '../galleon/DiveScene.tsx'
+import { AmbergrisArt } from '../whale/AmbergrisArt.tsx'
+import { WhaleScene } from '../whale/WhaleScene.tsx'
 import { KrakenCrest, KrakenView } from '../kraken/KrakenView.tsx'
 import { SeaEventScene } from '../map/SeaEventScene.tsx'
 import { ShipFigure } from '../ships/shipFigure.tsx'
@@ -92,6 +97,10 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <RelicArt id={picture.relic} className={className} />
     case 'kraken':
       return <KrakenCrest className={className} />
+    case 'galleon':
+      return <BellArt className={className} />
+    case 'whale':
+      return <AmbergrisArt className={className} />
     case 'treasure-map':
       return <CoastScrap map={SAMPLE_MAP} className={className} />
     case 'island':
@@ -109,6 +118,22 @@ const SAMPLE_MAP: TreasureMap = {
   cross: { lat: 39.9, lon: 3 },
   offing: { lat: 39.95, lon: 3.15 },
   source: 'bottle',
+}
+
+/** The bell on its second trip to the wreck. */
+const SAMPLE_GALLEON: Galleon = {
+  seed: 1,
+  site: 'cadiz',
+  dives: 0,
+  raised: NOTHING_LIFTED,
+  dive: { air: 4, trips: 1, lifted: { ...NOTHING_LIFTED, chests: 1 } },
+}
+
+/** The party at work, and the island beginning to stir. */
+const SAMPLE_WHALE: WhaleMeeting = {
+  seed: 1,
+  stage: 'ashore',
+  shore: { hours: 2, stir: 3, share: 0.25 },
 }
 
 /** The camp as the captain first finds it. */
@@ -130,6 +155,9 @@ export const HeadPicture = ({ picture }: { picture: Picture }) => {
   if (picture.kind === 'event')
     return <SeaEventScene event={EVENTS[picture.event]} shipType="caravel" still />
   if (picture.kind === 'kraken') return <KrakenView shipType="fluyt" moment="omen" />
+  if (picture.kind === 'galleon')
+    return <DiveScene galleon={SAMPLE_GALLEON} className={FRAME} />
+  if (picture.kind === 'whale') return <WhaleScene whale={SAMPLE_WHALE} className={FRAME} />
   if (picture.kind === 'banner')
     return (
       <img

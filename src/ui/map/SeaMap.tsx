@@ -57,6 +57,8 @@ import type { NpcId } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
+import type { GeoPoint } from '../../data/map.ts'
+import { GalleonMarker } from '../galleon/GalleonMarker.tsx'
 import { IslandMarker } from './IslandMarker.tsx'
 import { WreckMarker } from './WreckMarker.tsx'
 import { LastSeenMark, type LastSeen } from './LastSeenMark.tsx'
@@ -114,6 +116,10 @@ type SeaMapProps = {
   /** Picking the island; left out while the captain doesn't know of it. */
   onPickIsland?: (() => void) | undefined
   isIslandSelected?: boolean
+  /** The sunken galleon an old diver has told of. */
+  galleon?: GeoPoint | undefined
+  isGalleonSelected?: boolean
+  onPickGalleon?: () => void
   /** Hidden under the port: every animation on the map holds still. */
   isStill?: boolean
   onOpenBook: () => void
@@ -152,6 +158,9 @@ export const SeaMap = ({
   onPickLastSeen,
   onPickIsland,
   isIslandSelected = false,
+  galleon,
+  isGalleonSelected = false,
+  onPickGalleon,
   isStill = false,
   onOpenBook,
   onOpenFinds,
@@ -323,6 +332,16 @@ export const SeaMap = ({
                 markScale={markScale}
                 hitRadius={hitRadius}
                 onSelect={onPickIsland}
+              />
+            )}
+            {galleon && onPickGalleon && (
+              <GalleonMarker
+                at={galleon}
+                isSelected={isGalleonSelected}
+                showName={tier === 'near'}
+                markScale={markScale}
+                hitRadius={hitRadius}
+                onSelect={onPickGalleon}
               />
             )}
             {/* other ships under the ports, so a tap near a port always reaches the port */}

@@ -15,7 +15,9 @@ import { FAR_PRICE } from '../../data/regions.ts'
 import { MAX_HOUSES_PER_PORT } from '../../data/realEstate.ts'
 import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
 import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
+import * as galleon from '../../data/galleon.ts'
 import * as kraken from '../../data/kraken.ts'
+import * as whale from '../../data/whale.ts'
 import { RELIC_IDS } from '../../data/relics.ts'
 import { relicPrice } from '../../engine/relics.ts'
 import * as supplies from '../../data/supplies.ts'
@@ -587,6 +589,64 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Люди за бортом',
       text: `Після бою ${share(kraken.PULLED_OUT)} тих, кого змило, витягують із води.`,
     },
+  ],
+  'sunken-galleon': [
+    {
+      label: 'Де чути',
+      text: `Після кожного дива море мовчить ${formatDays(treasure.QUIET_SEA_DAYS)} у дорозі. Далі старий нирець сидить у таверні з шансом ${share(galleon.DIVER_CHANCE)} на день і просить ${share(galleon.DIVER_PRICE)} найменшого скарбу для твого рівня. Лише в портах, від яких срібний шлях недалеко.`,
+    },
+    {
+      label: 'Де лежить',
+      text: `На мілинах Атлантики, Карибського моря й заходу Середземного, не далі ніж ${formatAmount(galleon.WRECK_VOYAGE)} миль дороги від таверни. Дзвін спускають за ${galleon.DIVING_RANGE} миль від позначки або ближче.`,
+    },
+    {
+      label: 'Що в ньому',
+      text: `${galleon.LIFTS.chests.count} скринь срібла, ${galleon.LIFTS.guns.count * galleon.GUNS_A_LIFT} бронзових гармат і каюта капітана. Усе разом коштує приблизно як скриня скарбів для твого рівня, навіть трохи більше.`,
+    },
+    {
+      label: 'Повітря',
+      text: `У дзвоні ${galleon.BELL_AIR} подихів. Скриня забирає ${galleon.LIFTS.chests.air}, пара гармат ${galleon.LIFTS.guns.air}, каюта ${galleon.LIFTS.cabin.air}.`,
+    },
+    {
+      label: 'Обрив ланцюга',
+      text: `По виходах ${galleon.CHAIN_RISK.map(share).join(', ')}. Гармати додають ${share(galleon.LIFTS.guns.risk)}, каюта ${share(galleon.LIFTS.cabin.risk)}, кожна пара гармат уже в дзвоні ще ${share(galleon.HEAVY_BELL_RISK)}, а кожне попереднє занурення ${share(galleon.WORN_CHAIN_RISK)}.`,
+    },
+    {
+      label: 'Якщо обірвався',
+      text: `Пропадає те, що в дзвоні, і занурень більше не буде. У ${share(galleon.DIVER_LOST)} випадків гине один нирець. Срібло на палубі лишається твоїм.`,
+    },
+    {
+      label: 'Коли чекатиме',
+      text: 'Поки не спустиш дзвін уперше, галеон чекає скільки завгодно. Після першого занурення відплисти означає лишити решту морю.',
+    },
+    { label: 'Досвід', text: `До ${galleon.GALLEON_XP} за галеон, спорожнений до дна.` },
+  ],
+  'island-whale': [
+    {
+      label: 'Де трапляється',
+      text: `У відкритому океані за ${events.OPEN_OCEAN_MILES} миль від берегів, коли після попереднього дива минуло ${formatDays(treasure.QUIET_SEA_DAYS)} у дорозі. Шанс ${share(whale.WHALE_CHANCE)} на день і поволі росте.`,
+    },
+    {
+      label: 'Плисти далі',
+      text: `Нічого не втратиш. Наступна нагода буде не раніше ніж за ${formatDays(kraken.AVOIDED_QUIET_DAYS)} у дорозі.`,
+    },
+    {
+      label: 'За годину',
+      text: `Тихо збирають ${share(whale.WHALE_DEEDS.gather.share)} усієї амбри, сокирами ${share(whale.WHALE_DEEDS.hew.share)}. Уся амбра коштує приблизно як скриня скарбів для твого рівня.`,
+    },
+    {
+      label: 'Чи прокинеться',
+      text: `Шанс видно на кожній кнопці. Він росте з кожною годиною роботи, сокири додають ще ${share(whale.WHALE_DEEDS.hew.risk)}. Коли всі завмерли, кит не пірне.`,
+    },
+    {
+      label: 'Якщо пірнув',
+      text: `Пропадає ${share(whale.DIVED_LOSS)} зібраного, гине ${range(whale.DIVED_DEAD)} матроси. Корабель стоїть осторонь, йому нічого не буде.`,
+    },
+    {
+      label: 'Амбра на борту',
+      text: 'Лежить у каюті, місця в трюмі не займає й не псується. Аптекар купує всю одразу.',
+    },
+    { label: 'Досвід', text: `До ${whale.WHALE_XP}, залежно від того, скільки зібрано.` },
   ],
   'free-port': [
     {

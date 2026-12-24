@@ -54,6 +54,10 @@ import {
   RATIONS_PER_BARREL,
 } from '../../data/supplies.ts'
 import { LAYERS, TREASURE_VALUE } from '../../data/treasure.ts'
+import { BELL_AIR, DIVES } from '../../data/galleon.ts'
+import { HOURS_ASHORE } from '../../data/whale.ts'
+import { PORT_IDS } from '../../data/ports.ts'
+import { ambergrisPrice } from '../../engine/whale.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
 import { HOSTILE_BELOW } from '../../engine/reputation.ts'
 import { formatAmount, formatDays } from '../format.ts'
@@ -62,6 +66,8 @@ import { relicEffect } from '../treasure/treasureText.ts'
 import { withDetails } from './details.ts'
 import type { Article, Draft, ListItem } from './types.ts'
 import { share, shareRange } from './words.ts'
+
+const AMBERGRIS_PRICES = PORT_IDS.map(ambergrisPrice)
 
 const pirateItem = (id: (typeof PIRATE_IDS)[number]): ListItem => {
   const spec = NPCS[id]
@@ -640,6 +646,86 @@ const DRAFTS: readonly Draft[] = [
     ],
     history:
       'Норвезькі рибалки розповідали про звіра, схожого на острів, який тягне кораблі на дно. 1752 року єпископ Берґена Ерік Понтоппідан описав його в книзі про природу Норвегії. Мабуть, за байками стоять справжні велетенські кальмари.',
+  },
+  {
+    id: 'sunken-galleon',
+    name: 'Затонулий галеон',
+    note: 'срібло на дні й водолазний дзвін',
+    group: 'Дива',
+    picture: { kind: 'galleon' },
+    about:
+      'Корабель срібного флоту, що сів на мілину й затонув. Місце знає старий нирець, а дістати срібло можна з водолазного дзвона.',
+    stats: [
+      { icon: 'hourglass', label: 'Занурень', value: String(DIVES) },
+      { icon: 'coin', label: 'Повітря в дзвоні', value: `${BELL_AIR} подихів` },
+    ],
+    links: [],
+    tips: [
+      {
+        icon: 'sailor',
+        title: 'Купи місце',
+        text: 'Старий нирець зрідка сидить у таверні. Після розмови галеон з’явиться на морській карті.',
+      },
+      {
+        icon: 'warning',
+        title: 'Слухай ланцюг',
+        text: 'Кожен вихід із дзвона небезпечніший за попередній. Обірветься ланцюг, і пропаде все, що в дзвоні.',
+      },
+      {
+        icon: 'cannon',
+        title: 'Гармати важкі',
+        text: 'Бронза дорожча за скриню срібла, але тягне дзвін униз, і далі ризик більший.',
+      },
+      {
+        icon: 'chest',
+        title: 'Піднімай частіше',
+        text: 'Що вже на палубі, те не пропаде. Каюту капітана краще брати на початку занурення.',
+      },
+    ],
+    history:
+      'Іспанські галеони щороку везли срібло з Америки до Севільї, і чимало їх лишилося на мілинах. У 16 столітті дзвін уже знали: 1535 року італієць Ґульєльмо де Лорена спускався під ним до затонулих римських кораблів на озері Немі.',
+  },
+  {
+    id: 'island-whale',
+    name: 'Острів-кит',
+    note: 'острів, якого немає на карті',
+    group: 'Дива',
+    picture: { kind: 'whale' },
+    about:
+      'Посеред океану трапляється низький острів із піском і кущами. Насправді це спина сплячого кита, а на ній лежить амбра.',
+    stats: [
+      { icon: 'hourglass', label: 'Годин до темряви', value: String(HOURS_ASHORE) },
+      {
+        icon: 'coin',
+        label: 'Ціна фунта амбри',
+        value: `${Math.min(...AMBERGRIS_PRICES)}–${Math.max(...AMBERGRIS_PRICES)}`,
+      },
+    ],
+    links: [],
+    tips: [
+      {
+        icon: 'sailor',
+        title: 'Тихо чи швидко',
+        text: 'Сокирами збирають удвічі більше, але кожен удар будить кита.',
+      },
+      {
+        icon: 'hourglass',
+        title: 'Завмри',
+        text: 'Година тиші присипляє його, та до темряви лишається менше часу.',
+      },
+      {
+        icon: 'warning',
+        title: 'Дивись на знаки',
+        text: 'Тепла земля, струмінь води, а потім око. Після ока краще бігти до шлюпок.',
+      },
+      {
+        icon: 'coin',
+        title: 'Де продати',
+        text: 'Амбру купує аптекар на ринку. У кожному порту ціна інша, і вона не змінюється.',
+      },
+    ],
+    history:
+      'Про святого Брендана розповідали, що він правив службу на острові, а той виявився велетенською рибою. Амбра справжня: вона утворюється в нутрощах кашалота, плаває в морі роками, а парфумери колись платили за неї дорожче, ніж за золото.',
   },
   {
     id: 'relics',

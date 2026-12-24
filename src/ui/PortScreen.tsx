@@ -4,6 +4,7 @@ import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
 import type { RelicId } from '../data/relics.ts'
+import { AmbergrisSale } from './whale/AmbergrisSale.tsx'
 import { Antiquary } from './treasure/Antiquary.tsx'
 import { BookButton } from './encyclopedia/BookButton.tsx'
 import { playSound } from '../audio/sounds.ts'
@@ -83,6 +84,8 @@ type PortScreenProps = {
   onTakeErrand: (id: string) => void
   onSupplyErrand: (id: string) => void
   onPayPilot: () => void
+  onPayDiver: () => void
+  onSellAmbergris: () => void
   onSellRelic: (relic: RelicId) => void
   crewActions: CrewActions
   bankActions: BankActions
@@ -332,6 +335,7 @@ export const PortScreen = (props: PortScreenProps) => {
           {view === 'market' && (
             <>
               <Antiquary game={game} portId={portId} onSell={props.onSellRelic} />
+              <AmbergrisSale game={game} portId={portId} onSell={props.onSellAmbergris} />
               <Market {...props} />
             </>
           )}

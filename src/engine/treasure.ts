@@ -28,6 +28,7 @@ import {
   type PartyId,
 } from '../data/treasure.ts'
 import type { Haul } from './battle.ts'
+import type { Galleon } from './galleon.ts'
 import type { KrakenMeeting } from './krakenMeeting.ts'
 import { findSeaPath } from './navigation.ts'
 import { rollRelic } from './relics.ts'
@@ -43,6 +44,7 @@ import {
   type SeaGrid,
 } from './seaGrid.ts'
 import { distanceBetween, onChart, wrapLongitude } from './travel.ts'
+import type { WhaleMeeting } from './whale.ts'
 
 /** How the map came into the captain's hands. */
 export type MapSource = 'bottle' | 'wreck' | 'pirate' | 'pilot'
@@ -74,18 +76,25 @@ export type Dig = {
 
 /** The rare adventures: how long since the last, and the one going on. */
 export type Wonders = {
-  /** Days under way since the last map was found or lost, or the Kraken met. */
+  /** Days under way since the last adventure. */
   seaDays: number
   map?: TreasureMap
   dig?: Dig
   kraken?: KrakenMeeting
+  /** The wreck an old diver has told of. */
+  galleon?: Galleon
+  whale?: WhaleMeeting
 }
 
 export const NO_WONDERS: Wonders = { seaDays: 0 }
 
 /** Whether the seas have been quiet long enough for something rare. */
 export const isWonderDue = (wonders: Wonders): boolean =>
-  !wonders.map && !wonders.kraken && wonders.seaDays >= QUIET_SEA_DAYS
+  !hasWonder(wonders) && wonders.seaDays >= QUIET_SEA_DAYS
+
+/** One adventure at a time: a second never starts before the first is over. */
+const hasWonder = ({ map, kraken, galleon, whale }: Wonders): boolean =>
+  map !== undefined || kraken !== undefined || galleon !== undefined || whale !== undefined
 
 /** The day's chance of a bottle with a map in it: nothing while the seas are quiet, then a little more every day. */
 export const bottleChance = (wonders: Wonders): number =>
@@ -293,7 +302,7 @@ export const wonderDay = (
   wonders: Wonders,
   day: { at: GeoPoint; seed: number; salvaged: boolean },
 ): Wonders => {
-  if (wonders.map) return wonders
+  if (hasWonder(wonders)) return wonders
   const later = { ...wonders, seaDays: wonders.seaDays + 1 }
   if (!isWonderDue(later)) return later
   const rng = createRng(day.seed)

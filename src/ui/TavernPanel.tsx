@@ -43,6 +43,7 @@ import { HiringTable } from './hiring/HiringTable.tsx'
 import { SailorsMuster } from './hiring/SailorsMuster.tsx'
 import type { Post } from './people/cast.ts'
 import { TavernScene } from './TavernScene.tsx'
+import { DiverCard } from './galleon/DiverCard.tsx'
 import { PilotCard } from './treasure/PilotCard.tsx'
 import { GameCorner, type TavernGameActions } from './tavernGame/GameCorner.tsx'
 import { cornerLabels, cornersIn, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
@@ -67,6 +68,7 @@ type TavernPanelProps = {
   onTalk: (post: Post | undefined) => void
   onHearRumour: (about: PortId) => void
   onPayPilot: () => void
+  onPayDiver: () => void
   onBoardPassengers: (id: string) => void
   onTakeErrand: (id: string) => void
   onSupplyErrand: (id: string) => void
@@ -96,6 +98,7 @@ export const TavernPanel = (props: TavernPanelProps) => {
           portId={portId}
           onHear={props.onHearRumour}
           onPayPilot={props.onPayPilot}
+          onPayDiver={props.onPayDiver}
         />
       )}
       {corner === 'board' && (
@@ -256,12 +259,14 @@ type BarProps = {
   portId: PortId
   onHear: (about: PortId) => void
   onPayPilot: () => void
+  onPayDiver: () => void
 }
 
 /** Talk at the counter, and foreign sailors to treat for their home prices. */
-export const TavernBar = ({ game, portId, onHear, onPayPilot }: BarProps) => (
+export const TavernBar = ({ game, portId, onHear, onPayPilot, onPayDiver }: BarProps) => (
   <>
     <PilotCard game={game} onPay={onPayPilot} />
+    <DiverCard game={game} onPay={onPayDiver} />
     <KrakenFame game={game} />
     <TownGossip game={game} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
