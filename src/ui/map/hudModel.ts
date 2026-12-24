@@ -1,3 +1,4 @@
+import { isIslandPoint } from '../../engine/island.ts'
 import { titleOf } from '../../engine/titles.ts'
 /**
  * What the strip over the map shows, worked out apart from how it is drawn: the ship's
@@ -409,9 +410,11 @@ export const purseOf = (game: GameState): Purse => {
 const formatSignedAmount = (value: number): string =>
   `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatAmount(Math.abs(value))}`
 
-/** «до Генуї» for a port, «у відкрите море» for a point at sea. */
-export const destinationText = (destination: Location): string =>
-  destination.kind === 'port' ? portTo(destination.portId) : 'у відкрите море'
+/** «до Генуї» for a port, «до острова Святого Брендана», «у відкрите море» for any other point at sea. */
+export const destinationText = (destination: Location): string => {
+  if (destination.kind === 'port') return portTo(destination.portId)
+  return isIslandPoint(destination.at) ? 'до острова Святого Брендана' : 'у відкрите море'
+}
 
 /** «Зайти в порт Лісабон». */
 export const portHint = (portId: keyof typeof PORTS): Hint => ({

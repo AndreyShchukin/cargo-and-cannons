@@ -271,6 +271,20 @@
 .chart-prompt p {
   font-size: 14px;
 }
+.chart-island-link {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  border-top: 1px dashed #b89a6a;
+  color: var(--chart-ink);
+  font-size: 14px;
+  text-align: left;
+}
+.chart-island-link span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .chart-paper h2 {
   color: var(--chart-ink);
   font: bold 21px / 1.25 Georgia, serif;

@@ -46,6 +46,9 @@ import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { usePrefetchScenes } from '../sceneArt.ts'
 import { LandingCard } from '../treasure/TreasureHunt.tsx'
+import { ISLAND_POSITION } from '../../data/island.ts'
+import { isIslandPoint } from '../../engine/island.ts'
+import { canLandOnIsland } from '../../state/island.ts'
 import type { PartyId } from '../../data/treasure.ts'
 import { isOffTreasure } from '../../state/treasure.ts'
 
@@ -62,7 +65,13 @@ type MapScreenProps = {
   onOpenFinds: (() => void) | undefined
   onLand: (party: PartyId, midDay?: MidDay) => void
   onOpenRelics: () => void
+  onGoAshore: (midDay?: MidDay) => void
 }
+
+const ISLAND: Location = { kind: 'sea', at: ISLAND_POSITION }
+
+const isIsland = (location: Location | undefined): boolean =>
+  location?.kind === 'sea' && isIslandPoint(location.at)
 
 type Ship = { at: MapPoint; heading: number }
 
@@ -91,6 +100,7 @@ export const MapScreen = ({
   onOpenFinds,
   onLand,
   onOpenRelics,
+  onGoAshore,
 }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
@@ -173,6 +183,8 @@ export const MapScreen = ({
     return () => holdClock(false)
   }, [attackTarget, isLandingShown, holdClock])
 
+  const isOffTheIsland = canLandOnIsland(game, unproject(ship.at))
+
   const choose = (destination: Location) => {
     if (currentPortId) {
       setSelected(destination)
@@ -192,13 +204,18 @@ export const MapScreen = ({
         selectedPortId={portOf(target)}
         path={path}
         // On a chase the course follows the quarry herself: no meeting point is marked.
-        mark={game.chase ? undefined : seaMarkOf(target)}
+        mark={game.chase || isIsland(target) ? undefined : seaMarkOf(target)}
         sightRadius={sightRadius}
         ship={{ ...ship, type: game.ship.type }}
         onSelectPort={(portId) =>
           portId === currentPortId ? onEnterPort() : choose(toPort(portId))
         }
         onSeaClick={(point) => choose({ kind: 'sea', at: unproject(point) })}
+        isIslandSelected={isIsland(target)}
+        onPickIsland={
+          game.island &&
+          (() => (isOffTheIsland && !voyage ? onGoAshore() : choose(ISLAND)))
+        }
         hoveredPortId={hoveredPortId}
         onHoverPort={setHoveredPortId}
         renderTooltip={(portId) => <PortTooltip game={game} portId={portId} />}
@@ -308,6 +325,7 @@ export const MapScreen = ({
             <VoyagePanel
               game={game}
               target={selected}
+              onPickIsland={() => setSelected(ISLAND)}
               onClear={() => {
                 setSelected(undefined)
                 setHoveredPortId(undefined)
@@ -324,6 +342,7 @@ export const MapScreen = ({
               sea={sea}
               notice={notice}
               onAnchor={() => sea.anchor(midDay)}
+              onGoAshore={isOffTheIsland ? () => onGoAshore(midDay) : undefined}
               onLand={isOffShore ? () => setLandingShut(false) : undefined}
             />
           )}

@@ -1,4 +1,5 @@
 import { portDues } from '../engine/dues.ts'
+import { advanceIsland, createIsland, type Island } from '../engine/island.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
@@ -430,6 +431,8 @@ export type GameState = {
   wonders?: Wonders
   /** Second and further copies of relics, kept only to be sold. */
   spareRelics?: readonly RelicId[]
+  /** The camp on the island no chart shows; absent in older saves until its letter is read. */
+  island?: Island
   rngState: RngState
 }
 
@@ -636,6 +639,7 @@ export const createGame = (seed: number, setup: GameSetup = {}): GameState => {
     explored: revealAround(createFog(), PORT_POSITIONS[home], HOME_WATERS_RANGE),
     fleet,
     seaBattles: [],
+    island: createIsland(),
     rngState,
   }
 }
@@ -781,6 +785,7 @@ export const passDay = (state: GameState): DayOutcome => {
     ship,
     crew,
     ...(state.convoys && { convoys }),
+    ...(state.island && { island: advanceIsland(state.island, day) }),
     bank: banked.bank,
   }
   const lapse = lapseErrands(

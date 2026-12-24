@@ -1,0 +1,101 @@
+import type { CSSProperties } from 'react'
+import type { Island } from '../../engine/island.ts'
+import { isBuilt } from '../../engine/island.ts'
+import { Ribbon } from '../PortScene.tsx'
+import { SCENE_HEIGHT, SCENE_WIDTH } from '../portSceneSpots.ts'
+import { SceneLoader } from '../SceneLoader.tsx'
+import { useRevealed } from '../useRevealed.ts'
+import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
+import { useCampArt } from './islandArt.ts'
+
+/** A place in the scene: its ribbon's middle, and the box around what it names, in stage pixels. */
+export type IslandSpot<Id extends string> = {
+  id: Id
+  label: string
+  at: { x: number; y: number }
+  box: { x: number; y: number; w: number; h: number }
+}
+
+type IslandSceneProps<Id extends string> = {
+  island: Island
+  label: string
+  spots: readonly IslandSpot<Id>[]
+  picked?: Id | undefined
+  onPick: (id: Id) => void
+}
+
+/** Half a ribbon's height, in stage pixels. */
+const RIBBON_HALF = 17
+
+/** What is built shows in the picture itself: camp.svg keeps those parts hidden until told otherwise. */
+const builtStyle = (island: Island): CSSProperties =>
+  ({
+    '--isle-boat': 'inline',
+    ...(isBuilt(island, 'well') && { '--isle-well': 'inline' }),
+    ...(isBuilt(island, 'garden') && { '--isle-garden': 'inline' }),
+    ...(isBuilt(island, 'store') && { '--isle-store': 'inline', '--isle-store-ruin': 'none' }),
+  }) as CSSProperties
+
+/** The camp's harbour as one painted view; ribbons on it lead further. */
+export const IslandScene = <Id extends string>({
+  island,
+  label,
+  spots,
+  picked,
+  onPick,
+}: IslandSceneProps<Id>) => {
+  const art = useCampArt()
+  const isShown = useRevealed(art)
+  const { frame, scale } = useStageScale(SCENE_WIDTH)
+  const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
+  return (
+    <div
+      ref={frame}
+      className="relative w-full overflow-hidden rounded border-2 border-amber-900/50 bg-[#b9c4c0] shadow-inner"
+      style={{ aspectRatio: `${SCENE_WIDTH} / ${SCENE_HEIGHT}` }}
+    >
+      <div
+        role="group"
+        aria-label={label}
+        aria-busy={!isShown}
+        className="absolute top-0 left-0 origin-top-left select-none"
+        style={{ width: SCENE_WIDTH, height: SCENE_HEIGHT, transform: `scale(${scale})` }}
+      >
+        {art && (
+          // The picture is our own file from the repository, drawn without scripts or links.
+          <div
+            className="absolute inset-0"
+            style={builtStyle(island)}
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: art }}
+          />
+        )}
+        {spots.map(({ id, label: name, at, box }) => (
+          <button
+            key={id}
+            type="button"
+            aria-label={name}
+            aria-pressed={picked === undefined ? undefined : picked === id}
+            onClick={() => onPick(id)}
+            className="tavern-spot absolute rounded outline-none hover:bg-[#fff2cc]/15 focus-visible:ring-4 focus-visible:ring-[#e8c66e]"
+            style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+          >
+            {zoom !== undefined && (
+              <Ribbon
+                label={name}
+                note={undefined}
+                style={{
+                  left: at.x - box.x,
+                  top: at.y - box.y - RIBBON_HALF,
+                  ...({ '--tag-zoom': zoom } as CSSProperties),
+                  ...(picked === id && { filter: 'drop-shadow(0 0 2px #5a3a20) drop-shadow(0 0 9px #f2cf7a)' }),
+                }}
+              />
+            )}
+          </button>
+        ))}
+      </div>
+      <SceneLoader kind="port" isGone={isShown} />
+    </div>
+  )
+}

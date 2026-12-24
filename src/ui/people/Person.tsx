@@ -7,7 +7,7 @@ import { figure, type FigureLook } from './figure.ts'
 type FigureProps = { look: FigureLook; isSmall?: boolean; className?: string }
 
 /** The drawing is our own code, without scripts or links, so it can go in as markup. */
-const Figure = ({ look, isSmall = false, className = '' }: FigureProps) => {
+export const Figure = ({ look, isSmall = false, className = '' }: FigureProps) => {
   const id = `p${useId().replace(/\W/g, '')}`
   const markup = useMemo(() => ({ __html: figure(id, { ...look, isSmall }) }), [id, look, isSmall])
   return (

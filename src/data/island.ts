@@ -1,0 +1,72 @@
+import type { GoodId } from './goods.ts'
+import type { GeoPoint } from './map.ts'
+
+/** The free town on an island no chart shows: where it lies, what its people need and what they can build. */
+
+/** St Brendan's Island, west of the Canaries, where the old charts put it. */
+export const ISLAND_POSITION: GeoPoint = { lat: 31, lon: -20.5 }
+
+/** The boats can land from this close, in miles. */
+export const ISLAND_LANDING_RANGE = 30
+
+export const CAMP_PEOPLE = 40
+
+/** Grain the whole camp eats in a day: a unit in the hold is a day of bread. */
+export const CAMP_DAILY_GRAIN = 1
+
+/** With gardens of their own the people eat this share of it. */
+export const GARDEN_GRAIN_SHARE = 0.5
+
+/** Flour left in the camp when the captain first comes back. */
+export const CAMP_FIRST_GRAIN = 10
+
+/** Most grain the camp can keep: under sailcloth, and under the roof of the storehouse. */
+export const CAMP_GRAIN_ROOM = 20
+export const STOREHOUSE_GRAIN_ROOM = 60
+
+/** The first winter, in days from the first landing. */
+export const FIRST_WINTER_DAYS = 90
+
+/** A letter comes to port once this much of the winter has gone. */
+export const WINTER_LETTER_DAY = 25
+
+/** Winter counts as a good one with no more hungry days than this. */
+export const GOOD_WINTER_HUNGRY_DAYS = 10
+
+/** Sound planks in the wreck on the beach, taken once. */
+export const WRECK_WOOD = 20
+
+/** Experience for coming back at all, for each building raised, and for the winter. */
+export const LANDING_XP = 100
+export const BUILDING_XP = 100
+export const WINTER_XP = { good: 300, hungry: 150 } as const
+
+export type Need = { goodId: GoodId; units: number }
+
+export const BUILDING_IDS = ['well', 'store', 'garden'] as const
+
+export type BuildingId = (typeof BUILDING_IDS)[number]
+
+export type BuildingSpec = {
+  name: string
+  /** Goods to bring before the work starts. */
+  needs: readonly Need[]
+  /** Days of work once everything is there; hungry days don't count. */
+  days: number
+}
+
+export const BUILDINGS = {
+  well: { name: 'Криниця', needs: [{ goodId: 'wood', units: 20 }], days: 6 },
+  store: { name: 'Склад', needs: [{ goodId: 'wood', units: 60 }], days: 10 },
+  garden: {
+    name: 'Городи',
+    needs: [
+      { goodId: 'wood', units: 15 },
+      { goodId: 'grain', units: 30 },
+    ],
+    days: 14,
+  },
+} as const satisfies Record<BuildingId, BuildingSpec>
+
+/** The five ages of the town, in order; the camp is the first. */
+export const EPOCHS = ['Табір', 'Село', 'Містечко', 'Порт', 'Вільне місто'] as const

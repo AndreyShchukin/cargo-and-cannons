@@ -18,6 +18,7 @@ import {
 } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
 import { TradeBadge } from '../Licence.tsx'
+import { grainDays, isIslandPoint, type Island } from '../../engine/island.ts'
 import { PLAGUE_TEXT, placeName } from '../useGame.ts'
 import { openOceanMiles } from '../../engine/openSea.ts'
 import { COASTAL_SHIP_OCEAN_STORMS } from '../../data/events.ts'
@@ -30,19 +31,31 @@ type VoyagePanelProps = {
   plan: VoyagePlan | undefined
   onClear?: () => void
   onSail: (destination: Location) => void
+  onPickIsland?: () => void
 }
 
 /** In port: the way to the picked place, and the prices last seen there. */
-export const VoyagePanel = ({ game, target, plan, onSail, onClear }: VoyagePanelProps) => {
+export const VoyagePanel = ({ game, target, plan, onSail, onClear, onPickIsland }: VoyagePanelProps) => {
   if (!target) {
     return (
-      <div className="chart-prompt">
-        <img src={chartArt.compass} alt="" />
-        <div>
-          <h2>Прокласти курс</h2>
-          <p>Обери порт або точку в морі</p>
+      <>
+        <div className="chart-prompt">
+          <img src={chartArt.compass} alt="" />
+          <div>
+            <h2>Прокласти курс</h2>
+            <p>Обери порт або точку в морі</p>
+          </div>
         </div>
-      </div>
+        {game.island && onPickIsland && (
+          <button
+            type="button"
+            onClick={onPickIsland}
+            className="chart-island-link pointer-events-auto"
+          >
+            <span className="font-semibold">На острові</span> {campNote(game.island)}
+          </button>
+        )}
+      </>
     )
   }
   const sighting = target.kind === 'port' && game.seenMarkets[target.portId]
@@ -70,6 +83,9 @@ export const VoyagePanel = ({ game, target, plan, onSail, onClear }: VoyagePanel
       {heading}
       {target.kind === 'port' && (
         <TradeBadge key={target.portId} game={game} portId={target.portId} days={plan?.days ?? 0} />
+      )}
+      {game.island && target.kind === 'sea' && isIslandPoint(target.at) && (
+        <p className="text-stone-700">{campNews(game.island)}</p>
       )}
       {plan && isShortHanded(game.crew, game.ship.type) && <ShortHanded game={game} />}
       {plan && !isShortHanded(game.crew, game.ship.type) && (
@@ -105,6 +121,21 @@ export const VoyagePanel = ({ game, target, plan, onSail, onClear }: VoyagePanel
       )}
     </div>
   )
+}
+
+/** How the camp stands, as far as the captain can reckon it from here. */
+const campNote = (island: Island): string => {
+  if (island.landedOn === undefined) return 'чекають зерна'
+  const days = grainDays(island)
+  return days > 0 ? `їжі на ${formatDays(days)}` : 'хліб скінчився'
+}
+
+const campNews = (island: Island): string => {
+  if (island.landedOn === undefined) return 'Сорок людей чекають на зерно й дерево.'
+  const days = grainDays(island)
+  return days > 0
+    ? `За твоїми підрахунками, хліба в таборі ще на ${formatDays(days)}.`
+    : 'За твоїми підрахунками, хліб у таборі вже скінчився.'
 }
 
 /** The food would run out before the end of the voyage: say so before the ship sails. */

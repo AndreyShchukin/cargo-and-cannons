@@ -18,10 +18,12 @@ type SeaPanelProps = {
   onAnchor: () => void
   /** Off the shore on the treasure map: opens the landing again. */
   onLand: (() => void) | undefined
+  /** Off the island's beach: takes the captain ashore. */
+  onGoAshore: (() => void) | undefined
 }
 
 /** At sea: where the ship is heading, and the controls of time and course. */
-export const SeaPanel = ({ game, sea, notice, onAnchor, onLand }: SeaPanelProps) => {
+export const SeaPanel = ({ game, sea, notice, onAnchor, onLand, onGoAshore }: SeaPanelProps) => {
   const { voyage } = game
   const hunter = huntersOf(game.fleet)[0]
   const quarry = game.chase?.target
@@ -72,6 +74,11 @@ export const SeaPanel = ({ game, sea, notice, onAnchor, onLand }: SeaPanelProps)
       {onLand && (
         <button type="button" onClick={onLand} className={`${SEAL_BUTTON} min-h-11 self-start`}>
           Висадитись по скарб
+        </button>
+      )}
+      {onGoAshore && (
+        <button type="button" onClick={onGoAshore} className={`${SEAL_BUTTON} min-h-11 self-start`}>
+          Зійти на острів
         </button>
       )}
       {voyage && (

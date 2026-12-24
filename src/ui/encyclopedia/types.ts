@@ -90,6 +90,7 @@ export type Picture =
   | { kind: 'art'; art: ArtId }
   | { kind: 'relic'; relic: RelicId }
   | { kind: 'treasure-map' }
+  | { kind: 'island' }
   | { kind: 'banner'; banner: 'licence' | 'smugglers' | 'captain' }
 
 /** One entry of an article's list: a skill, a pirate, a rank, a relic. */
