@@ -3,7 +3,15 @@ import { STARTING_GOLD, STARTING_HOLD_CAPACITY } from '../data/player.ts'
 import type { PortId } from '../data/ports.ts'
 import type { Errand } from './errands.ts'
 import type { Passage } from './passengers.ts'
-import { buyCost, pricingAt, sellRevenue, setStock, type MarketState, type PortStocks } from './market.ts'
+import { settlerCount, type Settlers } from './settlers.ts'
+import {
+  buyCost,
+  pricingAt,
+  sellRevenue,
+  setStock,
+  type MarketState,
+  type PortStocks,
+} from './market.ts'
 
 /**
  * Share a port keeps when it buys from the player: it pays this much less than
@@ -75,6 +83,8 @@ export type Player = {
   cargo: Cargo
   /** Travellers aboard, one place in the hold each; none when absent. */
   passengers?: readonly Passage[]
+  /** People on their way to a new home on the island. */
+  settlers?: readonly Settlers[]
   /** Errands taken from magistrates; crown goods among them fill the hold. */
   errands?: readonly Errand[]
   /** Ids of errands taken lately, done or not, so none can be taken twice. */
@@ -159,7 +169,8 @@ export const totalUnits = (cargo: Cargo): number =>
 
 /** Everyone aboard, all groups together. */
 export const passengerCount = (player: Player): number =>
-  (player.passengers ?? []).reduce((sum, passage) => sum + passage.count, 0)
+  (player.passengers ?? []).reduce((sum, passage) => sum + passage.count, 0) +
+  settlerCount(player.settlers)
 
 /** Places taken in the hold: goods, and one for each traveller. */
 export const cargoLoad = (player: Player): number =>

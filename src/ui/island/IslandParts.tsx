@@ -9,9 +9,30 @@ import type { Line } from './islandText.ts'
 /** The camp's mark: a tent. */
 export const TentMark = ({ className }: { className: string }) => (
   <svg viewBox="0 0 40 44" className={className} aria-hidden="true">
-    <path d="M4 38L20 8L36 38Z" fill="#e2d6b8" stroke="#5a3a20" strokeWidth="2" strokeLinejoin="round" />
+    <path
+      d="M4 38L20 8L36 38Z"
+      fill="#e2d6b8"
+      stroke="#5a3a20"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
     <path d="M15 38L20 20L25 38Z" fill="#3a2a18" />
     <path d="M20 8V3" stroke="#5a3a20" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+)
+
+/** The village's mark: the bell that called its people together, on a shield. */
+export const BellMark = ({ className }: { className: string }) => (
+  <svg viewBox="0 0 40 44" className={className} aria-hidden="true">
+    <path
+      d="M4 5H36V24Q36 36 20 42Q4 36 4 24Z"
+      fill="#3f5a66"
+      stroke="#5a3a20"
+      strokeWidth="2.5"
+      strokeLinejoin="round"
+    />
+    <path d="M11 29Q14 26 14.5 19Q15 12 20 12Q25 12 25.5 19Q26 26 29 29Z" fill="#dcb45c" />
+    <circle cx="20" cy="31.5" r="2.4" fill="#dcb45c" />
   </svg>
 )
 
@@ -21,25 +42,31 @@ export const Chip = ({ children }: { children: ReactNode }) => (
   </li>
 )
 
-/** The five ages of the town, the first one lit. */
-export const EpochTrack = ({ className = '' }: { className?: string }) => (
+/** The five ages of the town, the present one (`now`, from 0) lit. */
+export const EpochTrack = ({ now, className = '' }: { now: number; className?: string }) => (
   <ol className={`grid grid-cols-5 font-sans text-xs sm:text-sm ${className}`}>
     {EPOCHS.map((name, index) => (
       <li
         key={name}
-        aria-current={index === 0 ? 'step' : undefined}
+        aria-current={index === now ? 'step' : undefined}
         className={`relative pt-6 text-center leading-tight before:absolute before:top-2 before:h-[3px] before:bg-[#cdb88e] ${
+          index === now ? 'font-bold text-stone-900' : 'text-stone-600'
+        } ${
           index === 0
-            ? 'font-bold text-stone-900 before:left-1/2 before:right-0'
-            : `text-stone-600 ${index === EPOCHS.length - 1 ? 'before:right-1/2 before:left-0' : 'before:inset-x-0'}`
+            ? 'before:left-1/2 before:right-0'
+            : index === EPOCHS.length - 1
+              ? 'before:right-1/2 before:left-0'
+              : 'before:inset-x-0'
         }`}
       >
         <span
           aria-hidden="true"
           className={`absolute top-0.5 left-1/2 h-4 w-4 -translate-x-1/2 rounded-full border-2 ${
-            index === 0
+            index === now
               ? 'border-[#3a2414] bg-[#5a3a20] ring-4 ring-[#e6cf98]'
-              : 'border-[#b89a6a] bg-[#f3e8cf]'
+              : index < now
+                ? 'border-[#5a3a20] bg-[#8a6440]'
+                : 'border-[#b89a6a] bg-[#f3e8cf]'
           }`}
         />
         {name}
@@ -96,12 +123,26 @@ export const Quote = ({ line, className = '' }: { line: Line; className?: string
   </figure>
 )
 
-type PanelProps = { picture: ReactNode; title: string; children: ReactNode }
+type PanelProps = {
+  picture: ReactNode
+  title: string
+  /** The panel has the whole screen: on a computer too the picture stands beside the words. */
+  isWide?: boolean
+  children: ReactNode
+}
 
 /** A picture over (on a phone held sideways, beside) what there is to read and do. */
-export const Panel = ({ picture, title, children }: PanelProps) => (
-  <article className="flex flex-1 shrink-0 flex-col overflow-hidden rounded border border-amber-900/30 bg-[#fbf5e4] short:flex-row">
-    <div className="h-32 shrink-0 overflow-hidden border-b border-amber-900/30 sm:h-52 lg:h-64 short:h-auto! short:w-[34%] short:border-r short:border-b-0">
+export const Panel = ({ picture, title, isWide = false, children }: PanelProps) => (
+  <article
+    className={`flex flex-1 shrink-0 flex-col overflow-hidden rounded border border-amber-900/30 bg-[#fbf5e4] short:flex-row ${
+      isWide ? 'lg:min-h-[26rem] lg:flex-row short:min-h-0!' : ''
+    }`}
+  >
+    <div
+      className={`h-32 shrink-0 overflow-hidden border-b border-amber-900/30 sm:h-52 short:h-auto! short:w-[34%]! short:border-r short:border-b-0 ${
+        isWide ? 'lg:h-auto lg:w-[40%] lg:border-r lg:border-b-0' : 'lg:h-64'
+      }`}
+    >
       {picture}
     </div>
     <div className="flex min-w-0 flex-1 flex-col gap-3 px-3.5 py-3 font-sans sm:px-5 sm:py-4 short:gap-2 short:px-4! short:py-2.5!">

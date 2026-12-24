@@ -43,9 +43,17 @@ export const WINTER_XP = { good: 300, hungry: 150 } as const
 
 export type Need = { goodId: GoodId; units: number }
 
+/** What the camp raises to become a village. */
 export const BUILDING_IDS = ['well', 'store', 'garden'] as const
 
-export type BuildingId = (typeof BUILDING_IDS)[number]
+export type CampBuildingId = (typeof BUILDING_IDS)[number]
+
+/** What the village raises to become a small town. */
+export const VILLAGE_BUILDING_IDS = ['market', 'tavern', 'workshop'] as const
+
+export type VillageBuildingId = (typeof VILLAGE_BUILDING_IDS)[number]
+
+export type BuildingId = CampBuildingId | VillageBuildingId
 
 export type BuildingSpec = {
   name: string
@@ -65,6 +73,30 @@ export const BUILDINGS = {
       { goodId: 'grain', units: 15 },
     ],
     days: 14,
+  },
+  market: {
+    name: 'Ринок',
+    needs: [
+      { goodId: 'wood', units: 50 },
+      { goodId: 'salt', units: 20 },
+    ],
+    days: 12,
+  },
+  tavern: {
+    name: 'Таверна',
+    needs: [
+      { goodId: 'wood', units: 60 },
+      { goodId: 'cloth', units: 10 },
+    ],
+    days: 14,
+  },
+  workshop: {
+    name: 'Майстерня',
+    needs: [
+      { goodId: 'wood', units: 70 },
+      { goodId: 'cloth', units: 15 },
+    ],
+    days: 16,
   },
 } as const satisfies Record<BuildingId, BuildingSpec>
 

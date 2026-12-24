@@ -211,6 +211,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onHearRumour={hearRumour}
             gameActions={tavernGame}
             onBoardPassengers={boardPassengers}
+            onBoardSettlers={island.boardSettlers}
             onTakeErrand={takeErrand}
             onSupplyErrand={supplyErrand}
             onPayPilot={treasure.payPilot}
@@ -242,6 +243,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onGiveGrain={island.giveGrain}
             onBuild={island.build}
             onTakeWood={island.takeWood}
+            village={island.village}
             onLeave={island.leave}
           />
         )}

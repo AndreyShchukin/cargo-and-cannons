@@ -113,6 +113,8 @@ type SeaMapProps = {
   onPickLastSeen?: (id: string) => void
   /** Picking the island; left out while the captain doesn't know of it. */
   onPickIsland?: (() => void) | undefined
+  /** The name of the town on the island, once it has one. */
+  townName?: string | undefined
   isIslandSelected?: boolean
   /** Hidden under the port: every animation on the map holds still. */
   isStill?: boolean
@@ -151,6 +153,7 @@ export const SeaMap = ({
   lastSeen = [],
   onPickLastSeen,
   onPickIsland,
+  townName,
   isIslandSelected = false,
   isStill = false,
   onOpenBook,
@@ -318,6 +321,7 @@ export const SeaMap = ({
             ))}
             {onPickIsland && (
               <IslandMarker
+                townName={townName}
                 isSelected={isIslandSelected}
                 showName={tier === 'near'}
                 markScale={markScale}

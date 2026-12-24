@@ -1,12 +1,15 @@
 import type { CSSProperties } from 'react'
-import type { Island } from '../../engine/island.ts'
-import { isBuilt } from '../../engine/island.ts'
+import { VILLAGE_BUILDING_IDS } from '../../data/island.ts'
+import type { ShipTypeId } from '../../data/ships.ts'
+import { isBuilt, type Island } from '../../engine/island.ts'
 import { Ribbon } from '../PortScene.tsx'
 import { SCENE_HEIGHT, SCENE_WIDTH } from '../portSceneSpots.ts'
 import { SceneLoader } from '../SceneLoader.tsx'
 import { useRevealed } from '../useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
-import { useCampArt } from './islandArt.ts'
+import { ShipFigure } from '../ships/shipFigure.tsx'
+import { PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { useHarbourArt } from './islandArt.ts'
 
 /** A place in the scene: its ribbon's middle, and the box around what it names, in stage pixels. */
 export type IslandSpot<Id extends string> = {
@@ -19,6 +22,10 @@ export type IslandSpot<Id extends string> = {
 type IslandSceneProps<Id extends string> = {
   island: Island
   label: string
+  /** The captain's ship at anchor. */
+  shipType?: ShipTypeId
+  /** A strange boat lies at the quay. */
+  hasStranger?: boolean
   spots: readonly IslandSpot<Id>[]
   picked?: Id | undefined
   onPick: (id: Id) => void
@@ -27,10 +34,17 @@ type IslandSceneProps<Id extends string> = {
 /** Half a ribbon's height, in stage pixels. */
 const RIBBON_HALF = 17
 
-/** What is built shows in the picture itself: camp.svg keeps those parts hidden until told otherwise. */
-const builtStyle = (island: Island): CSSProperties =>
+/** What is built shows in the picture itself: the drawings keep those parts hidden until told otherwise. */
+const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSProperties =>
   ({
-    '--isle-boat': 'inline',
+    ...(isHoy && { '--isle-boat': 'inline' }),
+    ...(hasStranger && { '--isle-stranger': 'inline' }),
+    ...Object.fromEntries(
+      VILLAGE_BUILDING_IDS.filter((id) => isBuilt(island, id)).flatMap((id) => [
+        [`--isle-${id}`, 'inline'],
+        [`--isle-${id}-site`, 'none'],
+      ]),
+    ),
     ...(isBuilt(island, 'well') && { '--isle-well': 'inline' }),
     ...(isBuilt(island, 'garden') && { '--isle-garden': 'inline' }),
     ...(isBuilt(island, 'store') && { '--isle-store': 'inline', '--isle-store-ruin': 'none' }),
@@ -40,11 +54,13 @@ const builtStyle = (island: Island): CSSProperties =>
 export const IslandScene = <Id extends string>({
   island,
   label,
+  shipType = 'hoy',
+  hasStranger = false,
   spots,
   picked,
   onPick,
 }: IslandSceneProps<Id>) => {
-  const art = useCampArt()
+  const art = useHarbourArt(island.village ? 'village' : 'camp')
   const isShown = useRevealed(art)
   const { frame, scale } = useStageScale(SCENE_WIDTH)
   const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
@@ -65,10 +81,21 @@ export const IslandScene = <Id extends string>({
           // The picture is our own file from the repository, drawn without scripts or links.
           <div
             className="absolute inset-0"
-            style={builtStyle(island)}
+            style={builtStyle(island, shipType === 'hoy', hasStranger)}
             aria-hidden="true"
             dangerouslySetInnerHTML={{ __html: art }}
           />
+        )}
+        {art && shipType !== 'hoy' && (
+          <svg
+            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <g transform="translate(250 490) scale(2.6)">
+              <ShipFigure type={shipType} look={PLAYER_LOOK} />
+            </g>
+          </svg>
         )}
         {spots.map(({ id, label: name, at, box }) => (
           <button
@@ -88,7 +115,9 @@ export const IslandScene = <Id extends string>({
                   left: at.x - box.x,
                   top: at.y - box.y - RIBBON_HALF,
                   ...({ '--tag-zoom': zoom } as CSSProperties),
-                  ...(picked === id && { filter: 'drop-shadow(0 0 2px #5a3a20) drop-shadow(0 0 9px #f2cf7a)' }),
+                  ...(picked === id && {
+                    filter: 'drop-shadow(0 0 2px #5a3a20) drop-shadow(0 0 9px #f2cf7a)',
+                  }),
                 }}
               />
             )}

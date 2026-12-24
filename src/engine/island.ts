@@ -5,19 +5,24 @@ import {
   CAMP_DAILY_GRAIN,
   CAMP_FIRST_GRAIN,
   CAMP_GRAIN_ROOM,
+  CAMP_PEOPLE,
   FIRST_WINTER_DAYS,
   GARDEN_GRAIN_SHARE,
   GOOD_WINTER_HUNGRY_DAYS,
   ISLAND_LANDING_RANGE,
   ISLAND_POSITION,
   STOREHOUSE_GRAIN_ROOM,
+  VILLAGE_BUILDING_IDS,
   WINTER_LETTER_DAY,
   type BuildingId,
   type BuildingSpec,
+  type CampBuildingId,
   type Need,
 } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
+import { MARKET_GRAIN_ROOM, type BoatChoice } from '../data/village.ts'
 import { distanceBetween } from './travel.ts'
+import { advanceVillage, type Village } from './village.ts'
 
 /** One building's site: goods brought so far, then the days of work left, then the day it was done. */
 export type Site = {
@@ -42,12 +47,16 @@ export type Island = {
   grain: number
   /** Days without grain since the first landing. */
   hungryDays: number
-  sites: Record<BuildingId, Site>
+  sites: Record<CampBuildingId, Site>
   /** The planks of the wreck have been taken. */
   wreckTaken?: true
   winter?: Winter
   /** The winter letter has been read. */
   letterRead?: true
+  /** The letter that asks for a name has been read. */
+  nameLetterRead?: true
+  /** The camp has a name and is a village now. */
+  village?: Village
 }
 
 export const createIsland = (): Island => ({
@@ -64,8 +73,34 @@ export const isOffIsland = (at: GeoPoint): boolean =>
 export const isIslandPoint = ({ lat, lon }: GeoPoint): boolean =>
   lat === ISLAND_POSITION.lat && lon === ISLAND_POSITION.lon
 
+const isCampBuilding = (id: BuildingId): id is CampBuildingId =>
+  (BUILDING_IDS as readonly BuildingId[]).includes(id)
+
+const EMPTY_SITE: Site = { given: {} }
+
+/** A building's site, in the camp or in the village; bare ground before the village is founded. */
+export const siteOf = (island: Island, id: BuildingId): Site =>
+  isCampBuilding(id) ? island.sites[id] : (island.village?.sites[id] ?? EMPTY_SITE)
+
+const withSite = (island: Island, id: BuildingId, site: Site): Island => {
+  if (isCampBuilding(id)) return { ...island, sites: { ...island.sites, [id]: site } }
+  const { village } = island
+  return village
+    ? {
+        ...island,
+        village: { ...village, sites: { ...village.sites, [id]: site } },
+      }
+    : island
+}
+
+/** What can be built in the island's present age. */
+export const buildingsNow = (island: Island): readonly BuildingId[] =>
+  island.village ? VILLAGE_BUILDING_IDS : BUILDING_IDS
+
+export const peopleOf = (island: Island): number => island.village?.people ?? CAMP_PEOPLE
+
 export const isBuilt = (island: Island, id: BuildingId): boolean =>
-  island.sites[id].builtOn !== undefined
+  siteOf(island, id).builtOn !== undefined
 
 export const builtCount = (island: Island): number =>
   BUILDING_IDS.filter((id) => isBuilt(island, id)).length
@@ -75,10 +110,15 @@ export const isCampComplete = (island: Island): boolean =>
 
 /** Most grain the camp can keep. */
 export const grainRoom = (island: Island): number =>
-  isBuilt(island, 'store') ? STOREHOUSE_GRAIN_ROOM : CAMP_GRAIN_ROOM
+  isBuilt(island, 'market')
+    ? MARKET_GRAIN_ROOM
+    : isBuilt(island, 'store')
+      ? STOREHOUSE_GRAIN_ROOM
+      : CAMP_GRAIN_ROOM
 
 export const dailyGrain = (island: Island): number =>
-  CAMP_DAILY_GRAIN * (isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1)
+  ((CAMP_DAILY_GRAIN * peopleOf(island)) / CAMP_PEOPLE) *
+  (isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1)
 
 /** Whole days the grain will last. */
 export const grainDays = (island: Island): number => Math.floor(island.grain / dailyGrain(island))
@@ -88,7 +128,7 @@ export const grainWanted = (island: Island): number =>
   Math.max(0, Math.ceil(grainRoom(island) - island.grain))
 
 export const givenTo = (island: Island, id: BuildingId, goodId: GoodId): number =>
-  island.sites[id].given[goodId] ?? 0
+  siteOf(island, id).given[goodId] ?? 0
 
 /** What the building still lacks before the work can start. */
 export const lacking = (island: Island, id: BuildingId): Need[] =>
@@ -103,13 +143,17 @@ export const giveToSite = (
   goodId: GoodId,
   units: number,
 ): Island => {
-  const given = { ...island.sites[id].given, [goodId]: givenTo(island, id, goodId) + units }
-  const next: Island = { ...island, sites: { ...island.sites, [id]: { given } } }
+  const given = {
+    ...siteOf(island, id).given,
+    [goodId]: givenTo(island, id, goodId) + units,
+  }
+  const next = withSite(island, id, { given })
   if (lacking(next, id).length > 0) return next
-  return { ...next, sites: { ...next.sites, [id]: { given, daysLeft: BUILDINGS[id].days } } }
+  return withSite(next, id, { given, daysLeft: BUILDINGS[id].days })
 }
 
-const workDay = (site: Site, day: number): Site => {
+/** A day's work on a site, if there is work on it. */
+export const workDay = (site: Site, day: number): Site => {
   if (site.daysLeft === undefined) return site
   if (site.daysLeft > 1) return { ...site, daysLeft: site.daysLeft - 1 }
   return { given: site.given, builtOn: day }
@@ -129,9 +173,22 @@ export const advanceIsland = (island: Island, day: number): Island => {
     ? {
         ...island,
         grain: island.grain - dailyGrain(island),
-        sites: { well: workDay(well, day), store: workDay(store, day), garden: workDay(garden, day) },
+        sites: {
+          well: workDay(well, day),
+          store: workDay(store, day),
+          garden: workDay(garden, day),
+        },
+        ...(island.village && {
+          village: advanceVillage(island.village, day, true),
+        }),
       }
-    : { ...island, hungryDays: island.hungryDays + 1 }
+    : {
+        ...island,
+        hungryDays: island.hungryDays + 1,
+        ...(island.village && {
+          village: advanceVillage(island.village, day, false),
+        }),
+      }
   if (next.winter || day < end) return next
   return { ...next, winter: { endedOn: day, hungryDays: next.hungryDays } }
 }
@@ -144,14 +201,25 @@ export type IslandEvent = { day: number } & (
   | { kind: 'landing' }
   | { kind: 'built'; building: BuildingId }
   | { kind: 'winter'; isGood: boolean }
+  | { kind: 'founding'; name: string }
+  | { kind: 'request'; index: number }
+  | { kind: 'boat'; choice: BoatChoice }
+  /** Settlers put ashore just now; told once, not kept in the journal. */
+  | { kind: 'settlers'; count: number }
 )
+
+const villageJournal = ({ foundedOn, name, requests, boat }: Village): IslandEvent[] => [
+  { kind: 'founding', day: foundedOn, name },
+  ...requests.map((day, index): IslandEvent => ({ kind: 'request', day, index })),
+  ...(boat ? [{ kind: 'boat', day: boat.day, choice: boat.choice } as const] : []),
+]
 
 /** Everything that has happened on the island since the first landing, oldest first. */
 export const journalOf = (island: Island): IslandEvent[] => {
-  const { landedOn, winter, sites } = island
+  const { landedOn, winter, village } = island
   if (landedOn === undefined) return []
-  const built = BUILDING_IDS.flatMap((building): IslandEvent[] => {
-    const { builtOn } = sites[building]
+  const built = [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS].flatMap((building): IslandEvent[] => {
+    const { builtOn } = siteOf(island, building)
     return builtOn === undefined ? [] : [{ kind: 'built', day: builtOn, building }]
   })
   return [
@@ -160,6 +228,7 @@ export const journalOf = (island: Island): IslandEvent[] => {
     ...(winter
       ? [{ kind: 'winter', day: winter.endedOn, isGood: isGoodWinter(winter) } as const]
       : []),
+    ...(village ? villageJournal(village) : []),
   ].sort((a, b) => a.day - b.day)
 }
 

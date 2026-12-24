@@ -60,6 +60,18 @@ const PEOPLE_FORMS = {
 export const formatPeople = (value: number): string =>
   `${amountFormat.format(value)} ${PEOPLE_FORMS[pluralRules.select(value)]}`
 
+const HUMAN_FORMS = {
+  one: 'людина',
+  few: 'людини',
+  many: 'людей',
+  other: 'людини',
+  zero: 'людей',
+  two: 'людини',
+} as const
+
+/** «людина», «людини», «людей»: the word alone, to stand by its number. */
+export const humanName = (value: number): string => HUMAN_FORMS[pluralRules.select(value)]
+
 const SAILOR_FORMS = {
   one: 'матрос',
   few: 'матроси',

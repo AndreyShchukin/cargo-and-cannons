@@ -7,20 +7,24 @@ import { project } from './projection.ts'
 
 const ISLAND_AT = project(ISLAND_POSITION)
 
-const LABEL: MapLabel = {
+const NO_TOWN = ['Острів Святого', 'Брендана']
+
+const labelOf = (townName: string | undefined): MapLabel => ({
   id: 'island',
   kind: 'port',
-  lines: ['Острів Святого', 'Брендана'],
+  lines: townName ? [townName] : NO_TOWN,
   at: { x: ISLAND_AT.x - 15, y: ISLAND_AT.y - 1 },
   anchor: 'end',
   fontSize: 13,
   letterSpacing: 0,
   italic: false,
   rotate: 0,
-}
+})
 
 type IslandMarkerProps = {
   isSelected: boolean
+  /** The town's name, once it has one. */
+  townName?: string | undefined
   showName: boolean
   markScale: number
   /** Reach of a tap around the island, in map units. */
@@ -31,6 +35,7 @@ type IslandMarkerProps = {
 /** The island no printed chart shows, drawn in by the captain's own hand: a peak in a dashed ring of fog. */
 export const IslandMarker = ({
   isSelected,
+  townName,
   showName,
   markScale,
   hitRadius,
@@ -39,7 +44,7 @@ export const IslandMarker = ({
   <g
     role="button"
     tabIndex={0}
-    aria-label="Острів Святого Брендана"
+    aria-label={townName ? `${townName}, острів Святого Брендана` : 'Острів Святого Брендана'}
     aria-pressed={isSelected}
     className="chart-town outline-none"
     style={{ cursor: PICK_CURSOR }}
@@ -75,6 +80,6 @@ export const IslandMarker = ({
       />
       <path d="M0.5 -9L1 -3L-1 1.5L1 5.2Q6 5 9 4Q6.5 2.5 5 -1L3 -5.5Z" fill="#7d6a44" opacity="0.6" />
     </g>
-    {showName && <MapText label={LABEL} bold={isSelected} clickable />}
+    {showName && <MapText label={labelOf(townName)} bold={isSelected} clickable />}
   </g>
 )

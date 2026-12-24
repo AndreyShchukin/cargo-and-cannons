@@ -20,6 +20,9 @@ import {
   termsIn,
 } from '../state/game.ts'
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
+import { settlerCount } from '../engine/settlers.ts'
+import { SETTLER_KINDS } from '../data/village.ts'
+import { settlersHere } from '../state/village.ts'
 import { freeHoldSpace } from '../engine/trade.ts'
 import { pirateGossip } from './map/captainText.ts'
 import { PORT_POSITIONS } from '../data/map.ts'
@@ -68,6 +71,7 @@ type TavernPanelProps = {
   onHearRumour: (about: PortId) => void
   onPayPilot: () => void
   onBoardPassengers: (id: string) => void
+  onBoardSettlers: () => void
   onTakeErrand: (id: string) => void
   onSupplyErrand: (id: string) => void
   crewActions: CrewActions
@@ -100,6 +104,7 @@ export const TavernPanel = (props: TavernPanelProps) => {
       )}
       {corner === 'board' && (
         <>
+          <SettlersCard game={game} onBoard={props.onBoardSettlers} />
           <MagistrateCard
             game={game}
             portId={portId}
@@ -222,6 +227,7 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
       <p className="rounded border border-amber-900/25 bg-[#e8d9b4] px-3 py-2 text-[15px] leading-snug text-stone-700 italic">
         У задимленій залі гамір, пахне {TAVERN_LOOKS[portId].smell}. За столами моряки з інших
         портів, біля дошки чекає посланець магістрату.
+        {settlersHere(game) && ' Там само сидять люди з клунками: вони шукають новий дім.'}
       </p>
     </section>
   )
@@ -546,6 +552,46 @@ const PassengersCard = ({ game, portId, onBoard }: PassengersCardProps) => {
       )}
       <p className="text-xs text-stone-500">
         Платять, коли зійдуть у своєму порту. За кожен день запізнення на десяту частину менше.
+      </p>
+    </article>
+  )
+}
+
+/** People with nowhere to go, who would sail to the island: only once a village stands there. */
+const SettlersCard = ({ game, onBoard }: { game: GameState; onBoard: () => void }) => {
+  const village = game.island?.village
+  if (!village) return null
+  const group = settlersHere(game)
+  const aboard = settlerCount(game.player.settlers)
+  const space = freeHoldSpace(game.player)
+  if (!group && aboard === 0) return null
+  return (
+    <article className={CARD}>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="font-serif text-lg font-semibold text-stone-900">Шукають новий дім</h3>
+        <p className="text-xs text-stone-500">Кожен займає 1 місце в трюмі</p>
+      </header>
+      {group && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 text-sm">
+            <b className="block text-stone-900">{SETTLER_KINDS[group.kind]}</b>
+            <span className="text-stone-600">
+              {group.count} ос., до міста «{village.name}»
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={onBoard}
+            disabled={group.count > space}
+            className={`${SMALL_BUTTON} min-h-11`}
+          >
+            {group.count > space ? 'Нема місця' : 'Покликати'}
+          </button>
+        </div>
+      )}
+      <p className="text-xs text-stone-500">
+        {aboard > 0 && `На борту вже ${aboard}. `}
+        Грошей вони не мають, зате вміють працювати. Зійдуть на берег, щойно висадишся на острові.
       </p>
     </article>
   )

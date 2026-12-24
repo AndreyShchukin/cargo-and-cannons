@@ -27,7 +27,8 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
-import { BUILDING_IDS } from '../data/island.ts'
+import { BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
+import { BOAT_CHOICES } from '../data/village.ts'
 import { RELICS } from '../data/relics.ts'
 import { PARTIES } from '../data/treasure.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
@@ -873,9 +874,35 @@ const isSite = (site: unknown): boolean =>
   isOptionalDay(site.daysLeft) &&
   isOptionalDay(site.builtOn)
 
+const isVillage = (village: unknown): boolean => {
+  if (!isRecord(village)) return false
+  const { sites, stalls } = village
+  return (
+    typeof village.name === 'string' &&
+    Number.isInteger(village.foundedOn) &&
+    Number.isInteger(village.people) &&
+    Number.isFinite(village.catch) &&
+    Array.isArray(village.requests) &&
+    village.requests.every(Number.isInteger) &&
+    Array.isArray(village.met) &&
+    isRecord(stalls) &&
+    Object.values(stalls).every(Number.isFinite) &&
+    isRecord(sites) &&
+    VILLAGE_BUILDING_IDS.every((id) => isSite(sites[id])) &&
+    (village.hired === undefined ||
+      (isRecord(village.hired) &&
+        Number.isInteger(village.hired.day) &&
+        Number.isInteger(village.hired.sailors))) &&
+    (village.boat === undefined ||
+      (isRecord(village.boat) &&
+        Number.isInteger(village.boat.day) &&
+        BOAT_CHOICES.some((choice) => isRecord(village.boat) && village.boat.choice === choice)))
+  )
+}
+
 const isIsland = (island: unknown): boolean => {
   if (!isRecord(island)) return false
-  const { sites, winter } = island
+  const { sites, winter, village } = island
   return (
     Number.isFinite(island.grain) &&
     Number.isInteger(island.hungryDays) &&
@@ -886,13 +913,17 @@ const isIsland = (island: unknown): boolean => {
     (winter === undefined ||
       (isRecord(winter) &&
         Number.isInteger(winter.endedOn) &&
-        Number.isInteger(winter.hungryDays)))
+        Number.isInteger(winter.hungryDays))) &&
+    (village === undefined || isVillage(village))
   )
 }
 
 /** A damaged camp is dropped, not the whole game: its letter comes again in the next port. */
 const withSoundIsland = (state: GameState): GameState => {
   if (state.island === undefined || isIsland(state.island)) return state
+  // A village gone wrong leaves the camp, ready to be named anew.
+  const { village: _lost, ...camp } = state.island
+  if (isIsland(camp)) return { ...state, island: camp }
   const { island: _damaged, ...rest } = state
   return rest
 }
