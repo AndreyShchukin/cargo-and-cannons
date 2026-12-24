@@ -162,7 +162,7 @@ describe('the captain on the island', () => {
     expect(planked.player.cargo.wood.quantity).toBe(WRECK_WOOD)
     expect(takeWreckWood(planked)).toBe(planked)
     const digging = giveToBuilding(planked, 'well')
-    expect(digging.player.cargo.wood.quantity).toBe(0)
+    expect(digging.player.cargo.wood.quantity).toBe(WRECK_WOOD - BUILDINGS.well.needs[0].units)
     expect(digging.island?.sites.well.daysLeft).toBe(BUILDINGS.well.days)
     expect(goodsToGive(digging, 'well')).toEqual([])
   })

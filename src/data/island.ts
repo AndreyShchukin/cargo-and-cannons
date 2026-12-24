@@ -18,10 +18,10 @@ export const CAMP_DAILY_GRAIN = 1
 export const GARDEN_GRAIN_SHARE = 0.5
 
 /** Flour left in the camp when the captain first comes back. */
-export const CAMP_FIRST_GRAIN = 10
+export const CAMP_FIRST_GRAIN = 20
 
 /** Most grain the camp can keep: under sailcloth, and under the roof of the storehouse. */
-export const CAMP_GRAIN_ROOM = 20
+export const CAMP_GRAIN_ROOM = 30
 export const STOREHOUSE_GRAIN_ROOM = 60
 
 /** The first winter, in days from the first landing. */
@@ -34,7 +34,7 @@ export const WINTER_LETTER_DAY = 25
 export const GOOD_WINTER_HUNGRY_DAYS = 10
 
 /** Sound planks in the wreck on the beach, taken once. */
-export const WRECK_WOOD = 20
+export const WRECK_WOOD = 30
 
 /** Experience for coming back at all, for each building raised, and for the winter. */
 export const LANDING_XP = 100
@@ -57,12 +57,12 @@ export type BuildingSpec = {
 
 export const BUILDINGS = {
   well: { name: 'Криниця', needs: [{ goodId: 'wood', units: 20 }], days: 6 },
-  store: { name: 'Склад', needs: [{ goodId: 'wood', units: 60 }], days: 10 },
+  store: { name: 'Склад', needs: [{ goodId: 'wood', units: 40 }], days: 10 },
   garden: {
     name: 'Городи',
     needs: [
       { goodId: 'wood', units: 15 },
-      { goodId: 'grain', units: 30 },
+      { goodId: 'grain', units: 15 },
     ],
     days: 14,
   },

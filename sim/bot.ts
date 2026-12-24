@@ -5,7 +5,6 @@ import { freePoints } from '../src/engine/career.ts'
 import {
   OPEN_PORT_IDS,
   PORTS,
-  PORT_IDS,
   pricingAt,
   targetStock,
   tradedGoods,
@@ -115,23 +114,19 @@ export type Stats = {
   broke: boolean
 }
 
-// --- distances, cached once (pathfinding is the slow part) ---
-let DIST: Record<string, number> | undefined
-const distances = (): Record<string, number> => {
-  if (DIST) return DIST
-  const d: Record<string, number> = {}
-  const g = createGame(1)
-  for (const a of PORT_IDS)
-    for (const b of PORT_IDS) {
-      if (a === b) continue
-      const p = planVoyage({ ...g, location: toPort(a) }, toPort(b))
-      d[`${a}>${b}`] = p ? p.path.distance : 1e9
-    }
-  DIST = d
-  return d
+// --- distances, each found when first asked for (pathfinding is the slow part) ---
+const DIST = new Map<string, number>()
+const distanceFrom = (a: PortId, b: PortId): number => {
+  const key = `${a}>${b}`
+  const known = DIST.get(key)
+  if (known !== undefined) return known
+  const plan = planVoyage({ ...createGame(1), location: toPort(a) }, toPort(b))
+  const distance = plan ? plan.path.distance : 1e9
+  DIST.set(key, distance)
+  return distance
 }
 export const daysBetween = (a: PortId, b: PortId, speed: number): number =>
-  travelDays(distances()[`${a}>${b}`] ?? 1e9, speed)
+  travelDays(distanceFrom(a, b), speed)
 
 const must = (o: { ok: true; state: GameState } | { ok: false; error: string }, s: GameState) =>
   o.ok ? o.state : s
