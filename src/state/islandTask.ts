@@ -6,6 +6,7 @@ import { PIETER_BRANDY } from '../data/raiders.ts'
 import { TOWN_LEVEL } from '../data/town.ts'
 import { REQUESTS_FOR_TOWN, VILLAGE_LEVEL } from '../data/village.ts'
 import { levelOf } from '../engine/career.ts'
+import { comingToIsland, convoysOf } from '../engine/convoys.ts'
 import {
   buildingsNow,
   grainDays,
@@ -33,8 +34,8 @@ import { canFoundTown, canFoundVillage } from './village.ts'
 
 /** What the story asks of the captain today: worked out from the island, never kept in the save. */
 
-/** Goods still to bring, and how many of them are in the hold already. */
-export type Load = { goodId: GoodId; units: number; aboard: number }
+/** Goods still to bring, how many of them are in the hold already, and how many the fleet is bringing. */
+export type Load = { goodId: GoodId; units: number; aboard: number; coming?: number }
 
 export type IslandTask =
   /** Not on the chart yet: a letter waits in any port. */
@@ -81,6 +82,32 @@ const loadsOf = (
 export const isAboard = (task: IslandTask): boolean => {
   if (task.kind === 'people') return task.aboard > 0
   return 'loads' in task && task.loads.every(({ units, aboard }) => aboard >= units)
+}
+
+/**
+ * Whether the fleet has it in hand: all that is missing is on its way, or for the
+ * bread, which is asked for by the storeful, any cargo of it.
+ */
+export const isComing = (task: IslandTask): boolean => {
+  if (!('loads' in task) || isAboard(task)) return false
+  if (task.kind === 'bread') return task.loads.some(({ coming = 0 }) => coming > 0)
+  return task.loads.every(({ units, aboard, coming = 0 }) => aboard + coming >= units)
+}
+
+/** The same loads with what the fleet's ships already carry to the island counted, first come first served. */
+const withComing = (state: GameState, tasks: readonly IslandTask[]): IslandTask[] => {
+  const left = comingToIsland(state.convoys)
+  return tasks.map((task) => {
+    if (task.kind !== 'bread' && task.kind !== 'build') return task
+    const loads = task.loads.map((load) => {
+      const lot = left[load.goodId]
+      const coming = Math.min(lot?.quantity ?? 0, load.units - load.aboard)
+      if (!lot || coming <= 0) return load
+      left[load.goodId] = { ...lot, quantity: lot.quantity - coming }
+      return { ...load, coming }
+    })
+    return { ...task, loads }
+  })
 }
 
 /** What takes only the captain's word, said on the island. */
@@ -188,7 +215,8 @@ const waitingTasks = (state: GameState, island: Island): IslandTask[] => {
 export const islandTasks = (state: GameState): [IslandTask, ...IslandTask[]] => {
   const { island } = state
   if (!island) return [{ kind: 'letter' }]
-  const builds = buildTasks(state, island)
+  const allBuilds = withComing(state, buildTasks(state, island))
+  const builds = allBuilds.filter((task) => !isComing(task))
   if (island.landedOn === undefined) {
     const [first] = builds
     const wood = first?.kind === 'build' ? first.loads : []
@@ -197,7 +225,10 @@ export const islandTasks = (state: GameState): [IslandTask, ...IslandTask[]] => 
   }
   const { village } = island
   const days = grainDays(island)
-  const bread = grainWanted(island) > 0 ? [breadTask(state, island)] : []
+  const bread = withComing(state, grainWanted(island) > 0 ? [breadTask(state, island)] : [])
+  const isBreadComing = bread.some(isComing)
+  // A ship on the supply run sees to the bread; the captain is asked only when it runs out.
+  const isSupplied = convoysOf(state.convoys).some(({ supply, captain }) => supply && captain)
   const isLow = days < LOW_BREAD_DAYS
   const story = village ? villageTasks(state, village) : []
   const waiting = waitingTasks(state, island)
@@ -206,13 +237,15 @@ export const islandTasks = (state: GameState): [IslandTask, ...IslandTask[]] => 
   const level = waiting.filter(({ kind }) => kind === 'level')
   const [first, ...rest]: IslandTask[] = [
     ...raidTasks(state),
-    ...(isLow ? bread : []),
+    ...(isLow && !isBreadComing ? bread : []),
     ...story.filter(isWord),
     ...(canFoundVillage(state) ? [{ kind: 'village' } as const] : []),
     ...(isLevelLeft ? level : []),
     ...builds,
     ...story.filter((task) => !isWord(task)),
-    ...(!isLow && days < AMPLE_BREAD_DAYS ? bread : []),
+    ...(!isLow && !isSupplied && days < AMPLE_BREAD_DAYS ? bread : []),
+    ...allBuilds.filter(isComing),
+    ...(isBreadComing ? bread : []),
     ...workTasks(island),
     ...waiting.filter(({ kind }) => !isLevelLeft || kind !== 'level'),
   ]

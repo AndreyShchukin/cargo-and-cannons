@@ -502,6 +502,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Ремонт',
       text: `У порту капітан сам лагодить корпус, коли лишається менше ${share(convoys.CONVOY_REPAIR_BELOW)}.`,
     },
+    {
+      label: 'Припаси на острів',
+      text: `Замість маршруту: ти обираєш лише порт, а капітан сам купує потрібне й везе на острів. Платить до ${formatRatio(convoys.SUPPLY_PRICE_CAP)} звичайних цін. Прибутку такий рейс не дає.`,
+    },
     { label: 'Навичка', text: '«Торговий дім» і «Флотоводець» роблять флот вигіднішим.' },
   ],
   // Sea and battle
@@ -842,6 +846,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: `Люди просять по одному, наступне прохання з’являється за ${formatDays(village.REQUEST_PAUSE_DAYS)} після виконаного. Строків немає. Для містечка треба ${village.REQUESTS_FOR_TOWN}. Містечко просить ще ${town.TOWN_REQUESTS.length}.`,
     },
     {
+      label: 'Припаси флотом',
+      text: `Щойно засновано село, корабель флоту може сам возити припаси: «Флот» на карті, потім «Припаси на острів». Спершу бере хліб на ${formatDays(convoys.SUPPLY_BREAD_DAYS)}, далі матеріали для незакінчених будівель, а тоді хліб про запас. Зі свого складу бере безкоштовно. Прохання мешканців виконуєш ти. У містечку кожен приїзд зменшує таємницю на ${secrecy.FLEET_LOSS}.`,
+    },
+    {
       label: 'Ринок на острові',
       text: `Купує сіль, рибу, сукно, вино, цукор і олію невеликими партіями за звичайною ціною. Попит відновлюється за ${formatDays(village.MARKET_DAYS)}. Продає в’ялену рибу за ${share(village.CATCH_PRICE_SHARE)} її ціни, до ${village.CATCH_ROOM} од.`,
     },
@@ -883,7 +891,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Що видає острів',
-      text: `Човен із туману: ${secrecy.BOAT_LOSS.silver} за срібло, ${secrecy.BOAT_LOSS.oath} за присягу. Кожен привезений гурт: ${secrecy.SETTLERS_LOSS}. Чужий купець: ${secrecy.MERCHANT_LOSS}. Чужий корабель, що бачить тебе ближче ніж за ${secrecy.SIGHTED_RANGE} миль, коли до острова менше ${secrecy.SIGHTED_NEAR}: ${secrecy.SIGHTED_LOSS}, не частіше ніж раз на ${formatDays(secrecy.SIGHTED_PAUSE_DAYS)}.`,
+      text: `Човен із туману: ${secrecy.BOAT_LOSS.silver} за срібло, ${secrecy.BOAT_LOSS.oath} за присягу. Кожен привезений гурт: ${secrecy.SETTLERS_LOSS}. Корабель флоту з припасами: ${secrecy.FLEET_LOSS}. Чужий купець: ${secrecy.MERCHANT_LOSS}. Чужий корабель, що бачить тебе ближче ніж за ${secrecy.SIGHTED_RANGE} миль, коли до острова менше ${secrecy.SIGHTED_NEAR}: ${secrecy.SIGHTED_LOSS}, не частіше ніж раз на ${formatDays(secrecy.SIGHTED_PAUSE_DAYS)}.`,
     },
     {
       label: 'Фальшива чутка',

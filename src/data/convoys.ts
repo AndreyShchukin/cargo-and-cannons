@@ -125,3 +125,9 @@ export const RAID_HULL_LOSS = { won: 0.1, lost: 0.25 } as const
 
 /** The captain has the ship mended in port once her hull falls below this share. */
 export const CONVOY_REPAIR_BELOW = 0.7
+
+/** For supplies to the island the captain pays at most so many times the usual price. */
+export const SUPPLY_PRICE_CAP = 2
+
+/** Bread for so many days on the island comes before building goods; with less, no cargo is too small. */
+export const SUPPLY_BREAD_DAYS = 30

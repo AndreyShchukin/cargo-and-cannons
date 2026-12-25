@@ -412,6 +412,14 @@ const isCourse = (course: unknown): boolean =>
   course.path.points.length > 0 &&
   course.path.points.every(isPoint)
 
+/** A ship that carries supplies to the island has a port to load in and a way to go. */
+const isSupplyRun = (supply: unknown): boolean =>
+  supply === undefined ||
+  (isRecord(supply) &&
+    typeof supply.port === 'string' &&
+    isPortId(supply.port) &&
+    (supply.leg === 'port' || supply.leg === 'island'))
+
 const isShip = (ship: unknown): boolean =>
   isRecord(ship) &&
   isShipType(ship.type) &&
@@ -675,6 +683,7 @@ const looksLikeGame = (state: Table): state is GameState => {
             isRecord(convoy.cargo) &&
             Object.values(convoy.cargo).every(isLot) &&
             (convoy.course === undefined || isCourse(convoy.course)) &&
+            isSupplyRun(convoy.supply) &&
             (convoy.captain === undefined ||
               (isRecord(convoy.captain) &&
                 typeof convoy.captain.name === 'string' &&

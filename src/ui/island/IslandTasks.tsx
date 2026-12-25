@@ -2,7 +2,13 @@ import { useMemo } from 'react'
 import { ISLAND_POSITION } from '../../data/island.ts'
 import { PORTS } from '../../data/ports.ts'
 import { ageOf } from '../../engine/island.ts'
-import { dockedPort, planVoyage, type GameState, type Location } from '../../state/game.ts'
+import {
+  canSupplyIsland,
+  dockedPort,
+  planVoyage,
+  type GameState,
+  type Location,
+} from '../../state/game.ts'
 import {
   islandTasks,
   sellersOf,
@@ -14,6 +20,7 @@ import { formatDays } from '../format.ts'
 import { INK_BUTTON, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { CloseButton, Overlay } from '../treasure/Overlay.tsx'
 import { BellMark, EpochTrack, SupplyBar, TentMark } from './IslandParts.tsx'
+import { goodAmount } from './islandText.ts'
 import { AGE_AIM, GREAT_AIM, taskNote, taskReason, taskTitle } from './taskText.ts'
 
 const ISLAND: Location = { kind: 'sea', at: ISLAND_POSITION }
@@ -116,6 +123,9 @@ type MainTaskProps = {
   onEnterPort: () => void
 }
 
+const FLEET_HINT =
+  'Це може робити й твій флот: відкрий «Флот» на карті, обери корабель і «Припаси на острів».'
+
 const MainTask = ({ task, game, onSailTo, onEnterPort }: MainTaskProps) => {
   const loads = 'loads' in task ? task.loads : []
   return (
@@ -123,6 +133,9 @@ const MainTask = ({ task, game, onSailTo, onEnterPort }: MainTaskProps) => {
       <div>
         <h3 className="font-serif text-xl font-bold text-stone-900">{taskTitle(task)}</h3>
         <p className="text-stone-700">{taskReason(task)}</p>
+        {task.kind === 'bread' && canSupplyIsland(game) && (
+          <p className="text-sm text-stone-700">{FLEET_HINT}</p>
+        )}
         {loads.length === 0 && task.kind !== 'done' && (
           <p className="font-semibold text-stone-900">{taskNote(task)}</p>
         )}
@@ -149,8 +162,8 @@ type LoadRowProps = {
 
 /** A good to bring: how much is in the hold, and the ports to buy the rest in. */
 const LoadRow = ({ load, game, onSailTo, onEnterPort }: LoadRowProps) => {
-  const { goodId, units, aboard } = load
-  const isLacking = aboard < units
+  const { goodId, units, aboard, coming = 0 } = load
+  const isLacking = aboard + coming < units
   const sellers = useMemo(
     () => (isLacking ? sellersOf(game, goodId) : []),
     [game, goodId, isLacking],
@@ -158,6 +171,9 @@ const LoadRow = ({ load, game, onSailTo, onEnterPort }: LoadRowProps) => {
   return (
     <div className="flex flex-col gap-2">
       <SupplyBar goodId={goodId} note="у трюмі" have={aboard} total={units} aboard={0} />
+      {coming > 0 && (
+        <p className="text-sm text-stone-700">Ще {goodAmount(goodId, coming)} везе твій флот.</p>
+      )}
       {sellers.length > 0 && (
         <ul aria-label="Де купити" className="flex flex-wrap gap-2">
           {sellers.map((seller) => (
