@@ -199,7 +199,7 @@ const Goals = ({ village }: { village: Village }) => (
               style={{ width: `${Math.min(1, have / need) * 100}%` }}
             />
           </span>
-          <span className="w-16 shrink-0 text-right whitespace-nowrap sm:w-20 text-stone-600 tabular-nums">
+          <span className="w-20 shrink-0 text-right whitespace-nowrap text-stone-600 tabular-nums">
             {have} з {need}
           </span>
         </li>

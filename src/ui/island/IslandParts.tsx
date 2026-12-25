@@ -37,7 +37,7 @@ export const BellMark = ({ className }: { className: string }) => (
 )
 
 export const Chip = ({ children }: { children: ReactNode }) => (
-  <li className="flex-1 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1 text-center whitespace-nowrap sm:flex-none short:flex-none">
+  <li className="flex-1 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-1.5 py-1 text-center whitespace-nowrap sm:px-2.5 sm:flex-none short:flex-none">
     {children}
   </li>
 )
