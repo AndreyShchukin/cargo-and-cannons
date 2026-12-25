@@ -7,6 +7,7 @@ import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import type { Guest } from './guests.ts'
 import { quoted } from './talkText.ts'
 import { HireStage, TableTop } from './HireStage.tsx'
+import { TalkQuestions } from './TalkQuestions.tsx'
 
 type HireTalkProps = {
   guest: Guest
@@ -47,26 +48,7 @@ export const HireTalk = ({ guest, portId, gold, onHire, onLeave }: HireTalkProps
         <p aria-live="polite" className="hire-speech">
           {quoted(answer ?? guest.greeting)}
         </p>
-        <ul className="grid grid-cols-1 gap-1.5 min-[340px]:max-sm:grid-cols-2 short:grid-cols-3!">
-          {guest.questions.map(({ ask }, index) => (
-            <li
-              key={ask}
-              className={index === 0 ? 'min-[340px]:max-sm:col-span-2 short:col-span-1!' : ''}
-            >
-              <button
-                type="button"
-                onClick={() => setAsked(ask)}
-                aria-pressed={asked === ask}
-                className={`flex min-h-11 w-full items-center gap-2 rounded-md border border-[#c9ad7a] bg-[#f3e6c6] px-3 text-left font-serif text-[15px] text-stone-900 hover:bg-[#f7ecd0] sm:text-[17px] short:px-2 short:text-sm! ${asked === ask ? 'opacity-60' : ''}`}
-              >
-                <span aria-hidden="true" className="text-[#8a5a2e]">
-                  {asked === ask ? '✓' : '›'}
-                </span>
-                {ask}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <TalkQuestions questions={guest.questions} asked={asked} onAsk={setAsked} />
         <dl className="grid grid-cols-[1.6fr_1fr_1fr] divide-x divide-[#dcc79c] rounded-md border border-[#cdb384] bg-[#f6ecd2]">
           <Fact label="Що дає">{guest.gives}</Fact>
           <Fact label="Платня">{formatAmount(guest.wage)} на день</Fact>

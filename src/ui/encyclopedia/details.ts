@@ -844,7 +844,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Фальшива чутка',
-      text: `У таверні будь-якого порту, біля шинквасу, за ${secrecy.RUMOUR_PRICE} дукатів. Додає ${secrecy.RUMOUR_GAIN}, раз на ${formatDays(secrecy.RUMOUR_PAUSE_DAYS)}.`,
+      text: `У таверні будь-якого порту, у розмові з господарем біля шинквасу, за ${secrecy.RUMOUR_PRICE} дукатів. Додає ${secrecy.RUMOUR_GAIN}, раз на ${formatDays(secrecy.RUMOUR_PAUSE_DAYS)}.`,
     },
     {
       label: 'Чужі купці',
