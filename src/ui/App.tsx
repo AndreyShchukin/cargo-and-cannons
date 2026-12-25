@@ -128,6 +128,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
     makeAmends,
     buyPardon,
     hearRumour,
+    takeBarDeal,
+    takeWagerPrize,
     tavernGame,
     boardPassengers,
     takeErrand,
@@ -258,6 +260,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onSupplyErrand={supplyErrand}
             onPayPilot={treasure.payPilot}
             onPayDiver={galleon.payDiver}
+            onBarDeal={takeBarDeal}
+            onCollectWager={takeWagerPrize}
             onTellTale={island.tellTale}
             onSellAmbergris={whale.sellAmbergris}
             onSellRelic={treasure.sellRelic}

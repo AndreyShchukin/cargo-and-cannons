@@ -29,7 +29,7 @@ import { HireTalk } from './hiring/HireTalk.tsx'
 import { HiringTable } from './hiring/HiringTable.tsx'
 import { SailorsMuster } from './hiring/SailorsMuster.tsx'
 import type { Post } from './people/cast.ts'
-import { barGuestsAt, type BarGuestId } from './bar/barGuests.ts'
+import { barGuestsAt, bestAdvice, type BarGuestId } from './bar/barGuests.ts'
 import { BarScene } from './bar/BarScene.tsx'
 import { BarTalk } from './bar/BarTalk.tsx'
 import { TavernScene } from './TavernScene.tsx'
@@ -60,6 +60,8 @@ type TavernPanelProps = {
   onHearRumour: (about: PortId) => void
   onPayPilot: () => void
   onPayDiver: () => void
+  onBarDeal: () => void
+  onCollectWager: () => void
   onTellTale: () => void
   onBoardPassengers: (id: string) => void
   onBoardSettlers: () => void
@@ -119,6 +121,8 @@ const BarCorner = ({ game, portId, barGuest, onBarTalk, ...actions }: TavernPane
       onPayPilot={actions.onPayPilot}
       onPayDiver={actions.onPayDiver}
       onTellTale={actions.onTellTale}
+      onDeal={actions.onBarDeal}
+      onCollectWager={actions.onCollectWager}
       onLeave={() => onBarTalk(undefined)}
     />
   )
@@ -208,6 +212,7 @@ type HallProps = {
 const Hall = ({ game, portId, onPick }: HallProps) => {
   const [pointed, setPointed] = useState<CornerId | undefined>(undefined)
   const labels = cornerLabels(portId)
+  const advice = bestAdvice(game)
   const sailorPrice = formatPrice(sailorPriceFor(game))
   return (
     <section className="flex flex-col gap-2">
@@ -232,6 +237,7 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
         У задимленій залі гамір, пахне {TAVERN_LOOKS[portId].smell}. За столами моряки з інших
         портів, біля дошки чекає посланець магістрату.
         {settlersHere(game) && ' Там само сидять люди з клунками: вони шукають новий дім.'}
+        {advice && <b className="block font-semibold not-italic">Біля шинквасу. {advice}</b>}
       </p>
     </section>
   )

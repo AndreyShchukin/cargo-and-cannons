@@ -2,6 +2,7 @@ import { FIRST_VOYAGES } from '../data/firstVoyages.ts'
 import type { GoodId } from '../data/goods.ts'
 import { isPortOpen, OPEN_PORT_IDS, PORT_IDS, tradedGoods, type PortId } from '../data/ports.ts'
 import { buyCost, pricingAt, sellRevenue, type MarketState, type PortStocks } from './market.ts'
+import { nearestPorts } from './passengers.ts'
 import { createRng } from './rng.ts'
 import {
   maxBuyable,
@@ -20,17 +21,27 @@ export const SAILOR_TABLES = 2
 
 export type RumourError = 'no-such-sailors' | 'already-known' | 'not-enough-gold'
 
+/** One of the tables is always from among this many nearest ports: prices one can sail to now. */
+export const NEAR_PORTS = 6
+
 /**
- * Which ports' sailors drink in this tavern today. Fixed for the day and
- * port, so reopening the tavern shows the same faces; tomorrow brings others.
+ * Which ports' sailors drink in this tavern today, those from nearby first.
+ * Fixed for the day and port, so reopening the tavern shows the same faces;
+ * tomorrow brings others.
  */
 export const sailorsIn = (portId: PortId, day: number): PortId[] => {
   const random = createRng(day * 7919 + PORT_IDS.indexOf(portId) * 104_729)
-  const tables = OPEN_PORT_IDS.filter((each) => each !== portId)
+  const drawn = OPEN_PORT_IDS.filter((each) => each !== portId)
     .map((each) => ({ each, key: random() }))
     .sort((a, b) => a.key - b.key)
     .slice(0, SAILOR_TABLES)
     .map(({ each }) => each)
+  // The opening day keeps its own tables: first voyages were tuned to them.
+  const near = day === 1 ? [] : nearestPorts(portId, NEAR_PORTS)
+  const neighbour = near[Math.floor(random() * near.length)]?.portId
+  const tables = neighbour
+    ? [neighbour, ...drawn.filter((each) => each !== neighbour)].slice(0, SAILOR_TABLES)
+    : drawn
   // Leave the second draw alone unless it would duplicate the first table.
   const first = day === 1 ? FIRST_VOYAGES[portId] : undefined
   if (!first || !isPortOpen(first)) return tables

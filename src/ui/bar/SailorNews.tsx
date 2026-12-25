@@ -2,6 +2,7 @@ import { GOODS } from '../../data/goods.ts'
 import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { tradeTips, type TradeTip } from '../../engine/rumours.ts'
+import { daysTo, loadToHeard, type Load } from '../../state/bar.ts'
 import { termsIn, type GameState } from '../../state/game.ts'
 import { tavernVoyage } from '../../state/tavern.ts'
 import {
@@ -15,6 +16,7 @@ import {
 import { GoodIcon } from '../GoodIcon.tsx'
 import { pirateGossip } from '../map/captainText.ts'
 import { GAIN_TEXT, LOSS_TEXT } from '../theme.ts'
+import { LoadLines } from './LoadLines.tsx'
 
 type SailorNewsProps = { game: GameState; portId: PortId; about: PortId }
 
@@ -23,11 +25,16 @@ export const SailorNews = ({ game, portId, about }: SailorNewsProps) => {
   const sighting = game.seenMarkets[about]
   const isFresh = sighting?.day === game.day
   const voyage = tavernVoyage(game, about)
+  const days = daysTo(game, portId, about)
   const gossip = pirateGossip(game.fleet, PORT_POSITIONS[about])
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[13px] text-stone-600">{knownSince(game.day, sighting?.day)}</p>
+      <p className="text-[13px] text-stone-600">
+        {knownSince(game.day, sighting?.day)}
+        {!voyage && days !== undefined && ` · ${formatDays(days)} ходу звідси`}
+      </p>
       {voyage && <OpeningPassage voyage={voyage} heard={isFresh} />}
+      {isFresh && !voyage?.first && <LoadCard load={loadToHeard(game, about)} days={days} />}
       {isFresh && sighting && (
         <Tips
           about={about}
@@ -47,6 +54,22 @@ export const SailorNews = ({ game, portId, about }: SailorNewsProps) => {
     </div>
   )
 }
+
+/** The best full load to his home at today's prices there. */
+const LoadCard = ({ load, days }: { load: Load | undefined; days: number | undefined }) => (
+  <div className="rounded border border-amber-900/25 bg-[#efe1bd]/60 px-3 py-2 text-sm text-stone-700">
+    <p className="font-semibold text-stone-900">Найкращий вантаж туди</p>
+    {load ? (
+      <LoadLines load={load} />
+    ) : (
+      <p>
+        {days === undefined
+          ? 'Морем туди звідси не дістатися.'
+          : 'Жоден товар звідси не окупить дороги. Подивись, що варто привезти звідти.'}
+      </p>
+    )}
+  </div>
+)
 
 type PassageProps = { voyage: NonNullable<ReturnType<typeof tavernVoyage>>; heard: boolean }
 

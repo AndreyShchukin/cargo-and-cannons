@@ -80,6 +80,9 @@ type PortScreenProps = {
   onSupplyErrand: (id: string) => void
   onPayPilot: () => void
   onPayDiver: () => void
+  /** Takes the offer of the guest at the bar. */
+  onBarDeal: () => void
+  onCollectWager: () => void
   onTellTale: () => void
   onSellAmbergris: () => void
   onSellRelic: (relic: RelicId) => void
