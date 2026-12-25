@@ -16,8 +16,8 @@ export const ZONE_NAME: Record<SecrecyZone, string> = {
 export const ZONE_TEXT: Record<SecrecyZone, string> = {
   legend: 'Острів вважають вигадкою п’яних моряків. Чужі сюди не заходять.',
   rumours: `Про острів говорять у тавернах. Раз на ${formatDays(MERCHANT_DAYS.rumours ?? 0)} заходить чужий купець.`,
-  sought: `Острів шукають. Купець буває раз на ${formatDays(MERCHANT_DAYS.sought ?? 0)}, а щомісяця самі приходять ${NEWCOMERS.sought} людей.`,
-  known: `Сюди знають дорогу. Купець заходить щотижня, а щомісяця самі приходять ${NEWCOMERS.known} людей.`,
+  sought: `Острів шукають. Купець буває раз на ${formatDays(MERCHANT_DAYS.sought ?? 0)}, а щомісяця самі приходять ${NEWCOMERS.sought} людей. Поблизу чатує піратська шебека.`,
+  known: `Сюди знають дорогу. Купець заходить щотижня, а щомісяця самі приходять ${NEWCOMERS.known} людей. Можливий набіг.`,
 }
 
 const REASON: Record<SecrecyReason, string> = {

@@ -8,7 +8,7 @@ import {
 import { isBuilt, type Island } from '../../engine/island.ts'
 import { daysToRumour, monthOf, zoneOf, type Lamp, type Secrecy } from '../../engine/secrecy.ts'
 import type { GameState } from '../../state/game.ts'
-import { merchantOffer } from '../../state/secrecy.ts'
+import { merchantOffer, type Offer } from '../../state/secrecy.ts'
 import { formatAmount, formatDays } from '../format.ts'
 import { GoodIcon } from '../GoodIcon.tsx'
 import { Figure } from '../people/Person.tsx'
@@ -229,16 +229,22 @@ export const LighthouseView = ({ secrecy, onDecide }: LighthouseViewProps) => {
 /** On the market, while a foreign merchant is in the harbour: the one rare thing on offer. */
 export const ForeignMerchant = ({ game, onBuy }: { game: GameState; onBuy: () => void }) => {
   const offer = merchantOffer(game)
-  if (!offer) return null
+  return offer ? <OfferRow name="Чужий купець" offer={offer} onBuy={onBuy} /> : null
+}
+
+type OfferRowProps = { name: string; offer: Offer; onBuy: () => void }
+
+/** One seller at the quay with one good, sold all at once. */
+export const OfferRow = ({ name, offer, onBuy }: OfferRowProps) => {
   const { goodId, units, price, canBuy } = offer
   return (
     <section
-      aria-label="Чужий купець"
+      aria-label={name}
       className="flex flex-wrap items-center gap-2.5 rounded border border-[#8a6440] bg-[#ecdcb6] px-2.5 py-2"
     >
       <GoodIcon goodId={goodId} className="h-10 w-10 shrink-0" />
       <span className="min-w-0 flex-1 leading-tight">
-        <span className="block font-semibold text-stone-900">Чужий купець</span>
+        <span className="block font-semibold text-stone-900">{name}</span>
         <span className="block text-sm whitespace-nowrap text-stone-700 tabular-nums">
           {units > 0 ? `${goodName(goodId)}: ${units}, по ${price}` : 'Усе продано'}
         </span>

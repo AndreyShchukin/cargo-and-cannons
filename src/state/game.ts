@@ -1,7 +1,16 @@
 import { portDues } from '../engine/dues.ts'
 import { ISLAND_POSITION } from '../data/island.ts'
 import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
-import { advanceIsland, createIsland, isIslandPoint, type Island } from '../engine/island.ts'
+import { DEFENCE_XP, PROWL_RANGE } from '../data/raiders.ts'
+import {
+  advanceIsland,
+  createIsland,
+  isIslandPoint,
+  sackIsland,
+  type Island,
+} from '../engine/island.ts'
+import { isBlameDay, prowlChance, withBattle, withXebecBeaten } from '../engine/raiders.ts'
+import { raidersOf, secrecyOf, withRaiders } from '../engine/village.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
@@ -107,6 +116,7 @@ import {
   standingWith,
   madeAmends,
   type Reputation,
+  fadedGoodName,
 } from '../engine/reputation.ts'
 import { PARDON_PRICE } from '../data/pardon.ts'
 import {
@@ -755,6 +765,11 @@ const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattl
 }
 
 /** One day passes for the whole world: markets recover, workshops work, other ships sail. */
+const isBlamedToday = ({ island }: GameState, day: number): boolean => {
+  const raiders = island?.village && raidersOf(island.village)
+  return raiders !== undefined && isBlameDay(raiders, day)
+}
+
 export const passDay = (state: GameState): DayOutcome => {
   const day = state.day + 1
   const grown = advanceTowns(state.towns, state.market, day)
@@ -811,7 +826,7 @@ export const passDay = (state: GameState): DayOutcome => {
   }
   const lapse = lapseErrands(
     voidHunts(player, (id) => isGoneFrom(fleet, id)),
-    state.reputation,
+    isBlamedToday(state, day) ? fadedGoodName(state.reputation) : state.reputation,
     day,
   )
   const settled = collectIfDue({
@@ -1613,6 +1628,15 @@ const isSightedNearIsland = (state: GameState): boolean => {
   )
 }
 
+/** How likely Kruk's xebec is to come upon the ship here today; 0 almost everywhere. */
+const prowlChanceAt = ({ island, day, quietUntil }: GameState, at: GeoPoint): number => {
+  const village = island?.village
+  const raiders = village && raidersOf(village)
+  const secrecy = village && secrecyOf(village)
+  if (!raiders || !secrecy || day < quietUntil) return 0
+  return distanceBetween(at, ISLAND_POSITION) <= PROWL_RANGE ? prowlChance(raiders, secrecy, day) : 0
+}
+
 /**
  * One day passes for the whole world while the ship sails a day's distance
  * along its course. On the last day it reaches the destination: a port to
@@ -1734,7 +1758,7 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
     voyage: { ...voyage, course },
     daysAtSea: passed.state.daysAtSea + 1,
   }
-  const [{ event, after, pursuit, escorts }, rngState] = withRng(sailed.rngState, (rng) => {
+  const [{ event, after, pursuit, escorts, isAmbushed }, rngState] = withRng(sailed.rngState, (rng) => {
     const event = treated(
       seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng, seaLuckOf(state.career))),
       sailed,
@@ -1768,9 +1792,11 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
         : kindOf(caught) === 'navy' && quarry.isWanted
           ? escortsOf(caught).slice(0, rng() < 0.5 ? 1 : 2)
           : []
-    return { event, after, pursuit, escorts }
+    const prowl = caught ? 0 : prowlChanceAt(sailed, at)
+    const isAmbushed = prowl > 0 && rng() < prowl
+    return { event, after, pursuit, escorts, isAmbushed }
   })
-  const pirate = pursuit.caught
+  const pirate = pursuit.caught ?? (isAmbushed ? 'wet-nail' : undefined)
   const storm = stormWaits && event?.kind === 'storm' ? event : undefined
   return {
     state: driftIfShortHanded({
@@ -2318,6 +2344,8 @@ export const fleeEncounter = (state: GameState): EncounterOutcome => {
   const { encounter } = state
   if (!encounter) return { ok: false, error: 'no-encounter' }
   if (encounter.battle) return { ok: false, error: 'already-fighting' }
+  // From his own harbour a captain does not run: he fights, or does not go out at all.
+  if (encounter.harbour) return { ok: true, state: withoutEncounter(state) }
   const chance = fleeOddsHere(state, encounter.foe)
   const [outcome, rngState] = withRng(state.rngState, (rng) =>
     rng() < chance ? undefined : startBattle(encounter.foe, rng),
@@ -2564,6 +2592,37 @@ const withSquadronMoney = (
   }
 }
 
+const XEBEC_LOST: readonly EscortFate[] = ['sunk', 'captured']
+
+/** What a battle with Kruk's ships means for the island: the harbour held or lost, the xebec gone. */
+const withKrukSettled = (state: GameState, encounter: Encounter): GameState => {
+  const { island, day } = state
+  const { battle, harbour, escortFates } = encounter
+  const village = island?.village
+  const raiders = village && raidersOf(village)
+  const end = battle?.end
+  if (!end || !raiders) return state
+  const isTaken = end === 'sunk' || end === 'captured'
+  if (!harbour)
+    return battle.foe === 'wet-nail' && isTaken
+      ? { ...state, island: { ...island, village: withRaiders(village, withXebecBeaten(raiders, day)) } }
+      : state
+  const isHeld = isTaken || end === 'withdrew'
+  const isXebecLost = escortFates?.some((fate) => XEBEC_LOST.includes(fate)) ?? false
+  const fought = withBattle(raiders, day, isHeld)
+  const settled: Island = {
+    ...island,
+    village: withRaiders(village, isXebecLost ? withXebecBeaten(fought, day) : fought),
+  }
+  // Beaten while the raid was already on its way: there is nobody left to stop it.
+  const isRaided = !isHeld && raiders.raidOn !== undefined
+  return {
+    ...state,
+    island: isRaided ? sackIsland(settled, day) : settled,
+    ...(isHeld && { career: gainXp(state.career, DEFENCE_XP) }),
+  }
+}
+
 /**
  * The battle is over and its card read: sail on, with the trophies chosen in
  * tow, or, beaten by a squadron come to arrest her, to gaol. Trophies left
@@ -2575,7 +2634,7 @@ export const closeEncounter = (state: GameState, towed: readonly number[] = []):
   if (encounter.arrested) return arrest(state)
   const taken = (encounter.trophies ?? []).filter((_, i) => towed.includes(i))
   const prizes = [...(state.prizes ?? []), ...taken].slice(0, TOW_LIMIT)
-  const sailing = withoutEncounter(state)
+  const sailing = withKrukSettled(withoutEncounter(state), encounter)
   return prizes.length > 0 ? { ...sailing, prizes } : sailing
 }
 

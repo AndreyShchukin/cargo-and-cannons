@@ -30,7 +30,9 @@ import {
   type GameState,
   type LiveOutcome,
 } from '../../state/game.ts'
-import { formatAmount, formatDucats } from '../format.ts'
+import { RAID_WARNING_DAYS } from '../../data/raiders.ts'
+import { raidersNow } from '../../state/raiders.ts'
+import { formatAmount, formatDays, formatDucats } from '../format.ts'
 import { Coin } from '../GoodIcon.tsx'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { BattleScene, type SceneShip } from './BattleScene.tsx'
@@ -64,6 +66,8 @@ export type PirateActions = {
   finish: (outcome: LiveOutcome) => void
   /** Sail on, with these trophies (by their place on the card) in tow. */
   close: (towed?: readonly number[]) => void
+  /** Leave Kruk's ships be and go back to the island's quay. */
+  standDown: () => void
   /** Patch our hull with timber stripped from the trophies. */
   repair: () => void
 }
@@ -101,7 +105,12 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
         aria-labelledby="encounter-title"
         className={`${PARCHMENT_CARD} sea-event-in flex max-h-full w-full max-w-lg flex-col gap-3 overflow-y-auto px-4 py-4 font-serif`}
       >
-        {!battle && <Challenge game={game} encounter={encounter} actions={actions} />}
+        {!battle &&
+          (encounter.harbour ? (
+            <HarbourChallenge game={game} encounter={encounter} actions={actions} />
+          ) : (
+            <Challenge game={game} encounter={encounter} actions={actions} />
+          ))}
         {battle && (
           <Aftermath
             game={game}
@@ -119,6 +128,8 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
 /** Why it came to blows, said as the battle opens. */
 const openingOf = (encounter: Encounter): string => {
   const spec = NPCS[encounter.foe]
+  if (encounter.harbour)
+    return `${capitalized(spec.name)} входить у гавань. За тобою причал і все місто.`
   if (encounter.ourAttack) return `Ти наздогнав ${spec.name}. Тепер усе вирішать кермо і гармати.`
   if (encounter.fledFailed)
     return `Відірватися не вдалося: ${spec.name} уже поруч. Доведеться битися.`
@@ -248,6 +259,77 @@ const Challenge = ({ game, encounter, actions }: ChallengeProps) => {
   )
 }
 
+/** Before the battle in the island's harbour: who comes, and a last chance to think again. */
+const HarbourChallenge = ({ game, encounter, actions }: ChallengeProps) => {
+  const spec = NPCS[encounter.foe]
+  const escorts = encounter.escorts ?? []
+  const guns = SHIP_ARMS[encounter.foe].cannons + escorts.reduce((sum, { cannons }) => sum + cannons, 0)
+  const men = SHIP_ARMS[encounter.foe].crew + escorts.reduce((sum, { crew }) => sum + crew, 0)
+  return (
+    <>
+      <header className="text-center">
+        <h2 id="encounter-title" className="text-2xl font-bold text-stone-900">
+          Бій у гавані
+        </h2>
+        <p className="text-stone-700 italic">
+          {`Мартен Крук веде ${spec.name}`}
+          {escorts.length > 0
+            ? `, а за ним ${escorts.map(({ name }) => name).join(' і ')}.`
+            : '. Шебеки з ним немає.'}
+        </p>
+      </header>
+      <BattleScene ours={ourShip(game)} theirs={theirShip(undefined, encounter.foe)} range="near" />
+      <CaptainNote game={game} ship={foeOf(game, encounter.foe)} />
+      <Compare
+        foe="Крук"
+        rows={[
+          ['Кораблі', 1, 1 + escorts.length],
+          ['Гармати', game.ship.cannons, guns],
+          ['Команда', game.crew.sailors, men],
+          ['Корпус', game.ship.hull, SHIP_TYPES[spec.type].hull],
+          ['Швидкість', sailingSpeed(game), spec.speed],
+        ]}
+      />
+      <div className="flex flex-col gap-2 bg-[#f4e9cc] font-sans short:sticky short:bottom-0 short:-mx-4 short:-mb-4 short:grid short:grid-cols-2 short:px-4 short:py-2">
+        <button type="button" onClick={actions.fight} className={`${SEAL_BUTTON} min-h-11 w-full`}>
+          Битися
+        </button>
+        <button type="button" onClick={actions.standDown} className={`${INK_BUTTON} min-h-11 w-full`}>
+          Повернутися на берег
+        </button>
+        <p className="text-center text-xs text-stone-600 short:col-span-2">
+          {harbourStake(game)}
+        </p>
+      </div>
+    </>
+  )
+}
+
+/** What hangs on the battle. */
+const harbourStake = (game: GameState): string =>
+  raidersNow(game)?.raidOn === undefined
+    ? `Програєш або втечеш, і через ${formatDays(RAID_WARNING_DAYS)} Крук прийде з набігом.`
+    : 'Програєш або втечеш, і Крук пограбує склади одразу.'
+
+/** In the harbour running away is losing it, and driving the pirates off is winning. */
+const harbourEnding = (end: Battle['end'], ending: Ending): Ending => {
+  if (end === 'escaped')
+    return {
+      title: 'Гавань лишилася без захисту',
+      story: 'Вітрила винесли тебе в море, а Крук лишився біля причалу.',
+      won: false,
+    }
+  if (end === 'withdrew')
+    return {
+      title: 'Гавань вистояла',
+      story: 'Крук розвернув фрегат і зник у тумані. На березі дзвонять.',
+      won: true,
+    }
+  if (end === 'beaten')
+    return { ...ending, story: 'Пірати забрали з борту, що хотіли. Гавань лишилася без захисту.' }
+  return ending
+}
+
 type AftermathProps = {
   game: GameState
   battle: Battle
@@ -299,7 +381,7 @@ const endingOf = (end: Battle['end'], kind: NpcKind, ship: string): Ending => {
 
 /** What a lost battle looks like, by who won it: pirates plunder, merchants punish, warships confiscate. */
 const DEFEAT_STORY = {
-  pirate: 'Пірати перебралися на борт і забрали, що хотіли. Добре, що живий.',
+  pirate: 'Пірати перебралися на борт і забрали, що хотіли. Життя лишили.',
   trader:
     'Купці відбили напад і самі кинулися на твій борт. Забрали своє за зухвалість і відпустили.',
   navy: 'Військові взяли тебе на абордаж і конфіскували частину вантажу й скарбниці. Добре, що не повісили.',
@@ -308,8 +390,8 @@ const DEFEAT_STORY = {
 const ESCORT_FATES = {
   sunk: 'потоплено',
   captured: 'захоплено',
-  fled: 'втік',
-  afloat: 'лишився на плаву',
+  fled: 'втеча',
+  afloat: 'на плаву',
 } as const satisfies Record<EscortFate, string>
 
 const ARRESTED_ENDING: Ending = {
@@ -332,9 +414,12 @@ const Aftermath = ({ game, battle, encounter, onClose, onRepair }: AftermathProp
   )
   const spec = NPCS[battle.foe]
   const kind = kindOf(battle.foe)
+  const plain = endingOf(battle.end, kind, capitalized(spec.name.split(' ')[0] ?? 'Корабель'))
   const ending = encounter.arrested
     ? ARRESTED_ENDING
-    : endingOf(battle.end, kind, capitalized(spec.name.split(' ')[0] ?? 'Корабель'))
+    : encounter.harbour
+      ? harbourEnding(battle.end, plain)
+      : plain
   const { spoils } = encounter
   return (
     <div className="flex flex-col items-center gap-3 text-center">
@@ -359,7 +444,7 @@ const Aftermath = ({ game, battle, encounter, onClose, onRepair }: AftermathProp
           </li>
         ) : null}
         {spoils?.chest ? (
-          <li className={GAIN_TEXT}>Скарбниця ескадри: {formatDucats(spoils.chest)}</li>
+          <li className={GAIN_TEXT}>{encounter.harbour ? 'Скарбниця Крука' : 'Скарбниця ескадри'}: {formatDucats(spoils.chest)}</li>
         ) : null}
         {spoils?.goods?.map(({ goodId, quantity }) => (
           <li key={goodId}>
@@ -420,7 +505,7 @@ const Aftermath = ({ game, battle, encounter, onClose, onRepair }: AftermathProp
         type="button"
         onClick={() => onClose(towed)}
         autoFocus
-        className={`${SEAL_BUTTON} w-40`}
+        className={`${SEAL_BUTTON} min-h-11 w-40`}
       >
         Далі
       </button>

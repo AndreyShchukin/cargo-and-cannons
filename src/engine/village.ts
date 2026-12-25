@@ -28,6 +28,7 @@ import {
 } from '../data/village.ts'
 import { workDay, type Site } from './island.ts'
 import { advanceSecrecy, createSecrecy, type Secrecy } from './secrecy.ts'
+import { advanceRaiders, isWorkHalted, NO_RAIDERS, type Raiders } from './raiders.ts'
 import type { OwnedShip } from './shipyard.ts'
 
 /** What the village gains when it becomes a small town. */
@@ -38,6 +39,8 @@ export type Town = {
   secrecy?: Secrecy
   /** People who found the way themselves since the captain was last ashore. */
   newcomers?: number
+  /** Kruk's pirates, once they are heard of. */
+  raiders?: Raiders
 }
 
 export type Village = {
@@ -94,6 +97,12 @@ export const secrecyOf = ({ town, boat }: Village): Secrecy | undefined =>
 export const withSecrecy = (village: Village, secrecy: Secrecy): Village =>
   village.town ? { ...village, town: { ...village.town, secrecy } } : village
 
+export const raidersOf = ({ town }: Village): Raiders | undefined =>
+  town && (town.raiders ?? NO_RAIDERS)
+
+export const withRaiders = (village: Village, raiders: Raiders): Village =>
+  village.town ? { ...village, town: { ...village.town, raiders } } : village
+
 const buildTown = (town: Town, day: number): Town => {
   const { hospital, shipyard, lighthouse } = town.sites
   return {
@@ -137,7 +146,16 @@ export const advanceVillage = (
   day: number,
   isFed: boolean,
   isSighted = false,
-): Village => hideTown(workVillage(village, day, isFed), day, isFed, isSighted)
+): Village => meetRaiders(hideTown(workVillage(village, day, isFed), day, isFed, isSighted), day)
+
+const meetRaiders = (village: Village, day: number): Village => {
+  const { town } = village
+  const secrecy = secrecyOf(village)
+  if (!town || !secrecy) return village
+  const raiders = raidersOf(village) ?? NO_RAIDERS
+  const next = advanceRaiders(raiders, { day, foundedOn: town.foundedOn, secrecy })
+  return next === raiders ? village : withRaiders(village, next)
+}
 
 const workVillage = (village: Village, day: number, isFed: boolean): Village => {
   const { market, tavern, workshop } = village.sites
@@ -148,7 +166,11 @@ const workVillage = (village: Village, day: number, isFed: boolean): Village => 
         workshop: workDay(workshop, day),
       }
     : village.sites
-  const town = village.town && (isFed ? buildTown(village.town, day) : village.town)
+  const town =
+    village.town &&
+    (isFed && !isWorkHalted(village.town.raiders ?? NO_RAIDERS, day)
+      ? buildTown(village.town, day)
+      : village.town)
   const grown = { ...village, sites, ...(town && { town }) }
   if (market.builtOn === undefined) return grown
   const stalls = Object.fromEntries(

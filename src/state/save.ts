@@ -30,6 +30,7 @@ import { captainFromTier } from '../engine/fleetCaptains.ts'
 import { BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
 import { FULL_SECRECY } from '../data/secrecy.ts'
+import { KRUK_ANSWERS } from '../engine/raiders.ts'
 import { SECRECY_REASONS } from '../engine/secrecy.ts'
 import { RELICS } from '../data/relics.ts'
 import { PARTIES } from '../data/treasure.ts'
@@ -943,6 +944,12 @@ const isSecrecyChange = (entry: unknown): boolean =>
   SECRECY_REASONS.some((reason) => reason === entry.reason) &&
   (entry.portId === undefined || PORT_IDS.some((portId) => portId === entry.portId))
 
+const isMerchant = (merchant: unknown): boolean =>
+  isRecord(merchant) &&
+  Number.isInteger(merchant.cameOn) &&
+  Number.isInteger(merchant.units) &&
+  GOOD_IDS.some((goodId) => goodId === merchant.goodId)
+
 const isSecrecy = (secrecy: unknown): boolean => {
   if (!isRecord(secrecy)) return false
   const { level, log, lamp, merchant } = secrecy
@@ -957,11 +964,7 @@ const isSecrecy = (secrecy: unknown): boolean => {
       (isRecord(lamp) &&
         (lamp.state === 'lit' || lamp.state === 'dark') &&
         Number.isInteger(lamp.since))) &&
-    (merchant === undefined ||
-      (isRecord(merchant) &&
-        Number.isInteger(merchant.cameOn) &&
-        Number.isInteger(merchant.units) &&
-        GOOD_IDS.some((goodId) => goodId === merchant.goodId))) &&
+    (merchant === undefined || isMerchant(merchant)) &&
     isOptionalDay(secrecy.merchantOn) &&
     isOptionalDay(secrecy.sightedOn) &&
     isOptionalDay(secrecy.crowdOn) &&
@@ -969,9 +972,37 @@ const isSecrecy = (secrecy: unknown): boolean => {
   )
 }
 
+const isRaiders = (raiders: unknown): boolean => {
+  if (!isRecord(raiders)) return false
+  const { answer, lastRaid, pieter, plunder } = raiders
+  return (
+    Number.isInteger(raiders.calmUntil) &&
+    isOptionalDay(raiders.cameOn) &&
+    isOptionalDay(raiders.raidOn) &&
+    isOptionalDay(raiders.heldOn) &&
+    isOptionalDay(raiders.xebecBackOn) &&
+    isOptionalDay(raiders.tributes) &&
+    (answer === undefined ||
+      (isRecord(answer) &&
+        Number.isInteger(answer.day) &&
+        KRUK_ANSWERS.some((choice) => choice === answer.choice))) &&
+    (lastRaid === undefined ||
+      (isRecord(lastRaid) &&
+        Number.isInteger(lastRaid.day) &&
+        Number.isInteger(lastRaid.grain) &&
+        Number.isInteger(lastRaid.goods))) &&
+    (pieter === undefined ||
+      (isRecord(pieter) &&
+        Number.isInteger(pieter.day) &&
+        (pieter.state === 'repaid' || pieter.state === 'left'))) &&
+    (plunder === undefined || isMerchant(plunder))
+  )
+}
+
 const isTown = (town: unknown): boolean => {
   if (!isRecord(town) || !Number.isInteger(town.foundedOn)) return false
   if (town.secrecy !== undefined && !isSecrecy(town.secrecy)) return false
+  if (town.raiders !== undefined && !isRaiders(town.raiders)) return false
   if (town.newcomers !== undefined && !Number.isInteger(town.newcomers)) return false
   const { sites } = town
   return isRecord(sites) && TOWN_BUILDING_IDS.every((id) => isSite(sites[id]))
@@ -1025,10 +1056,13 @@ const isIsland = (island: unknown): boolean => {
 /** A damaged camp is dropped, not the whole game: its letter comes again in the next port. */
 const withSoundIsland = (state: GameState): GameState => {
   if (state.island === undefined || isIsland(state.island)) return state
-  // A secret gone wrong is kept anew: the town itself stands.
+  // Pirates or a secret gone wrong start anew: the town itself stands.
   if (isRecord(state.island.village?.town)) {
+    const { raiders: _gone, ...unmet } = state.island.village.town
+    const calm = { ...state.island, village: { ...state.island.village, town: unmet } }
+    if (isIsland(calm)) return { ...state, island: calm }
     const { village } = state.island
-    const { secrecy: _spilt, newcomers: _untold, ...town } = state.island.village.town
+    const { secrecy: _spilt, newcomers: _untold, raiders: _unmet, ...town } = state.island.village.town
     const kept = { ...state.island, village: { ...village, town } }
     if (isIsland(kept)) return { ...state, island: kept }
   }

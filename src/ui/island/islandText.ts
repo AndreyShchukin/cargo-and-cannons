@@ -22,6 +22,7 @@ import {
   type BoatChoice,
   type ResidentId,
 } from '../../data/village.ts'
+import type { KrukAnswer } from '../../engine/raiders.ts'
 import type { IslandLetter } from '../../state/island.ts'
 import { areGoalsMet, type Village } from '../../engine/village.ts'
 import { formatDays } from '../format.ts'
@@ -182,6 +183,15 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
       return 'Чужий купець'
     case 'lamp':
       return 'Маяк'
+    case 'kruk':
+    case 'answer':
+      return 'Мартен Крук'
+    case 'held':
+      return 'Бій у гавані'
+    case 'raid':
+      return 'Набіг'
+    case 'pieter':
+      return 'Кривий Пітер'
   }
 }
 
@@ -196,6 +206,18 @@ const BUILT_NEWS: Record<BuildingId, string> = {
   shipyard: 'Верф готова. Томе тричі обійшов стапель і вперше за рік нічого не сказав.',
   lighthouse: 'Вежа стоїть. Світла в ній ще немає: Юсуф хоче запалити, Ілзе не дає.',
 }
+
+const KRUK_NEWS: Record<KrukAnswer, string> = {
+  harbour: 'Кораблі Крука стали біля причалу. Ілзе порахувала дітей двічі.',
+  tribute: 'Крук узяв золото, перерахував і відплив. Обіцяв не поспішати назад.',
+  refused: 'Крукові відмовили. Він сказав, що ще повернеться, і не збрехав.',
+}
+
+/** «12 зерна і 9 одиниць товару» */
+const raidLoot = ({ grain, goods }: { grain: number; goods: number }): string =>
+  [...(grain > 0 ? [`${grain} зерна`] : []), ...(goods > 0 ? [`${goods} од. товару`] : [])].join(
+    ' і ',
+  ) || 'самі порожні мішки'
 
 export const eventNews = (event: IslandEvent): string => {
   switch (event.kind) {
@@ -225,6 +247,18 @@ export const eventNews = (event: IslandEvent): string => {
       return event.state === 'lit'
         ? 'Маяк засвітили. Юсуф просидів угорі до ранку й нікого не пустив помагати.'
         : 'Берег лишився темним. У вежу піднялися дозорці з Юсуфовою трубою.'
+    case 'kruk':
+      return 'У бухті став фрегат під чорним прапором. Його капітан хоче говорити лише з тобою.'
+    case 'answer':
+      return KRUK_NEWS[event.choice]
+    case 'held':
+      return 'Гавань вистояла. Дзвонили до півночі, а Ніно зібрав повне відро картечі.'
+    case 'raid':
+      return `Приходив Крук. Люди перечекали в горах, усі живі. Зі складів забрали ${raidLoot(event)}.`
+    case 'pieter':
+      return event.state === 'repaid'
+        ? 'Пітер віддав борг і цілий вечір сидів тверезий. Таверна занепокоєна.'
+        : 'Пітер повернувся до Крука. На столі лишив кухоль і вибачення.'
   }
 }
 

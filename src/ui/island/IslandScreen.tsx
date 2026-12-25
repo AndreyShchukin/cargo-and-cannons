@@ -33,6 +33,8 @@ import { areGoalsMet, goalsMet, goalsOf, homesOf } from '../../engine/village.ts
 import { freeHoldSpace } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
 import { goodsToGive, grainToGive } from '../../state/island.ts'
+import { NO_RAIDERS, type KrukAnswer } from '../../engine/raiders.ts'
+import { raidersNow } from '../../state/raiders.ts'
 import { secrecyNow } from '../../state/secrecy.ts'
 import type { Lamp } from '../../engine/secrecy.ts'
 import { canFoundTown, canFoundVillage, isBoatHere } from '../../state/village.ts'
@@ -58,6 +60,8 @@ import {
   WorkshopView,
 } from './VillageViews.tsx'
 import { BellMark, Chip, EpochTrack, Panel, Quote, SupplyBar, TentMark } from './IslandParts.tsx'
+import { KrukView } from './RaiderViews.tsx'
+import { KRUK_NOTE, moodOf } from './raiderText.ts'
 import { LighthouseView, SecrecyChip, SecrecyView } from './SecrecyViews.tsx'
 import { IslandScene, type IslandSpot } from './IslandScene.tsx'
 import {
@@ -73,7 +77,7 @@ import {
 /** Buildings with a door of their own on the quay. */
 type QuayBuildingId = VillageBuildingId | TownBuildingId
 
-type PlaceId = 'camp' | 'houses' | 'wreck' | 'ship' | 'council' | QuayBuildingId
+type PlaceId = 'camp' | 'houses' | 'wreck' | 'ship' | 'council' | 'kruk' | QuayBuildingId
 
 type View =
   | 'harbour'
@@ -85,6 +89,7 @@ type View =
   | 'growing'
   | 'council'
   | 'secrecy'
+  | 'kruk'
   | QuayBuildingId
 
 type IslandScreenProps = {
@@ -114,6 +119,9 @@ export type VillageActions = {
   decideBoat: (choice: BoatChoice) => void
   decideLamp: (lamp: Lamp) => void
   buyRare: () => void
+  buyPlunder: () => void
+  payPieter: () => void
+  answerKruk: (choice: KrukAnswer) => void
 }
 
 type Place = IslandSpot<PlaceId> & { note: string }
@@ -218,9 +226,18 @@ const TOWN_PLACES: readonly Place[] = [
 const SHIP_PLACE: Place = {
   id: 'ship',
   label: 'Корабель',
-  note: 'Відпливти',
+  note: 'У море',
   at: { x: 262, y: 520 },
   box: { x: 180, y: 430, w: 170, h: 112 },
+}
+
+/** Kruk's anchorage, once he has come. */
+const KRUK_PLACE: Place = {
+  id: 'kruk',
+  label: 'Крук',
+  note: 'Чекає',
+  at: { x: 690, y: 520 },
+  box: { x: 590, y: 436, w: 200, h: 106 },
 }
 
 /** What stands beside a place's name today. */
@@ -234,13 +251,21 @@ const noteOf = (island: Island, { id, note }: Place): string => {
 
 const LAMP_NOTE = { lit: 'Світить', dark: 'Темний' } as const
 
-const placesOf = (island: Island): readonly Place[] => [
+const krukPlace = ({ village }: Island, day: number): readonly Place[] => {
+  const raiders = village?.town?.raiders
+  return raiders?.cameOn === undefined
+    ? []
+    : [{ ...KRUK_PLACE, note: KRUK_NOTE[moodOf(raiders, day)] }]
+}
+
+const placesOf = (island: Island, day: number): readonly Place[] => [
   ...(island.village
     ? (island.village.town ? TOWN_PLACES : VILLAGE_PLACES).map((place) => ({
         ...place,
         note: noteOf(island, place),
       }))
     : CAMP_PLACES),
+  ...krukPlace(island, day),
   SHIP_PLACE,
 ]
 
@@ -326,9 +351,10 @@ export const IslandScreen = ({
 
   const { village } = island
   const secrecy = secrecyNow(game)
+  const raiders = raidersNow(game) ?? NO_RAIDERS
   const canFound = canFoundVillage(game)
   const canGrow = canFoundTown(game)
-  const places = placesOf(island)
+  const places = placesOf(island, game.day)
   const pick = (place: PlaceId) => {
     if (place === 'ship') onLeave()
     else if (isQuayBuilding(place) && !isBuilt(island, place)) {
@@ -475,6 +501,16 @@ export const IslandScreen = ({
               }}
             />
           )}
+          {view === 'kruk' && raiders.cameOn !== undefined && (
+            <KrukView
+              game={game}
+              raiders={raiders}
+              onAnswer={(choice) => {
+                actions.answerKruk(choice)
+                setView('harbour')
+              }}
+            />
+          )}
           {secrecy && view === 'secrecy' && (
             <SecrecyView
               game={game}
@@ -493,6 +529,7 @@ export const IslandScreen = ({
               onSell={actions.sell}
               onBuyCatch={actions.buyCatch}
               onBuyRare={actions.buyRare}
+              onBuyPlunder={actions.buyPlunder}
             />
           )}
           {village && view === 'tavern' && (
@@ -501,6 +538,7 @@ export const IslandScreen = ({
               village={village}
               onSign={actions.signSailors}
               onLoad={actions.loadBarrels}
+              onPayPieter={actions.payPieter}
             />
           )}
           {village && view === 'workshop' && <WorkshopView game={game} onMend={actions.mendHull} />}
@@ -517,7 +555,7 @@ export const IslandScreen = ({
               onClick={() => setView('harbour')}
               className={`${INK_BUTTON} min-h-11 flex-1 px-5! sm:flex-none`}
             >
-              До гавані
+              {view === 'kruk' && raiders.isWaiting ? 'Відповісти пізніше' : 'До гавані'}
             </button>
           )}
         </footer>
@@ -531,6 +569,12 @@ export const IslandScreen = ({
 /** The first building not yet standing, to open its card. */
 const firstOpen = (island: Island): BuildingId =>
   buildingsNow(island).find((id) => !isBuilt(island, id)) ?? buildingsNow(island)[0] ?? 'well'
+
+/** Kruk's frigate lies in the bay while he waits for an answer or has leave to stay. */
+const arePiratesIn = (game: GameState): boolean => {
+  const mood = moodOf(raidersNow(game) ?? NO_RAIDERS, game.day)
+  return mood === 'offer' || mood === 'harbour'
+}
 
 type HarbourProps = {
   game: GameState
@@ -552,6 +596,7 @@ const Harbour = ({ game, island, news, places, onPick, buttons }: HarbourProps) 
           shipType={game.ship.type}
           hasStranger={isBoatHere(game)}
           hasMerchant={secrecyNow(game)?.merchant !== undefined}
+          hasPirates={arePiratesIn(game)}
           spots={places}
           onPick={onPick}
         />
@@ -577,14 +622,14 @@ const Harbour = ({ game, island, news, places, onPick, buttons }: HarbourProps) 
       {places.map(({ id, label, note }) => (
         <li
           key={id}
-          className={`min-w-0 ${id === 'ship' && island.village?.town ? 'col-span-2 short:col-span-1' : ''}`}
+          className={`min-w-0 ${id === 'ship' && places.length % 2 === 1 && island.village?.town ? 'col-span-2 short:col-span-1' : ''}`}
         >
           <button
             type="button"
             onClick={() => onPick(id)}
             className={`flex min-h-12 w-full items-center justify-between gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98] short:min-h-11 ${
               island.village
-                ? 'short:min-h-16 short:flex-col short:items-start short:justify-center short:gap-0'
+                ? 'short:min-h-14 short:px-2.5 short:flex-col short:items-start short:justify-center short:gap-0'
                 : ''
             }`}
           >

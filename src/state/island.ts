@@ -57,6 +57,11 @@ const xpOf = (event: IslandEvent): number => {
     case 'merchant':
     case 'newcomers':
     case 'lamp':
+    case 'kruk':
+    case 'answer':
+    case 'held':
+    case 'raid':
+    case 'pieter':
       return 0
   }
 }
