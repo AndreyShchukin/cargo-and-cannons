@@ -105,7 +105,13 @@ describe('the first task', () => {
       sites: { hospital: built, shipyard: built, lighthouse: built },
     }
     const finished = village({ sites, people: 500, requests: [59], town })
-    expect(kinds(game({ ...finished, grain: 180 }, TOWN_LEVEL))).toEqual(['done'])
+    expect(kinds(game({ ...finished, grain: 180 }, TOWN_LEVEL))).toEqual(['lamp'])
+    const lit = {
+      ...town,
+      secrecy: { level: 90, log: [], lamp: { state: 'lit', since: 56 } },
+    } as const
+    const decided = village({ sites, people: 500, requests: [59], town: lit })
+    expect(kinds(game({ ...decided, grain: 180 }, TOWN_LEVEL))).toEqual(['done'])
   })
 
   it('is always there, on every day of an island left alone', () => {

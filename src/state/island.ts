@@ -4,6 +4,9 @@ import type { GeoPoint } from '../data/map.ts'
 import { TOWN_FOUNDING_XP } from '../data/town.ts'
 import { BOAT_XP, FOUNDING_XP, REQUEST_XP, SETTLER_XP } from '../data/village.ts'
 import { gainXp } from '../engine/career.ts'
+import { SETTLERS_LOSS } from '../data/secrecy.ts'
+import { withChange } from '../engine/secrecy.ts'
+import { secrecyOf, withSecrecy } from '../engine/village.ts'
 import { recoverAll } from '../engine/crew.ts'
 import {
   createIsland,
@@ -51,6 +54,10 @@ const xpOf = (event: IslandEvent): number => {
       return BOAT_XP
     case 'settlers':
       return event.count * SETTLER_XP
+    case 'merchant':
+    case 'newcomers':
+    case 'lamp':
+      return 0
   }
 }
 
@@ -68,11 +75,31 @@ const refreshed = (state: GameState): GameState => {
 /** Everyone who came to live here finds a hearth. */
 const withSettlersAshore = (state: GameState): GameState => {
   const { island, player } = state
+  const groups = player.settlers?.length ?? 0
   const count = settlerCount(player.settlers)
   if (!island?.village || count === 0) return state
   const { settlers: _ashore, ...rest } = player
-  const village = { ...island.village, people: island.village.people + count }
+  const grown = { ...island.village, people: island.village.people + count }
+  const secrecy = secrecyOf(grown)
+  const village = secrecy
+    ? withSecrecy(
+        grown,
+        withChange(secrecy, {
+          day: state.day,
+          reason: 'settlers',
+          change: -SETTLERS_LOSS * groups,
+        }),
+      )
+    : grown
   return { ...state, player: rest, island: { ...island, village } }
+}
+
+/** The newcomers have been told of, and are neighbours like all the rest. */
+const withNewcomersTold = (island: Island): Island => {
+  const { village } = island
+  if (!village?.town?.newcomers) return island
+  const { newcomers: _told, ...town } = village.town
+  return { ...island, village: { ...village, town } }
 }
 
 /** The captain goes ashore, hears the news, and is thanked for it. The ship must lie at anchor. */
@@ -81,7 +108,7 @@ export const landOnIsland = (state: GameState): { state: GameState; news: Island
   if (!island || state.voyage || !canLandOnIsland(state)) return { state, news: [] }
   const isFirst = island.landedOn === undefined
   const landed: Island = {
-    ...island,
+    ...withNewcomersTold(island),
     landedOn: island.landedOn ?? state.day,
     visitedOn: state.day,
   }

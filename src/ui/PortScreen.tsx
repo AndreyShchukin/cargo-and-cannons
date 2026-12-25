@@ -86,6 +86,7 @@ type PortScreenProps = {
   onSupplyErrand: (id: string) => void
   onPayPilot: () => void
   onPayDiver: () => void
+  onTellTale: () => void
   onSellAmbergris: () => void
   onSellRelic: (relic: RelicId) => void
   crewActions: CrewActions

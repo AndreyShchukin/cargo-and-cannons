@@ -103,7 +103,7 @@ describe('the first voyage', () => {
 
   it('shows passage risks before payment and the forecast only after the round', () => {
     const bar = (game: GameState) =>
-      renderToStaticMarkup(createElement(TavernBar, { game, portId: 'lisbon', onHear: () => {}, onPayPilot: () => {}, onPayDiver: () => {} }))
+      renderToStaticMarkup(createElement(TavernBar, { game, portId: 'lisbon', onHear: () => {}, onPayPilot: () => {}, onPayDiver: () => {}, onTellTale: () => {} }))
     const html = bar(createGame(1))
     expect(html).toContain('Перший рейс · 7 днів')
     expect(html).toContain('Провіанту на 30 днів')

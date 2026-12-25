@@ -53,6 +53,8 @@ export const taskTitle = (task: IslandTask): string => {
       return 'Привезти зерна'
     case 'boat':
       return 'Вирішити, що з човном'
+    case 'lamp':
+      return 'Вирішити, чи світити маяку'
     case 'build':
       return BUILD_TITLE[task.building]
     case 'work':
@@ -96,6 +98,7 @@ export const taskNote = (task: IslandTask): string => {
       if (isAboard(task)) return loadNote(task)
       return task.days > 0 ? `Хліба там на ${formatDays(task.days)}` : 'Хліб там скінчився'
     case 'boat':
+    case 'lamp':
     case 'village':
     case 'town':
       return 'На тебе чекають на острові'
@@ -125,6 +128,8 @@ export const taskReason = (task: IslandTask): string => {
       return 'Без хліба ніхто не загине, але будівництво стоїть.'
     case 'boat':
       return 'З туману прийшов чужий човен. Рибалки знають, де острів, і чекають на твоє слово.'
+    case 'lamp':
+      return 'Вежу збудовано. Юсуф просить світла, Ілзе боїться, що його побачать чужі.'
     case 'build':
       return 'Матеріали можна возити частинами.'
     case 'work':

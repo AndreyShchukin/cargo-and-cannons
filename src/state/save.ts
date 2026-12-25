@@ -29,6 +29,8 @@ import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.t
 import { captainFromTier } from '../engine/fleetCaptains.ts'
 import { BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
+import { FULL_SECRECY } from '../data/secrecy.ts'
+import { SECRECY_REASONS } from '../engine/secrecy.ts'
 import { RELICS } from '../data/relics.ts'
 import { PARTIES } from '../data/treasure.ts'
 import { LOADS, WRECK_SITES } from '../data/galleon.ts'
@@ -934,8 +936,43 @@ const isSite = (site: unknown): boolean =>
   isOptionalDay(site.daysLeft) &&
   isOptionalDay(site.builtOn)
 
+const isSecrecyChange = (entry: unknown): boolean =>
+  isRecord(entry) &&
+  Number.isInteger(entry.day) &&
+  Number.isInteger(entry.change) &&
+  SECRECY_REASONS.some((reason) => reason === entry.reason) &&
+  (entry.portId === undefined || PORT_IDS.some((portId) => portId === entry.portId))
+
+const isSecrecy = (secrecy: unknown): boolean => {
+  if (!isRecord(secrecy)) return false
+  const { level, log, lamp, merchant } = secrecy
+  return (
+    typeof level === 'number' &&
+    Number.isInteger(level) &&
+    level >= 0 &&
+    level <= FULL_SECRECY &&
+    Array.isArray(log) &&
+    log.every(isSecrecyChange) &&
+    (lamp === undefined ||
+      (isRecord(lamp) &&
+        (lamp.state === 'lit' || lamp.state === 'dark') &&
+        Number.isInteger(lamp.since))) &&
+    (merchant === undefined ||
+      (isRecord(merchant) &&
+        Number.isInteger(merchant.cameOn) &&
+        Number.isInteger(merchant.units) &&
+        GOOD_IDS.some((goodId) => goodId === merchant.goodId))) &&
+    isOptionalDay(secrecy.merchantOn) &&
+    isOptionalDay(secrecy.sightedOn) &&
+    isOptionalDay(secrecy.crowdOn) &&
+    isOptionalDay(secrecy.rumourOn)
+  )
+}
+
 const isTown = (town: unknown): boolean => {
   if (!isRecord(town) || !Number.isInteger(town.foundedOn)) return false
+  if (town.secrecy !== undefined && !isSecrecy(town.secrecy)) return false
+  if (town.newcomers !== undefined && !Number.isInteger(town.newcomers)) return false
   const { sites } = town
   return isRecord(sites) && TOWN_BUILDING_IDS.every((id) => isSite(sites[id]))
 }
@@ -988,6 +1025,13 @@ const isIsland = (island: unknown): boolean => {
 /** A damaged camp is dropped, not the whole game: its letter comes again in the next port. */
 const withSoundIsland = (state: GameState): GameState => {
   if (state.island === undefined || isIsland(state.island)) return state
+  // A secret gone wrong is kept anew: the town itself stands.
+  if (isRecord(state.island.village?.town)) {
+    const { village } = state.island
+    const { secrecy: _spilt, newcomers: _untold, ...town } = state.island.village.town
+    const kept = { ...state.island, village: { ...village, town } }
+    if (isIsland(kept)) return { ...state, island: kept }
+  }
   // A town gone wrong leaves the village, ready to grow again.
   if (state.island.village) {
     const { town: _gone, ...village } = state.island.village

@@ -33,6 +33,8 @@ import { areGoalsMet, goalsMet, goalsOf, homesOf } from '../../engine/village.ts
 import { freeHoldSpace } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
 import { goodsToGive, grainToGive } from '../../state/island.ts'
+import { secrecyNow } from '../../state/secrecy.ts'
+import type { Lamp } from '../../engine/secrecy.ts'
 import { canFoundTown, canFoundVillage, isBoatHere } from '../../state/village.ts'
 import { formatDays, humanName } from '../format.ts'
 import { Figure } from '../people/Person.tsx'
@@ -47,7 +49,6 @@ import {
   GrowingView,
   HospitalView,
   isTownAhead,
-  LighthouseView,
   MarketView,
   NamingView,
   ShipyardView,
@@ -57,6 +58,7 @@ import {
   WorkshopView,
 } from './VillageViews.tsx'
 import { BellMark, Chip, EpochTrack, Panel, Quote, SupplyBar, TentMark } from './IslandParts.tsx'
+import { LighthouseView, SecrecyChip, SecrecyView } from './SecrecyViews.tsx'
 import { IslandScene, type IslandSpot } from './IslandScene.tsx'
 import {
   BUILDING_TEXT,
@@ -82,6 +84,7 @@ type View =
   | 'naming'
   | 'growing'
   | 'council'
+  | 'secrecy'
   | QuayBuildingId
 
 type IslandScreenProps = {
@@ -109,6 +112,8 @@ export type VillageActions = {
   loadBarrels: () => void
   mendHull: () => void
   decideBoat: (choice: BoatChoice) => void
+  decideLamp: (lamp: Lamp) => void
+  buyRare: () => void
 }
 
 type Place = IslandSpot<PlaceId> & { note: string }
@@ -218,13 +223,23 @@ const SHIP_PLACE: Place = {
   box: { x: 180, y: 430, w: 170, h: 112 },
 }
 
+/** What stands beside a place's name today. */
+const noteOf = (island: Island, { id, note }: Place): string => {
+  if (isQuayBuilding(id) && !isBuilt(island, id)) return siteStatus(siteOf(island, id), id)
+  const { lamp, merchant } = island.village?.town?.secrecy ?? {}
+  if (id === 'market' && merchant) return 'Чужинець'
+  if (id === 'lighthouse') return lamp === undefined ? 'Вирішуй' : LAMP_NOTE[lamp.state]
+  return note
+}
+
+const LAMP_NOTE = { lit: 'Світить', dark: 'Темний' } as const
+
 const placesOf = (island: Island): readonly Place[] => [
   ...(island.village
-    ? (island.village.town ? TOWN_PLACES : VILLAGE_PLACES).map((place) =>
-        isQuayBuilding(place.id) && !isBuilt(island, place.id)
-          ? { ...place, note: siteStatus(siteOf(island, place.id), place.id) }
-          : place,
-      )
+    ? (island.village.town ? TOWN_PLACES : VILLAGE_PLACES).map((place) => ({
+        ...place,
+        note: noteOf(island, place),
+      }))
     : CAMP_PLACES),
   SHIP_PLACE,
 ]
@@ -310,6 +325,7 @@ export const IslandScreen = ({
   }, [view, onLeave, isRetelling])
 
   const { village } = island
+  const secrecy = secrecyNow(game)
   const canFound = canFoundVillage(game)
   const canGrow = canFoundTown(game)
   const places = placesOf(island)
@@ -380,14 +396,22 @@ export const IslandScreen = ({
                   : `Їжі на ${formatDays(grainDays(island))}`}
               </b>
             </Chip>
-            <Chip>
-              {NEXT_AGE[ageOf(island)]}:{' '}
-              <b>
-                {village
-                  ? `${goalsMet(village)} з ${goalsOf(village).length}`
-                  : `${builtCount(island)} з ${BUILDING_IDS.length}`}
-              </b>
-            </Chip>
+            {secrecy ? (
+              <SecrecyChip
+                secrecy={secrecy}
+                isOpen={view === 'secrecy'}
+                onOpen={() => setView('secrecy')}
+              />
+            ) : (
+              <Chip>
+                {village ? 'До містечка' : 'До села'}:{' '}
+                <b>
+                  {village
+                    ? `${goalsMet(village)} з ${goalsOf(village).length}`
+                    : `${builtCount(island)} з ${BUILDING_IDS.length}`}
+                </b>
+              </Chip>
+            )}
           </ul>
           {view !== 'harbour' && (
             <button
@@ -442,7 +466,23 @@ export const IslandScreen = ({
           )}
           {view === 'hospital' && <HospitalView game={game} onBuy={actions.buyChests} />}
           {view === 'shipyard' && <ShipyardView game={game} onRepair={actions.repair} />}
-          {view === 'lighthouse' && <LighthouseView />}
+          {secrecy && view === 'lighthouse' && (
+            <LighthouseView
+              secrecy={secrecy}
+              onDecide={(lamp) => {
+                actions.decideLamp(lamp)
+                setView('harbour')
+              }}
+            />
+          )}
+          {secrecy && view === 'secrecy' && (
+            <SecrecyView
+              game={game}
+              island={island}
+              secrecy={secrecy}
+              onLighthouse={() => setView('lighthouse')}
+            />
+          )}
           {village && view === 'council' && (
             <CouncilView game={game} village={village} onMeet={actions.meetRequest} />
           )}
@@ -452,6 +492,7 @@ export const IslandScreen = ({
               village={village}
               onSell={actions.sell}
               onBuyCatch={actions.buyCatch}
+              onBuyRare={actions.buyRare}
             />
           )}
           {village && view === 'tavern' && (
@@ -487,9 +528,6 @@ export const IslandScreen = ({
   )
 }
 
-/** What the third mark in the header counts towards. */
-const NEXT_AGE = ['До села', 'До містечка', 'До порту'] as const
-
 /** The first building not yet standing, to open its card. */
 const firstOpen = (island: Island): BuildingId =>
   buildingsNow(island).find((id) => !isBuilt(island, id)) ?? buildingsNow(island)[0] ?? 'well'
@@ -513,6 +551,7 @@ const Harbour = ({ game, island, news, places, onPick, buttons }: HarbourProps) 
           label="Острів: куди піти"
           shipType={game.ship.type}
           hasStranger={isBoatHere(game)}
+          hasMerchant={secrecyNow(game)?.merchant !== undefined}
           spots={places}
           onPick={onPick}
         />

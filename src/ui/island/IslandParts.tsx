@@ -37,8 +37,8 @@ export const BellMark = ({ className }: { className: string }) => (
 )
 
 export const Chip = ({ children }: { children: ReactNode }) => (
-  <li className="flex-1 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-1.5 py-1 text-center whitespace-nowrap sm:px-2.5 sm:flex-none short:flex-none">
-    {children}
+  <li className="flex flex-1 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-1.5 py-1 whitespace-nowrap sm:px-2.5 sm:flex-none short:flex-none">
+    <span>{children}</span>
   </li>
 )
 
@@ -137,7 +137,7 @@ type PanelProps = {
 /** A picture over (on a phone held sideways, beside) what there is to read and do. */
 export const Panel = ({ picture, title, isWide = false, children }: PanelProps) => (
   <article
-    className={`flex flex-1 shrink-0 flex-col overflow-hidden rounded border border-amber-900/30 bg-[#fbf5e4] short:flex-row ${
+    className={`flex shrink-0 grow basis-auto flex-col overflow-hidden rounded border border-amber-900/30 bg-[#fbf5e4] short:flex-row ${
       isWide ? 'lg:min-h-[26rem] lg:flex-row short:min-h-0!' : ''
     }`}
   >

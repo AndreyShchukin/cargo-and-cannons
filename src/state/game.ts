@@ -1,5 +1,7 @@
 import { portDues } from '../engine/dues.ts'
-import { advanceIsland, createIsland, type Island } from '../engine/island.ts'
+import { ISLAND_POSITION } from '../data/island.ts'
+import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
+import { advanceIsland, createIsland, isIslandPoint, type Island } from '../engine/island.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
@@ -193,6 +195,7 @@ import {
   createFleet,
   isGone,
   isInPort,
+  isOutOfSight,
   sinkShip,
   positionAt,
   type Fleet,
@@ -801,7 +804,9 @@ export const passDay = (state: GameState): DayOutcome => {
     ship,
     crew,
     ...(state.convoys && { convoys }),
-    ...(state.island && { island: advanceIsland(state.island, day) }),
+    ...(state.island && {
+      island: advanceIsland(state.island, day, isSightedNearIsland(state)),
+    }),
     bank: banked.bank,
   }
   const lapse = lapseErrands(
@@ -1467,7 +1472,8 @@ export const planVoyage = (state: GameState, destination: Location): VoyagePlan 
   if (isSamePlace(state.location, destination)) return undefined
   const path = findSeaPath(shipPosition(state), positionOf(destination))
   if (!path) return undefined
-  return { destination, path, days: travelDays(path.distance, sailingSpeed(state)) }
+  const speed = sailingSpeed(state) * lightFactor(state, destination)
+  return { destination, path, days: travelDays(path.distance, speed) }
 }
 
 /**
@@ -1572,13 +1578,40 @@ export const setCourse = (
 /** Miles the ship makes today: her speed, cut by a storm or helped by a fair wind. */
 export const milesToday = (state: GameState): number =>
   sailingSpeed(state) *
+  lightFactor(state, state.voyage?.destination) *
   state.run *
   nightSpeedFactorOf(state.career) *
   (isOpenOcean(shipPosition(state)) ? oceanSpeedFactorOf(state.career) : 1)
 
 /** Days still to sail on the current voyage; 0 when not under way. */
 export const daysToGo = (state: GameState): number =>
-  state.voyage ? travelDays(milesLeft(state.voyage.course), sailingSpeed(state)) : 0
+  state.voyage
+    ? travelDays(
+        milesLeft(state.voyage.course),
+        sailingSpeed(state) * lightFactor(state, state.voyage.destination),
+      )
+    : 0
+
+/** The lit lighthouse shows the way in: the last miles to the island go faster. */
+const lightFactor = (state: GameState, destination: Location | undefined): number =>
+  destination?.kind === 'sea' &&
+  isIslandPoint(destination.at) &&
+  state.island?.village?.town?.secrecy?.lamp?.state === 'lit' &&
+  distanceBetween(shipPosition(state), ISLAND_POSITION) <= LIGHT_RANGE
+    ? LIGHT_SPEED
+    : 1
+
+/** Whether a foreign ship sees the captain close enough to the island to talk of it. */
+const isSightedNearIsland = (state: GameState): boolean => {
+  if (state.location.kind !== 'sea') return false
+  const { at } = state.location
+  return (
+    distanceBetween(at, ISLAND_POSITION) <= SIGHTED_NEAR &&
+    state.fleet.some(
+      (ship) => !isOutOfSight(ship) && distanceBetween(ship.at, at) <= SIGHTED_RANGE,
+    )
+  )
+}
 
 /**
  * One day passes for the whole world while the ship sails a day's distance

@@ -4,12 +4,15 @@ import bell from './art/bell.svg?url'
 import garden from './art/garden.svg?url'
 import villageUrl from './art/village.svg?url'
 import hospital from './art/hospital.svg?url'
+import lampDark from './art/lamp-dark.svg?url'
+import lampLit from './art/lamp-lit.svg?url'
 import lighthouse from './art/lighthouse.svg?url'
 import market from './art/market.svg?url'
 import shipyard from './art/shipyard.svg?url'
 import store from './art/store.svg?url'
 import tavern from './art/tavern.svg?url'
 import townUrl from './art/town.svg?url'
+import veil from './art/veil.svg?url'
 import well from './art/well.svg?url'
 import workshop from './art/workshop.svg?url'
 
@@ -27,6 +30,12 @@ export const BUILDING_ART: Record<BuildingId, string> = {
 
 /** The bell the people gather at. */
 export const BELL_ART = bell
+
+/** The tower by night: with its light over the sea, and without. */
+export const LAMP_ART = { lit: lampLit, dark: lampDark } as const
+
+/** The island from the sea, in its fog. */
+export const VEIL_ART = veil
 
 /** The village's harbour as a picture, to show a corner of it. */
 export const VILLAGE_ART = villageUrl

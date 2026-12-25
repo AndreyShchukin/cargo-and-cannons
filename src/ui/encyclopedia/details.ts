@@ -7,6 +7,7 @@ import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
 import * as island from '../../data/island.ts'
+import * as secrecy from '../../data/secrecy.ts'
 import { LOW_BREAD_DAYS } from '../../state/islandTask.ts'
 import * as town from '../../data/town.ts'
 import * as village from '../../data/village.ts'
@@ -830,7 +831,27 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Маяк на острові',
-      text: 'Вежу можна збудувати, але світла в ній поки немає: рада ще сперечається.',
+      text: `Світити чи ні, вирішуєш ти, і можна передумати. Зі світлом останні ${secrecy.LIGHT_RANGE} миль до острова корабель проходить на ${share(secrecy.LIGHT_SPEED - 1)} швидше, але таємниця спадає на 1 кожні ${formatDays(secrecy.LIGHT_LOSS_DAYS)}, доки не дійде до ${secrecy.LIGHT_LOWEST}. З темного берега дозорці повертають по 1 кожні ${formatDays(secrecy.WATCH_GAIN_DAYS)}.`,
+    },
+    {
+      label: 'Таємниця містечка',
+      text: `Шкала від ${secrecy.FULL_SECRECY} до 0. Легенда від ${secrecy.SECRECY_ZONES[0].from}, Чутки від ${secrecy.SECRECY_ZONES[1].from}, Шукають від ${secrecy.SECRECY_ZONES[2].from}, нижче острів Відомий. Низька таємниця не поразка: місто багатшає, але його легше знайти.`,
+    },
+    {
+      label: 'Що видає острів',
+      text: `Човен із туману: ${secrecy.BOAT_LOSS.silver} за срібло, ${secrecy.BOAT_LOSS.oath} за присягу. Кожен привезений гурт: ${secrecy.SETTLERS_LOSS}. Чужий купець: ${secrecy.MERCHANT_LOSS}. Чужий корабель, що бачить тебе ближче ніж за ${secrecy.SIGHTED_RANGE} миль, коли до острова менше ${secrecy.SIGHTED_NEAR}: ${secrecy.SIGHTED_LOSS}, не частіше ніж раз на ${formatDays(secrecy.SIGHTED_PAUSE_DAYS)}.`,
+    },
+    {
+      label: 'Фальшива чутка',
+      text: `У таверні будь-якого порту, біля шинквасу, за ${secrecy.RUMOUR_PRICE} дукатів. Додає ${secrecy.RUMOUR_GAIN}, раз на ${formatDays(secrecy.RUMOUR_PAUSE_DAYS)}.`,
+    },
+    {
+      label: 'Чужі купці',
+      text: `Заходять раз на ${formatDays(secrecy.MERCHANT_DAYS.rumours ?? 0)}, коли ходять чутки, раз на ${formatDays(secrecy.MERCHANT_DAYS.sought ?? 0)}, коли острів шукають, і щотижня у відому гавань. Стоять ${formatDays(secrecy.MERCHANT_STAY_DAYS)}, скуповують частину товару з ринку містечка й продають один рідкісний товар, трохи дорожче за звичайну ціну.`,
+    },
+    {
+      label: 'Самі знаходять дорогу',
+      text: `Раз на ${formatDays(secrecy.NEWCOMERS_DAYS)} приходять ${secrecy.NEWCOMERS.sought} людей, коли острів шукають, і ${secrecy.NEWCOMERS.known}, коли гавань відома. Якщо немає хліба чи вільних хат, не лишається ніхто.`,
     },
   ],
   relics: [

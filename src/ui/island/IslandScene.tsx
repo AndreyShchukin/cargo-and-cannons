@@ -8,7 +8,7 @@ import { SceneLoader } from '../SceneLoader.tsx'
 import { useRevealed } from '../useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
-import { PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { useHarbourArt, type Harbour } from './islandArt.ts'
 
 /** A place in the scene: its ribbon's middle, and the box around what it names, in stage pixels. */
@@ -26,6 +26,8 @@ type IslandSceneProps<Id extends string> = {
   shipType?: ShipTypeId
   /** A strange boat lies at the quay. */
   hasStranger?: boolean
+  /** A foreign merchant lies in the roads. */
+  hasMerchant?: boolean
   spots: readonly IslandSpot<Id>[]
   picked?: Id | undefined
   onPick: (id: Id) => void
@@ -49,6 +51,7 @@ const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSPr
           [`--isle-${id}-site`, 'none'],
         ]),
     ),
+    ...(island.village?.town?.secrecy?.lamp?.state === 'lit' && { '--isle-light': 'inline' }),
     ...(isBuilt(island, 'well') && { '--isle-well': 'inline' }),
     ...(isBuilt(island, 'garden') && { '--isle-garden': 'inline' }),
     ...(isBuilt(island, 'store') && { '--isle-store': 'inline', '--isle-store-ruin': 'none' }),
@@ -60,6 +63,7 @@ export const IslandScene = <Id extends string>({
   label,
   shipType = 'hoy',
   hasStranger = false,
+  hasMerchant = false,
   spots,
   picked,
   onPick,
@@ -98,6 +102,17 @@ export const IslandScene = <Id extends string>({
           >
             <g transform="translate(250 490) scale(2.6)">
               <ShipFigure type={shipType} look={PLAYER_LOOK} />
+            </g>
+          </svg>
+        )}
+        {art && hasMerchant && (
+          <svg
+            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <g transform="translate(930 500) scale(2.3)">
+              <ShipFigure type="nava" look={NPC_LOOKS.trader} />
             </g>
           </svg>
         )}
