@@ -222,6 +222,12 @@ export const PortScreen = (props: PortScreenProps) => {
     setView(next)
   }
   const isAtStall = view === 'market' && marketSpot !== undefined
+  const isAtStore =
+    view === 'workshops' &&
+    yardSpot !== undefined &&
+    yardSpot !== 'houses' &&
+    yardSpot !== 'land' &&
+    yardSpot !== 'steward'
   const isAtCorner =
     (view === 'tavern' && corner !== undefined) ||
     (view === 'bank' && bankSpot !== undefined) ||
@@ -229,7 +235,7 @@ export const PortScreen = (props: PortScreenProps) => {
     isAtStall
   // People fill these views, so a small phone gives them the room of the header and the footer.
   const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar')
-  const isRoomy = isHiring || view === 'market'
+  const isRoomy = isHiring || view === 'market' || (isAtStore && yardSpot === 'warehouse')
   const leaveCorner = () => {
     endTalk()
     setCorner(undefined)
@@ -350,9 +356,10 @@ export const PortScreen = (props: PortScreenProps) => {
           ref={ledger}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!"
         >
-          {/* At a stall the merchant says it himself; only a warning is worth the room above him. */}
+          {/* At a stall the merchant says it himself, in the storehouse the goods show it; only a
+              warning is worth the room above them. */}
           <PortNotice
-            notice={isAtStall && notice?.tone !== 'error' && !notice?.warning ? undefined : notice}
+            notice={(isAtStall || isAtStore) && notice?.tone !== 'error' && !notice?.warning ? undefined : notice}
             market={view === 'market'}
           />
           {view === 'quay' && (
@@ -398,7 +405,7 @@ export const PortScreen = (props: PortScreenProps) => {
           )}
         </div>
         <footer
-          className={`flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5! ${isRoomy ? 'short:hidden' : ''} ${isTalking || isAtStall || corner === 'tables' ? 'max-sm:hidden' : ''}`}
+          className={`flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5! ${isRoomy ? 'short:hidden' : ''} ${isTalking || isAtStall || yardSpot === 'warehouse' || corner === 'tables' ? 'max-sm:hidden' : ''}`}
         >
           <button
             type="button"

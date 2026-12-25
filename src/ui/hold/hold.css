@@ -1,0 +1,460 @@
+/* Goods in piles: the ship cut open on the map, and the storehouse beside the hold. */
+
+.stack {
+  position: relative;
+  display: flex;
+  min-width: 68px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stack:focus-visible,
+.deck-group:focus-visible,
+.storeroom button:focus-visible {
+  outline: 3px solid #e8c66e;
+  outline-offset: 1px;
+}
+.stack-heap {
+  display: block;
+  animation: stack-jolt 0.25s ease-out;
+}
+@keyframes stack-jolt {
+  40% {
+    transform: translateY(-6px);
+  }
+}
+.stack-art {
+  height: auto;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.5));
+  transition: transform 0.15s ease-out;
+}
+.stack.is-none .stack-art {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+.stack-plate {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: 104px;
+  flex-direction: column;
+  align-items: center;
+  border: 1px solid #a5834f;
+  border-radius: 3px;
+  background: #fbf5e4;
+  padding: 1px 6px 2px;
+  color: #2a180c;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
+}
+.stack-plate b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.stack-smuggled {
+  position: absolute;
+  z-index: 2;
+  top: -4px;
+  border-radius: 2px;
+  background: #8a3a1e;
+  padding: 0 4px;
+  color: #fbf5e4;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 11px;
+  font-weight: 700;
+}
+.stack[aria-pressed='true'] .stack-plate,
+.deck-group[aria-pressed='true'] .stack-plate {
+  border-color: #33291f;
+  background: #33291f;
+  color: #f7ecd0;
+}
+.stack[aria-pressed='true'] .stack-art {
+  filter: brightness(1.12) drop-shadow(0 0 7px rgb(255 214 130 / 0.9));
+}
+@media (hover: hover) {
+  .stack:not(:disabled):hover .stack-art,
+  .deck-group:hover .deck-people {
+    transform: translateY(-3px);
+    filter: brightness(1.12) drop-shadow(0 0 6px rgb(255 214 130 / 0.8));
+  }
+}
+
+/* ---- The ship on the map ---- */
+
+.shiphold {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  font-family: var(--font-sans, sans-serif);
+}
+/* The name and the words below stay in sight; only the ship scrolls when she carries a lot. */
+.shiphold-view {
+  min-height: 0;
+  overflow-y: auto;
+}
+.shiphold-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 16px;
+  font-size: 14px;
+}
+.shiphold-head > button {
+  width: 44px;
+  height: 40px;
+  margin-left: auto;
+  font-size: 20px;
+}
+.shiphold-scene {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(#d9cfae, #efe1bd 60%);
+}
+/* The sea climbs the hull as the hold fills up. */
+.shiphold-scene::before {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(58px + var(--load) * 76px);
+  background: linear-gradient(#3f5a66, #2b414c);
+  content: '';
+  transition: height 0.4s ease-out;
+}
+.shiphold-waves {
+  position: absolute;
+  bottom: calc(52px + var(--load) * 76px);
+  left: -50px;
+  width: calc(100% + 100px);
+  height: 12px;
+  pointer-events: none;
+  animation: shiphold-swell 5s ease-in-out infinite alternate;
+}
+@keyframes shiphold-swell {
+  to {
+    transform: translateX(46px);
+  }
+}
+.shiphold-deck {
+  position: relative;
+  display: flex;
+  min-height: 62px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-evenly;
+  gap: 2px 6px;
+  margin: 0 14px;
+  padding: 6px 22px 0;
+}
+.shiphold-rig {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.deck-group {
+  position: relative;
+  display: flex;
+  min-width: 56px;
+  flex-direction: column;
+  align-items: center;
+}
+.deck-people {
+  display: flex;
+  height: 66px;
+  overflow: hidden;
+  transition: transform 0.15s ease-out;
+}
+.deck-person {
+  width: 58px;
+  height: 82px;
+  flex-shrink: 0;
+}
+.deck-person + .deck-person {
+  margin-left: -28px;
+}
+.shiphold-hull {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  min-height: 150px;
+  margin: 0 14px 12px;
+  border: 9px solid #6e4320;
+  border-top-width: 10px;
+  border-top-color: #8a5a30;
+  border-radius: 6px 6px 50% 50% / 6px 6px 74px 74px;
+  outline: 2px solid #1d0f06;
+  outline-offset: -1px;
+}
+.shiphold-stacks {
+  position: relative;
+  display: flex;
+  min-height: 140px;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  align-content: flex-start;
+  justify-content: center;
+  gap: 8px 6px;
+  padding: 12px 20px 22px;
+}
+.shiphold-told {
+  min-height: 58px;
+  flex-shrink: 0;
+  padding: 8px 16px 12px;
+  color: #3c291a;
+  font-family: var(--font-serif, serif);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* ---- The storehouse and the hold ---- */
+
+.storeroom {
+  display: grid;
+  border: 2px solid #5b3a1a;
+  border-radius: 6px;
+  background: #4a2c16;
+}
+.storeroom-bay {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 190px;
+  flex-direction: column;
+  overflow: hidden;
+}
+.storeroom-bay.is-store {
+  background: #a58a62;
+}
+.storeroom-bay.is-hold {
+  border-top: 6px solid #5b3a1a;
+}
+.storeroom-bay[data-over]::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 4px #e8c66e;
+  content: '';
+  pointer-events: none;
+}
+.storeroom-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgb(29 15 6 / 0.6);
+  padding: 5px 12px;
+  color: #f7ecd0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.storeroom-head h3 {
+  font-family: var(--font-serif, serif);
+  font-size: 18px;
+  font-weight: 600;
+}
+.storeroom-sign {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  align-self: center;
+  margin: 8px 8px 0;
+  border: 2px solid #3a2010;
+  border-radius: 3px;
+  background: #c9965a;
+  padding: 5px 10px 5px 5px;
+  color: #2a180c;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.storeroom-sign > button {
+  min-height: 40px;
+}
+.storeroom-stacks {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  align-content: flex-end;
+  justify-content: center;
+  gap: 10px 8px;
+  padding: 14px 10px 12px;
+}
+.storeroom-stacks > .haggle-empty {
+  margin-bottom: 40px;
+}
+/* Once called, the porters keep in sight however many goods there are. */
+.storeroom-porters.is-called {
+  position: sticky;
+  z-index: 3;
+  bottom: -12px;
+}
+.storeroom-porters {
+  position: relative;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  overflow: hidden;
+  min-height: 98px;
+  border-top: 5px solid #c08a54;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 78px, rgb(0 0 0 / 0.25) 78px 80px),
+    #5c3a20;
+  padding-right: 8px;
+}
+.storeroom-porter {
+  position: absolute;
+  bottom: -46px;
+  left: -14px;
+  width: 92px;
+}
+.storeroom-porters > .haggle-speech {
+  grid-column: 2;
+  margin: 8px 0 8px 10px;
+}
+.storeroom-order {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 6px 0 0 12px;
+  color: #f7ecd0;
+  font-size: 14px;
+}
+.storeroom-porters > .haggle-lots {
+  grid-column: 2;
+  height: 82px;
+  padding-bottom: 6px;
+}
+.storeroom-exact {
+  display: flex;
+  gap: 6px;
+}
+.storeroom-exact > input {
+  width: 92px;
+  height: 40px;
+}
+.storeroom-exact > button {
+  height: 40px;
+}
+.storeroom.is-for-sale .storeroom-bay {
+  min-height: 320px;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.storeroom-board {
+  position: relative;
+  max-width: 24rem;
+  border: 3px solid #3a2010;
+  border-radius: 4px;
+  background: repeating-linear-gradient(0deg, transparent 0 37px, rgb(42 24 12 / 0.25) 37px 39px), #d9b27c;
+  padding: 14px 18px 16px;
+  color: #2a180c;
+  text-align: center;
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.45);
+}
+.storeroom-board h3 {
+  font-family: var(--font-serif, serif);
+  font-size: 20px;
+  font-weight: 700;
+}
+.storeroom-board p {
+  margin: 6px 0 12px;
+  font-size: 15px;
+}
+/* Under a workshop there are only its few goods. */
+.storeroom.is-short .storeroom-bay {
+  min-height: 170px;
+}
+@media (min-width: 760px) {
+  .storeroom:not(.is-for-sale) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .storeroom-bay {
+    min-height: 300px;
+  }
+  .storeroom-bay.is-hold {
+    border-top: 0;
+    border-left: 6px solid #5b3a1a;
+  }
+  /* Side by side, a finger drags a pile across and still scrolls up and down. */
+  .storeroom .stack {
+    touch-action: pan-y;
+  }
+  .storeroom-porters {
+    grid-column: 1 / -1;
+    grid-template-columns: 84px minmax(0, 0.8fr) minmax(0, 1.2fr);
+    min-height: 112px;
+  }
+  .storeroom-porter {
+    bottom: -58px;
+    left: -6px;
+    width: 112px;
+  }
+  .storeroom-porters > .haggle-speech {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+  .storeroom-order {
+    padding-top: 0;
+    font-size: 15px;
+  }
+  .storeroom-porters > .haggle-lots {
+    grid-column: 3;
+    height: 102px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .shiphold-head {
+    height: 34px;
+  }
+  .shiphold-told {
+    min-height: 0;
+    padding-block: 5px 9px;
+    font-size: 13px;
+  }
+  .shiphold-hull,
+  .shiphold-stacks {
+    min-height: 110px;
+  }
+  .storeroom-bay {
+    min-height: 170px;
+  }
+  .storeroom.is-for-sale .storeroom-bay {
+    min-height: 230px;
+  }
+  .storeroom-porters {
+    min-height: 88px;
+  }
+  .storeroom-porters.is-called {
+    bottom: -6px;
+  }
+  .storeroom-porters > .haggle-lots {
+    height: 80px;
+  }
+  .storeroom-porter {
+    bottom: -52px;
+    width: 96px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stack-heap,
+  .shiphold-waves {
+    animation: none;
+  }
+  .shiphold-scene::before {
+    transition: none;
+  }
+}

@@ -24,7 +24,7 @@ import { afloatWrecks, isPassedBy } from '../../engine/wrecks.ts'
 import { stretchOf } from '../../engine/voyage.ts'
 import type { GeoPoint } from '../../data/map.ts'
 import { VoyagePanel } from './VoyagePanel.tsx'
-import { HoldCard } from './HoldCard.tsx'
+import { ShipHold } from '../hold/ShipHold.tsx'
 import { SkillTreeDialog } from './SkillTreeDialog.tsx'
 import { LedgerCard } from './LedgerCard.tsx'
 import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
@@ -340,8 +340,8 @@ export const MapScreen = ({
         </div>
       )}
       {isHoldOpen && (
-        <div className="chart-popup chart-popup-left absolute top-[calc(var(--hud-left-bottom,4.5rem)+0.5rem)] left-2 z-10 w-64 max-w-[calc(100%-1rem)] sm:left-3">
-          <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />
+        <div className="chart-popup chart-popup-left absolute top-[calc(var(--hud-left-bottom,4.5rem)+0.5rem)] left-2 z-10 w-[27rem] short:w-[36rem] max-w-[calc(100%-1rem)] sm:left-3">
+          <ShipHold player={game.player} daysAtSea={game.daysAtSea} onClose={() => setHoldOpen(false)} />
         </div>
       )}
       <aside className="chart-voyage pointer-events-none absolute bottom-3 left-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-3">

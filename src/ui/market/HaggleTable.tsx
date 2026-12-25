@@ -15,6 +15,8 @@ import { standingChange, type MarketOrder, type TradeVia } from '../marketTrade.
 import { BUY_BUTTON, GAIN_TEXT, LOSS_TEXT, SELL_BUTTON } from '../theme.ts'
 import type { Notice } from '../useGame.ts'
 import { LotArt } from './LotArt.tsx'
+import { LOT_NAMES } from './lotNames.ts'
+import { LotRow, type LotHandlers } from './LotRow.tsx'
 import {
   clampDeal,
   lotsFrom,
@@ -22,13 +24,19 @@ import {
   STOCK_WORDS,
   takeBack,
   type Lot,
-  type LotKind,
 } from './marketRules.ts'
 import { merchantLine, NEED_TEXT } from './merchantText.ts'
 import { HoldRibs, Scales, StoreShelves } from './OwnArt.tsx'
 import { Merchant } from './Stall.tsx'
 import { stallViewOf } from './stallView.ts'
-import { useLotDrag, type DraggedLot, type DropZone } from './useLotDrag.ts'
+import { useLotDrag } from './useLotDrag.ts'
+
+/** The three places goods can lie: the merchant's stall, the table between, the captain's own. */
+const ZONES = ['stall', 'table', 'own'] as const
+
+type DropZone = (typeof ZONES)[number]
+
+type DraggedLot = Lot & { from: DropZone }
 
 type HaggleTableProps = {
   game: GameState
@@ -71,7 +79,7 @@ export const HaggleTable = ({ game, portId, goodId, via, notice, onVia, onTrade 
     if (to === lot.from) return
     lay(lot.from === 'stall' ? lot.size : -lot.size)
   }
-  const { held, over, grab, isDragEnd } = useLotDrag(move)
+  const { held, over, grab, isDragEnd } = useLotDrag<DropZone, DraggedLot>(ZONES, move)
 
   const shake = () => {
     if (deal === 0) return
@@ -292,50 +300,6 @@ export const HaggleTable = ({ game, portId, goodId, via, notice, onVia, onTrade 
     </section>
   )
 }
-
-type LotHandlers = {
-  onPointerDown: (event: PointerEvent) => void
-  onClick: (event: MouseEvent) => void
-}
-
-const LOT_NAMES: Record<LotKind, (size: number) => string> = {
-  piece: () => 'одну штуку',
-  crate: () => 'ящик, десять штук',
-  cart: () => 'віз, сто штук',
-  all: (size: number) => `усе, ${formatAmount(size)} од.`,
-}
-
-type LotRowProps = {
-  lots: readonly Lot[]
-  goodId: GoodId
-  verb: string
-  /** What the lot adds to the sum; nothing when it only goes back where it came from. */
-  priceOf: (size: number) => number | undefined
-  propsFor: (lot: Lot) => LotHandlers
-  empty: string
-}
-
-/** The lots standing on one side, each to be tapped or dragged. */
-const LotRow = ({ lots, goodId, verb, priceOf, propsFor, empty }: LotRowProps) => (
-  <div className="haggle-lots">
-    {lots.length === 0 && <p className="haggle-empty">{empty}</p>}
-    {lots.map((lot) => {
-      const price = priceOf(lot.size)
-      return (
-        <button
-          key={lot.kind}
-          type="button"
-          className={`haggle-lot is-${lot.kind}`}
-          aria-label={`${verb}: ${LOT_NAMES[lot.kind](lot.size)}${price === undefined ? '' : `, ${formatAmount(price)} дукатів`}`}
-          {...propsFor(lot)}
-        >
-          <LotArt kind={lot.kind} goodId={goodId} className={`lot-${lot.kind}`} />
-          <span className="haggle-lot-tag">{lot.kind === 'all' ? `усе ${formatAmount(lot.size)}` : lot.size}</span>
-        </button>
-      )
-    })}
-  </div>
-)
 
 /** More of one kind than this lie as a number beside the last one. */
 const MOST_SHOWN = { cart: 3, crate: 4, piece: 5 } as const
