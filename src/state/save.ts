@@ -31,6 +31,7 @@ import { BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
 import { RELICS } from '../data/relics.ts'
 import { PARTIES } from '../data/treasure.ts'
+import { LOADS, WRECK_SITES } from '../data/galleon.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
@@ -485,11 +486,39 @@ const isKraken = (kraken: unknown): boolean =>
         kraken.result.cargoLost,
       ].every(Number.isFinite)))
 
+const isLoads = (loads: unknown): boolean =>
+  Array.isArray(loads) &&
+  loads.every(
+    (id) => typeof id === 'string' && /^[a-z]+-\d+$/.test(id) && known(LOADS, id.split('-')[0]),
+  )
+
+const isGalleon = (galleon: unknown): boolean =>
+  isRecord(galleon) &&
+  Number.isInteger(galleon.seed) &&
+  known(WRECK_SITES, galleon.site) &&
+  Number.isInteger(galleon.dives) &&
+  Number.isFinite(galleon.chain) &&
+  isLoads(galleon.raised) &&
+  (galleon.parted === undefined ||
+    (isRecord(galleon.parted) &&
+      isLoads(galleon.parted.lost) &&
+      Number.isInteger(galleon.parted.drowned)))
+
+const isWhale = (whale: unknown): boolean =>
+  isRecord(whale) &&
+  Number.isInteger(whale.seed) &&
+  (whale.stage === 'sighted' ||
+    whale.stage === 'ashore' ||
+    (whale.stage === 'over' &&
+      [whale.pounds, whale.lost, whale.drowned].every(Number.isInteger)))
+
 const isWonders = (wonders: unknown): boolean =>
   isRecord(wonders) &&
   Number.isInteger(wonders.seaDays) &&
   (wonders.map === undefined || isTreasureMap(wonders.map)) &&
   (wonders.kraken === undefined || isKraken(wonders.kraken)) &&
+  (wonders.galleon === undefined || isGalleon(wonders.galleon)) &&
+  (wonders.whale === undefined || isWhale(wonders.whale)) &&
   (wonders.dig === undefined || (wonders.map !== undefined && isDig(wonders.dig)))
 
 /** Check the structures used by the log book, map and first day after loading. */
@@ -536,6 +565,7 @@ const looksLikeGame = (state: Table): state is GameState => {
       (Array.isArray(state.spareRelics) &&
         state.spareRelics.every((relic) => known(RELICS, relic)))) &&
     (state.wonders === undefined || isWonders(state.wonders)) &&
+    (state.ambergris === undefined || Number.isInteger(state.ambergris)) &&
     isBank(state.bank) &&
     isRecord(state.reputation) &&
     isRecord(player) &&

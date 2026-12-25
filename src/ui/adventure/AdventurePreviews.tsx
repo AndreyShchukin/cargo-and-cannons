@@ -1,0 +1,103 @@
+import { useState, type ReactNode } from 'react'
+import { DIVES, LOADS } from '../../data/galleon.ts'
+import { kindOf, type DiveRun, type LoadId } from '../../engine/diving.ts'
+import { shareOf, type WhaleRun } from '../../engine/whaleback.ts'
+import { formatDucats } from '../format.ts'
+import { DiveGame } from '../galleon/DiveGame.tsx'
+import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
+import { WhaleGame } from '../whale/WhaleGame.tsx'
+
+/**
+ * The live adventures on pages of their own (address ending in ?dive or ?whale),
+ * for trying them without waiting to meet one. Nothing here touches a saved game.
+ */
+
+/** A chest of a captain some way up the ladder, and as many pounds as it would buy. */
+const CHEST = 10_000
+const POUNDS = 170
+
+const Report = ({
+  title,
+  children,
+  onAgain,
+}: {
+  title: string
+  children: ReactNode
+  onAgain: () => void
+}) => (
+  <div className="fixed inset-0 flex items-center justify-center bg-[#5f736d] p-4 font-serif">
+    <section
+      className={`${PARCHMENT_CARD} flex w-full max-w-sm flex-col gap-3 px-4 py-4 text-center`}
+    >
+      <h2 className="text-xl font-bold text-stone-900">{title}</h2>
+      <p className="text-stone-700">{children}</p>
+      <button type="button" autoFocus onClick={onAgain} className={`${SEAL_BUTTON} mx-auto w-44`}>
+        Далі
+      </button>
+    </section>
+  </div>
+)
+
+const worthOf = (loads: readonly LoadId[]): number =>
+  Math.round(loads.reduce((sum, id) => sum + LOADS[kindOf(id)].share, 0) * CHEST)
+
+const FIRST = { seed: 1650, dive: 0, chain: 1, raised: [] as readonly LoadId[] }
+
+export const DivePreview = () => {
+  const [setup, setSetup] = useState(FIRST)
+  const [over, setOver] = useState<DiveRun | undefined>(undefined)
+  if (!over)
+    return (
+      <DiveGame
+        key={`${setup.seed}-${setup.dive}`}
+        setup={setup}
+        worthOf={worthOf}
+        onFinish={setOver}
+        onCannotShow={() => undefined}
+      />
+    )
+  const raised = over.end === 'parted' ? setup.raised : [...setup.raised, ...over.stowed]
+  const isLast = over.end === 'parted' || setup.dive + 1 >= DIVES || over.loads.length === 0
+  return (
+    <Report
+      title={over.end === 'parted' ? 'Ланцюг обірвався!' : 'Дзвін на палубі'}
+      onAgain={() => {
+        setOver(undefined)
+        setSetup(
+          isLast
+            ? { ...FIRST, seed: setup.seed + 7919 }
+            : { ...setup, dive: setup.dive + 1, chain: over.chain, raised },
+        )
+      }}
+    >
+      Піднято: {formatDucats(worthOf(raised))}. {over.drowned && 'Один нирець не виринув.'}
+    </Report>
+  )
+}
+
+export const WhalePreview = () => {
+  const [seed, setSeed] = useState(1650)
+  const [over, setOver] = useState<WhaleRun | undefined>(undefined)
+  if (!over)
+    return (
+      <WhaleGame
+        key={seed}
+        seed={seed}
+        pounds={POUNDS}
+        onFinish={setOver}
+        onCannotShow={() => undefined}
+      />
+    )
+  return (
+    <Report
+      title={over.end === 'swept' ? 'Острів пірнув!' : 'Відпливли вчасно'}
+      onAgain={() => {
+        setOver(undefined)
+        setSeed(seed + 7919)
+      }}
+    >
+      В шлюпці: {Math.round(POUNDS * shareOf(over))} фунтів амбри
+      {over.end === 'swept' && ', половину забрало море'}.
+    </Report>
+  )
+}
