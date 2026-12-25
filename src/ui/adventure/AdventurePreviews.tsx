@@ -105,7 +105,7 @@ export const WhalePreview = () => {
 }
 
 /** A fluyt in good repair with a usual crew, and a hundred tons of one good in her hold. */
-const STORM_STAKE = { hull: 110, sailors: 36, goods: 100 }
+const STORM_STAKE = { hull: 110, hullNow: 110, sailors: 36, goods: 100 }
 
 export const StormPreview = () => {
   const [seed, setSeed] = useState(1650)
@@ -116,7 +116,6 @@ export const StormPreview = () => {
         key={seed}
         seed={seed}
         shipType="fluyt"
-        hull={STORM_STAKE.hull}
         stake={STORM_STAKE}
         onFinish={setOver}
         onCannotShow={() => undefined}

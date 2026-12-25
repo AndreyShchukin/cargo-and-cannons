@@ -10,22 +10,14 @@ type Description = { title: string; story: string; outcome: string[] };
 export const describeSeaEvent = (event: SeaEvent): Description => {
   switch (event.kind) {
     case "storm":
+      if (event.helm) return stormSteered(event, event.helm);
       return {
         title: "Шторм",
         story:
           "Небо почорніло, хвилі заливають палубу. Команда до ранку б’ється за корабель.",
         outcome: [
           `Корпус −${formatAmount(event.hullLost)}`,
-          ...(event.washedOverboard
-            ? [
-                `Хвиля змила: ${GOODS[event.washedOverboard.goodId].name}, ${formatAmount(event.washedOverboard.quantity)} од.`,
-              ]
-            : []),
-          ...(event.sailorsLost
-            ? [
-                `Хвилями змило за борт: ${formatAmount(event.sailorsLost)} матр.`,
-              ]
-            : []),
+          ...washedAway(event),
           "Завтра корабель пройде вдвічі менше",
         ],
       };
@@ -53,6 +45,38 @@ export const describeSeaEvent = (event: SeaEvent): Description => {
       };
   }
 };
+
+type Storm = Extract<SeaEvent, { kind: "storm" }>;
+
+const washedAway = (event: Storm): string[] => [
+  ...(event.washedOverboard
+    ? [
+        `Хвиля змила: ${GOODS[event.washedOverboard.goodId].name}, ${formatAmount(event.washedOverboard.quantity)} од.`,
+      ]
+    : []),
+  ...(event.sailorsLost
+    ? [`Хвилями змило за борт: ${formatAmount(event.sailorsLost)} матр.`]
+    : []),
+];
+
+/** A storm the captain steered through: how many waves struck and what they took. */
+const stormSteered = (
+  event: Storm,
+  { waves, struck }: NonNullable<Storm["helm"]>,
+): Description => ({
+  title: struck === 0 ? "Шторм позаду, корабель цілий!" : "Шторм позаду",
+  story:
+    struck === 0
+      ? "Жодна хвиля не дістала корабель. Матроси витискають сорочки й сміються."
+      : "Вітер ущухає. Команда рахує, що забрало море.",
+  outcome: [
+    ...(struck > 0 ? [`Пропущено хвиль: ${struck} з ${waves}`] : []),
+    ...(event.hullLost > 0 ? [`Корпус −${formatAmount(event.hullLost)}`] : []),
+    ...washedAway(event),
+    ...(struck === 0 ? ["Втрат немає"] : []),
+    "Завтра корабель пройде вдвічі менше",
+  ],
+});
 
 /** What the wreckage gave: ducats, goods, stores, and what the hold had no room for. */
 const salvageOutcome = (spoils: Spoils): string[] => {

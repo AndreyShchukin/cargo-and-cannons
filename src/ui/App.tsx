@@ -6,6 +6,7 @@ import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.ts
 import { ErrandReportCard } from './ErrandReportCard.tsx'
 import { DivingCard } from './galleon/DivingCards.tsx'
 import { KrakenMeeting } from './kraken/KrakenMeeting.tsx'
+import { StormMeeting } from './storm/StormMeeting.tsx'
 import { WhaleMeeting } from './whale/WhaleMeeting.tsx'
 import { isOffGalleon } from '../state/galleon.ts'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
@@ -147,6 +148,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     kraken,
     galleon,
     whale,
+    storm,
     island,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
@@ -176,7 +178,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     game.wonders?.kraken !== undefined || game.wonders?.whale !== undefined || isDiving
   /** A letter from the island waits until nothing else speaks to the captain. */
   const letter =
-    errandReport || sea.event || game.encounter || isBusy || game.prison || treasure.isMapFound
+    errandReport || sea.isInTrouble || game.encounter || isBusy || game.prison || treasure.isMapFound
       ? undefined
       : letterHere(game)
   useSoundscape('ground', portId ? 'quay' : 'sea')
@@ -267,23 +269,24 @@ const GameView = ({ initial }: { initial: GameState }) => {
           <LetterCard letter={letter} island={game.island} onRead={island.readLetter} />
         )}
         {game.prison && <PrisonCard game={game} prison={game.prison} onLeave={leavePrison} />}
-        {errandReport && !sea.event && !game.encounter && !game.prison && (
+        {errandReport && !sea.isInTrouble && !game.encounter && !game.prison && (
           <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
         )}
         {game.wonders?.dig && !game.encounter && (
           <DigCard game={game} onDig={treasure.dig} onBoard={treasure.board} />
         )}
-        {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.event && !game.encounter && (
+        {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.isInTrouble && !game.encounter && (
           <FoundMapCard map={game.wonders.map} onClose={treasure.dismissFound} />
         )}
-        {!sea.event && !game.encounter && !errandReport && (
+        <StormMeeting game={game} actions={storm} />
+        {!sea.isInTrouble && !game.encounter && !errandReport && (
           <>
             <KrakenMeeting game={game} actions={kraken} />
             <WhaleMeeting game={game} actions={whale} />
             {isDiving && <DivingCard game={game} actions={galleon} />}
           </>
         )}
-        {levelsGained > 0 && !isBusy && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
+        {levelsGained > 0 && !isBusy && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.isInTrouble && !game.encounter && !game.prison && (
           <LevelUpDialog
             game={game}
             levelsGained={levelsGained}

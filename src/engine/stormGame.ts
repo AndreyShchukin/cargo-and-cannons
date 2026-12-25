@@ -135,35 +135,47 @@ export const stepStorm = (run: StormRun, helm: StormHelm, dt: number): StormRun 
   return { ...next, met, ...(time >= last + STORM_COURSE.calm && { end: 'through' as const }) }
 }
 
-/** What she has at stake: a new hull's strength, her crew, and the lot of goods lying nearest the hatch. */
+/** What she has at stake in the storm. */
 export type Stake = {
+  /** Her hull when new, and as it is now. */
   hull: number
+  hullNow: number
   sailors: number
+  /** Units of the one good the sea can get at. */
   goods: number
-  /** How hard storms fall on her: her build, wear and officers. */
-  factor?: number
+  /** How hard storms fall on her hull and on her cargo: her build, wear, officers and the captain's skill. */
+  hullFactor?: number
+  goodsFactor?: number
 }
 
 export type StormToll = { hull: number; sailors: number; goods: number }
 
-export const strikesBy = ({ met }: StormRun, kind: WaveKind): number =>
-  met.filter((each) => each.kind === kind && each.struck).length
+/** What a wave takes when it strikes; with nobody to wash away or an empty hold, it is the hull that suffers. */
+export const takenBy = (kind: WaveKind, stake: Stake): keyof StormToll => {
+  if (kind === 'beam' && stake.sailors > 0) return 'sailors'
+  if (kind === 'giant' && stake.goods > 0) return 'goods'
+  return 'hull'
+}
 
 /**
- * What the waves have taken so far. Breakers take hull, beam seas men, giants
- * goods. All of them missed come to the worst a storm left to chance can do.
+ * What the waves have taken so far: every one that strikes takes something, all
+ * of them missed come to the worst a storm left to chance can do, and she
+ * always stays afloat.
  */
 export const tollOf = (run: StormRun, stake: Stake): StormToll => {
-  const { factor = 1 } = stake
-  const shareOf = (kind: WaveKind) =>
-    strikesBy(run, kind) / Math.max(1, run.waves.filter((wave) => wave.kind === kind).length)
+  const { hullFactor = 1, goodsFactor = 1 } = stake
+  const strikes = (what: keyof StormToll) =>
+    run.met.filter(({ kind, struck }) => struck && takenBy(kind, stake) === what).length
+  const shareOf = (what: keyof StormToll) =>
+    strikes(what) / Math.max(1, run.waves.filter(({ kind }) => takenBy(kind, stake) === what).length)
   const mostHands = Math.min(Math.ceil(stake.sailors / 10), STORM_CREW_LOSS.max)
+  const goods = Math.round(stake.goods * STORM_CARGO_LOSS.max * goodsFactor * shareOf('goods'))
   return {
-    hull: Math.round(stake.hull * STORM_HULL_DAMAGE.max * factor * shareOf('breaker')),
-    sailors: Math.min(mostHands, strikesBy(run, 'beam')),
-    goods: Math.min(
-      stake.goods,
-      Math.round(stake.goods * STORM_CARGO_LOSS.max * factor * shareOf('giant')),
+    hull: Math.min(
+      stake.hullNow - 1,
+      Math.round(stake.hull * STORM_HULL_DAMAGE.max * hullFactor * shareOf('hull')),
     ),
+    sailors: Math.min(mostHands, strikes('sailors')),
+    goods: Math.min(stake.goods, Math.max(strikes('goods') > 0 ? 1 : 0, goods)),
   }
 }

@@ -521,6 +521,19 @@ const isWonders = (wonders: unknown): boolean =>
   (wonders.whale === undefined || isWhale(wonders.whale)) &&
   (wonders.dig === undefined || (wonders.map !== undefined && isDig(wonders.dig)))
 
+const isStorm = (storm: unknown): boolean =>
+  isRecord(storm) &&
+  (storm.stage === 'sighted' || storm.stage === 'helm') &&
+  Number.isInteger(storm.seed) &&
+  isRecord(storm.event) &&
+  storm.event.kind === 'storm' &&
+  Number.isFinite(storm.event.hullLost) &&
+  (storm.event.sailorsLost === undefined || Number.isInteger(storm.event.sailorsLost)) &&
+  (storm.event.washedOverboard === undefined ||
+    (isRecord(storm.event.washedOverboard) &&
+      known(GOODS, storm.event.washedOverboard.goodId) &&
+      Number.isFinite(storm.event.washedOverboard.quantity)))
+
 /** Check the structures used by the log book, map and first day after loading. */
 const looksLikeGame = (state: Table): state is GameState => {
   const { captain, player, career, estate, market, yards, voyage, convoys } = state
@@ -565,6 +578,7 @@ const looksLikeGame = (state: Table): state is GameState => {
       (Array.isArray(state.spareRelics) &&
         state.spareRelics.every((relic) => known(RELICS, relic)))) &&
     (state.wonders === undefined || isWonders(state.wonders)) &&
+    (state.storm === undefined || isStorm(state.storm)) &&
     (state.ambergris === undefined || Number.isInteger(state.ambergris)) &&
     isBank(state.bank) &&
     isRecord(state.reputation) &&

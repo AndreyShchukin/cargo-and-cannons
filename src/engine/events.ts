@@ -45,6 +45,8 @@ export type SeaEvent =
       hullLost: number;
       washedOverboard?: GoodsLot;
       sailorsLost?: number;
+      /** The captain stood at the helm: how many waves came, and how many struck. */
+      helm?: { waves: number; struck: number };
     }
   /** Wreckage the ship sailed through and took aboard: what fitted in her hold and store room. */
   | { kind: "wreck"; spoils: Spoils }
@@ -110,7 +112,7 @@ export const sicknessChance = (daysAtSea: number, scurvyDelay = 0): number => {
 const between = (rng: Rng, range: { min: number; max: number }): number =>
   range.min + rng() * (range.max - range.min);
 
-const goodsAboard = (player: Player): GoodId[] =>
+export const goodsAboard = (player: Player): GoodId[] =>
   GOOD_IDS.filter((goodId) => player.cargo[goodId].quantity > 0);
 
 const pick = <T>(rng: Rng, items: readonly T[]): T | undefined =>

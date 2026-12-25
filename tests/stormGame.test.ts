@@ -4,7 +4,6 @@ import { STORM_COURSE, STORM_ROOM, WAVE_KINDS } from '../src/data/stormGame.ts'
 import {
   startStorm,
   stepStorm,
-  strikesBy,
   tollOf,
   type StormHelm,
   type StormRun,
@@ -14,7 +13,7 @@ import {
 const DT = 1 / 60
 const IDLE: StormHelm = { steer: 0, hold: false }
 const SEEDS = Array.from({ length: 60 }, (_, i) => i * 977 + 5)
-const STAKE = { hull: 110, sailors: 36, goods: 100 }
+const STAKE = { hull: 110, hullNow: 110, sailors: 36, goods: 100 }
 
 /** A storm of this one wave, met with the helm held the same way throughout. */
 const meet = (wave: Wave, helm: StormHelm, from = 0): StormRun => {
@@ -80,7 +79,22 @@ describe('the toll', () => {
 
   it('never takes more than a tenth of a small crew', () => {
     const run = workStorm(5, () => IDLE)
-    expect(strikesBy(run, 'beam')).toBeGreaterThan(1)
     expect(tollOf(run, { ...STAKE, sailors: 8 }).sailors).toBe(1)
+  })
+
+  it('falls on the hull when there is nobody to wash away or nothing in the hold', () => {
+    const run = workStorm(5, () => IDLE)
+    const bare = { ...STAKE, sailors: 0, goods: 0 }
+    expect(tollOf(run, bare)).toEqual({ hull: 17, sailors: 0, goods: 0 })
+    const [first] = run.met.filter(({ kind }) => kind === 'giant')
+    const once = { ...run, met: first ? [first] : [] }
+    expect(tollOf(once, bare).hull).toBeGreaterThan(0)
+    expect(tollOf(once, STAKE).hull).toBe(0)
+  })
+
+  it('never sinks her, and takes something even of a small lot', () => {
+    const run = workStorm(5, () => IDLE)
+    expect(tollOf(run, { ...STAKE, hullNow: 4 }).hull).toBe(3)
+    expect(tollOf(run, { ...STAKE, goods: 1 }).goods).toBe(1)
   })
 })

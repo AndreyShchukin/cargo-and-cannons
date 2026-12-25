@@ -28,7 +28,9 @@ export const SeaEventCard = ({
   onClose,
 }: SeaEventCardProps) => {
   const { title, story, outcome } = describeSeaEvent(event);
-  const [still] = useState(prefersStill);
+  // A storm just steered through has been seen already.
+  const isSeen = event.kind === "storm" && event.helm !== undefined;
+  const [still] = useState(() => isSeen || prefersStill());
   const [done, setDone] = useState(still);
   const [skipped, setSkipped] = useState(false);
   useEffect(() => {
@@ -38,8 +40,8 @@ export const SeaEventCard = ({
   }, [done, event.kind]);
   const { kind } = event;
   useEffect(() => {
-    if (kind === "storm") playSound({ sound: "storm" });
-  }, [kind]);
+    if (kind === "storm" && !isSeen) playSound({ sound: "storm" });
+  }, [kind, isSeen]);
   const skip = () => {
     if (done) return;
     setDone(true);
