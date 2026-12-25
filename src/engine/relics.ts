@@ -1,5 +1,6 @@
 import { PORT_IDS, type PortId } from '../data/ports.ts'
 import {
+  DUTCHMAN_RELIC,
   KRAKEN_RELIC,
   RELIC_IDS,
   RELIC_TASTE,
@@ -15,7 +16,7 @@ import { createRng, type Rng } from './rng.ts'
 export const relicPower = (relics: readonly RelicId[] | undefined, power: RelicPower): number =>
   (relics ?? []).reduce((sum, id) => sum + ((RELICS[id] as Relic).powers[power] ?? 0), 0)
 
-const BURIED_RELICS = RELIC_IDS.filter((id) => id !== KRAKEN_RELIC)
+const BURIED_RELICS = RELIC_IDS.filter((id) => id !== KRAKEN_RELIC && id !== DUTCHMAN_RELIC)
 
 /** The relic at the bottom of a chest: any may turn up again, but a new one is likelier. */
 export const rollRelic = (relics: readonly RelicId[] | undefined, rng: Rng): RelicId => {

@@ -6,6 +6,9 @@ import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.ts
 import { ErrandReportCard } from './ErrandReportCard.tsx'
 import { DivingCard } from './galleon/DivingCards.tsx'
 import { KrakenMeeting } from './kraken/KrakenMeeting.tsx'
+import { DutchmanMeeting } from './dutchman/DutchmanMeeting.tsx'
+import { isDutchmanNear } from '../engine/dutchman.ts'
+import { lettersDueHere } from '../state/dutchman.ts'
 import { WhaleMeeting } from './whale/WhaleMeeting.tsx'
 import { isOffGalleon } from '../state/galleon.ts'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
@@ -147,6 +150,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     kraken,
     galleon,
     whale,
+    dutchman,
     island,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
@@ -168,12 +172,17 @@ const GameView = ({ initial }: { initial: GameState }) => {
   const hasFinds =
     game.wonders?.map !== undefined ||
     game.wonders?.galleon !== undefined ||
+    game.wonders?.dutchman?.stage === 'carrying' ||
     (game.career.relics?.length ?? 0) > 0
   const portId = dockedPort(game)
   const isDiving = game.wonders?.galleon?.isMoored === true && !game.voyage && isOffGalleon(game)
   /** A rare adventure is going on, and lesser news waits. */
   const isBusy =
-    game.wonders?.kraken !== undefined || game.wonders?.whale !== undefined || isDiving
+    game.wonders?.kraken !== undefined ||
+    game.wonders?.whale !== undefined ||
+    isDutchmanNear(game.wonders?.dutchman) ||
+    lettersDueHere(game) !== undefined ||
+    isDiving
   /** A letter from the island waits until nothing else speaks to the captain. */
   const letter =
     errandReport || sea.event || game.encounter || isBusy || game.prison || treasure.isMapFound
@@ -280,6 +289,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           <>
             <KrakenMeeting game={game} actions={kraken} />
             <WhaleMeeting game={game} actions={whale} />
+            {!game.prison && <DutchmanMeeting game={game} actions={dutchman} />}
             {isDiving && <DivingCard game={game} actions={galleon} />}
           </>
         )}
@@ -309,6 +319,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             isRelicsOnly={treasure.findsShown === 'relics'}
             onDrop={treasure.drop}
             onDropGalleon={galleon.drop}
+            onDropLetters={dutchman.drop}
             onSellRelic={treasure.sellRelic}
             onClose={() => treasure.setFindsShown(undefined)}
           />

@@ -18,6 +18,7 @@ import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
 import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
 import * as galleon from '../../data/galleon.ts'
 import * as kraken from '../../data/kraken.ts'
+import * as dutchman from '../../data/dutchman.ts'
 import * as whale from '../../data/whale.ts'
 import { RELIC_IDS } from '../../data/relics.ts'
 import { relicPrice } from '../../engine/relics.ts'
@@ -684,6 +685,56 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: 'Лежить у каюті, місця в трюмі не займає й не псується. Аптекар купує всю одразу.',
     },
     { label: 'Досвід', text: `До ${whale.WHALE_XP}, залежно від того, скільки зібрано.` },
+  ],
+  'flying-dutchman': [
+    {
+      label: 'Де трапляється',
+      text: `За ${dutchman.DUTCHMAN_OFFSHORE} миль від берега й далі, у будь-якому морі, коли після попереднього дива минуло ${formatDays(treasure.QUIET_SEA_DAYS)} у дорозі. Шанс ${formatPrice(dutchman.DUTCHMAN_CHANCE * 100)}% на день і поволі росте.`,
+    },
+    {
+      label: 'Плисти далі',
+      text: `Нічого не втратиш. Наступна нагода буде не раніше ніж за ${formatDays(kraken.AVOIDED_QUIET_DAYS)} у дорозі.`,
+    },
+    {
+      label: 'Керування',
+      text: 'На телефоні веди пальцем по екрану, на комп’ютері тисни стрілки або W A S D. «Світити» тримай кнопкою або пробілом, ліхтар світить туди, куди дивиться капітан. На трап ступають кнопкою або клавішею E.',
+    },
+    {
+      label: 'Ліхтар',
+      text: `Оливи вистачає на ${dutchman.LANTERN.oil} секунд світла, потім вона збирається знову. З піднятим ліхтарем ідеш на ${share(1 - dutchman.BOARDER.lit)} повільніше.`,
+    },
+    {
+      label: 'Тіні',
+      text: `Спершу їх ${dutchman.SHADE.first}, до світанку стає ${dutchman.SHADE.first + dutchman.SHADE.more.length}. У світлі тінь тане приблизно за секунду, а через ${dutchman.SHADE.away} секунд з’являється деінде. Дотик забирає ${dutchman.WARMTH.touch}% тепла й вибиває один лист, але його можна підняти.`,
+    },
+    {
+      label: 'Лампи на палубі',
+      text: `Їх ${dutchman.LAMPS.length}. У їхнє коло тіні не заходять, там вертається тепло, і вітер не гасить твій ліхтар.`,
+    },
+    {
+      label: 'Дзвін',
+      text: `За ${formatPrice(dutchman.BELL.warning)} секунди після удару вітер гасить ліхтар на ${formatPrice(dutchman.BELL.seconds)} секунди.`,
+    },
+    {
+      label: 'Якщо не встиг',
+      text: `Коли скінчиться тепло або корабель розтане, свої тебе витягнуть. Пропаде ${share(dutchman.SOAKED)} листів, а ліхтаря не буде. Ніхто не гине.`,
+    },
+    {
+      label: 'Кому листи',
+      text: 'Порт названо у вікні «Рідкісні знахідки», строку немає. Поки листи в каюті, інших див не буде.',
+    },
+    {
+      label: 'Шепіт',
+      text: `Після ${formatDays(dutchman.WHISPER_DAYS)} у дорозі листи шепочуть. Можна не чіпати їх або зламати одну печатку: там вексель на ${share(dutchman.SEAL.bill)} вартості листів або порох, від якого пропаде ${share(dutchman.SEAL.loss)}.`,
+    },
+    {
+      label: 'Нагорода',
+      text: `Усі листи разом варті приблизно як скриня скарбів для твого рівня. Досвіду до ${dutchman.LETTERS_XP}.`,
+    },
+    {
+      label: 'Ліхтар голландця',
+      text: 'Прискорює корабель від заходу до сходу сонця. За цілу добу це приблизно на 6% більше миль.',
+    },
   ],
   'free-port': [
     {

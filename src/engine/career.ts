@@ -119,6 +119,13 @@ export const speedFactor = (career: Career): number =>
   rankOf(career, 'sailMaster') * SAIL_MASTER_BONUS +
   relicPower(career.relics, 'speed')
 
+/** Hours of darkness in a day at sea, from sunset to sunrise. */
+export const NIGHT_HOURS = 10
+
+/** How much farther a whole day takes the ship when only her nights are quicker. */
+export const nightSpeedFactorOf = (career: Career): number =>
+  1 + (relicPower(career.relics, 'nightSpeed') * NIGHT_HOURS) / 24
+
 /** Extra speed per rank of the ocean navigator, out in the open ocean only. */
 export const OCEAN_SPEED_PER_RANK = 0.03
 

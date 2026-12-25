@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import { KRAKEN_RELIC, RELIC_IDS, RELICS, type RelicId } from '../../data/relics.ts'
+import { DUTCHMAN_RELIC, KRAKEN_RELIC, RELIC_IDS, RELICS, type RelicId } from '../../data/relics.ts'
 import { WRECK_SITES } from '../../data/galleon.ts'
 import { LANDING_RANGE } from '../../data/treasure.ts'
+import { portTo } from '../../data/ports.ts'
+import type { Dutchman } from '../../engine/dutchman.ts'
 import type { Galleon } from '../../engine/galleon.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import type { GameState } from '../../state/game.ts'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
+import { DutchmanScene } from '../dutchman/DutchmanScene.tsx'
 import { DiveScene } from '../galleon/DiveScene.tsx'
 import { CoastScrap } from './CoastScrap.tsx'
 import { CloseButton, Overlay } from './Overlay.tsx'
@@ -51,6 +54,7 @@ type FindsDialogProps = {
   isRelicsOnly: boolean
   onDrop: () => void
   onDropGalleon: () => void
+  onDropLetters: () => void
   onSellRelic: (relic: RelicId) => void
   onClose: () => void
 }
@@ -61,11 +65,14 @@ export const FindsDialog = ({
   isRelicsOnly,
   onDrop,
   onDropGalleon,
+  onDropLetters,
   onSellRelic,
   onClose,
 }: FindsDialogProps) => {
   const map = isRelicsOnly ? undefined : game.wonders?.map
   const galleon = isRelicsOnly ? undefined : game.wonders?.galleon
+  const dutchman = isRelicsOnly ? undefined : game.wonders?.dutchman
+  const letters = dutchman?.stage === 'carrying' ? dutchman : undefined
   const found = game.career.relics ?? []
   const spares = game.spareRelics ?? []
   const [chosen, setChosen] = useState<RelicId>(spares[0] ?? found[0] ?? RELIC_IDS[0])
@@ -89,9 +96,10 @@ export const FindsDialog = ({
           </section>
         )}
         {galleon && <GalleonNote galleon={galleon} onDrop={onDropGalleon} />}
+        {letters && <LettersNote port={letters.port} onDrop={onDropLetters} />}
         <section
           aria-label="Реліквії"
-          className={`flex min-w-0 flex-1 flex-col gap-3 ${map || galleon ? '' : 'short:flex-row short:gap-5'}`}
+          className={`flex min-w-0 flex-1 flex-col gap-3 ${map || galleon || letters ? '' : 'short:flex-row short:gap-5'}`}
         >
           <div className="flex flex-col gap-2 short:flex-1">
             <h3 className="font-semibold text-stone-900">
@@ -174,6 +182,8 @@ export const RelicNote = ({
         ? RELICS[id].tale
         : id === KRAKEN_RELIC
           ? 'Ще не здобуте. Його можна взяти лише в переможеного Кракена.'
+          : id === DUTCHMAN_RELIC
+            ? 'Її віддає лише капітан «Летючого голландця».'
           : 'Ще не знайдена. Реліквії лежать на дні закопаних скринь.'}
     </p>
   </div>
@@ -192,6 +202,21 @@ const GalleonNote = ({ galleon, onDrop }: { galleon: Galleon; onDrop: () => void
       в трюмі.
     </p>
     <GiveUp label="Забути про галеон" question="Точно забути?" onDrop={onDrop} />
+  </section>
+)
+
+/** The letters of the dead in hand, and the port they are for. */
+const LettersNote = ({ port, onDrop }: { port: Dutchman['port']; onDrop: () => void }) => (
+  <section
+    aria-label="Листи з «Летючого голландця»"
+    className="flex flex-col items-center gap-3 md:w-72 md:shrink-0 short:w-60 short:shrink-0"
+  >
+    <DutchmanScene moment="letters" className="w-full rounded border border-amber-900/40" />
+    <p className="font-sans text-sm text-stone-700">
+      <strong className="text-stone-900">Листи з «Летючого голландця»</strong> треба довезти{' '}
+      <strong className="text-stone-900">{portTo(port)}</strong>. Строку немає.
+    </p>
+    <GiveUp label="Віддати листи морю" question="Точно віддати?" onDrop={onDrop} />
   </section>
 )
 

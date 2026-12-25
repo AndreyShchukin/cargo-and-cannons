@@ -47,6 +47,17 @@ import {
 import { isWreckPoint, type DiveOutcome } from '../engine/galleon.ts'
 import { WRECK_SITES } from '../data/galleon.ts'
 import type { Landing } from '../engine/whale.ts'
+import {
+  boardDutchman,
+  breakSeal,
+  deliverLetters,
+  dropLetters,
+  finishBoarding,
+  keepSeals,
+  passDutchman,
+  stowLetters,
+} from '../state/dutchman.ts'
+import { isDutchmanNear, type Boarding } from '../engine/dutchman.ts'
 import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
@@ -683,7 +694,9 @@ const isKrakenNear = ({ wonders }: GameState): boolean =>
 
 /** Something rare is before the captain, and time waits. */
 const isWonderNear = (game: GameState): boolean =>
-  isKrakenNear(game) || game.wonders?.whale !== undefined
+  isKrakenNear(game) ||
+  game.wonders?.whale !== undefined ||
+  isDutchmanNear(game.wonders?.dutchman)
 
 const hasNewMast = (before: GameState, after: GameState): boolean =>
   before.ship.brokenMast === true && !after.ship.brokenMast
@@ -1631,7 +1644,7 @@ export const useGame = (initial: GameState) => {
         event: { kind: 'wreck', spoils: found },
         seq: (last?.seq ?? 0) + 1,
       }))
-    if (outcome.state.encounter || outcome.state.wonders?.kraken || outcome.state.wonders?.whale) {
+    if (outcome.state.encounter || (outcome.state.voyage && isWonderNear(outcome.state))) {
       passage.current = { days, made: total, spoiled }
       return
     }
@@ -1828,6 +1841,46 @@ export const useGame = (initial: GameState) => {
     },
   }
 
+  const dutchman = {
+    board: () => setGame(boardDutchman(game)),
+    pass: () => {
+      setGame(passDutchman(game))
+      setNotice({ tone: 'info', text: 'Корабель без вогнів розтанув у тумані.' })
+    },
+    finish: (boarding: Boarding) => setGame(finishBoarding(game, boarding)),
+    stow: () => {
+      const next = stowLetters(game)
+      setGame(next)
+      const letters = next.wonders?.dutchman
+      if (letters)
+        setNotice({ tone: 'info', text: `Листи мертвих у каюті. Їх треба довезти ${portTo(letters.port)}.` })
+    },
+    keepSeals: () => {
+      setGame(keepSeals(game))
+      setNotice({
+        tone: 'info',
+        text: 'До ранку шепіт стих. Зверху лежав чистий аркуш із твоїм ім’ям і завтрашньою датою.',
+      })
+    },
+    breakSeal: () => {
+      const next = breakSeal(game)
+      const gold = next.player.gold - game.player.gold
+      setGame(next, 'Листи з «Летючого голландця»')
+      setNotice(
+        gold > 0
+          ? { tone: 'profit', text: `Під печаткою був старий вексель: ${formatDucats(gold)}.` }
+          : { tone: 'loss', text: 'Під печаткою був порох. Частина листів розсипалася.' },
+      )
+    },
+    deliver: () => {
+      const next = deliverLetters(game)
+      const gold = next.player.gold - game.player.gold
+      setGame(next, 'Листи з «Летючого голландця»')
+      setNotice({ tone: 'profit', text: `За листи родини віддячили: ${formatDucats(gold)}.` })
+    },
+    drop: () => setGame(dropLetters(game)),
+  }
+
   const island = {
     /** Ashore; a ship that has moved off is not. */
     isShown: islandNews !== undefined && !game.voyage && canLandOnIsland(game),
@@ -1926,6 +1979,7 @@ export const useGame = (initial: GameState) => {
     kraken,
     galleon,
     whale,
+    dutchman,
     island,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),

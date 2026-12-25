@@ -28,6 +28,7 @@ import {
   type PartyId,
 } from '../data/treasure.ts'
 import type { Haul } from './battle.ts'
+import type { Dutchman } from './dutchman.ts'
 import type { Galleon } from './galleon.ts'
 import type { KrakenMeeting } from './krakenMeeting.ts'
 import { findSeaPath } from './navigation.ts'
@@ -84,6 +85,7 @@ export type Wonders = {
   /** The wreck an old diver has told of. */
   galleon?: Galleon
   whale?: WhaleMeeting
+  dutchman?: Dutchman
 }
 
 export const NO_WONDERS: Wonders = { seaDays: 0 }
@@ -93,8 +95,8 @@ export const isWonderDue = (wonders: Wonders): boolean =>
   !hasWonder(wonders) && wonders.seaDays >= QUIET_SEA_DAYS
 
 /** One adventure at a time: a second never starts before the first is over. */
-const hasWonder = ({ map, kraken, galleon, whale }: Wonders): boolean =>
-  map !== undefined || kraken !== undefined || galleon !== undefined || whale !== undefined
+const hasWonder = ({ map, kraken, galleon, whale, dutchman }: Wonders): boolean =>
+  [map, kraken, galleon, whale, dutchman].some((each) => each !== undefined)
 
 /** The day's chance of a bottle with a map in it: nothing while the seas are quiet, then a little more every day. */
 export const bottleChance = (wonders: Wonders): number =>
