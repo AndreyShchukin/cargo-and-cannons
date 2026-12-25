@@ -24,6 +24,7 @@ import { BOAT_LOSS } from '../data/secrecy.ts'
 import type { BuildingId } from '../data/island.ts'
 import { gainXp, levelOf, profitXp, repairFactorOf } from '../engine/career.ts'
 import { withDrill } from '../engine/crew.ts'
+import { noteSold } from '../engine/deeds.ts'
 import { isBuilt, isCampComplete, peopleOf } from '../engine/island.ts'
 import { withChange } from '../engine/secrecy.ts'
 import { settlerCount, settlersIn, type Settlers } from '../engine/settlers.ts'
@@ -158,6 +159,7 @@ export const sellInVillage = (state: GameState, goodId: MarketGoodId): GameState
       ...sold,
       player: { ...sold.player, gold: sold.player.gold + total },
       career: gainXp(state.career, profitXp(profit)),
+      deeds: noteSold(state.deeds, goodId, profit),
     },
     {
       ...village,

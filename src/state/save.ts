@@ -33,6 +33,8 @@ import { FULL_SECRECY } from '../data/secrecy.ts'
 import { KRUK_ANSWERS } from '../engine/raiders.ts'
 import { SECRECY_REASONS } from '../engine/secrecy.ts'
 import { RELICS } from '../data/relics.ts'
+import { ACHIEVEMENTS } from '../data/achievements.ts'
+import { NO_DEEDS, type Deeds } from '../engine/deeds.ts'
 import { PARTIES } from '../data/treasure.ts'
 import { LOADS, WRECK_SITES } from '../data/galleon.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
@@ -591,6 +593,7 @@ const looksLikeGame = (state: Table): state is GameState => {
       (Array.isArray(career.ports) &&
         career.ports.every((port) => typeof port === 'string' && isPortId(port)))) &&
     (career.krakens === undefined || Number.isInteger(career.krakens)) &&
+    (career.bonusPoints === undefined || Number.isInteger(career.bonusPoints)) &&
     (career.relics === undefined ||
       (Array.isArray(career.relics) && career.relics.every((relic) => known(RELICS, relic)))) &&
     (state.spareRelics === undefined ||
@@ -1079,6 +1082,46 @@ const withSoundIsland = (state: GameState): GameState => {
   return rest
 }
 
+/**
+ * The record of deeds, mended where it is damaged or from another version: a
+ * count that makes no sense starts again, an unknown achievement is dropped.
+ */
+const withSoundDeeds = (state: GameState): GameState => {
+  if (state.deeds === undefined) return state
+  const saved: unknown = state.deeds
+  if (!isRecord(saved)) {
+    const { deeds: _damaged, ...rest } = state
+    return rest
+  }
+  const count = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+  const earned = isRecord(saved.earned) ? saved.earned : {}
+  const deeds: Deeds = {
+    ...NO_DEEDS,
+    profit: count(saved.profit),
+    bestSale: count(saved.bestSale),
+    fullHolds: count(saved.fullHolds),
+    contracts: count(saved.contracts),
+    fairWinds: count(saved.fairWinds),
+    miles: count(saved.miles),
+    deposits: count(saved.deposits),
+    loans: count(saved.loans),
+    goods: listOf(GOODS, saved.goods),
+    ships: listOf(SHIP_TYPES, saved.ships),
+    earned: Object.fromEntries(
+      Object.entries(earned).filter(([id, day]) => known(ACHIEVEMENTS, id) && Number.isInteger(day)),
+    ),
+    claimed: listOf(ACHIEVEMENTS, saved.claimed),
+  }
+  return { ...state, deeds }
+}
+
+/** The names on a saved list that this version knows, each once. */
+const listOf = <K extends string>(table: Record<K, unknown>, list: unknown): K[] =>
+  Array.isArray(list)
+    ? [...new Set(list.filter((id): id is K => typeof id === 'string' && Object.hasOwn(table, id)))]
+    : []
+
 /** A damaged gaming table must not cost the player the whole save: the bad part is cleared away. */
 const withSoundGames = (state: GameState): GameState => {
   if (state.games === undefined) return state
@@ -1106,8 +1149,10 @@ const decode = (text: string | null): GameState | undefined => {
     const convoys = withStrandedShipsInPort(
       withPlainShipNames(state.convoys, state.captain.shipName),
     )
-    return withSoundIsland(
-      withSoundGames(convoys && convoys !== state.convoys ? { ...state, convoys } : state),
+    return withSoundDeeds(
+      withSoundIsland(
+        withSoundGames(convoys && convoys !== state.convoys ? { ...state, convoys } : state),
+      ),
     )
   } catch {
     return undefined

@@ -1,4 +1,8 @@
+import { ACHIEVEMENT_IDS } from '../../data/achievements.ts'
 import { RELIC_IDS } from '../../data/relics.ts'
+import { earnedOn, waitingRewards } from '../../state/achievements.ts'
+import { AchievementSeal } from '../achievements/AchievementSeal.tsx'
+import { WaitingBadge } from '../achievements/WaitingBadge.tsx'
 import { RelicArt } from '../treasure/RelicArt.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BATTLE_XP, BRANCH_IDS, BRANCHES, DUCATS_PER_XP, MAX_LEVEL, NEW_PORT_XP, ROW_POINTS, WRECK_XP, SKILLS, type BranchId, type SkillId } from '../../data/skills.ts'
@@ -44,6 +48,8 @@ type SkillTreeDialogProps = {
   onLearn: (skill: SkillId) => void
   /** Opens the collection of relics over this window. */
   onOpenRelics: () => void
+  /** Opens the window of achievements over this one. */
+  onOpenAchievements: () => void
   onClose: () => void
   /** The skill to show first; by default the first one open to learn. */
   initialSkill?: SkillId | undefined
@@ -51,7 +57,7 @@ type SkillTreeDialogProps = {
 
 const GEOMETRY: Record<SkillLayout, TreeGeometry> = {
   desk: { column: 86, row: 95, medal: 50, nameSize: 12, nameLine: 14, gutter: 26 },
-  tall: { column: 106, row: 70, medal: 40, nameSize: 12, nameLine: 12, gutter: 26 },
+  tall: { column: 106, row: 64, medal: 40, nameSize: 12, nameLine: 12, gutter: 26 },
   wide: { column: 68, row: 96, medal: 36, nameSize: 11.5, nameLine: 13, gutter: 22, across: true },
 }
 
@@ -68,6 +74,7 @@ export const SkillTreeDialog = ({
   game,
   onLearn,
   onOpenRelics,
+  onOpenAchievements,
   onClose,
   initialSkill,
 }: SkillTreeDialogProps) => {
@@ -111,6 +118,7 @@ export const SkillTreeDialog = ({
     onChoose: setChosen,
     onLearn: () => onLearn(chosen),
     onOpenRelics,
+    onOpenAchievements,
     branchShown,
     onShowBranch: showBranch,
   }
@@ -190,6 +198,7 @@ type LedgerParts = {
   onChoose: (skill: SkillId) => void
   onLearn: () => void
   onOpenRelics: () => void
+  onOpenAchievements: () => void
   branchShown: BranchId
   onShowBranch: (branch: BranchId) => void
 }
@@ -204,7 +213,7 @@ const Nickname = ({ game, className }: { game: GameState; className: string }) =
   ) : null
 }
 
-const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics }: LedgerParts) => (
+const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, onOpenAchievements }: LedgerParts) => (
   <div className="flex h-full gap-[22px] px-[22px] py-[18px]">
     <aside className="flex min-h-0 w-[290px] shrink-0 flex-col gap-3 overflow-y-auto">
       <div className="flex flex-col gap-0.5">
@@ -237,7 +246,10 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenR
         </div>
       </div>
       <PointsPlaque points={points} progress={progress} size="large" />
-      <RelicsButton game={game} onOpen={onOpenRelics} />
+      <div className="flex shrink-0 flex-col gap-2 pr-1">
+        <RelicsButton game={game} onOpen={onOpenRelics} />
+        <AchievementsButton game={game} onOpen={onOpenAchievements} />
+      </div>
       <div className="flex shrink-0 flex-col gap-2 rounded-md border border-[#7b3306]/40 bg-[#fbf5e4]/75 p-3.5">
         <SkillNote career={game.career} skill={chosen} layout="desk" onLearn={onLearn} />
       </div>
@@ -291,8 +303,8 @@ const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenR
   </div>
 )
 
-const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, branchShown, onShowBranch }: LedgerParts) => (
-  <div className="flex h-full flex-col gap-2 p-3">
+const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, onOpenAchievements, branchShown, onShowBranch }: LedgerParts) => (
+  <div className="flex h-full flex-col gap-1.5 p-2.5">
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2.5 pr-9">
         <CaptainPortrait width={52} isPlain />
@@ -314,9 +326,10 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenR
             : `${formatAmount(progress.xp)} / ${formatAmount(progress.next)}`}
         </span>
       </div>
-      <div className="grid grid-cols-[1fr_auto] gap-2">
-        <PointsPlaque points={points} progress={progress} size="small" />
+      <PointsPlaque points={points} progress={progress} size="small" />
+      <div className="grid grid-cols-[4fr_5fr] gap-2">
         <RelicsButton game={game} onOpen={onOpenRelics} />
+        <AchievementsButton game={game} onOpen={onOpenAchievements} />
       </div>
     </div>
     <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} />
@@ -334,7 +347,7 @@ const TallLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenR
   </div>
 )
 
-const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, branchShown, onShowBranch }: LedgerParts) => (
+const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, onOpenAchievements, branchShown, onShowBranch }: LedgerParts) => (
   <div className="flex h-full gap-3 p-2.5">
     <div className="flex w-[180px] shrink-0 flex-col gap-1.5">
       <div className="flex items-center gap-2">
@@ -355,6 +368,7 @@ const WideLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenR
       </span>
       <PointsPlaque points={points} progress={progress} size="small" isShort />
       <RelicsButton game={game} onOpen={onOpenRelics} />
+      <AchievementsButton game={game} onOpen={onOpenAchievements} />
       <BranchTabs career={game.career} shown={branchShown} onShow={onShowBranch} isStacked />
     </div>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -387,6 +401,23 @@ const RelicsButton = ({ game, onOpen }: { game: GameState; onOpen: () => void })
     <span className={`${SANS} ml-auto text-xs font-normal text-stone-600 tabular-nums`}>
       {game.career.relics?.length ?? 0}/{RELIC_IDS.length}
     </span>
+  </button>
+)
+
+/** Opens the achievements: how many are earned, and how many rewards wait. */
+const AchievementsButton = ({ game, onOpen }: { game: GameState; onOpen: () => void }) => (
+  <button
+    type="button"
+    onClick={onOpen}
+    className="relative flex min-h-9 shrink-0 items-center gap-1.5 rounded border border-[#7b3306]/50 bg-[#efe1bd] px-2 py-1 text-[15px] leading-5 font-semibold whitespace-nowrap text-stone-900 shadow-sm hover:bg-[#f7ecd0]"
+  >
+    <AchievementSeal tier="gold" emblem="pardoned" isEarned size={26} />
+    Досягнення
+    <span className={`${SANS} ml-auto text-xs font-normal text-stone-600 tabular-nums`}>
+      {ACHIEVEMENT_IDS.filter((id) => earnedOn(game, id) !== undefined).length}/
+      {ACHIEVEMENT_IDS.length}
+    </span>
+    <WaitingBadge count={waitingRewards(game).length} />
   </button>
 )
 
@@ -582,7 +613,7 @@ const BranchSlider = ({
             type="button"
             tabIndex={-1}
             onClick={() => onShow(branch)}
-            className="flex h-5 w-6 items-center justify-center"
+            className="flex h-4 w-6 items-center justify-center"
           >
             <span
               className={`block rounded-full transition-all ${branch === shown ? 'h-2 w-5 bg-[#5a3a1c]' : 'h-2 w-2 bg-[#7b3306]/35'}`}
@@ -769,7 +800,7 @@ const SkillNote = ({ career, skill, layout, onLearn }: SkillNoteProps) => {
   const rankLine = rank.of > 1 ? `Ранг ${rank.now}/${rank.of}` : 'Один ранг'
   const heading = (
     <div className="flex min-w-0 items-center gap-3">
-      <SkillMedal skill={skill} state={state} rank={rank} size={isDesk ? 64 : layout === 'tall' ? 52 : 40} />
+      <SkillMedal skill={skill} state={state} rank={rank} size={isDesk ? 64 : 40} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {isDesk && (
           <span className={CAPTION}>

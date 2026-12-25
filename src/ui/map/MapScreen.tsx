@@ -70,6 +70,7 @@ type MapScreenProps = {
   onLand: (party: PartyId, midDay?: MidDay) => void
   onMoor: (midDay?: MidDay) => void
   onOpenRelics: () => void
+  onOpenAchievements: () => void
   onGoAshore: (midDay?: MidDay) => void
 }
 
@@ -106,6 +107,7 @@ export const MapScreen = ({
   onLand,
   onMoor,
   onOpenRelics,
+  onOpenAchievements,
   onGoAshore,
 }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
@@ -306,6 +308,7 @@ export const MapScreen = ({
           game={game}
           onLearn={onLearnSkill}
           onOpenRelics={onOpenRelics}
+          onOpenAchievements={onOpenAchievements}
           onClose={() => setCaptainOpen(false)}
         />
       )}

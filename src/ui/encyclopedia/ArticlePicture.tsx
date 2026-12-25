@@ -1,3 +1,4 @@
+import { achievement } from '../../data/achievements.ts'
 import type { PortId } from '../../data/ports.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { PORT_STATE, type StateId } from '../../data/states.ts'
@@ -7,6 +8,7 @@ import type { Galleon } from '../../engine/galleon.ts'
 import type { WhaleMeeting } from '../../engine/whale.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import captain from '../captainArt/captain.webp'
+import { AchievementSeal } from '../achievements/AchievementSeal.tsx'
 import { GoodIcon } from '../GoodIcon.tsx'
 import { BranchCrest } from '../map/CaptainArt.tsx'
 import { chartArt } from '../map/chartArt.ts'
@@ -96,6 +98,14 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <img src={ART[picture.art]} alt="" className={`${className} object-contain`} />
     case 'relic':
       return <RelicArt id={picture.relic} className={className} />
+    case 'achievement': {
+      const { tier, emblem } = achievement(picture.achievement)
+      return (
+        <span className={`${className} [&>svg]:h-full [&>svg]:w-full`}>
+          <AchievementSeal tier={tier} emblem={emblem} isEarned size={40} />
+        </span>
+      )
+    }
     case 'kraken':
       return <KrakenCrest className={className} />
     case 'galleon':

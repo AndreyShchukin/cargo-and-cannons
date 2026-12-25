@@ -441,6 +441,12 @@
   [data-layout='strip'] .chart-captain {
     padding-left: 42px;
   }
+  /* No room beside the level: the seal hangs on the portrait's rim. */
+  [data-layout='strip'] .chart-rewards {
+    position: absolute;
+    bottom: 1px;
+    left: -3px;
+  }
   [data-layout='strip'] .chart-plate {
     grid-template-columns: 64px auto minmax(0,1fr);
   }
