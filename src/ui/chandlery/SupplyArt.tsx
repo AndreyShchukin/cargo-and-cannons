@@ -63,10 +63,20 @@ export const CrateArt = ({ kind, className = '' }: { kind: Kind; className?: str
   const Piece = PIECES[kind]
   return (
     <svg viewBox="0 0 120 104" aria-hidden="true" className={className}>
+      <TenCrate>
+        <Piece />
+      </TenCrate>
+    </svg>
+  )
+}
+
+/** The crate itself, 120 by 104; the one piece handed in shows three times over its edge. */
+export const TenCrate = ({ children }: { children: ReactNode }) => (
+  <>
       <path d="M12 34L20 24H100L108 34Z" fill="#3a2010" stroke={INK} strokeWidth="2" />
       {[10, 36, 62].map((x) => (
         <g key={x} transform={`translate(${x} 1)`}>
-          <Piece />
+          {children}
         </g>
       ))}
       <g stroke={INK} strokeWidth="2">
@@ -103,6 +113,5 @@ export const CrateArt = ({ kind, className = '' }: { kind: Kind; className?: str
       >
         10
       </text>
-    </svg>
-  )
-}
+  </>
+)

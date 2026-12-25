@@ -8,7 +8,7 @@ import {
   planVoyage, sellGoods, sellGoodsFromStore, toPort, type GameState,
 } from '../src/state/game.ts'
 import { formatDucats } from '../src/ui/format.ts'
-import { GoodCard } from '../src/ui/GoodCard.tsx'
+import { HaggleTable } from '../src/ui/market/HaggleTable.tsx'
 import { LicenceDialog, MapTradeNote, SmugglingDialog, TradeBadge } from '../src/ui/Licence.tsx'
 import { HoldCard } from '../src/ui/map/HoldCard.tsx'
 import { shipVitals } from '../src/ui/map/hudModel.ts'
@@ -30,8 +30,8 @@ const noop = () => {}
 const note = (state: GameState, portId: PortId = 'salvador') =>
   renderToStaticMarkup(createElement(LicenceDialog, { game: state, portId, onBuyLicence: noop, onCancel: noop }))
 const card = (state: GameState, via: MarketOrder['via'] = 'hold') =>
-  renderToStaticMarkup(createElement(GoodCard, {
-    game: state, portId: 'salvador', goodId: 'sugar', via, onTrade: noop,
+  renderToStaticMarkup(createElement(HaggleTable, {
+    game: state, portId: 'salvador', goodId: 'sugar', via, notice: undefined, onVia: noop, onTrade: noop,
   }))
 const order: MarketOrder = { side: 'buy', via: 'hold', goodId: 'sugar', quantity: 10, total: 464 }
 const dialog = (state: GameState, pending: MarketOrder = order) =>
@@ -58,7 +58,7 @@ describe('colonial market', () => {
     expect(terms).toContain('конфіскувати')
   })
 
-  it('shows just the badge, keeping the risk accessible on both transaction buttons', () => {
+  it('shows just the badge, and the risk in plain sight by the deal button', () => {
     const badge = renderToStaticMarkup(createElement(TradeBadge, {
       game, portId: 'salvador', onBuyLicence: noop,
     }))
@@ -66,8 +66,7 @@ describe('colonial market', () => {
     expect(badge).toContain('Контрабанда')
     expect(badge).not.toContain('<dialog')
     expect(badge).not.toContain('365 днів')
-    expect(card(game).match(/aria-label="[^"]*Контрабанда/g)).toHaveLength(2)
-    expect(card(game).replace(/<[^>]*>/g, '')).not.toContain('Контрабанда')
+    expect(card(game).replace(/<[^>]*>/g, '').match(/Контрабанда/g)).toHaveLength(1)
   })
 
   it('asks only for unconfirmed smuggling and respects the exact friendship boundary', () => {
