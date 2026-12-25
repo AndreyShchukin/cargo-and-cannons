@@ -1,17 +1,11 @@
-import { RUMOUR_GAIN, RUMOUR_PRICE } from '../data/secrecy.ts'
-import { daysToRumour } from '../engine/secrecy.ts'
-import { secrecyNow, taleBar } from '../state/secrecy.ts'
-import { TALES } from './island/secrecyText.ts'
 import type { ConvoyActions } from './ConvoyPanel.tsx'
-import { SHORTAGE_NAMES, eventEffect, shortagesNow } from '../engine/towns.ts'
 import { useState } from 'react'
 import { OFFICER_ROLES, type OfficerRole } from '../data/crew.ts'
-import { GOODS } from '../data/goods.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
   officersAboard,
   } from '../engine/crew.ts'
-import { PORT_FROM, PORTS, type PortId } from '../data/ports.ts'
+import type { PortId } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { passengersIn } from '../engine/passengers.ts'
 import { CONTRACT_MIN_HOLD, MAX_ERRANDS, wasTaken, type Errand } from '../engine/errands.ts'
@@ -21,40 +15,27 @@ import {
   errandHere,
   rumourPriceFor,
   sailorPriceFor,
-  termsIn,
 } from '../state/game.ts'
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
 import { settlerCount } from '../engine/settlers.ts'
 import { SETTLER_KINDS } from '../data/village.ts'
 import { settlersHere } from '../state/village.ts'
 import { freeHoldSpace } from '../engine/trade.ts'
-import { pirateGossip } from './map/captainText.ts'
-import { PORT_POSITIONS } from '../data/map.ts'
-import { sailorsIn, tradeTips, type TradeTip } from '../engine/rumours.ts'
 import type { GameState } from '../state/game.ts'
-import { tavernVoyage } from '../state/tavern.ts'
-import {
-  formatAmount,
-  formatDays,
-  formatDucats,
-  formatPercent,
-  formatPrice,
-  formatSignedDucats,
-} from './format.ts'
-import { Coin, GoodIcon } from './GoodIcon.tsx'
-import { CoatOfArms } from './map/CoatOfArms.tsx'
+import { formatPrice } from './format.ts'
 import type { StewardActions } from './StewardSection.tsx'
 import { guestsAt } from './hiring/guests.ts'
 import { HireTalk } from './hiring/HireTalk.tsx'
 import { HiringTable } from './hiring/HiringTable.tsx'
 import { SailorsMuster } from './hiring/SailorsMuster.tsx'
 import type { Post } from './people/cast.ts'
+import { barGuestsAt, type BarGuestId } from './bar/barGuests.ts'
+import { BarScene } from './bar/BarScene.tsx'
+import { BarTalk } from './bar/BarTalk.tsx'
 import { TavernScene } from './TavernScene.tsx'
-import { DiverCard } from './galleon/DiverCard.tsx'
-import { PilotCard } from './treasure/PilotCard.tsx'
 import { GameCorner, type TavernGameActions } from './tavernGame/GameCorner.tsx'
 import { cornerLabels, cornersIn, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
-import { GAIN_TEXT, INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
+import { INK_BUTTON } from './theme.ts'
 
 /** What the player can do about the crew in a tavern. */
 export type CrewActions = {
@@ -73,6 +54,9 @@ type TavernPanelProps = {
   /** Whom the player talks to at the hiring table, if anyone. */
   talkingTo: Post | undefined
   onTalk: (post: Post | undefined) => void
+  /** Whom the player talks to at the bar, if anyone. */
+  barGuest: BarGuestId | undefined
+  onBarTalk: (guest: BarGuestId | undefined) => void
   onHearRumour: (about: PortId) => void
   onPayPilot: () => void
   onPayDiver: () => void
@@ -101,16 +85,7 @@ export const TavernPanel = (props: TavernPanelProps) => {
           onDismiss={props.crewActions.dismissSailors}
         />
       )}
-      {corner === 'bar' && (
-        <TavernBar
-          game={game}
-          portId={portId}
-          onHear={props.onHearRumour}
-          onPayPilot={props.onPayPilot}
-          onPayDiver={props.onPayDiver}
-          onTellTale={props.onTellTale}
-        />
-      )}
+      {corner === 'bar' && <BarCorner {...props} />}
       {corner === 'board' && (
         <>
           <SettlersCard game={game} onBoard={props.onBoardSettlers} />
@@ -126,6 +101,26 @@ export const TavernPanel = (props: TavernPanelProps) => {
       {corner === 'game' && <GameCorner game={game} actions={props.gameActions} />}
       {corner === 'hire' && <HiringCorner {...props} />}
     </section>
+  )
+}
+
+/** The bar, or the talk with whoever the player walked up to there. */
+const BarCorner = ({ game, portId, barGuest, onBarTalk, ...actions }: TavernPanelProps) => {
+  const guests = barGuestsAt(game, portId)
+  const guest = guests.find(({ id }) => id === barGuest)
+  if (!guest) return <BarScene portId={portId} guests={guests} onTalk={onBarTalk} />
+  return (
+    <BarTalk
+      key={guest.id}
+      game={game}
+      portId={portId}
+      guest={guest}
+      onHear={actions.onHearRumour}
+      onPayPilot={actions.onPayPilot}
+      onPayDiver={actions.onPayDiver}
+      onTellTale={actions.onTellTale}
+      onLeave={() => onBarTalk(undefined)}
+    />
   )
 }
 
@@ -264,284 +259,6 @@ const CornerList = ({ corners, labels, onPick }: CornerListProps) => (
       </li>
     ))}
   </ul>
-)
-
-type BarProps = {
-  game: GameState
-  portId: PortId
-  onHear: (about: PortId) => void
-  onPayPilot: () => void
-  onPayDiver: () => void
-  onTellTale: () => void
-}
-
-/** Talk at the counter, and foreign sailors to treat for their home prices. */
-export const TavernBar = ({ game, portId, onHear, onPayPilot, onPayDiver, onTellTale }: BarProps) => (
-  <>
-    <PilotCard game={game} onPay={onPayPilot} />
-    <DiverCard game={game} onPay={onPayDiver} />
-    <TaleCard game={game} onTell={onTellTale} />
-    <KrakenFame game={game} />
-    <TownGossip game={game} />
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      {sailorsIn(portId, game.day).map((about) => (
-        <SailorTable
-          key={about}
-          game={game}
-          portId={portId}
-          about={about}
-          onHear={() => onHear(about)}
-        />
-      ))}
-    </div>
-    <p className="text-xs text-stone-500">
-      Щодня тут інші моряки. Почуті ціни записуються і показуються на мапі, як після власного
-      візиту.
-    </p>
-  </>
-)
-
-/** A false tale about the island: once the small town has a secret to keep. */
-const TaleCard = ({ game, onTell }: { game: GameState; onTell: () => void }) => {
-  const secrecy = secrecyNow(game)
-  if (!secrecy) return null
-  const bar = taleBar(game)
-  const { rumourOn } = secrecy
-  const isJustTold = rumourOn === game.day
-  return (
-    <article className={CARD}>
-      <h3 className="font-serif text-lg font-semibold text-stone-900">Чутка про острів</h3>
-      <p className="font-serif text-stone-700 italic">{TALES[game.day % TALES.length]}</p>
-      <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 text-sm text-stone-600">
-          {isJustTold
-            ? 'За столами вже сперечаються, де саме льоди. Тепер шукатимуть там.'
-            : bar === 'legend'
-              ? 'Про острів ніхто й не говорить. Нехай так і буде.'
-              : bar === 'too-soon'
-                ? `Попередню ще переказують. Нова піде за ${formatDays(daysToRumour(secrecy, game.day))}.`
-                : `Пригости всіх і пошли цікавих не туди. Таємниця зросте на ${RUMOUR_GAIN}, зараз ${secrecy.level}.`}
-        </p>
-        {(bar === undefined || bar === 'no-gold') && (
-          <button
-            type="button"
-            onClick={onTell}
-            disabled={bar !== undefined}
-            className={`${SMALL_BUTTON} min-h-11 shrink-0 whitespace-nowrap`}
-          >
-            Пустити за {RUMOUR_PRICE}
-          </button>
-        )}
-      </div>
-    </article>
-  )
-}
-
-const KRAKEN_TALES = [
-  '«Тихо, це ж капітан, що поклав Кракена! Місце біля вогню!»',
-  '«Кажуть, друге око звіра лежить у капітанській каюті й світиться вночі.»',
-  '«Онуки не повірять, що я сидів за сусіднім столом із тим, хто вбив Кракена.»',
-] as const
-
-/** The room knows who has walked in, once the captain has slain the Kraken. */
-const KrakenFame = ({ game }: { game: GameState }) =>
-  game.career.krakens ? (
-    <p className="font-serif text-stone-700 italic">
-      Шепочуться за столами: {KRAKEN_TALES[game.day % KRAKEN_TALES.length]}
-    </p>
-  ) : null
-
-/** Free talk at the bar: where a shortage or a glut is on, so a good fetches a high or low price there. */
-const TownGossip = ({ game }: { game: GameState }) => {
-  const now = shortagesNow(game.towns, game.day)
-  if (now.length === 0)
-    return (
-      <p className="font-serif text-stone-600 italic">
-        Сьогодні ніхто не чув, щоб у якомусь місті чогось бракувало чи було задосить.
-      </p>
-    )
-  return (
-    <div className="rounded border border-amber-900/30 bg-[#efe1bd]/60 px-3 py-2 text-sm text-stone-700">
-      <p className="font-serif italic">Говорять, що:</p>
-      <ul className="mt-0.5 list-disc pl-5">
-        {now.map(({ portId, shortage }) => (
-          <li key={portId}>
-            {PORTS[portId].name}: {SHORTAGE_NAMES[shortage.cause]},{' '}
-            {eventEffect(shortage, GOODS[shortage.good].name)} ще{' '}
-            {formatDays(shortage.until - game.day)}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-type SailorTableProps = {
-  game: GameState
-  portId: PortId
-  about: PortId
-  onHear: () => void
-}
-
-const SailorTable = ({ game, portId, about, onHear }: SailorTableProps) => {
-  const sighting = game.seenMarkets[about]
-  const isFresh = sighting?.day === game.day
-  const canAfford = game.player.gold >= rumourPriceFor(game)
-  const voyage = tavernVoyage(game, about)
-  const gossip = pirateGossip(game.fleet, PORT_POSITIONS[about])
-  return (
-    <article className="flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm">
-      <header className="flex items-center gap-3">
-        <svg viewBox="-14 -14 28 28" className="h-10 w-10 shrink-0" aria-hidden="true">
-          <CoatOfArms stateId={PORT_STATE[about]} x={0} y={0} size={24} />
-        </svg>
-        <div className="min-w-0">
-          <h3 className="truncate font-serif text-lg font-semibold text-stone-900">
-            Моряки {PORT_FROM[about]}
-          </h3>
-          <p className="truncate text-xs text-stone-500">{knownSince(game.day, sighting?.day)}</p>
-        </div>
-      </header>
-      {voyage && <OpeningPassage voyage={voyage} heard={isFresh} />}
-      {isFresh && sighting ? (
-        <Tips
-          about={about}
-          first={!!voyage?.first}
-          toThere={tradeTips(
-            { portId, stocks: game.market[portId], terms: termsIn(game, portId) },
-            { portId: about, stocks: sighting.stocks, terms: termsIn(game, about) },
-          )}
-          fromThere={tradeTips(
-            { portId: about, stocks: sighting.stocks, terms: termsIn(game, about) },
-            { portId, stocks: game.market[portId], terms: termsIn(game, portId) },
-            2,
-          )}
-        />
-      ) : null}
-      {isFresh && gossip && <p className="m-0 text-sm text-stone-700 italic">{gossip}</p>}
-      {isFresh && sighting ? null : (
-        <button
-          type="button"
-          onClick={onHear}
-          disabled={!canAfford}
-          className={`inline-flex items-center justify-center gap-2 whitespace-nowrap ${SEAL_BUTTON}`}
-        >
-          Пригостити й розпитати
-          <span className="inline-flex items-center gap-1 text-sm font-normal opacity-90">
-            <Coin className="h-4 w-4" />
-            {rumourPriceFor(game)}
-          </span>
-        </button>
-      )}
-    </article>
-  )
-}
-
-type PassageProps = { voyage: NonNullable<ReturnType<typeof tavernVoyage>>; heard: boolean }
-
-const OpeningPassage = ({ voyage, heard }: PassageProps) => {
-  const { first, days, food, expenses, reserve, spareHands, tip } = voyage
-  return (
-    <div className="rounded border border-amber-900/25 bg-[#efe1bd]/60 px-3 py-2 text-sm text-stone-700">
-      <p className="font-semibold text-stone-900">
-        {first ? 'Перший рейс' : 'У дорозі'} · {formatDays(days)}
-      </p>
-      {Number.isFinite(food) && (
-        <p className={food < days ? LOSS_TEXT : ''}>
-          Провіанту на {formatDays(food)}
-          {food < days && ' · не вистачить'}
-        </p>
-      )}
-      <p className={spareHands < 0 ? LOSS_TEXT : ''}>
-        {spareHands < 0
-          ? `Бракує матросів: ${-spareHands}`
-          : `Матросів понад мінімум: ${spareHands}`}
-      </p>
-      <p>Витрати в дорозі · {formatDucats(expenses)}</p>
-      {first && heard && (
-        <div className="mt-2 border-t border-amber-900/25 pt-2">
-          {tip ? (
-            <>
-              <p className="flex items-center gap-2 font-semibold text-stone-900">
-                <GoodIcon goodId={tip.goodId} className="h-6 w-6" />
-                {GOODS[tip.goodId].name} × {formatAmount(tip.quantity)}
-              </p>
-              <p>
-                Купівля {formatAmount(tip.cost)} → продаж {formatDucats(tip.revenue)}
-              </p>
-              <p className={`font-bold ${GAIN_TEXT}`}>
-                Прогноз після витрат · {formatSignedDucats(tip.net)}
-              </p>
-              <p className="mt-1 text-xs">
-                За сьогоднішніми цінами, з урахуванням частування. Залиш у запасі ще{' '}
-                {formatDucats(reserve)}.
-              </p>
-            </>
-          ) : (
-            <p>За цих умов немає поради для прибуткового рейсу. Перевір трюм, запаси й команду.</p>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-const knownSince = (today: number, day: number | undefined): string => {
-  if (day === undefined) return 'Ціни там тобі ще невідомі'
-  const daysAgo = today - day
-  return daysAgo === 0
-    ? 'Почув ціни сьогодні'
-    : `Ціни відомі з дня ${day}, ${formatDays(daysAgo)} тому`
-}
-
-type TipsProps = { about: PortId; first: boolean; toThere: TradeTip[]; fromThere: TradeTip[] }
-
-const Tips = ({ about, first, toThere, fromThere }: TipsProps) => (
-  <div className="flex flex-col gap-2 text-sm">
-    {first ? (
-      <details>
-        <summary className="cursor-pointer">Порівняти ціни за одиницю</summary>
-        <TipList title={PORTS[about].name} tips={toThere} empty="Вигідних цін немає." />
-      </details>
-    ) : (
-      <TipList
-        title={`Що везти туди (${PORTS[about].name})`}
-        tips={toThere}
-        empty="Звідси туди нічого везти з вигодою."
-      />
-    )}
-    <TipList
-      title="Що везти звідти сюди"
-      tips={fromThere}
-      empty="Звідти сюди нічого везти з вигодою."
-    />
-  </div>
-)
-
-type TipListProps = { title: string; tips: TradeTip[]; empty: string }
-
-const TipList = ({ title, tips, empty }: TipListProps) => (
-  <div>
-    <h4 className="mb-1 text-xs tracking-wide text-stone-500 uppercase">{title}</h4>
-    {tips.length === 0 ? (
-      <p className="text-stone-500 italic">{empty}</p>
-    ) : (
-      <ul className="flex flex-col gap-1">
-        {tips.map((tip) => (
-          <li key={tip.goodId} className="flex items-center gap-2">
-            <GoodIcon goodId={tip.goodId} className="h-6 w-6 shrink-0" />
-            <span className="truncate font-semibold text-stone-900">{GOODS[tip.goodId].name}</span>
-            <span className="ml-auto shrink-0 text-stone-600 tabular-nums">
-              {formatPrice(tip.buyAt)} → {formatPrice(tip.sellAt)}
-            </span>
-            <span className={`w-14 shrink-0 text-right font-bold tabular-nums ${GAIN_TEXT}`}>
-              {formatPercent(tip.margin)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
 )
 
 const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'

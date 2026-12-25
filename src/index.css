@@ -2381,6 +2381,92 @@
   display: none;
 }
 
+/* The bar: its keeper behind the counter, today's guests before it, cut by the frame's edge. */
+.bar-stage > .hire-backdrop {
+  filter: blur(1.1px) brightness(0.86);
+}
+.bar-stage > .hire-shade {
+  z-index: 3;
+  pointer-events: none;
+}
+.bar-stage {
+  --figure: min(74cqh, 50cqw);
+}
+.bar-stage-3 {
+  --figure: min(70cqh, 40cqw);
+}
+.bar-counter {
+  z-index: 2;
+  height: 70cqh;
+}
+.bar-guest {
+  outline: none;
+}
+.bar-figure {
+  position: absolute;
+  bottom: calc(var(--figure) * -0.34);
+  left: var(--x);
+  z-index: 4;
+  width: var(--figure);
+  max-width: none;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.45));
+  transition: transform 0.25s ease-out;
+}
+.bar-keeper > .bar-figure {
+  bottom: 22cqh;
+  z-index: 1;
+  width: 58cqh;
+}
+.bar-guest:hover > .bar-figure {
+  transform: translate(-50%, -2%);
+}
+.bar-guest > .bar-plate {
+  right: auto;
+  left: var(--x);
+  z-index: 5;
+  transform: translateX(-50%);
+}
+.bar-keeper {
+  --x: 50%;
+}
+.bar-keeper > .bar-plate {
+  bottom: 17cqh;
+}
+.bar-guest-0 {
+  --x: 17%;
+}
+.bar-guest-1 {
+  --x: 82%;
+}
+.bar-stage-3 .bar-keeper {
+  --x: 42%;
+}
+.bar-stage-3 .bar-guest-0 {
+  --x: 16%;
+}
+.bar-stage-3 .bar-guest-1 {
+  --x: 65%;
+}
+.bar-stage-3 .bar-guest-2 {
+  --x: 87%;
+}
+/* A narrow stage: the third guest stands in the middle, so the keeper's plate hangs higher. */
+@container (max-width: 620px) {
+  .bar-stage-3 .bar-keeper {
+    --x: 50%;
+  }
+  .bar-stage-3 .bar-keeper > .bar-plate {
+    bottom: 45cqh;
+  }
+  .bar-stage-3 .bar-guest-1 {
+    --x: 50%;
+  }
+  .bar-stage-3 .bar-guest-2 {
+    --x: 84%;
+  }
+}
+
 /* The hiring table and the sailors' muster: people sized by the stage they stand on. */
 .hire-stage {
   container-type: size;
