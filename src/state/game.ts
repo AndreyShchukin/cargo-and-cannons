@@ -138,6 +138,7 @@ import {
   type FarePaid,
   type PassageError,
 } from '../engine/passengers.ts'
+import type { BarBook } from '../engine/bar.ts'
 import { RUMOUR_PRICE, sailorsIn, type RumourError } from '../engine/rumours.ts'
 import { GOOD_IDS, type GoodId } from '../data/goods.ts'
 import { OPEN_PORT_IDS, PORT_IDS, PORTS, isPortOpen, type PortId } from '../data/ports.ts'
@@ -449,6 +450,8 @@ export type GameState = {
   games?: TavernGames
   /** The rare adventures: a treasure map in hand, the digging, the quiet between them; absent until the first voyage. */
   wonders?: Wonders
+  /** Dealings with the guests of taverns' bars; absent until the first. */
+  bar?: BarBook
   /** A storm that has come down on the ship and waits for the captain to choose how to meet it. */
   storm?: Storm
   /** Second and further copies of relics, kept only to be sold. */

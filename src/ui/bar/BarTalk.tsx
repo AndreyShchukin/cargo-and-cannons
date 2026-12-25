@@ -9,7 +9,8 @@ import { quoted } from '../hiring/talkText.ts'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import { BarFigure } from './BarFigure.tsx'
 import type { BarGuest } from './barGuests.ts'
-import { TaleCard, TownGossip } from './KeeperNews.tsx'
+import { DealerNews } from './DealerNews.tsx'
+import { KeeperAdvice, TaleCard, WagerPrize } from './KeeperNews.tsx'
 import { SailorNews } from './SailorNews.tsx'
 
 type BarTalkProps = {
@@ -20,6 +21,8 @@ type BarTalkProps = {
   onPayPilot: () => void
   onPayDiver: () => void
   onTellTale: () => void
+  onDeal: () => void
+  onCollectWager: () => void
   onLeave: () => void
 }
 
@@ -33,6 +36,8 @@ const deedOf = (guest: BarGuest): string => {
       return guest.sells === 'map' ? 'Купити мапу' : 'Розпитати'
     case 'diver':
       return 'Купити місце'
+    case 'dealer':
+      return { tip: 'Розпитати', wager: 'Побитися', lot: 'Купити' }[guest.deal.kind]
   }
 }
 
@@ -46,6 +51,7 @@ export const BarTalk = ({ game, portId, guest, onLeave, ...actions }: BarTalkPro
     if (guest.kind === 'sailor') actions.onHear(guest.from)
     else if (guest.kind === 'pilot') actions.onPayPilot()
     else if (guest.kind === 'diver') actions.onPayDiver()
+    else if (guest.kind === 'dealer') actions.onDeal()
   }
   return (
     <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-6 short:flex-row! short:gap-4">
@@ -72,11 +78,13 @@ export const BarTalk = ({ game, portId, guest, onLeave, ...actions }: BarTalkPro
         )}
         {guest.kind === 'keeper' && (
           <>
-            <TownGossip game={game} />
+            <WagerPrize game={game} onCollect={actions.onCollectWager} />
+            <KeeperAdvice game={game} />
             <TaleCard game={game} onTell={actions.onTellTale} />
           </>
         )}
         {guest.kind === 'sailor' && <SailorNews game={game} portId={portId} about={guest.from} />}
+        {guest.kind === 'dealer' && <DealerNews offer={guest.deal} day={game.day} />}
         <div className="flex gap-2.5">
           <button
             type="button"
@@ -89,7 +97,7 @@ export const BarTalk = ({ game, portId, guest, onLeave, ...actions }: BarTalkPro
             <button
               type="button"
               onClick={pay}
-              disabled={missing > 0}
+              disabled={missing > 0 || guest.obstacle !== undefined}
               className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap short:min-h-11 ${SEAL_BUTTON}`}
             >
               {deedOf(guest)} <Coin className="h-5 w-5" /> {formatAmount(guest.price)}
@@ -97,6 +105,7 @@ export const BarTalk = ({ game, portId, guest, onLeave, ...actions }: BarTalkPro
           )}
         </div>
         {missing > 0 && <p className={`text-sm ${LOSS_TEXT}`}>Бракує дукатів.</p>}
+        {guest.obstacle && <p className={`text-sm ${LOSS_TEXT}`}>{guest.obstacle}</p>}
       </div>
     </div>
   )

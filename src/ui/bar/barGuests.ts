@@ -2,20 +2,21 @@ import type { PortId } from '../../data/ports.ts'
 import { PORT_FROM, PORTS } from '../../data/ports.ts'
 import { PORT_TALES } from '../../data/portTales.ts'
 import { sailorsIn } from '../../engine/rumours.ts'
-import { shortagesNow } from '../../engine/towns.ts'
+import { freeHoldSpace } from '../../engine/trade.ts'
+import { barOffer, newsHere, wagerWonHere, type BarOffer } from '../../state/bar.ts'
 import { diverHere } from '../../state/galleon.ts'
 import { rumourPriceFor, type GameState } from '../../state/game.ts'
 import { secrecyNow } from '../../state/secrecy.ts'
 import { tavernVoyage } from '../../state/tavern.ts'
 import { pilotHere } from '../../state/treasure.ts'
-import { formatDays } from '../format.ts'
+import { formatDays, formatSignedDucats } from '../format.ts'
 import type { Question } from '../hiring/guests.ts'
 import { TAVERN_LOOKS } from '../tavernLooks.ts'
 import { BAR_PEOPLE } from './barPeople.ts'
 import { keeperGreeting, sailorGreeting, sailorOnTown } from './barText.ts'
 
 /** Whom one can talk to at the bar: a foreign sailor goes by the port he comes from. */
-export type BarGuestId = 'keeper' | 'pilot' | 'diver' | PortId
+export type BarGuestId = 'keeper' | 'pilot' | 'diver' | 'dealer' | PortId
 
 type Common = {
   id: BarGuestId
@@ -30,6 +31,8 @@ type Common = {
   questions: readonly Question[]
   /** Ducats the talk's one deed costs; absent when there is nothing left to pay for. */
   price?: number
+  /** Why the deed can't be done now, gold aside. */
+  obstacle?: string
 }
 
 export type BarGuest = Common &
@@ -38,29 +41,32 @@ export type BarGuest = Common &
     | { kind: 'sailor'; from: PortId; isHeard: boolean }
     | { kind: 'pilot'; sells: 'map' | 'hint' }
     | { kind: 'diver' }
+    | { kind: 'dealer'; deal: BarOffer }
   )
 
+/** The keeper's best word in one line: the reason to walk up to him. */
+export const bestAdvice = (game: GameState): string | undefined => {
+  if (wagerWonHere(game)) return 'Заклад виграно, гроші в господаря'
+  const best = newsHere(game)[0]
+  return (
+    best?.load && `Порада: ${PORTS[best.portId].name}, ≈ ${formatSignedDucats(best.load.net)}`
+  )
+}
+
 const keeperAt = (game: GameState, portId: PortId, others: readonly BarGuest[]): BarGuest => {
-  const news = shortagesNow(game.towns, game.day).length
+  const advice = bestAdvice(game)
   return {
     kind: 'keeper',
     id: 'keeper',
     name: BAR_PEOPLE[portId].keeper,
     about: `тримає заклад · ${TAVERN_LOOKS[portId].name}`,
-    plate: { title: 'Господар', note: 'новини й історії' },
-    offer: secrecyNow(game)
-      ? 'Новини, історія міста, чутка про острів'
-      : 'Новини порту, історія міста',
+    plate: { title: 'Господар', note: 'поради й новини' },
+    offer:
+      advice ??
+      (secrecyNow(game) ? 'Порада, новини, чутка про острів' : 'Порада, новини, історія міста'),
     greeting: keeperGreeting(game, portId),
     questions: [
       { ask: 'Розкажи про це місто', answer: PORT_TALES[portId] },
-      {
-        ask: 'Що чути в порту?',
-        answer:
-          news > 0
-            ? 'Дещо чути. Слухай, де зараз торгують не як завжди.'
-            : 'Тихо. Ніде нічого не бракує, і зайвого теж немає.',
-      },
       {
         ask: 'Хто тут сьогодні?',
         answer: `${others.map(({ name, about }) => `${name}, ${about}`).join('. ')}. Завтра прийдуть інші.`,
@@ -136,12 +142,84 @@ const diverAt = (game: GameState): BarGuest[] => {
   ]
 }
 
+const DEALERS = {
+  tip: {
+    name: 'Портовий писар',
+    about: 'читає чужі листи',
+    plate: { title: 'Писар', note: 'наводка' },
+    offer: 'Знає, де скоро злетить ціна',
+    greeting:
+      'Через мої руки йде вся пошта. Про одну нестачу ще ніхто не чув, а я вже знаю. Мовчу недорого.',
+  },
+  wager: {
+    name: 'Капітан без корабля',
+    about: 'б’ється об заклад',
+    plate: { title: 'Капітан', note: 'заклад' },
+    offer: 'Заклад на швидкий рейс',
+    greeting: 'Гарний у тебе корабель. А чи швидкий? Закладаюся, що вчасно не дійдеш.',
+  },
+  lot: {
+    name: 'Перекупник',
+    about: 'продає повз ринок',
+    plate: { title: 'Перекупник', note: 'товар' },
+    offer: 'Товар, дешевший за ринок',
+    greeting: 'Лишилася партія, а склад завтра віддавати. Бери все одразу, і поступлюся.',
+  },
+} as const
+
+const dealQuestions = (deal: BarOffer): Question[] => {
+  switch (deal.kind) {
+    case 'tip':
+      return [
+        {
+          ask: 'Чому не везеш сам?',
+          answer: 'У мене є перо, а корабля немає. Ти маєш корабель, а пера не маєш. От і поділимо.',
+        },
+      ]
+    case 'wager':
+      return [
+        {
+          ask: 'Хто заплатить?',
+          answer: 'Господар тамтешньої таверни. Наші застави лежатимуть у нього, усе чесно.',
+        },
+      ]
+    case 'lot':
+      return [
+        {
+          ask: 'Можна глянути?',
+          answer: deal.isDamp
+            ? 'Та що там дивитися… Ну добре. Знизу трохи підмокло, десь дві п’ятих уже ні на що.'
+            : 'Дивись, мацай, нюхай. Сухе й ціле, соромитися нема чого.',
+        },
+        { ask: 'Чому так дешево?', answer: 'Бо завтра платити за склад, а кораблі всі повні.' },
+      ]
+  }
+}
+
+const dealerAt = (game: GameState): BarGuest[] => {
+  const deal = barOffer(game)
+  if (!deal) return []
+  const isTight = deal.kind === 'lot' && freeHoldSpace(game.player) < deal.units
+  return [
+    {
+      kind: 'dealer',
+      id: 'dealer',
+      deal,
+      ...DEALERS[deal.kind],
+      questions: dealQuestions(deal),
+      price: deal.price,
+      ...(isTight && { obstacle: `У трюмі треба місця на ${deal.units} од.` }),
+    },
+  ]
+}
+
 /** Everyone at this port's bar today: its keeper first, then those on the near side. */
 export const barGuestsAt = (game: GameState, portId: PortId): BarGuest[] => {
+  const rare = [...pilotAt(game), ...diverAt(game)]
   const others = [
     ...sailorsIn(portId, game.day).map((from) => sailorAt(game, portId, from)),
-    ...pilotAt(game),
-    ...diverAt(game),
+    // The counter has room for three: a rare guest takes the dealer's place.
+    ...(rare.length > 0 ? rare : dealerAt(game)),
   ]
   return [keeperAt(game, portId, others), ...others]
 }

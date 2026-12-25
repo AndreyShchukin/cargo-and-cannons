@@ -1,9 +1,12 @@
 import { useMemo } from 'react'
 import { PORT_IDS, type PortId } from '../../data/ports.ts'
-import { diverLook, keeperLook, pilotLook, sailorLook } from '../people/cast.ts'
+import { diverLook, keeperLook, lookOf, pilotLook, sailorLook } from '../people/cast.ts'
 import type { FigureLook } from '../people/figure.ts'
 import { Figure } from '../people/Person.tsx'
 import type { BarGuest } from './barGuests.ts'
+
+/** Each kind of business has its own coat. */
+const DEALER_POSTS = { tip: 'steward', wager: 'captain', lot: 'merchant' } as const
 
 const lookOfGuest = (guest: BarGuest, portId: PortId): FigureLook => {
   switch (guest.kind) {
@@ -13,6 +16,8 @@ const lookOfGuest = (guest: BarGuest, portId: PortId): FigureLook => {
       return pilotLook(portId)
     case 'diver':
       return diverLook(portId)
+    case 'dealer':
+      return lookOf(DEALER_POSTS[guest.deal.kind], guest.name, portId)
     case 'sailor':
       // Every third look of a crowd is a stranger to the port: these men come from it.
       return sailorLook(guest.from, PORT_IDS.indexOf(guest.from) * 3 + 1)

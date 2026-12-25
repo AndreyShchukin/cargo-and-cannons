@@ -256,6 +256,9 @@ import { useSeaClock } from './useSeaClock.ts'
 import { RELICS, type RelicId } from '../data/relics.ts'
 import type { PartyId } from '../data/treasure.ts'
 import { boardHere, digHere, dropMap, landHere, payPilotHere, sellRelicHere } from '../state/treasure.ts'
+import type { OfferKind } from '../data/bar.ts'
+import { collectWager, takeBarOffer, wagerWonHere, type BarError } from '../state/bar.ts'
+import { dealNotice } from './bar/dealNotice.ts'
 import { milesLeft } from '../engine/voyage.ts'
 import {
   formatAmount,
@@ -266,6 +269,18 @@ import {
 } from './format.ts'
 
 export type Notice = { tone: 'info' | 'profit' | 'loss' | 'error'; text: string; warning?: string }
+
+const BAR_ERROR_TEXT: Record<BarError, string> = {
+  'no-offer': 'Цей гість уже пішов.',
+  'not-enough-gold': 'Бракує дукатів.',
+  'not-enough-hold-space': 'У трюмі мало місця на цей товар.',
+}
+
+const BAR_DEAL_LABELS: Record<OfferKind, string> = {
+  tip: 'наводка писаря',
+  wager: 'заклад на рейс',
+  lot: 'товар із рук',
+}
 
 const LICENCE_ERROR_TEXT: Record<LicenceError | AtSeaError, string> = {
   'not-colony': 'Ліцензію видають лише в іспанських колоніях.',
@@ -947,6 +962,27 @@ export const useGame = (initial: GameState) => {
       `Моряки ${PORT_FROM[about]} розповіли, почому там товари. Ціни записано, їх видно й на мапі.`,
       'Таверна: пригостив моряків',
     )
+
+  const takeBarDeal = () => {
+    const outcome = takeBarOffer(game)
+    if (!outcome.ok) {
+      setNotice({ tone: 'error', text: BAR_ERROR_TEXT[outcome.error] })
+      return
+    }
+    const { offer, received } = outcome
+    setGame(outcome.state, `Таверна: ${BAR_DEAL_LABELS[offer.kind]}`)
+    setNotice({
+      tone: offer.kind === 'lot' && offer.isDamp ? 'loss' : 'info',
+      text: dealNotice(offer, received),
+    })
+  }
+
+  const takeWagerPrize = () => {
+    const wager = wagerWonHere(game)
+    if (!wager) return
+    setGame(collectWager(game), 'Таверна: виграний заклад')
+    setNotice({ tone: 'profit', text: `Господар віддав ${formatDucats(wager.win)} за заклад.` })
+  }
 
   const tavernGame: TavernGameActions = {
     sitDown: (stake, lead) => {
@@ -2062,6 +2098,8 @@ export const useGame = (initial: GameState) => {
     makeAmends,
     buyPardon,
     hearRumour: hearRumourAbout,
+    takeBarDeal,
+    takeWagerPrize,
     tavernGame,
     boardPassengers,
     takeErrand,
