@@ -27,7 +27,7 @@ import {
   dailyUpkeep,
 } from '../src/engine/shipyard.ts'
 import { ordersAt, type Battle, type Order } from '../src/engine/battle.ts'
-import { totalUnits } from '../src/engine/trade.ts'
+import { freeHoldSpace, totalUnits } from '../src/engine/trade.ts'
 import {
   buyCannonsHere,
   buyGoods,
@@ -86,6 +86,8 @@ export type Policy = {
   allowWar?: boolean
   /** Skills to spend points on, in this order, rank by rank, as soon as each opens. */
   skills?: readonly SkillId[]
+  /** Units aboard that are bound for the island and never sold. */
+  keep?: Partial<Record<GoodId, number>>
 }
 
 export type Stats = {
@@ -280,9 +282,9 @@ const voyage = (s0: GameState, dest: PortId, p: Policy, st: Stats, r: () => numb
   return s
 }
 
-const sellAll = (s: GameState, st: Stats): GameState => {
+const sellAll = (s: GameState, st: Stats, keep: Policy['keep'] = {}): GameState => {
   for (const g of GOOD_IDS) {
-    const q = s.player.cargo[g].quantity
+    const q = s.player.cargo[g].quantity - (keep[g] ?? 0)
     if (q <= 0) continue
     const o = sellGoods(s, g, q)
     if (o.ok) {
@@ -487,7 +489,7 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
   while (s.day < maxDays && guard++ < 5000) {
     const here = dockedPort(s)
     if (!here) break
-    s = sellAll(s, st)
+    s = sellAll(s, st, p.keep)
     s = spendPoints(s, p)
     s = tendWorkshops(s, here, p, st)
     s = tendShip(s, here, p, st)
@@ -499,7 +501,7 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
       st.wagesAndUpkeep += Math.max(0, before - s.player.gold)
       continue
     }
-    const space = s.player.holdCapacity - totalUnits(s.player.cargo)
+    const space = freeHoldSpace(s.player)
     const budget = Math.max(0, s.player.gold - 300)
     const allowed = portsFor(s, p)
     const ports = allowed.filter((d) => d !== here)
