@@ -32,6 +32,7 @@ import smugglers from '../tradeArt/smugglers.webp'
 import { CoastScrap } from '../treasure/CoastScrap.tsx'
 import { RelicArt } from '../treasure/RelicArt.tsx'
 import { WorkshopIcon } from '../WorkshopIcon.tsx'
+import { WorkshopPicture } from '../yard/YardArt.tsx'
 import { GamePicture } from '../GamePicture.tsx'
 import type { ArtId, Picture } from './types.ts'
 
@@ -184,6 +185,15 @@ export const HeadPicture = ({ picture }: { picture: Picture }) => {
     )
   if (picture.kind === 'island')
     return <IslandScene island={CAMP} label="Табір на острові" spots={[]} onPick={() => {}} />
+  if (picture.kind === 'workshop')
+    return (
+      <WorkshopPicture
+        workshopId={picture.workshopId}
+        isIdle={false}
+        isPaused={false}
+        className="mx-auto aspect-[36/22] max-w-xl short:max-w-xs"
+      />
+    )
   if (picture.kind === 'ship') return <ShipAtSea type={picture.type} />
   return (
     <div

@@ -2003,6 +2003,105 @@
   transition: filter 0.3s ease;
 }
 
+/* The yard of the player's holdings (src/ui/yard): fires, steam, drips and working arms. */
+.yard-back {
+  /* The still town keeps a sheet of its own, so its filters don't run again for each flame. */
+  will-change: transform;
+}
+.yard-spot:is(:hover, :focus-visible) .port-tag {
+  transform: translate(-50%, calc(var(--tag-shift, 0px) - 4px)) scale(var(--tag-zoom, 1));
+  filter: brightness(1.06);
+}
+.yard-flame,
+.yard-steam,
+.yard-blow {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.yard-flame {
+  transform-origin: center bottom;
+  animation: workshop-flicker 0.6s ease-in-out infinite;
+}
+.yard-steam {
+  animation: yard-steam 3s ease-out infinite;
+}
+.yard-late {
+  animation-delay: -1s;
+}
+.yard-later {
+  animation-delay: -2s;
+}
+.yard-drip {
+  animation: yard-drip 1.4s ease-in infinite;
+}
+.yard-arm {
+  animation: yard-arm 2.4s ease-in-out infinite;
+}
+.yard-blow {
+  animation: yard-blow 3.6s ease-in-out infinite;
+}
+.yard-idle {
+  filter: grayscale(0.55) brightness(0.78);
+}
+.yard-idle :is(.yard-flame, .yard-steam, .yard-drip) {
+  display: none;
+}
+.yard-idle .yard-arm,
+.yard-paused :is(.yard-flame, .yard-steam, .yard-drip, .yard-arm, .yard-blow) {
+  animation-play-state: paused;
+}
+@keyframes yard-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-20px) scale(1.4);
+  }
+}
+@keyframes yard-drip {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+@keyframes yard-arm {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes yard-blow {
+  0%,
+  100% {
+    transform: scale(0.8);
+  }
+  60% {
+    transform: scale(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yard-flame,
+  .yard-steam,
+  .yard-drip,
+  .yard-arm,
+  .yard-blow {
+    animation: none;
+  }
+}
+
 .tavern-stage:has(.tavern-spot:is(:hover, :focus-visible)) .tv-z {
   filter: brightness(0.7) saturate(0.85);
 }
