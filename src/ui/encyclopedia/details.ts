@@ -38,7 +38,7 @@ import {
 import { MATE_LEVELS } from '../../engine/npcCaptains.ts'
 import * as passengers from '../../engine/passengers.ts'
 import * as towns from '../../engine/towns.ts'
-import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import { formatAmount, formatDays, formatPrice, formatRatio } from '../format.ts'
 import type { Article, Detail, Draft } from './types.ts'
 import { share, shareRange } from './words.ts'
 
@@ -747,7 +747,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Скільки їдять',
-      text: `${island.CAMP_DAILY_GRAIN} од. зерна на день на весь табір, а з власними городами ${share(island.GARDEN_GRAIN_SHARE)} від цього. На початку в таборі є ${island.CAMP_FIRST_GRAIN} од.`,
+      text: `${island.CAMP_DAILY_GRAIN} од. зерна на день на весь табір, а з власними городами ${share(island.GARDEN_GRAIN_SHARE)} від цього. У селі є ще й поля, тож на кожні ${island.CAMP_PEOPLE} людей іде ${formatRatio(island.CAMP_DAILY_GRAIN * village.VILLAGE_GRAIN_SHARE)} од. на день. На початку в таборі є ${island.CAMP_FIRST_GRAIN} од.`,
     },
     {
       label: 'Місце для зерна',

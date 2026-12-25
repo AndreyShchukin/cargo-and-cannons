@@ -17,6 +17,9 @@ export const VILLAGE_PEOPLE = 150
 /** People's requests to meet before the village can become a small town. */
 export const REQUESTS_FOR_TOWN = 3
 
+/** The village has fields besides its gardens: this share of its bread must still come by sea. */
+export const VILLAGE_GRAIN_SHARE = 0.3
+
 /** Grain the village can keep once the market's cellars are dug. */
 export const MARKET_GRAIN_ROOM = 120
 
@@ -29,7 +32,7 @@ export const BOAT_XP = 100
 /** Settlers look for a ship in this share of taverns; those who do wait this many days. */
 export const SETTLERS_CHANCE = 0.4
 export const SETTLERS_STAY_DAYS = 10
-export const SETTLERS_SIZE = { min: 5, max: 14 } as const
+export const SETTLERS_SIZE = { min: 8, max: 18 } as const
 
 /** Who they are: what one row in the tavern says of them. */
 export const SETTLER_KINDS = [

@@ -208,6 +208,11 @@ describe('settlers', () => {
     expect(peopleOf(many)).toBe(VILLAGE_PEOPLE)
     expect(dailyGrain(many)).toBeCloseTo((dailyGrain(few) * VILLAGE_PEOPLE) / 40)
   })
+
+  it('need less grain each than in the camp', () => {
+    const { village: _, ...camp } = settled().island as Island
+    expect(dailyGrain(settled().island as Island)).toBeLessThan(dailyGrain(camp))
+  })
 })
 
 describe('the council', () => {
