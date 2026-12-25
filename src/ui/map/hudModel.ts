@@ -21,6 +21,7 @@ import { loanDue, lockedIn } from '../../engine/bank.ts'
 import { freePoints, levelOf, rationFactorOf, xpForLevel } from '../../engine/career.ts'
 import { convoysOf } from '../../engine/convoys.ts'
 import { isFullTeam, sickCount } from '../../engine/crew.ts'
+import { settlerCount } from '../../engine/settlers.ts'
 import { MAX_ERRANDS } from '../../engine/errands.ts'
 import { nicknameOf } from '../../engine/games/tavernTable.ts'
 import {
@@ -31,7 +32,7 @@ import {
   mouthsOf,
   rationsADay,
 } from '../../engine/supplies.ts'
-import { cargoLoad } from '../../engine/trade.ts'
+import { cargoLoad, passengerCount } from '../../engine/trade.ts'
 import { fleetLimitOf, isWanted, type GameState, type Location } from '../../state/game.ts'
 import { daysLeftText, URGENT_DAYS } from '../errandReport.ts'
 import {
@@ -80,7 +81,7 @@ export const shipVitals = (game: GameState): Vital[] => {
 
   const load = cargoLoad(player)
   const smuggled = Object.values(player.cargo).reduce((n, lot) => n + (lot.smuggled ?? 0), 0)
-  const people = (player.passengers ?? []).reduce((sum, { count }) => sum + count, 0)
+  const people = passengerCount(player) + settlerCount(player.settlers)
   const hold: Vital = {
     id: 'hold',
     label: 'Трюм',
@@ -305,7 +306,7 @@ export const purseOf = (game: GameState): Purse => {
   const { player, bank } = game
   const budget = dailyBudget(game)
   const errands = player.errands ?? []
-  const people = (player.passengers ?? []).reduce((sum, { count }) => sum + count, 0)
+  const people = passengerCount(player)
   const soonest = Math.min(...errands.map(({ dueDay }) => dueDay - game.day))
   const isUrgent = errands.some(({ dueDay }) => dueDay - game.day <= URGENT_DAYS)
   const convoys = convoysOf(game.convoys).length

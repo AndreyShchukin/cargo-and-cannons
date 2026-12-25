@@ -7,6 +7,7 @@ import {
   type BuildingId,
 } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
+import { BOAT_XP, FOUNDING_XP, REQUEST_XP, SETTLER_XP } from '../data/village.ts'
 import { gainXp } from '../engine/career.ts'
 import { recoverAll } from '../engine/crew.ts'
 import {
@@ -21,13 +22,10 @@ import {
   type Island,
   type IslandEvent,
 } from '../engine/island.ts'
+import { settlerCount } from '../engine/settlers.ts'
 import { addToLot, freeHoldSpace, removeFromLot } from '../engine/trade.ts'
-import {
-  dockedPort,
-  shipPosition,
-  skilledSpeed,
-  type GameState,
-} from './game.ts'
+import { canFoundVillage } from './village.ts'
+import { dockedPort, shipPosition, skilledSpeed, type GameState } from './game.ts'
 
 /** The island as the player deals with it: the landing, the goods brought, the letters. */
 
@@ -48,6 +46,14 @@ const xpOf = (event: IslandEvent): number => {
       return BUILDING_XP
     case 'winter':
       return event.isGood ? WINTER_XP.good : WINTER_XP.hungry
+    case 'founding':
+      return FOUNDING_XP
+    case 'request':
+      return REQUEST_XP
+    case 'boat':
+      return BOAT_XP
+    case 'settlers':
+      return event.count * SETTLER_XP
   }
 }
 
@@ -62,6 +68,16 @@ const refreshed = (state: GameState): GameState => {
   }
 }
 
+/** Everyone who came to live here finds a hearth. */
+const withSettlersAshore = (state: GameState): GameState => {
+  const { island, player } = state
+  const count = settlerCount(player.settlers)
+  if (!island?.village || count === 0) return state
+  const { settlers: _ashore, ...rest } = player
+  const village = { ...island.village, people: island.village.people + count }
+  return { ...state, player: rest, island: { ...island, village } }
+}
+
 /** The captain goes ashore, hears the news, and is thanked for it. The ship must lie at anchor. */
 export const landOnIsland = (state: GameState): { state: GameState; news: IslandEvent[] } => {
   const { island } = state
@@ -72,16 +88,21 @@ export const landOnIsland = (state: GameState): { state: GameState; news: Island
     landedOn: island.landedOn ?? state.day,
     visitedOn: state.day,
   }
-  const news: IslandEvent[] = isFirst ? [{ kind: 'landing', day: state.day }] : newsOf(island)
+  const arrived = settlerCount(state.player.settlers)
+  const news: IslandEvent[] = [
+    ...(isFirst ? [{ kind: 'landing', day: state.day } as const] : newsOf(island)),
+    ...(arrived > 0 ? [{ kind: 'settlers', day: state.day, count: arrived } as const] : []),
+  ]
   const career = gainXp(
     state.career,
     news.reduce((sum, event) => sum + xpOf(event), 0),
   )
-  const ashore = { ...state, career, island: landed }
+  const ashore = withSettlersAshore({ ...state, career, island: landed })
   return { state: isBuilt(landed, 'well') ? refreshed(ashore) : ashore, news }
 }
 
-const withoutGoods = (state: GameState, goodId: GoodId, units: number): GameState => {
+/** The hold without so many units of a good. */
+export const withoutGoods = (state: GameState, goodId: GoodId, units: number): GameState => {
   const { player } = state
   const cargo = { ...player.cargo, [goodId]: removeFromLot(player.cargo[goodId], units) }
   return { ...state, player: { ...player, cargo } }
@@ -105,7 +126,7 @@ export const goodsToGive = (
   state: GameState,
   id: BuildingId,
 ): { goodId: GoodId; units: number }[] =>
-  state.island && state.island.sites[id].builtOn === undefined
+  state.island && !isBuilt(state.island, id)
     ? lacking(state.island, id)
         .map(({ goodId, units }) => ({
           goodId,
@@ -138,13 +159,14 @@ export const takeWreckWood = (state: GameState): GameState => {
   return { ...state, player: { ...player, cargo }, island: { ...island, wreckTaken: true } }
 }
 
-export type IslandLetter = 'summons' | 'winter'
+export type IslandLetter = 'summons' | 'winter' | 'name'
 
 /** A letter waiting in this port: from people the captain has never heard of, or from the camp in winter. */
 export const letterHere = (state: GameState): IslandLetter | undefined => {
   if (!dockedPort(state)) return undefined
   if (!state.island) return 'summons'
-  return isWinterLetterDue(state.island, state.day) ? 'winter' : undefined
+  if (isWinterLetterDue(state.island, state.day)) return 'winter'
+  return canFoundVillage(state) && !state.island.nameLetterRead ? 'name' : undefined
 }
 
 /** The letter is read: the first one puts the island on the captain's chart. */
@@ -152,5 +174,12 @@ export const readLetter = (state: GameState): GameState => {
   const letter = letterHere(state)
   if (!letter) return state
   const island = state.island ?? createIsland()
-  return { ...state, island: letter === 'winter' ? { ...island, letterRead: true } : island }
+  return {
+    ...state,
+    island: {
+      ...island,
+      ...(letter === 'winter' && { letterRead: true }),
+      ...(letter === 'name' && { nameLetterRead: true }),
+    },
+  }
 }

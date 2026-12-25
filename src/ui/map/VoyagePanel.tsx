@@ -133,9 +133,10 @@ const campNote = (island: Island): string => {
 const campNews = (island: Island): string => {
   if (island.landedOn === undefined) return 'Сорок людей чекають на зерно й дерево.'
   const days = grainDays(island)
+  const place = island.village ? 'в селі' : 'в таборі'
   return days > 0
-    ? `За твоїми підрахунками, хліба в таборі ще на ${formatDays(days)}.`
-    : 'За твоїми підрахунками, хліб у таборі вже скінчився.'
+    ? `За твоїми підрахунками, хліба ${place} ще на ${formatDays(days)}.`
+    : `За твоїми підрахунками, хліб ${place} вже скінчився.`
 }
 
 /** The food would run out before the end of the voyage: say so before the ship sails. */

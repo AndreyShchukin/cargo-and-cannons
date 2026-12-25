@@ -32,6 +32,7 @@ import {
 import { GOODS } from '../../data/goods.ts'
 import {
   BUILDING_IDS,
+  VILLAGE_BUILDING_IDS,
   BUILDINGS,
   CAMP_GRAIN_ROOM,
   CAMP_PEOPLE,
@@ -57,6 +58,7 @@ import { LAYERS, TREASURE_VALUE } from '../../data/treasure.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
 import { HOSTILE_BELOW } from '../../engine/reputation.ts'
 import { formatAmount, formatDays } from '../format.ts'
+import { VILLAGE_LEVEL } from '../../data/village.ts'
 import { BUILDING_TEXT, listGoods } from '../island/islandText.ts'
 import { relicEffect } from '../treasure/treasureText.ts'
 import { withDetails } from './details.ts'
@@ -496,11 +498,11 @@ const DRAFTS: readonly Draft[] = [
   {
     id: 'free-port',
     name: 'Острів Святого Брендана',
-    note: 'табір, якого немає на картах',
+    note: 'табір і село, яких немає на картах',
     group: 'Вільний порт',
     picture: { kind: 'island' },
     about:
-      'На острові, якого ніхто не може знайти двічі, живуть втікачі з усієї Європи. У новій грі перша тисяча дукатів зібрана ними. Вони хочуть побудувати вільне місто, і без корабля їм не впоратися.',
+      'На острові, якого ніхто не може знайти двічі, живуть втікачі з усієї Європи. Вони врятувалися після шторму, зібрали з уламків хой і віддали тобі свою останню тисячу дукатів. Вони хочуть побудувати вільне місто, і без корабля їм не впоратися.',
     stats: [
       { icon: 'sailor', label: 'Людей у таборі', value: String(CAMP_PEOPLE) },
       { icon: 'bread', label: 'Місця для їжі', value: formatDays(CAMP_GRAIN_ROOM) },
@@ -540,10 +542,20 @@ const DRAFTS: readonly Draft[] = [
         title: 'Не поспішай',
         text: 'Табір не гине й не розбігається. Час там рушає лише після твого першого повернення.',
       },
+      {
+        icon: 'sailor',
+        title: 'Заснуй село',
+        text: `Коли збудовано все в таборі й мине зима, капітан ${VILLAGE_LEVEL}-го рівня може дати місту назву.`,
+      },
+      {
+        icon: 'sailor',
+        title: 'Клич людей',
+        text: 'У тавернах портів, у кутку «Доручення», трапляються ті, кому нікуди йти. Вони попливуть із тобою.',
+      },
     ],
     list: {
       title: 'Що можна збудувати',
-      items: BUILDING_IDS.map((id) => ({
+      items: [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS].map((id) => ({
         name: BUILDINGS[id].name,
         text: `${listGoods(BUILDINGS[id].needs)}, ${formatDays(BUILDINGS[id].days)} роботи. Дасть ${BUILDING_TEXT[id].gives}`,
       })),

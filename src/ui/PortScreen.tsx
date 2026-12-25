@@ -80,6 +80,7 @@ type PortScreenProps = {
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
   onBoardPassengers: (id: string) => void
+  onBoardSettlers: () => void
   onTakeErrand: (id: string) => void
   onSupplyErrand: (id: string) => void
   onPayPilot: () => void

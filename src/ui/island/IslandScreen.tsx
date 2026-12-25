@@ -1,35 +1,53 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  BUILDING_IDS,
   BUILDINGS,
-  CAMP_PEOPLE,
+  BUILDING_IDS,
+  VILLAGE_BUILDING_IDS,
   WRECK_WOOD,
   type BuildingId,
   type BuildingSpec,
+  type VillageBuildingId,
 } from '../../data/island.ts'
+import { VILLAGE_PEOPLE, type BoatChoice, type MarketGoodId } from '../../data/village.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import {
+  buildingsNow,
   builtCount,
   givenTo,
   grainDays,
   grainRoom,
   isCampComplete,
   isGoodWinter,
+  isBuilt,
   journalOf,
+  peopleOf,
+  siteOf,
   winterEnd,
   type Island,
   type IslandEvent,
 } from '../../engine/island.ts'
+import { goalsMet, townGoals } from '../../engine/village.ts'
 import { freeHoldSpace } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
 import { goodsToGive, grainToGive } from '../../state/island.ts'
-import { formatDays } from '../format.ts'
+import { canFoundVillage, isBoatHere } from '../../state/village.ts'
+import { formatDays, humanName } from '../format.ts'
 import { Figure } from '../people/Person.tsx'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import campArt from './art/camp.svg?url'
-import { BUILDING_ART } from './islandArt.ts'
+import { Story } from '../story/Story.tsx'
+import { BUILDING_ART, VILLAGE_ART } from './islandArt.ts'
 import { ILSE_LOOK } from './islandLooks.ts'
-import { Chip, EpochTrack, Panel, Quote, SupplyBar, TentMark } from './IslandParts.tsx'
+import {
+  BoatCard,
+  CouncilView,
+  MarketView,
+  NamingView,
+  TavernView,
+  VillageAhead,
+  WorkshopView,
+} from './VillageViews.tsx'
+import { BellMark, Chip, EpochTrack, Panel, Quote, SupplyBar, TentMark } from './IslandParts.tsx'
 import { IslandScene, type IslandSpot } from './IslandScene.tsx'
 import {
   BUILDING_TEXT,
@@ -41,9 +59,17 @@ import {
   siteStatus,
 } from './islandText.ts'
 
-type PlaceId = 'camp' | 'houses' | 'wreck' | 'ship'
+type PlaceId = 'camp' | 'houses' | 'wreck' | 'ship' | 'council' | VillageBuildingId
 
-type View = 'harbour' | 'camp' | 'build' | 'wreck' | 'journal'
+type View =
+  | 'harbour'
+  | 'camp'
+  | 'build'
+  | 'wreck'
+  | 'journal'
+  | 'naming'
+  | 'council'
+  | VillageBuildingId
 
 type IslandScreenProps = {
   game: GameState
@@ -53,10 +79,85 @@ type IslandScreenProps = {
   onGiveGrain: () => void
   onBuild: (id: BuildingId) => void
   onTakeWood: () => void
+  village: VillageActions
   onLeave: () => void
 }
 
-const placesOf = (shipName: string): readonly (IslandSpot<PlaceId> & { note: string })[] => [
+/** What the captain can do once the camp is a village, or about to be one. */
+export type VillageActions = {
+  found: (name: string) => void
+  meetRequest: () => void
+  sell: (goodId: MarketGoodId) => void
+  buyCatch: () => void
+  signSailors: () => void
+  loadBarrels: () => void
+  mendHull: () => void
+  decideBoat: (choice: BoatChoice) => void
+}
+
+type Place = IslandSpot<PlaceId> & { note: string }
+
+const VILLAGE_PLACES: readonly Place[] = [
+  {
+    id: 'council',
+    label: 'Рада',
+    note: 'Прохання людей',
+    at: { x: 452, y: 236 },
+    box: { x: 416, y: 218, w: 74, h: 208 },
+  },
+  {
+    id: 'market',
+    label: 'Ринок',
+    note: 'Продати й купити',
+    at: { x: 326, y: 318 },
+    box: { x: 256, y: 300, w: 146, h: 126 },
+  },
+  {
+    id: 'tavern',
+    label: 'Таверна',
+    note: 'Матроси та їжа',
+    at: { x: 184, y: 262 },
+    box: { x: 116, y: 244, w: 138, h: 182 },
+  },
+  {
+    id: 'workshop',
+    label: 'Майстерня',
+    note: 'Ремонт корабля',
+    at: { x: 695, y: 262 },
+    box: { x: 632, y: 244, w: 128, h: 182 },
+  },
+  {
+    id: 'camp',
+    label: 'Люди',
+    note: 'Хати і припаси',
+    at: { x: 58, y: 296 },
+    box: { x: 4, y: 278, w: 110, h: 148 },
+  },
+]
+
+const shipPlace = (shipName: string): Place => ({
+  id: 'ship',
+  label: `Твій ${shipName}`,
+  note: 'Відпливти',
+  at: { x: 262, y: 520 },
+  box: { x: 180, y: 430, w: 170, h: 112 },
+})
+
+const placesOf = (island: Island, shipName: string): readonly Place[] => [
+  ...(island.village
+    ? VILLAGE_PLACES.map((place) =>
+        isVillageBuilding(place.id) && !isBuilt(island, place.id)
+          ? { ...place, note: siteStatus(siteOf(island, place.id), place.id) }
+          : place,
+      )
+    : CAMP_PLACES),
+  shipPlace(shipName),
+]
+
+const isVillageBuilding = (id: string): id is VillageBuildingId =>
+  (VILLAGE_BUILDING_IDS as readonly string[]).includes(id)
+
+const CAMP_PLACES: readonly Place[] = [
   {
     id: 'camp',
     label: 'Табір',
@@ -78,20 +179,22 @@ const placesOf = (shipName: string): readonly (IslandSpot<PlaceId> & { note: str
     at: { x: 990, y: 330 },
     box: { x: 880, y: 312, w: 226, h: 136 },
   },
-  {
-    id: 'ship',
-    label: `Твій ${shipName}`,
-    note: 'Відпливти',
-    at: { x: 262, y: 520 },
-    box: { x: 180, y: 430, w: 170, h: 112 },
-  },
 ]
 
 const SITE_SPOTS: readonly IslandSpot<BuildingId>[] = [
   { id: 'well', label: 'Криниця', at: { x: 404, y: 336 }, box: { x: 340, y: 318, w: 128, h: 100 } },
   { id: 'store', label: 'Склад', at: { x: 562, y: 270 }, box: { x: 500, y: 252, w: 126, h: 166 } },
-  { id: 'garden', label: 'Городи', at: { x: 890, y: 270 }, box: { x: 830, y: 252, w: 250, h: 100 } },
+  {
+    id: 'garden',
+    label: 'Городи',
+    at: { x: 890, y: 270 },
+    box: { x: 830, y: 252, w: 250, h: 100 },
+  },
 ]
+
+const VILLAGE_SPOTS: readonly IslandSpot<BuildingId>[] = VILLAGE_PLACES.flatMap(
+  ({ id, label, at, box }) => (isVillageBuilding(id) ? [{ id, label, at, box }] : []),
+)
 
 /** The camp on the island: the harbour view, and the windows that open from it. */
 export const IslandScreen = ({
@@ -101,26 +204,35 @@ export const IslandScreen = ({
   onGiveGrain,
   onBuild,
   onTakeWood,
+  village: actions,
   onLeave,
 }: IslandScreenProps) => {
   const [view, setView] = useState<View>('harbour')
   const [building, setBuilding] = useState<BuildingId>(() => firstOpen(island))
+  /** The story from before the game, told again from the journal. */
+  const [isRetelling, setRetelling] = useState(false)
+  const endRetelling = useCallback(() => setRetelling(false), [])
   const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => dialog.current?.focus(), [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.key !== 'Escape' || event.defaultPrevented || isRetelling) return
       if (view === 'harbour') onLeave()
       else setView('harbour')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, onLeave])
+  }, [view, onLeave, isRetelling])
 
-  const places = placesOf(SHIP_TYPES[game.ship.type].name.toLowerCase())
+  const { village } = island
+  const canFound = canFoundVillage(game)
+  const places = placesOf(island, SHIP_TYPES[game.ship.type].name.toLowerCase())
   const pick = (place: PlaceId) => {
     if (place === 'ship') onLeave()
-    else setView(place === 'houses' ? 'build' : place)
+    else if (isVillageBuilding(place) && !isBuilt(island, place)) {
+      setBuilding(place)
+      setView('build')
+    } else setView(place === 'houses' ? 'build' : place)
   }
 
   const harbourButtons = (
@@ -134,10 +246,10 @@ export const IslandScreen = ({
       </button>
       <button
         type="button"
-        onClick={() => setView('build')}
-        className={`${SEAL_BUTTON} min-h-11 flex-1 px-5! sm:flex-none short:flex-1`}
+        onClick={() => setView(canFound ? 'naming' : 'build')}
+        className={`${SEAL_BUTTON} min-h-11 flex-1 px-5! whitespace-nowrap sm:flex-none short:flex-1`}
       >
-        Будувати
+        {canFound ? 'Дати назву' : 'Будувати'}
       </button>
     </>
   )
@@ -153,29 +265,41 @@ export const IslandScreen = ({
         className="relative flex h-full w-full max-w-6xl flex-col border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60 outline-none sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double short:h-full! short:max-w-none! short:rounded-none! short:border-0!"
       >
         <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-900/30 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-5 short:py-1.5!">
-          <TentMark className="h-11 w-10 shrink-0 short:h-8 short:w-7" />
+          {village ? (
+            <BellMark className="h-11 w-10 shrink-0 short:h-8 short:w-7" />
+          ) : (
+            <TentMark className="h-11 w-10 shrink-0 short:h-8 short:w-7" />
+          )}
           <div className="mr-auto min-w-0">
             <h1
               id="island-title"
               className="text-2xl leading-tight font-bold text-stone-900 sm:text-3xl short:text-xl!"
             >
-              Табір на острові
+              {village?.name ?? 'Табір на острові'}
             </h1>
-            <p className="font-sans text-sm text-stone-600 short:hidden">{ISLAND_NAME}</p>
+            <p className="font-sans text-sm text-stone-600 short:hidden">
+              {village
+                ? `Село, ${ISLAND_NAME.toLowerCase().replace('святого брендана', 'Святого Брендана')}`
+                : ISLAND_NAME}
+            </p>
           </div>
           <ul className="flex w-full gap-1.5 font-sans text-sm sm:w-auto sm:gap-2 sm:text-base short:w-auto short:text-sm!">
             <Chip>
-              <b>{CAMP_PEOPLE}</b> людей
+              <b>{peopleOf(island)}</b> {humanName(peopleOf(island))}
             </Chip>
             <Chip>
               <b className={grainDays(island) < 5 ? LOSS_TEXT : ''}>
-                {grainDays(island) === 0 ? 'Хліба немає' : `Їжі на ${formatDays(grainDays(island))}`}
+                {grainDays(island) === 0
+                  ? 'Хліба немає'
+                  : `Їжі на ${formatDays(grainDays(island))}`}
               </b>
             </Chip>
             <Chip>
-              До села:{' '}
+              {village ? 'До містечка: ' : 'До села: '}
               <b>
-                {builtCount(island)} з {BUILDING_IDS.length}
+                {village
+                  ? `${goalsMet(village)} з ${townGoals(village).length}`
+                  : `${builtCount(island)} з ${BUILDING_IDS.length}`}
               </b>
             </Chip>
           </ul>
@@ -192,6 +316,7 @@ export const IslandScreen = ({
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:px-3! short:py-2!">
           {view === 'harbour' && (
             <Harbour
+              game={game}
               island={island}
               news={news}
               places={places}
@@ -210,7 +335,38 @@ export const IslandScreen = ({
           )}
           {view === 'camp' && <CampView game={game} island={island} onGive={onGiveGrain} />}
           {view === 'wreck' && <WreckView game={game} island={island} onTake={onTakeWood} />}
-          {view === 'journal' && <JournalView island={island} />}
+          {view === 'naming' && canFound && (
+            <NamingView
+              onFound={(name) => {
+                actions.found(name)
+                setBuilding('market')
+                setView('harbour')
+              }}
+            />
+          )}
+          {village && view === 'council' && (
+            <CouncilView game={game} village={village} onMeet={actions.meetRequest} />
+          )}
+          {village && view === 'market' && (
+            <MarketView
+              game={game}
+              village={village}
+              onSell={actions.sell}
+              onBuyCatch={actions.buyCatch}
+            />
+          )}
+          {village && view === 'tavern' && (
+            <TavernView
+              game={game}
+              village={village}
+              onSign={actions.signSailors}
+              onLoad={actions.loadBarrels}
+            />
+          )}
+          {village && view === 'workshop' && <WorkshopView game={game} onMend={actions.mendHull} />}
+          {view === 'journal' && (
+            <JournalView island={island} onRetell={() => setRetelling(true)} />
+          )}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] font-sans sm:px-5 short:hidden">
           {view === 'harbour' ? (
@@ -226,15 +382,18 @@ export const IslandScreen = ({
           )}
         </footer>
       </div>
+      {isRetelling && <Story lastLabel="До журналу" isRetold onDone={endRetelling} />}
+      {isBoatHere(game) && <BoatCard game={game} onDecide={actions.decideBoat} />}
     </div>
   )
 }
 
 /** The first building not yet standing, to open its card. */
 const firstOpen = (island: Island): BuildingId =>
-  BUILDING_IDS.find((id) => island.sites[id].builtOn === undefined) ?? 'well'
+  buildingsNow(island).find((id) => !isBuilt(island, id)) ?? buildingsNow(island)[0] ?? 'well'
 
 type HarbourProps = {
+  game: GameState
   island: Island
   news: readonly IslandEvent[]
   places: ReturnType<typeof placesOf>
@@ -243,29 +402,48 @@ type HarbourProps = {
   buttons: ReactNode
 }
 
-const Harbour = ({ island, news, places, onPick, buttons }: HarbourProps) => (
+const Harbour = ({ game, island, news, places, onPick, buttons }: HarbourProps) => (
   <div className="flex flex-col gap-3 short:min-h-0 short:flex-1 short:flex-row">
     <div className="flex min-w-0 flex-col gap-3 short:w-[58%] short:gap-2">
       <div className="mx-auto w-full max-w-[calc((100dvh-20rem)*2)] max-sm:max-w-none short:max-w-[calc((100dvh-8.5rem)*2)]!">
-        <IslandScene island={island} label="Острів: куди піти" spots={places} onPick={onPick} />
+        <IslandScene
+          island={island}
+          label="Острів: куди піти"
+          shipType={game.ship.type}
+          hasStranger={isBoatHere(game)}
+          spots={places}
+          onPick={onPick}
+        />
       </div>
-      <Hearsay island={island} news={news} />
-      <EpochTrack className="short:hidden" />
+      {news.length === 0 && !island.village && isCampComplete(island) && !canFoundVillage(game) ? (
+        <VillageAhead game={game} island={island} />
+      ) : (
+        <Hearsay island={island} news={news} />
+      )}
+      <EpochTrack now={island.village ? 1 : 0} className="short:hidden" />
     </div>
-    <ul className="flex flex-col gap-1.5 font-sans sm:hidden short:flex! short:flex-1">
+    <ul
+      className={`flex flex-col gap-1.5 font-sans sm:hidden short:flex-1 ${
+        island.village ? 'short:grid! short:grid-cols-2 short:content-between' : 'short:flex!'
+      }`}
+    >
       {places.map(({ id, label, note }) => (
         <li key={id}>
           <button
             type="button"
             onClick={() => onPick(id)}
-            className="flex min-h-12 w-full items-center justify-between gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98] short:min-h-11"
+            className={`flex min-h-12 w-full items-center justify-between gap-3 rounded border border-amber-900/40 bg-[#efe1bd] px-3 py-1.5 text-left shadow-sm active:scale-[0.98] short:min-h-11 ${
+              island.village
+                ? 'short:min-h-16 short:flex-col short:items-start short:justify-center short:gap-0'
+                : ''
+            }`}
           >
             <span className="font-semibold whitespace-nowrap text-stone-900">{label}</span>
             <span className="truncate text-sm text-stone-600">{note}</span>
           </button>
         </li>
       ))}
-      <li className="mt-auto hidden gap-2 short:flex">{buttons}</li>
+      <li className="col-span-2 mt-auto hidden gap-2 short:flex">{buttons}</li>
     </ul>
   </div>
 )
@@ -278,9 +456,7 @@ const Hearsay = ({ island, news }: { island: Island; news: readonly IslandEvent[
       className="flex flex-col gap-1.5 rounded border border-amber-900/30 bg-[#fbf5e4] px-3.5 py-2.5 text-base text-stone-800 sm:text-lg short:text-sm!"
     >
       {news.map((event) => (
-        <li key={`${event.kind}-${event.kind === 'built' ? event.building : ''}`}>
-          {eventNews(event)}
-        </li>
+        <li key={eventNews(event)}>{eventNews(event)}</li>
       ))}
     </ul>
   ) : (
@@ -302,14 +478,15 @@ const BuildView = ({ game, island, building, onPick, onGive }: BuildViewProps) =
         <IslandScene
           island={island}
           label="Острів: що будувати"
-          spots={SITE_SPOTS}
+          shipType={game.ship.type}
+          spots={island.village ? VILLAGE_SPOTS : SITE_SPOTS}
           picked={building}
           onPick={onPick}
         />
       </div>
-      <EpochTrack className="hidden lg:grid short:hidden!" />
+      <EpochTrack now={island.village ? 1 : 0} className="hidden lg:grid short:hidden!" />
       <ul className="grid grid-cols-3 gap-2 font-sans short:grid-cols-1 short:gap-1.5">
-        {BUILDING_IDS.map((id) => (
+        {buildingsNow(island).map((id) => (
           <li key={id} className="min-w-0">
             <button
               type="button"
@@ -329,7 +506,7 @@ const BuildView = ({ game, island, building, onPick, onGive }: BuildViewProps) =
               <span className="min-w-0">
                 <span className="block font-semibold text-stone-900">{BUILDINGS[id].name}</span>
                 <span className="block text-xs text-stone-600 sm:text-sm short:text-xs!">
-                  {siteStatus(island.sites[id], id)}
+                  {siteStatus(siteOf(island, id), id)}
                 </span>
               </span>
             </button>
@@ -346,7 +523,7 @@ type BuildingPanelProps = { game: GameState; island: Island; id: BuildingId; onG
 const BuildingPanel = ({ game, island, id, onGive }: BuildingPanelProps) => {
   const spec: BuildingSpec = BUILDINGS[id]
   const text = BUILDING_TEXT[id]
-  const site = island.sites[id]
+  const site = siteOf(island, id)
   const goods = goodsToGive(game, id)
   const isGathering = site.builtOn === undefined && site.daysLeft === undefined
   return (
@@ -423,7 +600,7 @@ const CampView = ({ game, island, onGive }: CampViewProps) => {
       picture={
         <div
           className="relative h-full w-full overflow-hidden bg-[length:330%_auto] bg-[position:2%_72%] sm:bg-[length:180%_auto] short:bg-[length:480%_auto]!"
-          style={{ backgroundImage: `url("${campArt}")` }}
+          style={{ backgroundImage: `url("${island.village ? VILLAGE_ART : campArt}")` }}
         >
           <Figure
             look={ILSE_LOOK}
@@ -435,18 +612,20 @@ const CampView = ({ game, island, onGive }: CampViewProps) => {
       <Quote line={campLine(island)} />
       <SupplyBar
         goodId="grain"
-        name="Зерно в таборі"
+        name={island.village ? 'Зерно в селі' : 'Зерно в таборі'}
         have={island.grain}
         total={grainRoom(island)}
         aboard={aboard}
       />
       <p className="text-[15px] leading-snug short:text-sm!">
-        {island.sites.garden.builtOn === undefined
-          ? 'Сорок людей з’їдають 1 од. зерна на день.'
-          : 'Городи годують половину табору, тож 1 од. зерна вистачає на 2 дні.'}{' '}
+        {island.village
+          ? `Людей ${peopleOf(island)}, місця вистачить для ${VILLAGE_PEOPLE}. Запасу стане на ${formatDays(grainDays(island))}. Нових людей клич у тавернах портів, у кутку «Доручення».`
+          : island.sites.garden.builtOn === undefined
+            ? 'Сорок людей з’їдають 1 од. зерна на день.'
+            : 'Городи годують половину табору, тож 1 од. зерна вистачає на 2 дні.'}{' '}
         Без зерна всі живі, але будівництво стоїть.
       </p>
-      <WinterNote island={island} day={game.day} />
+      {!island.village && <WinterNote island={island} day={game.day} />}
       <button
         type="button"
         onClick={onGive}
@@ -522,9 +701,18 @@ const WreckView = ({ game, island, onTake }: WreckViewProps) => {
   )
 }
 
-const JournalView = ({ island }: { island: Island }) => (
+const JournalView = ({ island, onRetell }: { island: Island; onRetell: () => void }) => (
   <article className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-    <h2 className="text-2xl font-bold text-stone-900">Журнал</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-2xl font-bold text-stone-900">Журнал</h2>
+      <button
+        type="button"
+        onClick={onRetell}
+        className={`${INK_BUTTON} min-h-11 font-sans whitespace-nowrap`}
+      >
+        Передісторія
+      </button>
+    </div>
     <ol className="flex flex-col gap-3">
       <Entry when="Осінь 1599 року" title="Тисяча дукатів">
         Сорок людей віддали все, що мали, і лишилися чекати на березі.
@@ -539,9 +727,11 @@ const JournalView = ({ island }: { island: Island }) => (
         </Entry>
       ))}
     </ol>
-    {isCampComplete(island) && (
+    {(island.village ? goalsMet(island.village) === 3 : isCampComplete(island)) && (
       <p className="border-t border-dashed border-[#cdb88e] pt-3 text-stone-700 italic">
-        Табір став на ноги. Село ще попереду.
+        {island.village
+          ? 'Село вже затісне. Містечко ще попереду.'
+          : 'Табір став на ноги. Село ще попереду.'}
       </p>
     )}
   </article>

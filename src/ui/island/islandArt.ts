@@ -1,29 +1,52 @@
 import { useEffect, useState } from 'react'
 import type { BuildingId } from '../../data/island.ts'
+import bell from './art/bell.svg?url'
 import garden from './art/garden.svg?url'
+import villageUrl from './art/village.svg?url'
+import market from './art/market.svg?url'
 import store from './art/store.svg?url'
+import tavern from './art/tavern.svg?url'
 import well from './art/well.svg?url'
+import workshop from './art/workshop.svg?url'
 
-export const BUILDING_ART: Record<BuildingId, string> = { well, store, garden }
+export const BUILDING_ART: Record<BuildingId, string> = {
+  well,
+  store,
+  garden,
+  market,
+  tavern,
+  workshop,
+}
 
-let camp: string | undefined
+/** The bell the people gather at. */
+export const BELL_ART = bell
 
-/**
- * The camp's harbour as markup, so that finished buildings can be switched on in it.
- * It comes in on the first landing and stays at hand.
- */
-export const useCampArt = (): string | undefined => {
-  const [art, setArt] = useState(camp)
+/** The village's harbour as a picture, to show a corner of it. */
+export const VILLAGE_ART = villageUrl
+
+/** The harbour in each age the game has so far, as markup: finished buildings can be switched on in it. */
+const HARBOURS = {
+  camp: () => import('./art/camp.svg?raw'),
+  village: () => import('./art/village.svg?raw'),
+} as const
+
+export type Harbour = keyof typeof HARBOURS
+
+const seen: Partial<Record<Harbour, string>> = {}
+
+/** A harbour comes in when it is first looked at and stays at hand. */
+export const useHarbourArt = (harbour: Harbour): string | undefined => {
+  const [, setLoaded] = useState<Harbour | undefined>(undefined)
   useEffect(() => {
-    if (camp) return
+    if (seen[harbour]) return
     let isWanted = true
-    void import('./art/camp.svg?raw').then((file: { default: string }) => {
-      camp = file.default
-      if (isWanted) setArt(camp)
+    void HARBOURS[harbour]().then((file: { default: string }) => {
+      seen[harbour] = file.default
+      if (isWanted) setLoaded(harbour)
     })
     return () => {
       isWanted = false
     }
-  }, [])
-  return art
+  }, [harbour])
+  return seen[harbour]
 }

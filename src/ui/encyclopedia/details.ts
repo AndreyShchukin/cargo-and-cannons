@@ -6,6 +6,7 @@ import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as island from '../../data/island.ts'
+import * as village from '../../data/village.ts'
 import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
 import * as live from '../../data/liveBattle.ts'
 import { OLD_HOY_FOOD_DAYS, OLD_HOY_HULL, STANDING_AFTER_PRISON } from '../../data/prison.ts'
@@ -590,6 +591,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
   ],
   'free-port': [
     {
+      label: 'Початок гри',
+      text: 'Після передісторії ти відпливаєш з острова й обираєш порт, до якого вести хой. Гра починається, коли він туди прийшов. Передісторію можна переглянути знову: на острові відкрий «Журнал».',
+    },
+    {
       label: 'Висадка',
       text: `Шлюпки сідають на берег за ${island.ISLAND_LANDING_RANGE} миль від острова. Поки ти на березі, час стоїть.`,
     },
@@ -619,7 +624,39 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Досвід',
-      text: `${island.LANDING_XP} за перше повернення, ${island.BUILDING_XP} за кожну будівлю, ${island.WINTER_XP.good} за добру зиму або ${island.WINTER_XP.hungry} за голодну.`,
+      text: `${island.LANDING_XP} за перше повернення, ${island.BUILDING_XP} за кожну будівлю, ${island.WINTER_XP.good} за добру зиму або ${island.WINTER_XP.hungry} за голодну. У селі: ${village.FOUNDING_XP} за заснування, ${village.SETTLER_XP} за кожного переселенця, ${village.REQUEST_XP} за прохання.`,
+    },
+    {
+      label: 'Коли табір стає селом',
+      text: `Збудовано криницю, склад і городи, перша зима минула, а капітан має ${village.VILLAGE_LEVEL}-й рівень. Назву до ${village.TOWN_NAME_LENGTH} літер обираєш ти, і вона з’явиться на карті.`,
+    },
+    {
+      label: 'Переселенці',
+      text: `Чекають у ${share(village.SETTLERS_CHANCE)} таверн, гуртами від ${village.SETTLERS_SIZE.min} до ${village.SETTLERS_SIZE.max} людей, і стоять там до ${formatDays(village.SETTLERS_STAY_DAYS)}. Не платять, кожен займає одне місце в трюмі. Село вміщає ${village.VILLAGE_PEOPLE} людей.`,
+    },
+    {
+      label: 'Їжа в селі',
+      text: `Що більше людей, то більше зерна треба на день. Ринок дає місце для ${village.MARKET_GRAIN_ROOM} од.`,
+    },
+    {
+      label: 'Рада',
+      text: `Люди просять по одному, наступне прохання з’являється за ${formatDays(village.REQUEST_PAUSE_DAYS)} після виконаного. Строків немає. Для містечка треба ${village.REQUESTS_FOR_TOWN}.`,
+    },
+    {
+      label: 'Ринок на острові',
+      text: `Купує сіль, рибу, сукно, вино, цукор і олію невеликими партіями за звичайною ціною. Попит відновлюється за ${formatDays(village.MARKET_DAYS)}. Продає в’ялену рибу за ${share(village.CATCH_PRICE_SHARE)} її ціни, до ${village.CATCH_ROOM} од.`,
+    },
+    {
+      label: 'Таверна на острові',
+      text: `Раз на ${formatDays(village.TAVERN_SAILORS_DAYS)} можна найняти до ${village.TAVERN_SAILORS} матросів і поповнити їжу за звичайною ціною.`,
+    },
+    {
+      label: 'Майстерня на острові',
+      text: 'Лагодить корпус деревом із трюму, без дукатів. Що більший корабель, то більше треба дерева.',
+    },
+    {
+      label: 'Човен із туману',
+      text: `Припливає через ${formatDays(village.BOAT_DAY)} після заснування й чекає на твоє слово. Людей можна лишити, відпустити під присягу або заплатити ${village.BOAT_SILVER} дукатів за мовчання.`,
     },
   ],
   relics: [

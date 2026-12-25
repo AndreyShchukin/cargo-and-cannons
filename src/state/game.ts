@@ -2634,6 +2634,7 @@ export const arrest = (state: GameState): GameState => {
       gold: state.player.gold - taken,
       cargo: emptyCargo(),
       passengers: [],
+      settlers: [],
       holdCapacity: holdFor(state.career, hoy.type),
     },
     // The ship stands for the old hoy he will be offered at the gate; she is his only once paid for.

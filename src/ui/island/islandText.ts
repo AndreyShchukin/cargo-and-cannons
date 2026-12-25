@@ -1,4 +1,4 @@
-import type { GoodId } from '../../data/goods.ts'
+import { GOODS, type GoodId } from '../../data/goods.ts'
 import {
   BUILDING_IDS,
   BUILDINGS,
@@ -14,7 +14,16 @@ import {
   type IslandEvent,
   type Site,
 } from '../../engine/island.ts'
+import {
+  BOAT_CREW,
+  BOAT_FISH,
+  BOAT_SILVER,
+  MARKET_GRAIN_ROOM,
+  type BoatChoice,
+  type ResidentId,
+} from '../../data/village.ts'
 import type { IslandLetter } from '../../state/island.ts'
+import { goalsMet, type Village } from '../../engine/village.ts'
 import { formatDays } from '../format.ts'
 
 /** Everything the island says. No text tells who the captain is, nor whether a man or a woman. */
@@ -26,9 +35,26 @@ export type Line = { text: string; who: string }
 const ILSE = 'Ілзе, повитуха'
 const TOME = 'Томе, корабельний тесля'
 const BEATRIS = 'Беатріс, колишня черниця'
+const YUSUF = 'Юсуф, лоцман з Александрії'
+
+export const RESIDENTS: Record<ResidentId, string> = {
+  ilse: ILSE,
+  tome: TOME,
+  beatris: BEATRIS,
+  yusuf: YUSUF,
+}
 
 /** Goods as they are counted: «25 дерева», «30 зерна». */
-const GOOD_OF: Partial<Record<GoodId, string>> = { wood: 'дерева', grain: 'зерна' }
+const GOOD_OF: Partial<Record<GoodId, string>> = {
+  wood: 'дерева',
+  grain: 'зерна',
+  salt: 'солі',
+  fish: 'риби',
+  cloth: 'сукна',
+  wine: 'вина',
+  sugar: 'цукру',
+  oliveOil: 'олії',
+}
 
 /** «15 дерева, 30 зерна» */
 export const listGoods = (goods: readonly { goodId: GoodId; units: number }[]): string =>
@@ -53,6 +79,30 @@ export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
     gives: 'свої овочі й хліб. Привезеного зерна табору вистачатиме вдвічі довше.',
     line: { text: 'У монастирі я доглядала грядки. Чайок там не було.', who: BEATRIS },
   },
+  market: {
+    why: 'Людям треба десь міняти й купувати. Потрібні дошки на ятки та сіль, щоб в’ялити рибу.',
+    gives: `покупців на твій товар, в’ялену рибу на продаж і місце для ${MARKET_GRAIN_ROOM} зерна.`,
+    line: {
+      text: 'Досі ми міняли ґудзики на рибу. Ґудзики скінчилися.',
+      who: ILSE,
+    },
+  },
+  tavern: {
+    why: 'Стіни підніме Томе. Сукно піде на завіси й лави, щоб узимку не дуло.',
+    gives: 'матросів, які підуть із тобою, і бочки з їжею для команди.',
+    line: {
+      text: 'Де таверна, там уже не табір. Там люди лишаються.',
+      who: YUSUF,
+    },
+  },
+  workshop: {
+    why: 'Найбільша руїна біля причалу стане майстернею. Потрібні балки й парусина.',
+    gives: 'ремонт корабля без дукатів: Томе латає корпус деревом із твого трюму.',
+    line: {
+      text: 'Дай мені дах, і твій корабель не потече ніколи.',
+      who: TOME,
+    },
+  },
 }
 
 /** A building's state in a word or two, for its card. */
@@ -70,6 +120,14 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
       return BUILDINGS[event.building].name
     case 'winter':
       return 'Перша зима'
+    case 'founding':
+      return event.name
+    case 'request':
+      return 'Прохання виконано'
+    case 'boat':
+      return 'Човен із туману'
+    case 'settlers':
+      return 'Нові люди'
   }
 }
 
@@ -77,6 +135,9 @@ const BUILT_NEWS: Record<BuildingId, string> = {
   well: 'Криниця готова. Вода холодна й прісна, черга з кухлями стояла до вечора.',
   store: 'Склад під дахом. Томе прибив останню дошку й заснув просто на ній.',
   garden: 'Городи зійшли. Беатріс поставила опудало, але чайки його не бояться.',
+  market: 'Ринок відкрито. Першого дня продали все, навіть ятку.',
+  tavern: 'У таверні світиться. Музики знають три пісні, і всі три сумні.',
+  workshop: 'Майстерня під дахом. Томе ночує біля верстата й каже, що так швидше.',
 }
 
 export const eventNews = (event: IslandEvent): string => {
@@ -89,18 +150,87 @@ export const eventNews = (event: IslandEvent): string => {
       return event.isGood
         ? 'Перша зима позаду. Хліба вистачило, і ввечері біля вогню знову співають.'
         : 'Перша зима позаду. Хліба бракувало, рятувала риба. Але всі сорок тут.'
+    case 'founding':
+      return `Табору більше немає. Є село, і його звуть «${event.name}».`
+    case 'request':
+      return REQUEST_THANKS[event.index] ?? 'Люди дякують.'
+    case 'boat':
+      return BOAT_NEWS[event.choice]
+    case 'settlers':
+      return `На берег зійшли нові люди: ${event.count}. Їх зустріли дзвоном і гарячим хлібом.`
   }
 }
 
+/** What each request is for, in the asker's own words. */
+export const REQUEST_TEXT: readonly string[] = [
+  'До весни далеко, а діти худі. Привези риби, і я перестану рахувати їм ребра.',
+  'Я вчу дітей читати під парусиною. Коли дме, літери тікають. Треба сукна на стіни.',
+  'Ночами я ставлю каганець на скелі. Маленький, щоб бачили лише свої. Олія скінчилася.',
+  'Першу хату здано. За звичаєм теслі треба налити, а нічого.',
+  'Ніно виповнюється десять. Про пиріг розмови вже весь тиждень. Мені потрібен цукор.',
+]
+
+const REQUEST_THANKS: readonly string[] = [
+  'Риби вистачило всім. Ілзе більше не рахує дітям ребра.',
+  'У школи тепер є стіни. Перше слово, яке всі написали, було «чайка».',
+  'Каганець на скелі знову світить. Його видно лише тому, хто знає, куди дивитися.',
+  'Томе випив за хату, за дах і за кожну дошку окремо.',
+  'Пиріг був завбільшки з бочку. Ніно просить передати, що десять краще, ніж дев’ять.',
+]
+
+export const BOAT_TEXT = {
+  title: 'Човен із туману',
+  lines: [
+    'Уночі до причалу прибило рибальський човен. П’ятеро з Мадейри, збилися з курсу й четвертий день без води.',
+    'Їх нагодували. Тепер вони знають, що острів є, і питають, чи можна додому.',
+  ],
+  note: 'Це згадають, коли про острів почнуть питати.',
+} as const
+
+export const BOAT_OPTIONS: Record<BoatChoice, { label: string; note: string }> = {
+  stay: { label: 'Запросити лишитися', note: `Ще ${BOAT_CREW} людей у селі` },
+  oath: {
+    label: 'Відпустити під слово',
+    note: `Лишать ${BOAT_FISH} риби на ринок`,
+  },
+  silver: { label: 'Заплатити за мовчання', note: `${BOAT_SILVER} дукатів` },
+}
+
+const BOAT_NEWS: Record<BoatChoice, string> = {
+  stay: 'П’ятеро рибалок лишилися. Човен перефарбували, щоб його не впізнали.',
+  oath: 'Рибалки присягнули мовчати й попливли додому. Ілзе довго дивилася їм услід.',
+  silver: 'Рибалки взяли срібло й попливли. Срібло мовчить, доки не скінчиться.',
+}
+
+const villageLine = (village: Village): Line => {
+  if (village.people < 60) return { text: 'Нас мало, а хат уже більше. Привозь людей.', who: ILSE }
+  if (goalsMet(village) === 3)
+    return {
+      text: 'Учора хтось заблукав між хатами. Ото вже справжнє місто.',
+      who: YUSUF,
+    }
+  return {
+    text: 'Дзвонимо двічі на день. Перший раз усі вже й самі прокидаються.',
+    who: BEATRIS,
+  }
+}
+
+/** «25 риби» */
+export const goodAmount = (goodId: GoodId, units: number): string => listGoods([{ goodId, units }])
+
+/** The name as it fits a narrow row of the market. */
+export const goodName = (goodId: GoodId): string =>
+  goodId === 'oliveOil' ? 'Олія' : GOODS[goodId].name
+
 /** What someone in the camp says today, by how things stand. */
 export const campLine = (island: Island): Line => {
+  if (island.village && grainDays(island) > 0) return villageLine(island.village)
   if (grainDays(island) === 0)
     return { text: 'Сьогодні знову риба. Діти питають, коли буде хліб.', who: ILSE }
   if (isCampComplete(island))
     return { text: 'Це вже не табір. Час думати, як назвати місто.', who: ILSE }
   const isWorking = BUILDING_IDS.some((id) => island.sites[id].daysLeft !== undefined)
-  if (isWorking)
-    return { text: 'Дошки сухі, руки є. Не заважай, і все буде рівно.', who: TOME }
+  if (isWorking) return { text: 'Дошки сухі, руки є. Не заважай, і все буде рівно.', who: TOME }
   if (BUILDING_IDS.every((id) => lacking(island, id).length === BUILDINGS[id].needs.length))
     return { text: 'Сорок людей і жодного даху. Скажи, з чого почнемо.', who: ILSE }
   return { text: 'Зерно я міряю щоранку сама. Так усім спокійніше.', who: ILSE }
@@ -126,6 +256,16 @@ export const letterText = (letter: IslandLetter, island: Island | undefined): Le
         'Дорогу намальовано на звороті. Запам’ятай її та спали листа.',
       ],
       button: 'Позначити на карті',
+    }
+  if (letter === 'name')
+    return {
+      title: 'Лист з острова',
+      lines: [
+        'Зима минула, а ми ні. Криниця, склад, городи: наметів уже соромно.',
+        'Учора сперечалися, як нас звати. Дійшло до відер. Приїзди й вирішуй.',
+        'І якщо зустрінеш людей, яким нікуди йти, скажи, що тепер є куди.',
+      ],
+      button: 'Сховати листа',
     }
   const days = grainDays(island)
   return {

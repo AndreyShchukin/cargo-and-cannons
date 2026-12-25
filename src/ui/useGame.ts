@@ -78,6 +78,19 @@ import {
   takeWreckWood,
 } from '../state/island.ts'
 import type { BuildingId } from '../data/island.ts'
+import type { BoatChoice, MarketGoodId } from '../data/village.ts'
+import { tidyName } from '../engine/village.ts'
+import {
+  boardSettlers,
+  buyCatch,
+  decideBoat,
+  foundVillage,
+  loadBarrels,
+  meetRequest,
+  mendHull,
+  sellInVillage,
+  signSailors,
+} from '../state/village.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -1748,6 +1761,27 @@ export const useGame = (initial: GameState) => {
     build: (id: BuildingId) => setGame(giveToBuilding(game, id)),
     takeWood: () => setGame(takeWreckWood(game)),
     readLetter: () => setGame(readLetter(game)),
+    village: {
+      found: (name: string) => {
+        setGame(foundVillage(game, name))
+        setIslandNews([{ kind: 'founding', day: game.day, name: tidyName(name) }])
+      },
+      meetRequest: () => {
+        const index = game.island?.village?.requests.length ?? 0
+        setGame(meetRequest(game))
+        setIslandNews([{ kind: 'request', day: game.day, index }])
+      },
+      sell: (goodId: MarketGoodId) => setGame(sellInVillage(game, goodId), 'Ринок на острові'),
+      buyCatch: () => setGame(buyCatch(game), 'Ринок на острові'),
+      signSailors: () => setGame(signSailors(game), 'Найм матросів'),
+      loadBarrels: () => setGame(loadBarrels(game), 'Провізія'),
+      mendHull: () => setGame(mendHull(game)),
+      decideBoat: (choice: BoatChoice) => {
+        setGame(decideBoat(game, choice), 'Срібло за мовчання')
+        setIslandNews([{ kind: 'boat', day: game.day, choice }])
+      },
+    },
+    boardSettlers: () => setGame(boardSettlers(game)),
   }
 
   /** Out of gaol: buys the old hoy at the gate. */

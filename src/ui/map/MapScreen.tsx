@@ -212,6 +212,7 @@ export const MapScreen = ({
         }
         onSeaClick={(point) => choose({ kind: 'sea', at: unproject(point) })}
         isIslandSelected={isIsland(target)}
+        townName={game.island?.village?.name}
         onPickIsland={
           game.island &&
           (() => (isOffTheIsland && !voyage ? onGoAshore() : choose(ISLAND)))
