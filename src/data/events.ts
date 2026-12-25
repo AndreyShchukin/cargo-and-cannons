@@ -1,10 +1,10 @@
 /** Chances of something happening at sea on any one day, and what it does. */
 
 /** A storm on a day in the open Atlantic, the Bay of Biscay, the North Sea or the Baltic. */
-export const STORM_CHANCE_NORTH = 0.05;
+export const STORM_CHANCE_NORTH = 0.04;
 
 /** A storm on a day anywhere else: the Mediterranean is kinder. */
-export const STORM_CHANCE_SOUTH = 0.015;
+export const STORM_CHANCE_SOUTH = 0.012;
 
 /**
  * Out on the open ocean, this far from any land, a storm is likelier anywhere.
@@ -12,7 +12,7 @@ export const STORM_CHANCE_SOUTH = 0.015;
  * (Madeira lies at most ~280 miles off), so only true ocean crossings count.
  */
 export const OPEN_OCEAN_MILES = 300;
-export const STORM_CHANCE_OCEAN = 0.04;
+export const STORM_CHANCE_OCEAN = 0.032;
 
 /** A coastal ship (hoy, flyboat, xebec, galleass) meets storms this many times as often on the open ocean. */
 export const COASTAL_SHIP_OCEAN_STORMS = 2.5;
