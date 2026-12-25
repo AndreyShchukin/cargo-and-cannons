@@ -4,7 +4,10 @@ import { createGame, dockedPort, type GameSetup, type GameState } from '../state
 import { browserStorage, readSave } from '../state/save.ts'
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { ErrandReportCard } from './ErrandReportCard.tsx'
+import { DivingCard } from './galleon/DivingCards.tsx'
 import { KrakenMeeting } from './kraken/KrakenMeeting.tsx'
+import { WhaleMeeting } from './whale/WhaleMeeting.tsx'
+import { isOffGalleon } from '../state/galleon.ts'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
 import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
 import { FindsDialog, FoundMapCard } from './treasure/FindsDialog.tsx'
@@ -142,6 +145,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
     setReading,
     treasure,
     kraken,
+    galleon,
+    whale,
     island,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
@@ -160,11 +165,18 @@ const GameView = ({ initial }: { initial: GameState }) => {
     },
     [setReading],
   )
-  const hasFinds = game.wonders?.map !== undefined || (game.career.relics?.length ?? 0) > 0
+  const hasFinds =
+    game.wonders?.map !== undefined ||
+    game.wonders?.galleon !== undefined ||
+    (game.career.relics?.length ?? 0) > 0
   const portId = dockedPort(game)
+  const isDiving = game.wonders?.galleon?.isMoored === true && !game.voyage && isOffGalleon(game)
+  /** A rare adventure is going on, and lesser news waits. */
+  const isBusy =
+    game.wonders?.kraken !== undefined || game.wonders?.whale !== undefined || isDiving
   /** A letter from the island waits until nothing else speaks to the captain. */
   const letter =
-    errandReport || sea.event || game.encounter || game.wonders?.kraken || game.prison || treasure.isMapFound
+    errandReport || sea.event || game.encounter || isBusy || game.prison || treasure.isMapFound
       ? undefined
       : letterHere(game)
   useSoundscape('ground', portId ? 'quay' : 'sea')
@@ -184,6 +196,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onOpenBook={openBook}
           onOpenFinds={hasFinds ? () => treasure.setFindsShown('all') : undefined}
           onLand={treasure.land}
+          onMoor={galleon.moor}
           onOpenRelics={() => treasure.setFindsShown('relics')}
           onGoAshore={island.land}
         />
@@ -216,6 +229,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onTakeErrand={takeErrand}
             onSupplyErrand={supplyErrand}
             onPayPilot={treasure.payPilot}
+            onPayDiver={galleon.payDiver}
+            onSellAmbergris={whale.sellAmbergris}
             onSellRelic={treasure.sellRelic}
             crewActions={crew}
             bankActions={bank}
@@ -262,9 +277,13 @@ const GameView = ({ initial }: { initial: GameState }) => {
           <FoundMapCard map={game.wonders.map} onClose={treasure.dismissFound} />
         )}
         {!sea.event && !game.encounter && !errandReport && (
-          <KrakenMeeting game={game} actions={kraken} />
+          <>
+            <KrakenMeeting game={game} actions={kraken} />
+            <WhaleMeeting game={game} actions={whale} />
+            {isDiving && <DivingCard game={game} actions={galleon} />}
+          </>
         )}
-        {levelsGained > 0 && !game.wonders?.kraken && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
+        {levelsGained > 0 && !isBusy && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
           <LevelUpDialog
             game={game}
             levelsGained={levelsGained}
@@ -289,6 +308,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             game={game}
             isRelicsOnly={treasure.findsShown === 'relics'}
             onDrop={treasure.drop}
+            onDropGalleon={galleon.drop}
             onSellRelic={treasure.sellRelic}
             onClose={() => treasure.setFindsShown(undefined)}
           />

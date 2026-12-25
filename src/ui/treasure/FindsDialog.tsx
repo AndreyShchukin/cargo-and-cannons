@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { KRAKEN_RELIC, RELIC_IDS, RELICS, type RelicId } from '../../data/relics.ts'
+import { WRECK_SITES } from '../../data/galleon.ts'
 import { LANDING_RANGE } from '../../data/treasure.ts'
+import type { Galleon } from '../../engine/galleon.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import type { GameState } from '../../state/game.ts'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
+import { DiveScene } from '../galleon/DiveScene.tsx'
 import { CoastScrap } from './CoastScrap.tsx'
 import { CloseButton, Overlay } from './Overlay.tsx'
 import { RelicArt } from './RelicArt.tsx'
@@ -47,6 +50,7 @@ type FindsDialogProps = {
   /** Opened from the captain's window: the collection alone, without the treasure map. */
   isRelicsOnly: boolean
   onDrop: () => void
+  onDropGalleon: () => void
   onSellRelic: (relic: RelicId) => void
   onClose: () => void
 }
@@ -56,10 +60,12 @@ export const FindsDialog = ({
   game,
   isRelicsOnly,
   onDrop,
+  onDropGalleon,
   onSellRelic,
   onClose,
 }: FindsDialogProps) => {
   const map = isRelicsOnly ? undefined : game.wonders?.map
+  const galleon = isRelicsOnly ? undefined : game.wonders?.galleon
   const found = game.career.relics ?? []
   const spares = game.spareRelics ?? []
   const [chosen, setChosen] = useState<RelicId>(spares[0] ?? found[0] ?? RELIC_IDS[0])
@@ -79,12 +85,13 @@ export const FindsDialog = ({
           >
             <CoastScrap map={map} className="w-64 max-w-full short:w-44" />
             <Clue map={map} />
-            <DropMap onDrop={onDrop} />
+            <GiveUp label="Викинути мапу" question="Точно викинути?" onDrop={onDrop} />
           </section>
         )}
+        {galleon && <GalleonNote galleon={galleon} onDrop={onDropGalleon} />}
         <section
           aria-label="Реліквії"
-          className={`flex min-w-0 flex-1 flex-col gap-3 ${map ? '' : 'short:flex-row short:gap-5'}`}
+          className={`flex min-w-0 flex-1 flex-col gap-3 ${map || galleon ? '' : 'short:flex-row short:gap-5'}`}
         >
           <div className="flex flex-col gap-2 short:flex-1">
             <h3 className="font-semibold text-stone-900">
@@ -172,8 +179,26 @@ export const RelicNote = ({
   </div>
 )
 
-/** Throwing the map away takes a second tap. */
-const DropMap = ({ onDrop }: { onDrop: () => void }) => {
+/** The wreck in hand: where she lies, and what to do there. */
+const GalleonNote = ({ galleon, onDrop }: { galleon: Galleon; onDrop: () => void }) => (
+  <section
+    aria-label="Затонулий галеон"
+    className="flex flex-col items-center gap-3 md:w-72 md:shrink-0 short:w-60 short:shrink-0"
+  >
+    <DiveScene galleon={galleon} className="w-full rounded border border-amber-900/40" />
+    <p className="font-sans text-sm text-stone-700">
+      <strong className="text-stone-900">Затонулий галеон</strong> лежить{' '}
+      {WRECK_SITES[galleon.site].where}. Місце позначено на морській карті, а водолазний дзвін уже
+      в трюмі.
+    </p>
+    <GiveUp label="Забути про галеон" question="Точно забути?" onDrop={onDrop} />
+  </section>
+)
+
+type GiveUpProps = { label: string; question: string; onDrop: () => void }
+
+/** Giving an adventure up for good takes a second tap. */
+const GiveUp = ({ label, question, onDrop }: GiveUpProps) => {
   const [isAsking, setAsking] = useState(false)
   return (
     <button
@@ -182,7 +207,7 @@ const DropMap = ({ onDrop }: { onDrop: () => void }) => {
       onBlur={() => setAsking(false)}
       className={`${INK_BUTTON} min-h-11`}
     >
-      {isAsking ? 'Точно викинути?' : 'Викинути мапу'}
+      {isAsking ? question : label}
     </button>
   )
 }

@@ -90,7 +90,7 @@ export const landHere = (state: GameState, party: PartyId): GameState => {
 }
 
 /** Sailors the ship can lose and still be sailed. */
-const spareHands = ({ crew, ship }: GameState): number =>
+export const spareHands = ({ crew, ship }: GameState): number =>
   Math.max(0, crew.sailors - SHIP_TYPES[ship.type].crew.min)
 
 export type DigDayOutcome = DayOutcome & { starved: number }

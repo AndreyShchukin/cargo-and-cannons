@@ -1,3 +1,6 @@
+import { isWreckPoint, wreckAt } from '../../engine/galleon.ts'
+import { isOffGalleon } from '../../state/galleon.ts'
+import { WreckFoundCard } from '../galleon/DivingCards.tsx'
 import './chart.css'
 import { ConvoysCard, type ConvoyActions } from '../ConvoyPanel.tsx'
 import { convoySightings } from './fleetView.ts'
@@ -64,6 +67,7 @@ type MapScreenProps = {
   /** Opens the treasure map and relics; left out while there are none. */
   onOpenFinds: (() => void) | undefined
   onLand: (party: PartyId, midDay?: MidDay) => void
+  onMoor: (midDay?: MidDay) => void
   onOpenRelics: () => void
   onGoAshore: (midDay?: MidDay) => void
 }
@@ -99,6 +103,7 @@ export const MapScreen = ({
   onOpenBook,
   onOpenFinds,
   onLand,
+  onMoor,
   onOpenRelics,
   onGoAshore,
 }: MapScreenProps) => {
@@ -178,10 +183,28 @@ export const MapScreen = ({
     !game.encounter &&
     !sea.event &&
     attackTarget === undefined
+  const { galleon } = game.wonders ?? {}
+  const galleonPlace: Location | undefined = galleon && { kind: 'sea', at: wreckAt(galleon) }
+  const isGalleonTarget = (location: Location | undefined): boolean =>
+    galleon !== undefined && location?.kind === 'sea' && isWreckPoint(location.at)
+  /** Over the sunken galleon: the card offers the bell once, and again only after leaving her. */
+  const isOverGalleon =
+    isOffGalleon(game, unproject(ship.at)) &&
+    !galleon?.isMoored &&
+    !game.chase &&
+    !voyage?.drifting
+  const [isWreckShut, setWreckShut] = useState(false)
+  if (!isOverGalleon && isWreckShut) setWreckShut(false)
+  const isWreckShown =
+    isOverGalleon &&
+    !isWreckShut &&
+    !game.encounter &&
+    !sea.event &&
+    attackTarget === undefined
   useEffect(() => {
-    holdClock(attackTarget !== undefined || isLandingShown)
+    holdClock(attackTarget !== undefined || isLandingShown || isWreckShown)
     return () => holdClock(false)
-  }, [attackTarget, isLandingShown, holdClock])
+  }, [attackTarget, isLandingShown, isWreckShown, holdClock])
 
   const isOffTheIsland = canLandOnIsland(game, unproject(ship.at))
 
@@ -204,7 +227,7 @@ export const MapScreen = ({
         selectedPortId={portOf(target)}
         path={path}
         // On a chase the course follows the quarry herself: no meeting point is marked.
-        mark={game.chase || isIsland(target) ? undefined : seaMarkOf(target)}
+        mark={game.chase || isIsland(target) || isGalleonTarget(target) ? undefined : seaMarkOf(target)}
         sightRadius={sightRadius}
         ship={{ ...ship, type: game.ship.type }}
         onSelectPort={(portId) =>
@@ -217,6 +240,12 @@ export const MapScreen = ({
           game.island &&
           (() => (isOffTheIsland && !voyage ? onGoAshore() : choose(ISLAND)))
         }
+        galleon={galleon && wreckAt(galleon)}
+        isGalleonSelected={isGalleonTarget(target)}
+        onPickGalleon={() => {
+          if (isOverGalleon && !voyage) setWreckShut(false)
+          else if (galleonPlace) choose(galleonPlace)
+        }}
         hoveredPortId={hoveredPortId}
         onHoverPort={setHoveredPortId}
         renderTooltip={(portId) => <PortTooltip game={game} portId={portId} />}
@@ -345,6 +374,7 @@ export const MapScreen = ({
               onAnchor={() => sea.anchor(midDay)}
               onGoAshore={isOffTheIsland ? () => onGoAshore(midDay) : undefined}
               onLand={isOffShore ? () => setLandingShut(false) : undefined}
+              onDive={isOverGalleon ? () => setWreckShut(false) : undefined}
             />
           )}
         </div>
@@ -366,6 +396,13 @@ export const MapScreen = ({
           game={game}
           onLand={(party) => onLand(party, midDay)}
           onClose={() => setLandingShut(true)}
+        />
+      )}
+      {isWreckShown && galleon && (
+        <WreckFoundCard
+          galleon={galleon}
+          onMoor={() => onMoor(midDay)}
+          onClose={() => setWreckShut(true)}
         />
       )}
       {sea.luckyEvent && !sea.event && !game.encounter && (

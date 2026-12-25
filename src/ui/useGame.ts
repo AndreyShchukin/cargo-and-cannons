@@ -29,6 +29,24 @@ import {
   turnFromKraken,
   type KrakenOutcome,
 } from '../state/kraken.ts'
+import {
+  diveHere,
+  finishDive,
+  dropGalleon,
+  leaveGalleon,
+  moorHere,
+  payDiverHere,
+} from '../state/galleon.ts'
+import {
+  endWhale,
+  finishLanding,
+  landOnWhale,
+  passWhale,
+  sellAmbergrisHere,
+} from '../state/whale.ts'
+import { isWreckPoint, type DiveOutcome } from '../engine/galleon.ts'
+import { WRECK_SITES } from '../data/galleon.ts'
+import type { Landing } from '../engine/whale.ts'
 import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
@@ -663,6 +681,10 @@ const driftNotice = (state: GameState): Notice => {
 const isKrakenNear = ({ wonders }: GameState): boolean =>
   wonders?.kraken !== undefined && !(wonders.kraken.stage === 'omen' && wonders.kraken.held)
 
+/** Something rare is before the captain, and time waits. */
+const isWonderNear = (game: GameState): boolean =>
+  isKrakenNear(game) || game.wonders?.whale !== undefined
+
 const hasNewMast = (before: GameState, after: GameState): boolean =>
   before.ship.brokenMast === true && !after.ship.brokenMast
 
@@ -686,7 +708,8 @@ const NO_RESET = 'world'
 /** «Лісабон», «Острів Святого Брендана», or «відкрите море» for any other point at sea. */
 export const placeName = (location: Location): string => {
   if (location.kind === 'port') return PORTS[location.portId].name
-  return isIslandPoint(location.at) ? 'Острів Святого Брендана' : 'відкрите море'
+  if (isIslandPoint(location.at)) return 'Острів Святого Брендана'
+  return isWreckPoint(location.at) ? 'Затонулий галеон' : 'відкрите море'
 }
 
 /** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
@@ -1519,7 +1542,7 @@ export const useGame = (initial: GameState) => {
       !game.encounter &&
       errandReports.length === 0 &&
       !isMapFound &&
-      !isKrakenNear(game) &&
+      !isWonderNear(game) &&
       findsShown === undefined &&
       levelsGained === 0,
     MS_PER_DAY / pace,
@@ -1604,7 +1627,7 @@ export const useGame = (initial: GameState) => {
         event: { kind: 'wreck', spoils: found },
         seq: (last?.seq ?? 0) + 1,
       }))
-    if (outcome.state.encounter || outcome.state.wonders?.kraken) {
+    if (outcome.state.encounter || outcome.state.wonders?.kraken || outcome.state.wonders?.whale) {
       passage.current = { days, made: total, spoiled }
       return
     }
@@ -1744,6 +1767,63 @@ export const useGame = (initial: GameState) => {
     leave: () => setGame(leaveKraken(game)),
   }
 
+  const galleon = {
+    payDiver: () => {
+      const outcome = payDiverHere(game)
+      if (!outcome.ok) {
+        if (outcome.error === 'not-enough-gold')
+          setNotice({ tone: 'error', text: 'Бракує дукатів для нирця.' })
+        return
+      }
+      setGame(outcome.state, 'Таверна: старий нирець')
+      const site = outcome.state.wonders?.galleon?.site
+      if (site)
+        setNotice({
+          tone: 'info',
+          text: `Галеон лежить ${WRECK_SITES[site].where}. Місце позначено на карті.`,
+        })
+    },
+    drop: () => setGame(dropGalleon(game)),
+    /** Drops anchor over the wreck, if under way, and gets the bell ready. */
+    moor: (midDay?: MidDay) => {
+      setGame(moorHere(game.voyage ? dropAnchor(game, midDay) : game))
+      setNotice(undefined)
+    },
+    dive: () => {
+      const day = diveHere(game)
+      if (!day) return
+      setGame(day.state, DAY_COSTS, dayParts(day))
+      if (day.lapsed) setNotice({ tone: 'loss', text: describeLapsed(day.lapsed).trim() })
+      if (day.starved) setNotice(hungerNotice(day.starved))
+    },
+    finish: (outcome: DiveOutcome) => setGame(finishDive(game, outcome)),
+    leave: () => {
+      const next = leaveGalleon(game)
+      const gold = next.player.gold - game.player.gold
+      setGame(next, 'Затонулий галеон')
+      if (gold > 0) setNotice({ tone: 'profit', text: `З галеона піднято: ${formatDucats(gold)}.` })
+    },
+  }
+
+  const whale = {
+    land: () => setGame(landOnWhale(game)),
+    pass: () => {
+      setGame(passWhale(game))
+      setNotice({ tone: 'info', text: 'Дивний острів лишився за кормою.' })
+    },
+    finish: (landing: Landing) => setGame(finishLanding(game, landing)),
+    close: () => setGame(endWhale(game)),
+    sellAmbergris: () => {
+      const outcome = sellAmbergrisHere(game)
+      if (!outcome.ok) return
+      setGame(outcome.state, 'Аптекар: амбра')
+      setNotice({
+        tone: 'profit',
+        text: `Аптекар забрав ${formatAmount(outcome.pounds)} фунтів амбри за ${formatDucats(outcome.total)}.`,
+      })
+    },
+  }
+
   const island = {
     /** Ashore; a ship that has moved off is not. */
     isShown: islandNews !== undefined && !game.voyage && canLandOnIsland(game),
@@ -1840,6 +1920,8 @@ export const useGame = (initial: GameState) => {
     learnSkill,
     treasure,
     kraken,
+    galleon,
+    whale,
     island,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
