@@ -5,9 +5,11 @@ import {
   ACHIEVEMENT_IDS,
   achievement,
   achievementsIn,
+  isHidden,
   TIER_IDS,
   type AchievementChapterId,
   type AchievementId,
+  type Tier,
 } from '../../data/achievements.ts'
 import {
   claimableCount,
@@ -20,7 +22,7 @@ import {
 import type { GameState } from '../../state/game.ts'
 import { formatAmount } from '../format.ts'
 import { SkillIcon } from '../map/SkillIcons.tsx'
-import { useSkillFit } from '../map/skillTree.ts'
+import { useSkillFit, type SkillLayout } from '../map/skillTree.ts'
 import { SEAL_BUTTON } from '../theme.ts'
 import { AchievementSeal } from './AchievementSeal.tsx'
 import { claimBarText, rewardText, shortRewardText, TIER_NAME } from './achievementText.ts'
@@ -47,9 +49,9 @@ const orderOf = (game: GameState, id: AchievementId): number =>
   isWaiting(game, id) ? 0 : isClaimed(game, id) ? 2 : 1
 
 /**
- * Every achievement in chapters, with its reward. On a computer and a phone on
- * its side the chapters stand in a column on the left; on an upright phone they
- * are a row of tabs over the list.
+ * Every achievement in chapters, with its reward. The chapters are always all in
+ * sight: a column on a computer, a block of nine over the list on an upright
+ * phone and beside it on a phone on its side.
  */
 export const AchievementsDialog = ({
   game,
@@ -90,14 +92,38 @@ export const AchievementsDialog = ({
   )
   const claimAll = <ClaimAllButton count={claimableCount(game)} onClaimAll={onClaimAll} />
   const tabs = ACHIEVEMENT_CHAPTER_IDS.map((id) => (
-    <ChapterTab key={id} game={game} id={id} isShown={id === chapter} isWide={!isTall} onShow={show} />
+    <ChapterTab key={id} game={game} id={id} isShown={id === chapter} layout={layout} onShow={show} />
   ))
-  const cards = (columns: string) => (
-    <ul className={`grid content-start gap-2.5 p-1 ${columns}`}>
-      {ids.map((id) => (
-        <AchievementCard key={id} game={game} id={id} isLarge={isDesk} onClaim={() => onClaim(id)} />
-      ))}
+  const cards = (
+    <ul
+      className={`grid content-start gap-2.5 p-1 ${isDesk ? 'auto-rows-[minmax(168px,auto)] grid-cols-[repeat(auto-fill,minmax(264px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))]'}`}
+    >
+      {ids.map((id) =>
+        isHidden(id) && !isEarned(game, id) ? (
+          <SecretCard key={id} tier={achievement(id).tier} isLarge={isDesk} />
+        ) : (
+          <AchievementCard
+            key={id}
+            game={game}
+            id={id}
+            isLarge={isDesk}
+            onClaim={() => onClaim(id)}
+          />
+        ),
+      )}
     </ul>
+  )
+  const heading = (
+    <header className={`flex items-baseline gap-2 pl-1 ${isTall ? '-mb-1' : 'pr-10'}`}>
+      <h2
+        className={`font-bold text-stone-900 ${isDesk ? 'text-[22px] leading-8' : 'text-lg leading-6'}`}
+      >
+        {ACHIEVEMENT_CHAPTERS[chapter].name}
+      </h2>
+      <span className="font-sans text-sm text-stone-600 tabular-nums">
+        {earnedAmong(game, ids)} з {ids.length}
+      </span>
+    </header>
   )
   const scroller = 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
 
@@ -112,7 +138,7 @@ export const AchievementsDialog = ({
         aria-modal="true"
         aria-labelledby="achievements-title"
         onClick={(event) => event.stopPropagation()}
-        className={`relative flex h-full w-full overflow-hidden rounded-md border-4 border-double border-[#7b3306]/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-xl ${isTall ? 'max-w-[820px] flex-col gap-2.5 p-3' : isDesk ? 'max-h-[744px] max-w-[1240px] gap-4 p-5' : 'gap-4 p-2.5'}`}
+        className={`relative flex h-full w-full overflow-hidden rounded-md border-4 border-double border-[#7b3306]/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-xl ${isTall ? 'max-w-[820px] flex-col gap-2 p-3' : isDesk ? 'max-h-[744px] max-w-[1240px] gap-4 p-5' : 'gap-4 p-2.5'}`}
       >
         <button
           type="button"
@@ -128,39 +154,31 @@ export const AchievementsDialog = ({
             <Total game={game} />
             <Tally game={game} />
             {claimAll}
-            <nav className="-mx-3 flex shrink-0 gap-2 overflow-x-auto px-3 pt-1.5 pb-1 [scrollbar-width:none]">
-              {tabs}
-            </nav>
+            <nav className="grid shrink-0 grid-cols-3 gap-1.5 pt-1 sm:grid-cols-5">{tabs}</nav>
+            {heading}
             <div ref={list} className={`-mx-1 -mb-3 pb-3 ${scroller}`}>
-              {cards('grid-cols-1 sm:grid-cols-2')}
+              {cards}
             </div>
           </>
         ) : (
           <>
             <aside
-              className={`flex min-h-0 shrink-0 flex-col ${isDesk ? 'w-[270px] gap-3.5' : 'w-[212px] gap-1.5'}`}
+              className={`flex min-h-0 shrink-0 flex-col ${isDesk ? 'w-[270px] gap-3' : 'w-[212px] gap-1.5'}`}
             >
               {title}
               <Total game={game} />
               {isDesk && <Tally game={game} />}
-              <nav className="-mr-1.5 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pt-1.5 pr-1.5">
+              <nav
+                className={`-mr-1.5 min-h-0 flex-1 overflow-y-auto pt-1.5 pr-1.5 ${isDesk ? 'flex flex-col gap-1' : 'grid grid-cols-3 content-start gap-1.5'}`}
+              >
                 {tabs}
               </nav>
               {claimAll}
             </aside>
             <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-              <header className="flex items-baseline gap-2 pr-10 pl-1">
-                <h2
-                  className={`font-bold text-stone-900 ${isDesk ? 'text-[22px] leading-8' : 'text-lg leading-6'}`}
-                >
-                  {ACHIEVEMENT_CHAPTERS[chapter].name}
-                </h2>
-                <span className="font-sans text-sm text-stone-600 tabular-nums">
-                  {earnedAmong(game, ids)} з {ids.length}
-                </span>
-              </header>
+              {heading}
               <div ref={list} className={`-mb-2 pb-2 ${scroller}`}>
-                {cards(isDesk ? 'grid-cols-3 auto-rows-[minmax(194px,auto)]' : 'grid-cols-2')}
+                {cards}
               </div>
             </section>
           </>
@@ -196,9 +214,9 @@ const Total = ({ game }: { game: GameState }) => {
   )
 }
 
-/** How many of each tier are earned, under their seals. */
+/** How many of each tier are earned, under their seals; a low window has no room for them. */
 const Tally = ({ game }: { game: GameState }) => (
-  <ul className="flex justify-between">
+  <ul className="flex justify-between [@media(max-height:779px)]:hidden">
     {TIER_IDS.map((tier) => {
       const ids = ACHIEVEMENT_IDS.filter((id) => achievement(id).tier === tier)
       const earned = earnedAmong(game, ids)
@@ -231,36 +249,61 @@ type ChapterTabProps = {
   game: GameState
   id: AchievementChapterId
   isShown: boolean
-  /** As wide as its column, or only as its name. */
-  isWide: boolean
+  layout: SkillLayout
   onShow: (id: AchievementChapterId) => void
 }
 
-const ChapterTab = ({ game, id, isShown, isWide, onShow }: ChapterTabProps) => {
+const ChapterTab = ({ game, id, isShown, layout, onShow }: ChapterTabProps) => {
   const ids = achievementsIn(id)
-  const tab = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (isShown) tab.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
-  }, [isShown])
+  const { name, tab, emblem } = ACHIEVEMENT_CHAPTERS[id]
+  const isDesk = layout === 'desk'
   return (
     <button
-      ref={tab}
       type="button"
+      aria-label={`${name}: ${earnedAmong(game, ids)} з ${ids.length}`}
+      title={name}
       aria-pressed={isShown}
       onClick={() => onShow(id)}
-      className={`relative flex min-h-11 shrink-0 items-center gap-2 rounded border px-2.5 text-left ${isWide ? 'w-full' : ''} ${isShown ? 'border-[#2a170a] bg-[#5a3a1c] text-amber-100' : 'border-[#7b3306]/40 bg-[#efe1bd] text-stone-800 hover:bg-[#f7ecd0]'}`}
+      className={`relative flex items-center rounded border ${isDesk ? 'min-h-9 max-h-11 w-full flex-1 gap-2 px-2.5 text-left' : 'min-h-11 min-w-0 justify-center gap-1.5 px-1'} ${isShown ? 'border-[#2a170a] bg-[#5a3a1c] text-amber-100' : 'border-[#7b3306]/40 bg-[#efe1bd] text-stone-800 hover:bg-[#f7ecd0]'}`}
     >
-      <SkillIcon skill={ACHIEVEMENT_CHAPTERS[id].emblem} className="h-6 w-6 shrink-0" />
-      <span className="text-[15px] leading-[18px] font-semibold whitespace-nowrap">
-        {ACHIEVEMENT_CHAPTERS[id].name}
-      </span>
-      <span className="ml-auto font-sans text-xs tabular-nums opacity-80">
-        {earnedAmong(game, ids)}/{ids.length}
-      </span>
+      <SkillIcon
+        skill={emblem}
+        className={`shrink-0 ${layout === 'tall' ? 'h-5 w-5' : 'h-6 w-6'}`}
+      />
+      {layout !== 'wide' && (
+        <span
+          className={`leading-[18px] font-semibold whitespace-nowrap ${isDesk ? 'text-[15px]' : 'text-sm'}`}
+        >
+          {isDesk ? name : tab}
+        </span>
+      )}
+      {layout !== 'tall' && (
+        <span className={`font-sans text-xs tabular-nums opacity-80 ${isDesk ? 'ml-auto' : ''}`}>
+          {earnedAmong(game, ids)}/{ids.length}
+        </span>
+      )}
       <WaitingBadge count={waitingAmong(game, ids)} />
     </button>
   )
 }
+
+/** A hidden achievement not yet earned: how hard it is, and nothing more. */
+const SecretCard = ({ tier, isLarge }: { tier: Tier; isLarge: boolean }) => (
+  <li className="flex gap-3 rounded-md border border-[#7b3306]/25 bg-[#efe1bd]/45 p-2.5">
+    <span
+      className={`flex shrink-0 flex-col items-center gap-0.5 ${isLarge ? 'w-[74px]' : 'w-[62px]'}`}
+    >
+      <AchievementSeal tier={tier} isEarned={false} size={isLarge ? 74 : 62} />
+      <span className="font-sans text-xs leading-4 text-stone-600">{TIER_NAME[tier]}</span>
+    </span>
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <h3 className="text-[17px] leading-[21px] font-bold text-stone-900">???</h3>
+      <p className="font-sans text-[13px] leading-[17px] text-stone-700">
+        Умову видно лише після здобуття
+      </p>
+    </div>
+  </li>
+)
 
 type AchievementCardProps = {
   game: GameState
@@ -279,40 +322,41 @@ const AchievementCard = ({ game, id, isLarge, onClaim }: AchievementCardProps) =
       ? 'border-[#7b3306]/40 bg-[#fbf5e4]'
       : 'border-[#7b3306]/25 bg-[#efe1bd]/45'
   return (
-    <li className={`relative flex gap-3 rounded-md border p-2.5 ${frame}`}>
-      <span
-        className={`flex shrink-0 flex-col items-center gap-0.5 ${isLarge ? 'w-[74px]' : 'w-[62px]'}`}
-      >
-        <AchievementSeal
-          tier={tier}
-          emblem={emblem}
-          isEarned={day !== undefined}
-          size={isLarge ? 74 : 62}
-        />
-        <span className="font-sans text-xs leading-4 text-stone-600">{TIER_NAME[tier]}</span>
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h3 className="text-[17px] leading-[21px] font-bold text-stone-900">{name}</h3>
-        <p className="font-sans text-[13px] leading-[17px] text-stone-700">{how}</p>
-        <div className="mt-auto flex flex-col gap-1.5 pt-1">
-          {goal > 1 && day === undefined && (
-            <span className="flex items-center gap-2 font-sans text-xs whitespace-nowrap text-stone-600 tabular-nums">
-              <Bar share={progressOf(game, id) / goal} height={6} />
-              {formatAmount(progressOf(game, id))} з {formatAmount(goal)}
-            </span>
-          )}
-          {isReady ? (
-            <ClaimButton game={game} id={id} onClaim={onClaim} />
-          ) : (
-            <span
-              className={`flex items-center gap-1.5 font-sans text-[13px] font-semibold ${day === undefined ? 'text-[#5a3a1c]' : 'text-[#4f6b2a]'}`}
-            >
-              {day === undefined ? <RewardIcon reward={reward} /> : '✓'} {rewardText(reward)}
-              {day !== undefined && ` · день ${formatAmount(day)}`}
-            </span>
-          )}
+    <li className={`relative flex flex-col gap-2 rounded-md border p-2.5 ${frame}`}>
+      <div className="flex flex-1 gap-3">
+        <span
+          className={`flex shrink-0 flex-col items-center gap-0.5 ${isLarge ? 'w-[74px]' : 'w-[62px]'}`}
+        >
+          <AchievementSeal
+            tier={tier}
+            emblem={emblem}
+            isEarned={day !== undefined}
+            size={isLarge ? 74 : 62}
+          />
+          <span className="font-sans text-xs leading-4 text-stone-600">{TIER_NAME[tier]}</span>
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="text-[17px] leading-[21px] font-bold text-stone-900">{name}</h3>
+          <p className="font-sans text-[13px] leading-[17px] text-stone-700">{how}</p>
+          <div className="mt-auto flex flex-col gap-1.5 pt-1">
+            {goal > 1 && day === undefined && (
+              <span className="flex items-center gap-2 font-sans text-xs whitespace-nowrap text-stone-600 tabular-nums">
+                <Bar share={progressOf(game, id) / goal} height={6} />
+                {formatAmount(progressOf(game, id))} з {formatAmount(goal)}
+              </span>
+            )}
+            {!isReady && (
+              <span
+                className={`flex items-center gap-1.5 font-sans text-[13px] font-semibold ${day === undefined ? 'text-[#5a3a1c]' : 'text-[#4f6b2a]'}`}
+              >
+                {day === undefined ? <RewardIcon reward={reward} /> : '✓'} {rewardText(reward)}
+                {day !== undefined && ` · день ${formatAmount(day)}`}
+              </span>
+            )}
+          </div>
         </div>
       </div>
+      {isReady && <ClaimButton game={game} id={id} onClaim={onClaim} />}
     </li>
   )
 }
@@ -335,7 +379,7 @@ const ClaimButton = ({
         <span className="flex items-center gap-1.5 font-sans text-[13px] font-semibold text-[#5a3a1c]">
           <RewardIcon reward={reward} /> {rewardText(reward)}
         </span>
-        <span className="font-sans text-[13px] leading-[17px] text-stone-600">
+        <span className="-mt-1 font-sans text-[13px] leading-[17px] text-stone-600">
           {claimBarText(bar)}
         </span>
       </>

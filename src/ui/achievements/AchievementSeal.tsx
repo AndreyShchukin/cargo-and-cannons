@@ -28,8 +28,8 @@ const RAYS = Array.from({ length: 16 }, (_, i) => i * 22.5)
 
 type AchievementSealProps = {
   tier: Tier
-  /** What is pressed into the wax. */
-  emblem: SkillId
+  /** What is pressed into the wax; none while it is a secret. */
+  emblem?: SkillId | undefined
   /** Earned: wax. Not yet: only the place marked for it on the parchment. */
   isEarned: boolean
   size: number
@@ -78,9 +78,15 @@ export const AchievementSeal = ({ tier, emblem, isEarned, size }: AchievementSea
           <circle r="22" fill="none" stroke="#b39a6d" strokeWidth="0.8" />
         </>
       )}
-      <g transform="scale(1.45)" style={colours as CSSProperties}>
-        <SkillIcon skill={emblem} bare />
-      </g>
+      {emblem ? (
+        <g transform="scale(1.45)" style={colours as CSSProperties}>
+          <SkillIcon skill={emblem} bare />
+        </g>
+      ) : (
+        <text y="9" textAnchor="middle" fontSize="26" fontWeight="700" fill={colours.color}>
+          ?
+        </text>
+      )}
     </svg>
   )
 }

@@ -1,4 +1,4 @@
-import { ACHIEVEMENT_IDS, achievement, type Reward } from '../../data/achievements.ts'
+import { ACHIEVEMENT_IDS, achievement, isHidden, type Reward } from '../../data/achievements.ts'
 import {
   COOK_SAVING,
   LIEUTENANT_HELM_BONUS,
@@ -143,7 +143,7 @@ const DRAFTS: readonly Draft[] = [
     group: 'Капітан',
     picture: { kind: 'achievement', achievement: 'everyHarbour' },
     about:
-      'Печатки за те, чого капітан домігся: від першого прибутку до походу навколо світу. Що важча справа, то дорожча печатка й більша нагорода.',
+      'Печатки за те, чого капітан домігся: у торгівлі, в морі, в бою, у тавернах і на острові. Що важча справа, то дорожча печатка й більша нагорода.',
     stats: [
       { icon: 'star', label: 'Усього досягнень', value: String(ACHIEVEMENT_IDS.length) },
       {
@@ -181,8 +181,8 @@ const DRAFTS: readonly Draft[] = [
       },
     ],
     list: {
-      title: 'Усі досягнення',
-      items: ACHIEVEMENT_IDS.map((id) => {
+      title: 'Усі досягнення, крім прихованих',
+      items: ACHIEVEMENT_IDS.filter((id) => !isHidden(id)).map((id) => {
         const { name, tier, how, reward } = achievement(id)
         return {
           name: `${name} · ${TIER_NAME[tier].toLowerCase()}`,

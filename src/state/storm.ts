@@ -7,6 +7,7 @@ import type { GoodId } from '../data/goods.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { cargoLossFactorOf, stormFactorOf } from '../engine/career.ts'
 import { helpOf } from '../engine/crew.ts'
+import { tallied } from '../engine/deeds.ts'
 import {
   goodsAboard,
   stormCargoChance,
@@ -76,5 +77,6 @@ export const finishStorm = (state: GameState, run: StormRun): Weathered | undefi
     ...(toll.sailors > 0 && { sailorsLost: toll.sailors }),
     helm: { waves: run.waves.length, struck: run.met.filter(({ struck }) => struck).length },
   }
-  return { state: weatherStorm(state, event), event }
+  const weathered = weatherStorm(state, event)
+  return { state: { ...weathered, deeds: tallied(weathered.deeds, 'storms') }, event }
 }
