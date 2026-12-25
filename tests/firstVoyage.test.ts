@@ -98,7 +98,7 @@ describe('the first voyage', () => {
 
   it('keeps distinct sailors in Lisbon and resumes the usual draw on day two', () => {
     expect(sailorsIn('lisbon', 1)).toEqual(['madeira', 'london'])
-    expect(sailorsIn('lisbon', 2)).toEqual(['seville', 'cochin'])
+    expect(sailorsIn('lisbon', 2)).toEqual(['madeira', 'seville'])
     expect(tavernVoyage({ ...createGame(1), day: 2 }, 'seville')).toBeUndefined()
   })
 
@@ -116,6 +116,8 @@ describe('the first voyage', () => {
               onPayPilot: nothing,
               onPayDiver: nothing,
               onTellTale: nothing,
+              onDeal: nothing,
+              onCollectWager: nothing,
               onLeave: nothing,
             }),
           ),

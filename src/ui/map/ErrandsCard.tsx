@@ -1,7 +1,10 @@
 import { MAX_ERRANDS } from '../../engine/errands.ts'
+import { openTips, openWager } from '../../state/bar.ts'
 import type { GameState } from '../../state/game.ts'
 import { ErrandRow, PassageRow } from '../ContractRows.tsx'
-import { formatAmount } from '../format.ts'
+import { GOODS } from '../../data/goods.ts'
+import { PORTS } from '../../data/ports.ts'
+import { formatAmount, formatDucats } from '../format.ts'
 import { PARCHMENT_CARD } from '../theme.ts'
 
 type ErrandsCardProps = { game: GameState; onClose: () => void }
@@ -61,10 +64,37 @@ export const ErrandsCard = ({ game, onClose }: ErrandsCardProps) => {
           ))}
         </ul>
       )}
+      <FromTheBar game={game} />
       <p className="font-sans text-xs text-stone-500">
         Не встигнеш з дорученням, і репутація впаде на 10, а за недовезений казенний вантаж стягнуть
         його вартість. Пасажири за кожен день запізнення платять на десяту частину менше.
       </p>
     </div>
+  )
+}
+
+/** What was agreed at taverns' bars: the running bet and the words paid for. */
+const FromTheBar = ({ game }: { game: GameState }) => {
+  const wager = openWager(game)
+  const tips = openTips(game)
+  if (!wager && tips.length === 0) return null
+  return (
+    <>
+      <h3 className="font-semibold text-stone-900">Із шинквасу</h3>
+      <ul className="flex list-disc flex-col gap-1 pl-5 font-sans text-sm text-stone-700">
+        {wager && (
+          <li>
+            Заклад: {PORTS[wager.portId].name} до дня {wager.by}. Виграш{' '}
+            {formatDucats(wager.win)} віддасть тамтешній господар таверни.
+          </li>
+        )}
+        {tips.map(({ portId, goodId, from, until }) => (
+          <li key={`${portId}:${from}`}>
+            {PORTS[portId].name}: {game.day < from ? `з дня ${from} ` : ''}до дня {until} дорого
+            купують {GOODS[goodId].name.toLowerCase()}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }

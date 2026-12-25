@@ -1,4 +1,5 @@
 import { BANKS, DEPOSIT_TERMS, GRACE_DAYS, LOAN_SHARE, LOAN_TERMS } from '../../data/bank.ts'
+import { LOT_PRICE, TIP_PRICE, WAGER_GAIN } from '../../data/bar.ts'
 import { BASE_CONVOYS, MAX_ROUTE_STOPS, CONVOY_PROFIT_SHARE } from '../../data/convoys.ts'
 import {
   LICENCE_BASE_PRICE,
@@ -112,7 +113,7 @@ const DRAFTS: readonly Draft[] = [
     group: 'Ринок',
     picture: { kind: 'place', place: 'tavern' },
     about:
-      'Біля шинквасу щодня хтось є. Господар безплатно розкаже новини й історію міста, а моряки з інших портів за частування назвуть ціни вдома.',
+      'Біля шинквасу щодня хтось є. Господар безплатно порадить, що й куди везти. Моряки за частування назвуть ціни вдома, і хтось із них завжди з близького порту. А ще сюди заходять люди з угодами.',
     stats: [
       { icon: 'coin', label: 'Пригостити, дук.', value: String(RUMOUR_PRICE) },
       { icon: 'sailor', label: 'Моряків на день', value: String(SAILOR_TABLES) },
@@ -120,8 +121,23 @@ const DRAFTS: readonly Draft[] = [
     tips: [
       {
         icon: 'sailor',
-        title: 'Господар закладу',
-        text: 'Свій у кожному порту. Питай, що чути: він знає, де чогось бракує, а де задосить.',
+        title: 'Порада господаря',
+        text: 'Порахує під твій трюм і гаманець: що купити, куди везти і скільки лишиться після витрат.',
+      },
+      {
+        icon: 'hourglass',
+        title: 'Наводка',
+        text: `Писар за ${TIP_PRICE} дукатів скаже, де нестача лише почнеться. Встигнеш приїхати раніше за інших.`,
+      },
+      {
+        icon: 'coin',
+        title: 'Заклад на рейс',
+        text: `Дістанься порту вчасно й забери в тамтешнього господаря свою заставу і ще ${share(WAGER_GAIN)}. Не встигнеш, застава пропала.`,
+      },
+      {
+        icon: 'warning',
+        title: 'Товар із рук',
+        text: `Дешевше за ринок на ${share(1 - LOT_PRICE)}. Спершу попроси глянути: буває підмоклий.`,
       },
       {
         icon: 'star',
@@ -131,7 +147,7 @@ const DRAFTS: readonly Draft[] = [
       {
         icon: 'scroll',
         title: 'Поради',
-        text: 'Разом із цінами отримаєш підказку, що звідси вигідно везти.',
+        text: 'Разом із цінами отримаєш найкращий вантаж і прибуток після витрат.',
       },
       {
         icon: 'hourglass',

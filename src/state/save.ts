@@ -544,6 +544,28 @@ const isWonders = (wonders: unknown): boolean =>
   (wonders.dutchman === undefined || isDutchman(wonders.dutchman)) &&
   (wonders.dig === undefined || (wonders.map !== undefined && isDig(wonders.dig)))
 
+const isBarBook = (bar: unknown): boolean =>
+  isRecord(bar) &&
+  Array.isArray(bar.taken) &&
+  bar.taken.every((id) => typeof id === 'string') &&
+  Array.isArray(bar.tips) &&
+  bar.tips.every(
+    (tip) =>
+      isRecord(tip) &&
+      typeof tip.portId === 'string' &&
+      isPortId(tip.portId) &&
+      known(GOODS, tip.goodId) &&
+      Number.isInteger(tip.from) &&
+      Number.isInteger(tip.until),
+  ) &&
+  (bar.wager === undefined ||
+    (isRecord(bar.wager) &&
+      typeof bar.wager.portId === 'string' &&
+      isPortId(bar.wager.portId) &&
+      Number.isInteger(bar.wager.by) &&
+      Number.isFinite(bar.wager.stake) &&
+      Number.isFinite(bar.wager.win)))
+
 const isStorm = (storm: unknown): boolean =>
   isRecord(storm) &&
   (storm.stage === 'sighted' || storm.stage === 'helm') &&
@@ -602,6 +624,7 @@ const looksLikeGame = (state: Table): state is GameState => {
       (Array.isArray(state.spareRelics) &&
         state.spareRelics.every((relic) => known(RELICS, relic)))) &&
     (state.wonders === undefined || isWonders(state.wonders)) &&
+    (state.bar === undefined || isBarBook(state.bar)) &&
     (state.storm === undefined || isStorm(state.storm)) &&
     (state.ambergris === undefined || Number.isInteger(state.ambergris)) &&
     isBank(state.bank) &&
