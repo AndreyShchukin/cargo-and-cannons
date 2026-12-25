@@ -39,7 +39,7 @@ import {
   FIRST_WINTER_DAYS,
 } from '../../data/island.ts'
 import { ARMS, KRAKEN_LEVEL, KRAKEN_WORTH, LOST_PER_HEAD } from '../../data/kraken.ts'
-import { KRAKEN_RELIC, RELIC_IDS, RELICS } from '../../data/relics.ts'
+import { DUTCHMAN_RELIC, KRAKEN_RELIC, RELIC_IDS, RELICS } from '../../data/relics.ts'
 import { SIGHT_RANGE } from '../../data/player.ts'
 import { PORTS, portTo } from '../../data/ports.ts'
 import { ARREST_GOLD_SHARE, OLD_HOY_PRICE, PRISON_DAYS } from '../../data/prison.ts'
@@ -56,6 +56,7 @@ import {
 } from '../../data/supplies.ts'
 import { LAYERS, TREASURE_VALUE } from '../../data/treasure.ts'
 import { DIVER, DIVES } from '../../data/galleon.ts'
+import { LETTERS, LETTERS_TO_CAPTAIN, NIGHT } from '../../data/dutchman.ts'
 import { DAYLIGHT } from '../../data/whale.ts'
 import { PORT_IDS } from '../../data/ports.ts'
 import { ambergrisPrice } from '../../engine/whale.ts'
@@ -740,6 +741,46 @@ const DRAFTS: readonly Draft[] = [
       'Про святого Брендана розповідали, що він правив службу на острові, а той виявився велетенською рибою. Амбра справжня: вона утворюється в нутрощах кашалота, плаває в морі роками, а парфумери колись платили за неї дорожче, ніж за золото.',
   },
   {
+    id: 'flying-dutchman',
+    name: '«Летючий голландець»',
+    note: 'корабель-привид і листи мертвих',
+    group: 'Дива',
+    picture: { kind: 'dutchman' },
+    about:
+      'Перед світанком із туману виходить корабель, якого давно немає. Його моряки просять передати листи додому, а в трюмі живуть холодні тіні.',
+    stats: [
+      { icon: 'hourglass', label: 'До світанку', value: `${NIGHT} с` },
+      { icon: 'scroll', label: 'Листів на палубі', value: String(LETTERS) },
+    ],
+    links: [
+      { label: 'Нагорода', links: [{ name: 'Реліквії', to: { chapter: 'sea', article: 'relics' } }] },
+    ],
+    tips: [
+      {
+        icon: 'sailor',
+        title: 'Бери листи',
+        text: 'Зупинись біля блідого моряка, і він віддасть листа. У темряві їх ледь видно, тож підходь ближче або присвіти.',
+      },
+      {
+        icon: 'warning',
+        title: 'Світи на тіні',
+        text: 'Повернись до тіні й підніми ліхтар: вона стане, а потім розтане. Олива вигорає швидко, не марнуй її.',
+      },
+      {
+        icon: 'hourglass',
+        title: 'Слухай дзвін',
+        text: 'Після нього вітер задуває ліхтар, а тіні пришвидшуються. Перечекай у колі палубної лампи.',
+      },
+      {
+        icon: 'chest',
+        title: 'Іди до керма',
+        text: `Старий капітан віддасть свій лист і «${RELICS[DUTCHMAN_RELIC].name}», коли матимеш ${LETTERS_TO_CAPTAIN} листів. Але встигни до трапа.`,
+      },
+    ],
+    history:
+      'Моряки розповідали про привид голландського корабля біля мису Доброї Надії. У друкованих книгах легенда з’явилася наприкінці 18 століття, тож для нашого часу це вигадка наперед. У пізніших оповідях привид справді просить узяти листи до давно померлих людей.',
+  },
+  {
     id: 'relics',
     name: 'Реліквії',
     note: 'знахідки, що допомагають завжди',
@@ -754,11 +795,15 @@ const DRAFTS: readonly Draft[] = [
         links: [
           { name: 'Мапа скарбів', to: { chapter: 'sea', article: 'treasure-map' } },
           { name: 'Кракен', to: { chapter: 'sea', article: 'kraken' } },
+          {
+            name: '«Летючий голландець»',
+            to: { chapter: 'sea', article: 'flying-dutchman' },
+          },
         ],
       },
     ],
     tips: [
-      { icon: 'chest', title: 'Копай до дна', text: `Реліквія лежить лише в останньому сховку. А «${RELICS[KRAKEN_RELIC].name}» беруть тільки в бою з ним.` },
+      { icon: 'chest', title: 'Копай до дна', text: `Реліквія лежить лише в останньому сховку. А «${RELICS[KRAKEN_RELIC].name}» беруть тільки в бою з ним, а «${RELICS[DUTCHMAN_RELIC].name}» дає капітан корабля-привида.` },
       {
         icon: 'scroll',
         title: 'Подивись на свої',

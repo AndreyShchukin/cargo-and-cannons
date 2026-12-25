@@ -16,6 +16,7 @@ const figures = (of: career.Career) => {
   return {
     speed: career.speedFactor(of),
     ocean: career.oceanSpeedFactorOf(of),
+    night: career.nightSpeedFactorOf(of),
     haggle: career.haggleOf(of),
     deal: career.dealOf(of),
     wages: career.wageFactorOf(of),
@@ -51,6 +52,7 @@ describe('relics', () => {
     for (const gain of [
       'speed',
       'ocean',
+      'night',
       'haggle',
       'deal',
       'sight',
