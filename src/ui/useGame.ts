@@ -97,6 +97,8 @@ import {
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { isFullTeam, type CrewError } from '../engine/crew.ts'
 import { isLuckyEvent, type SeaEvent } from '../engine/events.ts'
+import type { StormRun } from '../engine/stormGame.ts'
+import { finishStorm, takeHelm, trustCrew, type Weathered } from '../state/storm.ts'
 import { isIslandPoint, type IslandEvent } from '../engine/island.ts'
 import {
   canLandOnIsland,
@@ -1489,7 +1491,7 @@ export const useGame = (initial: GameState) => {
       dues,
       spoiled,
       banking,
-    } = sailDay(game)
+    } = sailDay(game, { stormWaits: true })
     const banked = banking && bankingNotice(banking)
     if (banked) setNotice(banked)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
@@ -1560,6 +1562,7 @@ export const useGame = (initial: GameState) => {
       errandReports.length === 0 &&
       !isMapFound &&
       !isWonderNear(game) &&
+      !game.storm &&
       findsShown === undefined &&
       levelsGained === 0,
     MS_PER_DAY / pace,
@@ -1822,6 +1825,21 @@ export const useGame = (initial: GameState) => {
     },
   }
 
+  /** The storm is over: the ship as it left her, and the card that tells of it. */
+  const weather = (weathered: Weathered | undefined) => {
+    if (!weathered) return
+    setGame(weathered.state)
+    setSeaEvent(weathered.event)
+    if (weathered.state.voyage?.drifting && !game.voyage?.drifting)
+      setNotice(driftNotice(weathered.state))
+  }
+
+  const storm = {
+    takeHelm: () => setGame(takeHelm(game)),
+    trustCrew: () => weather(trustCrew(game)),
+    finish: (run: StormRun) => weather(finishStorm(game, run)),
+  }
+
   const whale = {
     land: () => setGame(landOnWhale(game)),
     pass: () => {
@@ -1987,6 +2005,7 @@ export const useGame = (initial: GameState) => {
     dismissLevelUp: () => setLevelsGained(0),
     isReading,
     setReading,
+    storm,
     sea: {
       dayFraction,
       speed: pace,
@@ -1996,6 +2015,7 @@ export const useGame = (initial: GameState) => {
       togglePause: () => setPaused((paused) => !paused),
       justArrived,
       event: seaEvent,
+      isInTrouble: seaEvent !== undefined || game.storm !== undefined,
       pirates,
       dismissEvent: () => setSeaEvent(undefined),
       luckyEvent,

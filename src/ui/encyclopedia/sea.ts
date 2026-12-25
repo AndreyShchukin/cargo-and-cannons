@@ -201,13 +201,18 @@ const DRAFTS: readonly Draft[] = [
     note: 'шкода корпусу й вантажу',
     group: 'Небезпеки',
     picture: { kind: 'event', event: 'storm' },
-    about: 'Б’є корпус, змиває вантаж, а часом і людей. На півночі й в океані трапляється частіше.',
+    about: 'Стань до керма й проведи корабель крізь хвилі, і втрат не буде. Або довірся команді, а що забере море, вирішить випадок.',
     stats: [
       { icon: 'hull', label: 'Шкода корпусу', value: shareRange(STORM_HULL_DAMAGE) },
       { icon: 'warning', label: 'Шанс на півночі', value: `${share(STORM_CHANCE_NORTH)} на день` },
       { icon: 'sail', label: 'Шанс на півдні', value: `${share(STORM_CHANCE_SOUTH)} на день` },
     ],
     tips: [
+      {
+        icon: 'sail',
+        title: 'Дивись на хвилю',
+        text: 'Гребінь: у пролом. Бічна: носом до неї. Вал: прямо й «Тримайсь!».',
+      },
       {
         icon: 'hull',
         title: 'Лагодь корабель',

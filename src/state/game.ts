@@ -433,6 +433,8 @@ export type GameState = {
   games?: TavernGames
   /** The rare adventures: a treasure map in hand, the digging, the quiet between them; absent until the first voyage. */
   wonders?: Wonders
+  /** A storm that has come down on the ship and waits for the captain to choose how to meet it. */
+  storm?: Storm
   /** Second and further copies of relics, kept only to be sold. */
   spareRelics?: readonly RelicId[]
   /** Pounds of ambergris in the captain's cabin, to be sold ashore; absent while there is none. */
@@ -440,6 +442,14 @@ export type GameState = {
   /** The camp on the island no chart shows; absent in older saves until its letter is read. */
   island?: Island
   rngState: RngState
+}
+
+/** A storm not yet weathered: `event` is what it does if the crew is left to deal with it. */
+export type Storm = {
+  stage: 'sighted' | 'helm'
+  /** Its waves, the same however often the game is loaded. */
+  seed: number
+  event: Extract<SeaEvent, { kind: 'storm' }>
 }
 
 /** A pirate seen at sea: where, and on which day. */
@@ -1575,7 +1585,7 @@ export const daysToGo = (state: GameState): number =>
  * along its course. On the last day it reaches the destination: a port to
  * dock in, or a point at sea to lie at anchor.
  */
-const sailDayAlone = (state: GameState): SailDayOutcome => {
+const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => {
   const { voyage } = state
   if (!voyage) return { ...passDay(state), arrived: undefined, event: undefined }
   const passed = spoilAtSea(eatAtSea(passDay(state)), state.daysAtSea)
@@ -1696,7 +1706,8 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
       seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng, seaLuckOf(state.career))),
       sailed,
     )
-    const after = event
+    const waits = stormWaits && event?.kind === 'storm'
+    const after = event && !waits
       ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
       : sailed
     const shipSpeed = skilledSpeed(state.career, after.crew, after.ship.type)
@@ -1727,10 +1738,12 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     return { event, after, pursuit, escorts }
   })
   const pirate = pursuit.caught
+  const storm = stormWaits && event?.kind === 'storm' ? event : undefined
   return {
     state: driftIfShortHanded({
       ...sailed,
       ...after,
+      ...(storm && { storm: { stage: 'sighted', seed: sailed.rngState, event: storm } }),
       fleet: pursuit.fleet,
       rngState,
       run: runAfter(event),
@@ -1749,7 +1762,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     made: passed.made,
     arrived: undefined,
     deserted: passed.deserted,
-    event,
+    event: storm ? undefined : event,
     ...(starved > 0 && { starved }),
     ...(hasSpoiled(spoiled) && { spoiled }),
     ...(passed.lapsed && { lapsed: passed.lapsed }),
@@ -1996,9 +2009,25 @@ export const closeOnQuarry = (state: GameState, dayFraction: number): GameState 
  * One day passes for the whole world while the ship sails a day's distance
  * along its course; on a chase, the course then turns after the quarry.
  */
-export const sailDay = (state: GameState): SailDayOutcome => {
-  const outcome = withWonders(state, withWrecks(state, followChase(sailDayAlone(state))))
+export const sailDay = (
+  before: GameState,
+  /** `stormWaits`: a storm is left for the captain to meet, not settled by chance at once. */
+  { stormWaits = false }: { stormWaits?: boolean } = {},
+): SailDayOutcome => {
+  const state = before.storm ? weatherStorm(before, before.storm.event) : before
+  const alone = sailDayAlone(state, stormWaits)
+  const outcome = withWonders(state, withWrecks(state, followChase(alone)))
   return { ...outcome, state: noteSightings(withNewMast(outcome.state)) }
+}
+
+/** The storm is over and has done this to the ship; short of hands after it, she drifts. */
+export const weatherStorm = (state: GameState, event: Storm['event']): GameState => {
+  const { storm: _over, ...rest } = state
+  const after = { ...rest, ...applySeaEvent(state, event) }
+  return driftIfShortHanded({
+    ...after,
+    shipSpeed: skilledSpeed(after.career, after.crew, after.ship.type),
+  })
 }
 
 /** The stretch of sea the ship covers today on her course, as `sailDayAlone` sails it. */

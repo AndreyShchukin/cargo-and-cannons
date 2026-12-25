@@ -5,6 +5,7 @@ import * as convoys from '../../data/convoys.ts'
 import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
+import * as stormGame from '../../data/stormGame.ts'
 import * as island from '../../data/island.ts'
 import * as village from '../../data/village.ts'
 import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
@@ -822,6 +823,30 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     { label: 'Чи можна втратити', text: 'Ні. Реліквії лишаються з тобою навіть після в’язниці.' },
   ],
   storm: [
+    {
+      label: 'Біля керма',
+      text: `За шторм приходить ${stormGame.STORM_COURSE.waves} хвиль, кожну видно за ${formatAmount(stormGame.WAVE_WARNING)} секунд. Керуй пальцем, мишкою або стрілками, тримайся кнопкою «Тримайсь!» чи пробілом.`,
+    },
+    {
+      label: 'Гребінь із проломом',
+      text: 'Проведи корабель у світлу смугу. Пропущений гребінь б’є корпус.',
+    },
+    {
+      label: 'Бічна хвиля',
+      text: 'Поверни до неї носом, куди вказують стрілки на воді. Перша пропущена б’є корпус, кожна наступна може змити моряка.',
+    },
+    {
+      label: 'Велетенський вал',
+      text: 'Стань прямо й тримай «Тримайсь!», доки не перевалить. Інакше змиє товар, а з порожнім трюмом постраждає корпус.',
+    },
+    {
+      label: 'Якщо пропустити все',
+      text: `Море забере стільки, скільки в найгіршому штормі без тебе: до ${share(events.STORM_HULL_DAMAGE.max)} корпусу, ${formatAmount(events.STORM_CREW_LOSS.max)} матросів і ${share(events.STORM_CARGO_LOSS.max)} одного товару. Малий або зношений корабель втрачає більше, великий менше.`,
+    },
+    {
+      label: 'Без тебе біля керма',
+      text: 'Якщо довірити шторм команді або пропустити дорогу, втрати випадкові, як описано нижче.',
+    },
     {
       label: 'Де яка погода',
       text: `Північніше Біскаї ${share(events.STORM_CHANCE_NORTH)} на день, на півдні ${share(events.STORM_CHANCE_SOUTH)}, у відкритому океані не менше ${share(events.STORM_CHANCE_OCEAN)}.`,
