@@ -16,6 +16,7 @@ npx vitest run --config sim/vitest.config.ts sim/pace.sim.ts --silent=false     
 npx vitest run --config sim/vitest.config.ts sim/circuits.sim.ts --silent=false   # best 2-4 port circuit per ship and region, vs Europe ±20% (SHIPS, PORTS, LEGS, STORE_DAYS)
 npx vitest run --config sim/vitest.config.ts sim/treasure.sim.ts --silent=false   # how often a treasure map turns up, and what a chest brings (SEEDS)
 npx vitest run --config sim/vitest.config.ts sim/storm.sim.ts --silent=false     # the storm at the helm: players of four skills against leaving it to the crew
+npx vitest run --config sim/vitest.config.ts sim/wonders.sim.ts --silent=false    # the same trader with and without the rare adventures (SEEDS, DAYS, PLAYER=slow, OCEAN=1, OUT), ~2 min a game
 ```
 
 `run.sim.ts` takes `SEEDS`, `DAYS` and `POL` (a JSON list of policies, see `Policy` in `bot.ts`) from the environment.

@@ -104,7 +104,7 @@ export const GUNS_ADVISED = 10
 export const GUNS_HOPELESS = 6
 
 /** Beating it brings this many times a treasure chest's worth, and experience. */
-export const KRAKEN_WORTH = 2
+export const KRAKEN_WORTH = 1.5
 export const KRAKEN_XP = 900
 
 /** Of the sailors washed over the side, this share is pulled out of the water afterwards. */
