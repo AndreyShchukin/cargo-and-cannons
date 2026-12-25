@@ -1,3 +1,4 @@
+import { achievement } from '../../data/achievements.ts'
 import type { PortId } from '../../data/ports.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { PORT_STATE, type StateId } from '../../data/states.ts'
@@ -7,11 +8,13 @@ import type { Galleon } from '../../engine/galleon.ts'
 import type { WhaleMeeting } from '../../engine/whale.ts'
 import type { TreasureMap } from '../../engine/treasure.ts'
 import captain from '../captainArt/captain.webp'
+import { AchievementSeal } from '../achievements/AchievementSeal.tsx'
 import { GoodIcon } from '../GoodIcon.tsx'
 import { BranchCrest } from '../map/CaptainArt.tsx'
 import { chartArt } from '../map/chartArt.ts'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
 import { BellArt, DiveScene } from '../galleon/DiveScene.tsx'
+import { DutchmanScene, LettersArt } from '../dutchman/DutchmanScene.tsx'
 import { AmbergrisArt } from '../whale/AmbergrisArt.tsx'
 import { WhaleScene } from '../whale/WhaleScene.tsx'
 import { KrakenCrest, KrakenView } from '../kraken/KrakenView.tsx'
@@ -96,12 +99,22 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <img src={ART[picture.art]} alt="" className={`${className} object-contain`} />
     case 'relic':
       return <RelicArt id={picture.relic} className={className} />
+    case 'achievement': {
+      const { tier, emblem } = achievement(picture.achievement)
+      return (
+        <span className={`${className} [&>svg]:h-full [&>svg]:w-full`}>
+          <AchievementSeal tier={tier} emblem={emblem} isEarned size={40} />
+        </span>
+      )
+    }
     case 'kraken':
       return <KrakenCrest className={className} />
     case 'galleon':
       return <BellArt className={className} />
     case 'whale':
       return <AmbergrisArt className={className} />
+    case 'dutchman':
+      return <LettersArt className={className} />
     case 'treasure-map':
       return <CoastScrap map={SAMPLE_MAP} className={className} />
     case 'island':
@@ -156,6 +169,8 @@ export const HeadPicture = ({ picture }: { picture: Picture }) => {
   if (picture.kind === 'galleon')
     return <DiveScene galleon={SAMPLE_GALLEON} className={FRAME} />
   if (picture.kind === 'whale') return <WhaleScene whale={SAMPLE_WHALE} className={FRAME} />
+  if (picture.kind === 'dutchman')
+    return <DutchmanScene moment="sighted" className={FRAME} />
   if (picture.kind === 'banner')
     return (
       <img

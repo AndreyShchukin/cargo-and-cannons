@@ -43,10 +43,10 @@ export const SCRAP_MILES = 130
 
 /** What a chest holds in all, in ducats, from this captain's level up. */
 export const TREASURE_VALUE = [
-  { level: 1, min: 1500, max: 3000 },
-  { level: 10, min: 5000, max: 9000 },
-  { level: 20, min: 12_000, max: 20_000 },
-  { level: 30, min: 25_000, max: 40_000 },
+  { level: 1, min: 3000, max: 6000 },
+  { level: 10, min: 8000, max: 14_000 },
+  { level: 20, min: 18_000, max: 30_000 },
+  { level: 30, min: 30_000, max: 45_000 },
 ] as const
 
 /** Share of it that lies in each layer, one dug up a day. The second is goods, the last holds the relic too. */

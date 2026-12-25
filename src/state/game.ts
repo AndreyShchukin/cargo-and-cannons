@@ -1,5 +1,18 @@
 import { portDues } from '../engine/dues.ts'
-import { advanceIsland, createIsland, type Island } from '../engine/island.ts'
+import { loansSettled, noteBought, noteSold, tallied, type Deeds } from '../engine/deeds.ts'
+import { GREAT_HOLD } from '../data/achievements.ts'
+import { ISLAND_POSITION } from '../data/island.ts'
+import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
+import { DEFENCE_XP, PROWL_RANGE } from '../data/raiders.ts'
+import {
+  advanceIsland,
+  createIsland,
+  isIslandPoint,
+  sackIsland,
+  type Island,
+} from '../engine/island.ts'
+import { isBlameDay, prowlChance, withBattle, withXebecBeaten } from '../engine/raiders.ts'
+import { raidersOf, secrecyOf, withRaiders } from '../engine/village.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
@@ -42,6 +55,7 @@ import {
   cargoLossFactorOf,
   contractFactorOf,
   duesFactorOf,
+  nightSpeedFactorOf,
   oceanSpeedFactorOf,
   rationFactorOf,
   repairFactorOf,
@@ -104,6 +118,7 @@ import {
   standingWith,
   madeAmends,
   type Reputation,
+  fadedGoodName,
 } from '../engine/reputation.ts'
 import { PARDON_PRICE } from '../data/pardon.ts'
 import {
@@ -192,6 +207,7 @@ import {
   createFleet,
   isGone,
   isInPort,
+  isOutOfSight,
   sinkShip,
   positionAt,
   type Fleet,
@@ -247,6 +263,7 @@ import {
   createPlayer,
   emptyCargo,
   sell,
+  freeHoldSpace,
   type Player,
   type TradeError,
   fairTerms,
@@ -258,6 +275,7 @@ import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
 import { patrol, type SeaBattle } from '../engine/patrol.ts'
 import { distanceBetween, travelDays } from '../engine/travel.ts'
 import { applySeaEvent, rollSeaEvent, runAfter, type SeaEvent } from '../engine/events.ts'
+import { carryLetters, isDutchmanNear, watchForDutchman } from '../engine/dutchman.ts'
 import { watchForWhale } from '../engine/whale.ts'
 import { afloatWrecks, isPassedBy, maybeSpawnWreck, type Wrecks } from '../engine/wrecks.ts'
 import {
@@ -431,13 +449,25 @@ export type GameState = {
   games?: TavernGames
   /** The rare adventures: a treasure map in hand, the digging, the quiet between them; absent until the first voyage. */
   wonders?: Wonders
+  /** A storm that has come down on the ship and waits for the captain to choose how to meet it. */
+  storm?: Storm
   /** Second and further copies of relics, kept only to be sold. */
   spareRelics?: readonly RelicId[]
   /** Pounds of ambergris in the captain's cabin, to be sold ashore; absent while there is none. */
   ambergris?: number
   /** The camp on the island no chart shows; absent in older saves until its letter is read. */
   island?: Island
+  /** What the captain has done towards the achievements, and those earned; absent until the first deed. */
+  deeds?: Deeds
   rngState: RngState
+}
+
+/** A storm not yet weathered: `event` is what it does if the crew is left to deal with it. */
+export type Storm = {
+  stage: 'sighted' | 'helm'
+  /** Its waves, the same however often the game is loaded. */
+  seed: number
+  event: Extract<SeaEvent, { kind: 'storm' }>
 }
 
 /** A pirate seen at sea: where, and on which day. */
@@ -669,9 +699,13 @@ const trade =
     if (!result.ok) return result
     const career = execute === sell ? gainXp(state.career, profitXp(result.profit)) : state.career
     const reputation = reputationAfterDeal(state, portId)
+    const deeds =
+      execute === sell
+        ? noteSold(state.deeds, goodId, result.profit)
+        : noteBought(state.deeds, goodId)
     return {
       ok: true,
-      state: { ...state, market: result.market, player: result.player, career, reputation },
+      state: { ...state, market: result.market, player: result.player, career, reputation, deeds },
       total: result.total,
       profit: result.profit,
     }
@@ -721,6 +755,10 @@ const depotTrade =
         estate: { ...estate, warehouses: { ...estate.warehouses, [portId]: result.warehouse } },
         career,
         reputation: reputationAfterDeal(state, portId),
+        deeds:
+          execute === sellFromDepot
+            ? noteSold(state.deeds, goodId, result.profit)
+            : noteBought(state.deeds, goodId),
       },
       total: result.total,
       fee: result.fee,
@@ -740,6 +778,11 @@ const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattl
 }
 
 /** One day passes for the whole world: markets recover, workshops work, other ships sail. */
+const isBlamedToday = ({ island }: GameState, day: number): boolean => {
+  const raiders = island?.village && raidersOf(island.village)
+  return raiders !== undefined && isBlameDay(raiders, day)
+}
+
 export const passDay = (state: GameState): DayOutcome => {
   const day = state.day + 1
   const grown = advanceTowns(state.towns, state.market, day)
@@ -789,12 +832,17 @@ export const passDay = (state: GameState): DayOutcome => {
     ship,
     crew,
     ...(state.convoys && { convoys }),
-    ...(state.island && { island: advanceIsland(state.island, day) }),
+    ...(state.island && {
+      island: advanceIsland(state.island, day, isSightedNearIsland(state)),
+    }),
     bank: banked.bank,
+    ...(banked.matured.length > 0 && {
+      deeds: tallied(state.deeds, 'deposits', banked.matured.length),
+    }),
   }
   const lapse = lapseErrands(
     voidHunts(player, (id) => isGoneFrom(fleet, id)),
-    state.reputation,
+    isBlamedToday(state, day) ? fadedGoodName(state.reputation) : state.reputation,
     day,
   )
   const settled = collectIfDue({
@@ -1264,7 +1312,13 @@ export const supplyErrandHere = (state: GameState, id: string): ErrandOutcome =>
   const player = { ...result.settled.player, gold: result.settled.player.gold + extra }
   const reputation = boosted(state, result.settled.reputation)
   const career = gainXp(state.career, earnedXp(results.map(({ gold }) => gold)))
-  return { ok: true, state: { ...state, player, reputation, career }, results }
+  const contracts = results.filter(({ errand }) => errand.kind === 'contract').length
+  const deeds = tallied(state.deeds, 'contracts', contracts)
+  return {
+    ok: true,
+    state: { ...state, player, reputation, career, deeds },
+    results,
+  }
 }
 
 export type ShipyardOutcome =
@@ -1455,7 +1509,8 @@ export const planVoyage = (state: GameState, destination: Location): VoyagePlan 
   if (isSamePlace(state.location, destination)) return undefined
   const path = findSeaPath(shipPosition(state), positionOf(destination))
   if (!path) return undefined
-  return { destination, path, days: travelDays(path.distance, sailingSpeed(state)) }
+  const speed = sailingSpeed(state) * lightFactor(state, destination)
+  return { destination, path, days: travelDays(path.distance, speed) }
 }
 
 /**
@@ -1546,10 +1601,15 @@ export const setCourse = (
     : here.seenMarkets
   const milesToday = midDay ? midDay.milesToday : 0
   const { chase: _dropped, ...unchased } = here
+  const isFullToTheHatches =
+    portId !== undefined &&
+    here.player.holdCapacity >= GREAT_HOLD &&
+    freeHoldSpace(here.player) <= 0
   return {
     ok: true,
     state: {
       ...unchased,
+      ...(isFullToTheHatches && { deeds: tallied(here.deeds, 'fullHolds') }),
       seenMarkets,
       location: { kind: 'sea', at: shipPosition(here) },
       voyage: { destination, course: startCourse(plan.path, milesToday) },
@@ -1560,19 +1620,56 @@ export const setCourse = (
 /** Miles the ship makes today: her speed, cut by a storm or helped by a fair wind. */
 export const milesToday = (state: GameState): number =>
   sailingSpeed(state) *
+  lightFactor(state, state.voyage?.destination) *
   state.run *
+  nightSpeedFactorOf(state.career) *
   (isOpenOcean(shipPosition(state)) ? oceanSpeedFactorOf(state.career) : 1)
 
 /** Days still to sail on the current voyage; 0 when not under way. */
 export const daysToGo = (state: GameState): number =>
-  state.voyage ? travelDays(milesLeft(state.voyage.course), sailingSpeed(state)) : 0
+  state.voyage
+    ? travelDays(
+        milesLeft(state.voyage.course),
+        sailingSpeed(state) * lightFactor(state, state.voyage.destination),
+      )
+    : 0
+
+/** The lit lighthouse shows the way in: the last miles to the island go faster. */
+const lightFactor = (state: GameState, destination: Location | undefined): number =>
+  destination?.kind === 'sea' &&
+  isIslandPoint(destination.at) &&
+  state.island?.village?.town?.secrecy?.lamp?.state === 'lit' &&
+  distanceBetween(shipPosition(state), ISLAND_POSITION) <= LIGHT_RANGE
+    ? LIGHT_SPEED
+    : 1
+
+/** Whether a foreign ship sees the captain close enough to the island to talk of it. */
+const isSightedNearIsland = (state: GameState): boolean => {
+  if (state.location.kind !== 'sea') return false
+  const { at } = state.location
+  return (
+    distanceBetween(at, ISLAND_POSITION) <= SIGHTED_NEAR &&
+    state.fleet.some(
+      (ship) => !isOutOfSight(ship) && distanceBetween(ship.at, at) <= SIGHTED_RANGE,
+    )
+  )
+}
+
+/** How likely Kruk's xebec is to come upon the ship here today; 0 almost everywhere. */
+const prowlChanceAt = ({ island, day, quietUntil }: GameState, at: GeoPoint): number => {
+  const village = island?.village
+  const raiders = village && raidersOf(village)
+  const secrecy = village && secrecyOf(village)
+  if (!raiders || !secrecy || day < quietUntil) return 0
+  return distanceBetween(at, ISLAND_POSITION) <= PROWL_RANGE ? prowlChance(raiders, secrecy, day) : 0
+}
 
 /**
  * One day passes for the whole world while the ship sails a day's distance
  * along its course. On the last day it reaches the destination: a port to
  * dock in, or a point at sea to lie at anchor.
  */
-const sailDayAlone = (state: GameState): SailDayOutcome => {
+const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => {
   const { voyage } = state
   if (!voyage) return { ...passDay(state), arrived: undefined, event: undefined }
   const passed = spoilAtSea(eatAtSea(passDay(state)), state.daysAtSea)
@@ -1688,12 +1785,13 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     voyage: { ...voyage, course },
     daysAtSea: passed.state.daysAtSea + 1,
   }
-  const [{ event, after, pursuit, escorts }, rngState] = withRng(sailed.rngState, (rng) => {
+  const [{ event, after, pursuit, escorts, isAmbushed }, rngState] = withRng(sailed.rngState, (rng) => {
     const event = treated(
       seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng, seaLuckOf(state.career))),
       sailed,
     )
-    const after = event
+    const waits = stormWaits && event?.kind === 'storm'
+    const after = event && !waits
       ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
       : sailed
     const shipSpeed = skilledSpeed(state.career, after.crew, after.ship.type)
@@ -1721,13 +1819,17 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
         : kindOf(caught) === 'navy' && quarry.isWanted
           ? escortsOf(caught).slice(0, rng() < 0.5 ? 1 : 2)
           : []
-    return { event, after, pursuit, escorts }
+    const prowl = caught ? 0 : prowlChanceAt(sailed, at)
+    const isAmbushed = prowl > 0 && rng() < prowl
+    return { event, after, pursuit, escorts, isAmbushed }
   })
-  const pirate = pursuit.caught
+  const pirate = pursuit.caught ?? (isAmbushed ? 'wet-nail' : undefined)
+  const storm = stormWaits && event?.kind === 'storm' ? event : undefined
   return {
     state: driftIfShortHanded({
       ...sailed,
       ...after,
+      ...(storm && { storm: { stage: 'sighted', seed: sailed.rngState, event: storm } }),
       fleet: pursuit.fleet,
       rngState,
       run: runAfter(event),
@@ -1746,7 +1848,7 @@ const sailDayAlone = (state: GameState): SailDayOutcome => {
     made: passed.made,
     arrived: undefined,
     deserted: passed.deserted,
-    event,
+    event: storm ? undefined : event,
     ...(starved > 0 && { starved }),
     ...(hasSpoiled(spoiled) && { spoiled }),
     ...(passed.lapsed && { lapsed: passed.lapsed }),
@@ -1993,9 +2095,35 @@ export const closeOnQuarry = (state: GameState, dayFraction: number): GameState 
  * One day passes for the whole world while the ship sails a day's distance
  * along its course; on a chase, the course then turns after the quarry.
  */
-export const sailDay = (state: GameState): SailDayOutcome => {
-  const outcome = withWonders(state, withWrecks(state, followChase(sailDayAlone(state))))
-  return { ...outcome, state: noteSightings(withNewMast(outcome.state)) }
+export const sailDay = (
+  before: GameState,
+  /** `stormWaits`: a storm is left for the captain to meet, not settled by chance at once. */
+  { stormWaits = false }: { stormWaits?: boolean } = {},
+): SailDayOutcome => {
+  const state = before.storm ? weatherStorm(before, before.storm.event) : before
+  const alone = sailDayAlone(state, stormWaits)
+  const outcome = withWonders(state, withWrecks(state, followChase(alone)))
+  const sailed = noteSightings(withNewMast(outcome.state))
+  const run = tallied(sailed.deeds, 'miles', milesMade(state))
+  const deeds = alone.event?.kind === 'fair-wind' ? tallied(run, 'fairWinds') : run
+  return { ...outcome, state: { ...sailed, deeds } }
+}
+
+/** The miles made good today, up to the destination and no further. */
+const milesMade = (state: GameState): number => {
+  if (!state.voyage) return 0
+  const { course } = state.voyage
+  return sailCourse(course, milesToday(state)).sailed - course.sailed
+}
+
+/** The storm is over and has done this to the ship; short of hands after it, she drifts. */
+export const weatherStorm = (state: GameState, event: Storm['event']): GameState => {
+  const { storm: _over, ...rest } = state
+  const after = { ...rest, ...applySeaEvent(state, event) }
+  return driftIfShortHanded({
+    ...after,
+    shipSpeed: skilledSpeed(after.career, after.crew, after.ship.type),
+  })
 }
 
 /** The stretch of sea the ship covers today on her course, as `sailDayAlone` sails it. */
@@ -2049,7 +2177,7 @@ const withNewMast = (state: GameState): GameState => {
   return { ...state, ship }
 }
 
-/** Once in a long while a day under way brings something rare: a treasure map, signs of the Kraken, an island no chart shows. */
+/** Once in a long while a day under way brings something rare: a treasure map, signs of the Kraken, an island no chart shows, a ship out of the fog. */
 const withWonders = (before: GameState, outcome: SailDayOutcome): SailDayOutcome => {
   const { state } = outcome
   if (!before.voyage) return outcome
@@ -2066,6 +2194,9 @@ const wondersAfter = (state: GameState, salvaged: boolean): Wonders | undefined 
     return reachLair(wonders, isAlone ? location.at : undefined)
   }
   if (wonders.galleon || wonders.whale) return wonders
+  // The letters whisper at sea, and only to a captain with nothing else on hand.
+  if (wonders.dutchman)
+    return location.kind === 'sea' && !encounter ? carryLetters(wonders) : wonders
   if (location.kind !== 'sea') return state.wonders
   const seed = wonderSeed(state.rngState, state.day)
   const day = wonderDay(wonders, { at: location.at, seed, salvaged })
@@ -2079,7 +2210,9 @@ const wondersAfter = (state: GameState, salvaged: boolean): Wonders | undefined 
     lair,
     seed,
   })
-  return watched === day ? watchForWhale(day, { at: location.at, seed }) : watched
+  if (watched !== day) return watched
+  const sighted = watchForWhale(day, { at: location.at, seed })
+  return sighted === day ? watchForDutchman(day, { at: location.at, seed }) : sighted
 }
 
 /** Where a day more on this course brings the ship; undefined off course, on a chase, adrift or all but arrived. */
@@ -2167,8 +2300,8 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   let spoiled: Spoiled = {}
   for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
     const sailed = sailDay(atSea)
-    const { kraken, whale } = sailed.state.wonders ?? {}
-    // So do the signs of the Kraken, the beast itself, and an island no chart shows.
+    const { kraken, whale, dutchman } = sailed.state.wonders ?? {}
+    // So do the signs of the Kraken, the beast itself, an island no chart shows, and the Dutchman.
     const krakenStirred = kraken !== undefined && kraken !== atSea.wonders?.kraken
     atSea = sailed.state
     dues += sailed.dues ?? 0
@@ -2181,7 +2314,7 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
     delivered = sailed.delivered ?? delivered
     lapsed.push(...(sailed.lapsed ?? []))
     // A pirate alongside stops the passage: the player must deal with her first.
-    if (sailed.arrived || atSea.encounter || krakenStirred || whale) break
+    if (sailed.arrived || atSea.encounter || krakenStirred || whale || isDutchmanNear(dutchman)) break
   }
   return {
     ok: true,
@@ -2248,6 +2381,8 @@ export const fleeEncounter = (state: GameState): EncounterOutcome => {
   const { encounter } = state
   if (!encounter) return { ok: false, error: 'no-encounter' }
   if (encounter.battle) return { ok: false, error: 'already-fighting' }
+  // From his own harbour a captain does not run: he fights, or does not go out at all.
+  if (encounter.harbour) return { ok: true, state: withoutEncounter(state) }
   const chance = fleeOddsHere(state, encounter.foe)
   const [outcome, rngState] = withRng(state.rngState, (rng) =>
     rng() < chance ? undefined : startBattle(encounter.foe, rng),
@@ -2494,6 +2629,37 @@ const withSquadronMoney = (
   }
 }
 
+const XEBEC_LOST: readonly EscortFate[] = ['sunk', 'captured']
+
+/** What a battle with Kruk's ships means for the island: the harbour held or lost, the xebec gone. */
+const withKrukSettled = (state: GameState, encounter: Encounter): GameState => {
+  const { island, day } = state
+  const { battle, harbour, escortFates } = encounter
+  const village = island?.village
+  const raiders = village && raidersOf(village)
+  const end = battle?.end
+  if (!end || !raiders) return state
+  const isTaken = end === 'sunk' || end === 'captured'
+  if (!harbour)
+    return battle.foe === 'wet-nail' && isTaken
+      ? { ...state, island: { ...island, village: withRaiders(village, withXebecBeaten(raiders, day)) } }
+      : state
+  const isHeld = isTaken || end === 'withdrew'
+  const isXebecLost = escortFates?.some((fate) => XEBEC_LOST.includes(fate)) ?? false
+  const fought = withBattle(raiders, day, isHeld)
+  const settled: Island = {
+    ...island,
+    village: withRaiders(village, isXebecLost ? withXebecBeaten(fought, day) : fought),
+  }
+  // Beaten while the raid was already on its way: there is nobody left to stop it.
+  const isRaided = !isHeld && raiders.raidOn !== undefined
+  return {
+    ...state,
+    island: isRaided ? sackIsland(settled, day) : settled,
+    ...(isHeld && { career: gainXp(state.career, DEFENCE_XP) }),
+  }
+}
+
 /**
  * The battle is over and its card read: sail on, with the trophies chosen in
  * tow, or, beaten by a squadron come to arrest her, to gaol. Trophies left
@@ -2505,7 +2671,7 @@ export const closeEncounter = (state: GameState, towed: readonly number[] = []):
   if (encounter.arrested) return arrest(state)
   const taken = (encounter.trophies ?? []).filter((_, i) => towed.includes(i))
   const prizes = [...(state.prizes ?? []), ...taken].slice(0, TOW_LIMIT)
-  const sailing = withoutEncounter(state)
+  const sailing = withKrukSettled(withoutEncounter(state), encounter)
   return prizes.length > 0 ? { ...sailing, prizes } : sailing
 }
 
@@ -2751,7 +2917,15 @@ export const borrowHere = banking((state, portId, amount: number, days: number) 
 )
 
 /** Pays back part or all of a loan, in any bank. */
-export const repayHere = banking((state, _portId, id: number, amount: number) =>
+export const repayHere = (state: GameState, id: number, amount: number) => {
+  const outcome = repayLoan(state, id, amount)
+  if (!outcome.ok) return outcome
+  const settled = loansSettled(state.bank, outcome.state.bank, state.day)
+  const deeds = tallied(state.deeds, 'loans', settled)
+  return { ...outcome, state: { ...outcome.state, deeds } }
+}
+
+const repayLoan = banking((state, _portId, id: number, amount: number) =>
   repay(state.bank, state.player, id, amount, state.day),
 )
 

@@ -1,5 +1,6 @@
 import { guestsAt } from './hiring/guests.ts'
 import type { Post } from './people/cast.ts'
+import { barGuestsAt, type BarGuestId } from './bar/barGuests.ts'
 import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
@@ -88,6 +89,7 @@ type PortScreenProps = {
   onSupplyErrand: (id: string) => void
   onPayPilot: () => void
   onPayDiver: () => void
+  onTellTale: () => void
   onSellAmbergris: () => void
   onSellRelic: (relic: RelicId) => void
   crewActions: CrewActions
@@ -199,8 +201,15 @@ export const PortScreen = (props: PortScreenProps) => {
   const [corner, setCorner] = useState<CornerId | undefined>(isAtTable ? 'game' : undefined)
   // At the hiring table: whom the player talks to; the seat may empty when the day turns.
   const [talkingTo, setTalkingTo] = useState<Post | undefined>(undefined)
+  // The same at the bar.
+  const [barGuest, setBarGuest] = useState<BarGuestId | undefined>(undefined)
   const isTalking =
-    corner === 'hire' && guestsAt(game, portId).some(({ post }) => post === talkingTo)
+    (corner === 'hire' && guestsAt(game, portId).some(({ post }) => post === talkingTo)) ||
+    (corner === 'bar' && barGuestsAt(game, portId).some(({ id }) => id === barGuest))
+  const endTalk = () => {
+    setTalkingTo(undefined)
+    setBarGuest(undefined)
+  }
   // Inside the bank: the place in the hall the player walked up to, if any.
   const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
   // In the yard of the player's holdings: the workshop, warehouse or desk walked up to, if any.
@@ -209,7 +218,7 @@ export const PortScreen = (props: PortScreenProps) => {
   useSoundscape('port', view === 'fleet' ? 'quay' : view)
   const goTo = (next: View) => {
     if (next !== view && (next === 'tavern' || next === 'bank')) playSound({ sound: 'door', volume: 0.6 })
-    setTalkingTo(undefined)
+    endTalk()
     setCorner(undefined)
     setBankSpot(undefined)
     setYardSpot(undefined)
@@ -220,9 +229,9 @@ export const PortScreen = (props: PortScreenProps) => {
     (view === 'bank' && bankSpot !== undefined) ||
     (view === 'workshops' && yardSpot !== undefined)
   // People fill these views, so a small phone gives them the room of the header and the footer.
-  const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables')
+  const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar')
   const leaveCorner = () => {
-    setTalkingTo(undefined)
+    endTalk()
     setCorner(undefined)
     setBankSpot(undefined)
     setYardSpot(undefined)
@@ -233,7 +242,7 @@ export const PortScreen = (props: PortScreenProps) => {
     ledger.current?.scrollTo({ top: 0 })
   }, [view, corner, bankSpot, yardSpot, isTalking])
   const back = () =>
-    isTalking ? setTalkingTo(undefined) : isAtCorner ? leaveCorner() : goTo('quay')
+    isTalking ? endTalk() : isAtCorner ? leaveCorner() : goTo('quay')
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
   const places = placesIn(hasBank(portId))
   const [isWorkPaused, setWorkPaused] = useState(false)
@@ -256,7 +265,7 @@ export const PortScreen = (props: PortScreenProps) => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || isWaiting) return
       if (view === 'quay') onClose()
-      else if (isTalking) setTalkingTo(undefined)
+      else if (isTalking) endTalk()
       else if (view === 'tavern' && corner) setCorner(undefined)
       else if (view === 'bank' && bankSpot) setBankSpot(undefined)
       else if (view === 'workshops' && yardSpot) setYardSpot(undefined)
@@ -301,7 +310,7 @@ export const PortScreen = (props: PortScreenProps) => {
               className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
             >
               {isTalking ? (
-                '← До столу'
+                corner === 'bar' ? '← Назад' : '← До столу'
               ) : isAtCorner ? (
                 view === 'workshops' ? '← До двору' : '← До зали'
               ) : (
@@ -374,6 +383,8 @@ export const PortScreen = (props: PortScreenProps) => {
               onCorner={setCorner}
               talkingTo={talkingTo}
               onTalk={setTalkingTo}
+              barGuest={barGuest}
+              onBarTalk={setBarGuest}
             />
           )}
           {view === 'shipyard' && <ShipyardPanel {...props} />}

@@ -1,3 +1,5 @@
+import { AchievementsDialog } from './achievements/AchievementsDialog.tsx'
+import { AchievementToast } from './achievements/AchievementToast.tsx'
 import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import { useSoundscape } from '../audio/soundscape.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
@@ -6,6 +8,10 @@ import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.ts
 import { ErrandReportCard } from './ErrandReportCard.tsx'
 import { DivingCard } from './galleon/DivingCards.tsx'
 import { KrakenMeeting } from './kraken/KrakenMeeting.tsx'
+import { StormMeeting } from './storm/StormMeeting.tsx'
+import { DutchmanMeeting } from './dutchman/DutchmanMeeting.tsx'
+import { isDutchmanNear } from '../engine/dutchman.ts'
+import { lettersDueHere } from '../state/dutchman.ts'
 import { WhaleMeeting } from './whale/WhaleMeeting.tsx'
 import { isOffGalleon } from '../state/galleon.ts'
 import { LevelUpDialog } from './map/LevelUpDialog.tsx'
@@ -126,6 +132,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     boardPassengers,
     takeErrand,
     learnSkill,
+    achievements,
     supplyErrand,
     store,
     take,
@@ -147,6 +154,8 @@ const GameView = ({ initial }: { initial: GameState }) => {
     kraken,
     galleon,
     whale,
+    storm,
+    dutchman,
     island,
   } = useGame(initial)
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
@@ -168,17 +177,35 @@ const GameView = ({ initial }: { initial: GameState }) => {
   const hasFinds =
     game.wonders?.map !== undefined ||
     game.wonders?.galleon !== undefined ||
+    game.wonders?.dutchman?.stage === 'carrying' ||
     (game.career.relics?.length ?? 0) > 0
   const portId = dockedPort(game)
   const isDiving = game.wonders?.galleon?.isMoored === true && !game.voyage && isOffGalleon(game)
   /** A rare adventure is going on, and lesser news waits. */
   const isBusy =
-    game.wonders?.kraken !== undefined || game.wonders?.whale !== undefined || isDiving
+    game.wonders?.kraken !== undefined ||
+    game.wonders?.whale !== undefined ||
+    isDutchmanNear(game.wonders?.dutchman) ||
+    lettersDueHere(game) !== undefined ||
+    isDiving
   /** A letter from the island waits until nothing else speaks to the captain. */
   const letter =
-    errandReport || sea.event || game.encounter || isBusy || game.prison || treasure.isMapFound
+    errandReport || sea.isInTrouble || game.encounter || isBusy || game.prison || treasure.isMapFound
       ? undefined
       : letterHere(game)
+  /** Something else holds the captain's eye: the card of an achievement waits for it to end. */
+  const isSpeaking =
+    isBusy ||
+    isReading ||
+    sea.isInTrouble ||
+    game.encounter !== undefined ||
+    game.prison !== undefined ||
+    errandReport !== undefined ||
+    letter !== undefined ||
+    treasure.isMapFound ||
+    game.wonders?.dig !== undefined
+  const { earned, setShown: setAchievementsShown } = achievements
+  const closeAchievements = useCallback(() => setAchievementsShown(false), [setAchievementsShown])
   useSoundscape('ground', portId ? 'quay' : 'sea')
 
   return (
@@ -198,6 +225,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onLand={treasure.land}
           onMoor={galleon.moor}
           onOpenRelics={() => treasure.setFindsShown('relics')}
+          onOpenAchievements={() => achievements.setShown(true)}
           onGoAshore={island.land}
         />
         {sea.isPortShown && portId && (
@@ -230,6 +258,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onSupplyErrand={supplyErrand}
             onPayPilot={treasure.payPilot}
             onPayDiver={galleon.payDiver}
+            onTellTale={island.tellTale}
             onSellAmbergris={whale.sellAmbergris}
             onSellRelic={treasure.sellRelic}
             crewActions={crew}
@@ -267,23 +296,25 @@ const GameView = ({ initial }: { initial: GameState }) => {
           <LetterCard letter={letter} island={game.island} onRead={island.readLetter} />
         )}
         {game.prison && <PrisonCard game={game} prison={game.prison} onLeave={leavePrison} />}
-        {errandReport && !sea.event && !game.encounter && !game.prison && (
+        {errandReport && !sea.isInTrouble && !game.encounter && !game.prison && (
           <ErrandReportCard report={errandReport} onClose={dismissErrandReport} />
         )}
         {game.wonders?.dig && !game.encounter && (
           <DigCard game={game} onDig={treasure.dig} onBoard={treasure.board} />
         )}
-        {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.event && !game.encounter && (
+        {treasure.isMapFound && game.wonders?.map && !errandReport && !sea.isInTrouble && !game.encounter && (
           <FoundMapCard map={game.wonders.map} onClose={treasure.dismissFound} />
         )}
-        {!sea.event && !game.encounter && !errandReport && (
+        <StormMeeting game={game} actions={storm} />
+        {!sea.isInTrouble && !game.encounter && !errandReport && (
           <>
             <KrakenMeeting game={game} actions={kraken} />
             <WhaleMeeting game={game} actions={whale} />
+            {!game.prison && <DutchmanMeeting game={game} actions={dutchman} />}
             {isDiving && <DivingCard game={game} actions={galleon} />}
           </>
         )}
-        {levelsGained > 0 && !isBusy && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.event && !game.encounter && !game.prison && (
+        {levelsGained > 0 && !isBusy && !island.isShown && !letter && !errandReport && !treasure.isMapFound && !sea.isInTrouble && !game.encounter && !game.prison && (
           <LevelUpDialog
             game={game}
             levelsGained={levelsGained}
@@ -299,6 +330,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             game={game}
             initialSkill={skillsFromLevelUp.skill}
             onOpenRelics={() => treasure.setFindsShown('relics')}
+            onOpenAchievements={() => achievements.setShown(true)}
             onLearn={learnSkill}
             onClose={() => setSkillsFromLevelUp(undefined)}
           />
@@ -309,8 +341,26 @@ const GameView = ({ initial }: { initial: GameState }) => {
             isRelicsOnly={treasure.findsShown === 'relics'}
             onDrop={treasure.drop}
             onDropGalleon={galleon.drop}
+            onDropLetters={dutchman.drop}
             onSellRelic={treasure.sellRelic}
             onClose={() => treasure.setFindsShown(undefined)}
+          />
+        )}
+        {achievements.isShown && (
+          <AchievementsDialog
+            game={game}
+            onClaim={achievements.claim}
+            onClaimAll={achievements.claimAll}
+            onClose={closeAchievements}
+          />
+        )}
+        {earned && !achievements.isShown && !isSpeaking && levelsGained === 0 && (
+          <AchievementToast
+            key={earned}
+            game={game}
+            id={earned}
+            onClaim={() => achievements.claim(earned)}
+            onClose={achievements.dismissEarned}
           />
         )}
       </div>

@@ -27,9 +27,14 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
-import { BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
+import { BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
+import { FULL_SECRECY } from '../data/secrecy.ts'
+import { KRUK_ANSWERS } from '../engine/raiders.ts'
+import { SECRECY_REASONS } from '../engine/secrecy.ts'
 import { RELICS } from '../data/relics.ts'
+import { ACHIEVEMENTS } from '../data/achievements.ts'
+import { NO_DEEDS, type Deeds } from '../engine/deeds.ts'
 import { PARTIES } from '../data/treasure.ts'
 import { LOADS, WRECK_SITES } from '../data/galleon.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
@@ -512,6 +517,21 @@ const isWhale = (whale: unknown): boolean =>
     (whale.stage === 'over' &&
       [whale.pounds, whale.lost, whale.drowned].every(Number.isInteger)))
 
+const isDutchman = (dutchman: unknown): boolean =>
+  isRecord(dutchman) &&
+  Number.isInteger(dutchman.seed) &&
+  (PORT_IDS as readonly unknown[]).includes(dutchman.port) &&
+  (dutchman.stage === 'sighted' ||
+    dutchman.stage === 'aboard' ||
+    (dutchman.stage === 'over' &&
+      Number.isFinite(dutchman.share) &&
+      ['left', 'chilled', 'faded'].includes(String(dutchman.end))) ||
+    (dutchman.stage === 'carrying' &&
+      Number.isFinite(dutchman.share) &&
+      Number.isInteger(dutchman.days) &&
+      (dutchman.whisper === undefined ||
+        ['now', 'sealed', 'bill', 'dust'].includes(String(dutchman.whisper)))))
+
 const isWonders = (wonders: unknown): boolean =>
   isRecord(wonders) &&
   Number.isInteger(wonders.seaDays) &&
@@ -519,7 +539,21 @@ const isWonders = (wonders: unknown): boolean =>
   (wonders.kraken === undefined || isKraken(wonders.kraken)) &&
   (wonders.galleon === undefined || isGalleon(wonders.galleon)) &&
   (wonders.whale === undefined || isWhale(wonders.whale)) &&
+  (wonders.dutchman === undefined || isDutchman(wonders.dutchman)) &&
   (wonders.dig === undefined || (wonders.map !== undefined && isDig(wonders.dig)))
+
+const isStorm = (storm: unknown): boolean =>
+  isRecord(storm) &&
+  (storm.stage === 'sighted' || storm.stage === 'helm') &&
+  Number.isInteger(storm.seed) &&
+  isRecord(storm.event) &&
+  storm.event.kind === 'storm' &&
+  Number.isFinite(storm.event.hullLost) &&
+  (storm.event.sailorsLost === undefined || Number.isInteger(storm.event.sailorsLost)) &&
+  (storm.event.washedOverboard === undefined ||
+    (isRecord(storm.event.washedOverboard) &&
+      known(GOODS, storm.event.washedOverboard.goodId) &&
+      Number.isFinite(storm.event.washedOverboard.quantity)))
 
 /** Check the structures used by the log book, map and first day after loading. */
 const looksLikeGame = (state: Table): state is GameState => {
@@ -559,12 +593,14 @@ const looksLikeGame = (state: Table): state is GameState => {
       (Array.isArray(career.ports) &&
         career.ports.every((port) => typeof port === 'string' && isPortId(port)))) &&
     (career.krakens === undefined || Number.isInteger(career.krakens)) &&
+    (career.bonusPoints === undefined || Number.isInteger(career.bonusPoints)) &&
     (career.relics === undefined ||
       (Array.isArray(career.relics) && career.relics.every((relic) => known(RELICS, relic)))) &&
     (state.spareRelics === undefined ||
       (Array.isArray(state.spareRelics) &&
         state.spareRelics.every((relic) => known(RELICS, relic)))) &&
     (state.wonders === undefined || isWonders(state.wonders)) &&
+    (state.storm === undefined || isStorm(state.storm)) &&
     (state.ambergris === undefined || Number.isInteger(state.ambergris)) &&
     isBank(state.bank) &&
     isRecord(state.reputation) &&
@@ -904,6 +940,77 @@ const isSite = (site: unknown): boolean =>
   isOptionalDay(site.daysLeft) &&
   isOptionalDay(site.builtOn)
 
+const isSecrecyChange = (entry: unknown): boolean =>
+  isRecord(entry) &&
+  Number.isInteger(entry.day) &&
+  Number.isInteger(entry.change) &&
+  SECRECY_REASONS.some((reason) => reason === entry.reason) &&
+  (entry.portId === undefined || PORT_IDS.some((portId) => portId === entry.portId))
+
+const isMerchant = (merchant: unknown): boolean =>
+  isRecord(merchant) &&
+  Number.isInteger(merchant.cameOn) &&
+  Number.isInteger(merchant.units) &&
+  GOOD_IDS.some((goodId) => goodId === merchant.goodId)
+
+const isSecrecy = (secrecy: unknown): boolean => {
+  if (!isRecord(secrecy)) return false
+  const { level, log, lamp, merchant } = secrecy
+  return (
+    typeof level === 'number' &&
+    Number.isInteger(level) &&
+    level >= 0 &&
+    level <= FULL_SECRECY &&
+    Array.isArray(log) &&
+    log.every(isSecrecyChange) &&
+    (lamp === undefined ||
+      (isRecord(lamp) &&
+        (lamp.state === 'lit' || lamp.state === 'dark') &&
+        Number.isInteger(lamp.since))) &&
+    (merchant === undefined || isMerchant(merchant)) &&
+    isOptionalDay(secrecy.merchantOn) &&
+    isOptionalDay(secrecy.sightedOn) &&
+    isOptionalDay(secrecy.crowdOn) &&
+    isOptionalDay(secrecy.rumourOn)
+  )
+}
+
+const isRaiders = (raiders: unknown): boolean => {
+  if (!isRecord(raiders)) return false
+  const { answer, lastRaid, pieter, plunder } = raiders
+  return (
+    Number.isInteger(raiders.calmUntil) &&
+    isOptionalDay(raiders.cameOn) &&
+    isOptionalDay(raiders.raidOn) &&
+    isOptionalDay(raiders.heldOn) &&
+    isOptionalDay(raiders.xebecBackOn) &&
+    isOptionalDay(raiders.tributes) &&
+    (answer === undefined ||
+      (isRecord(answer) &&
+        Number.isInteger(answer.day) &&
+        KRUK_ANSWERS.some((choice) => choice === answer.choice))) &&
+    (lastRaid === undefined ||
+      (isRecord(lastRaid) &&
+        Number.isInteger(lastRaid.day) &&
+        Number.isInteger(lastRaid.grain) &&
+        Number.isInteger(lastRaid.goods))) &&
+    (pieter === undefined ||
+      (isRecord(pieter) &&
+        Number.isInteger(pieter.day) &&
+        (pieter.state === 'repaid' || pieter.state === 'left'))) &&
+    (plunder === undefined || isMerchant(plunder))
+  )
+}
+
+const isTown = (town: unknown): boolean => {
+  if (!isRecord(town) || !Number.isInteger(town.foundedOn)) return false
+  if (town.secrecy !== undefined && !isSecrecy(town.secrecy)) return false
+  if (town.raiders !== undefined && !isRaiders(town.raiders)) return false
+  if (town.newcomers !== undefined && !Number.isInteger(town.newcomers)) return false
+  const { sites } = town
+  return isRecord(sites) && TOWN_BUILDING_IDS.every((id) => isSite(sites[id]))
+}
+
 const isVillage = (village: unknown): boolean => {
   if (!isRecord(village)) return false
   const { sites, stalls } = village
@@ -919,6 +1026,7 @@ const isVillage = (village: unknown): boolean => {
     Object.values(stalls).every(Number.isFinite) &&
     isRecord(sites) &&
     VILLAGE_BUILDING_IDS.every((id) => isSite(sites[id])) &&
+    (village.town === undefined || isTown(village.town)) &&
     (village.hired === undefined ||
       (isRecord(village.hired) &&
         Number.isInteger(village.hired.day) &&
@@ -951,12 +1059,68 @@ const isIsland = (island: unknown): boolean => {
 /** A damaged camp is dropped, not the whole game: its letter comes again in the next port. */
 const withSoundIsland = (state: GameState): GameState => {
   if (state.island === undefined || isIsland(state.island)) return state
+  // Pirates or a secret gone wrong start anew: the town itself stands.
+  if (isRecord(state.island.village?.town)) {
+    const { raiders: _gone, ...unmet } = state.island.village.town
+    const calm = { ...state.island, village: { ...state.island.village, town: unmet } }
+    if (isIsland(calm)) return { ...state, island: calm }
+    const { village } = state.island
+    const { secrecy: _spilt, newcomers: _untold, raiders: _unmet, ...town } = state.island.village.town
+    const kept = { ...state.island, village: { ...village, town } }
+    if (isIsland(kept)) return { ...state, island: kept }
+  }
+  // A town gone wrong leaves the village, ready to grow again.
+  if (state.island.village) {
+    const { town: _gone, ...village } = state.island.village
+    const smaller = { ...state.island, village }
+    if (isIsland(smaller)) return { ...state, island: smaller }
+  }
   // A village gone wrong leaves the camp, ready to be named anew.
   const { village: _lost, ...camp } = state.island
   if (isIsland(camp)) return { ...state, island: camp }
   const { island: _damaged, ...rest } = state
   return rest
 }
+
+/**
+ * The record of deeds, mended where it is damaged or from another version: a
+ * count that makes no sense starts again, an unknown achievement is dropped.
+ */
+const withSoundDeeds = (state: GameState): GameState => {
+  if (state.deeds === undefined) return state
+  const saved: unknown = state.deeds
+  if (!isRecord(saved)) {
+    const { deeds: _damaged, ...rest } = state
+    return rest
+  }
+  const count = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+  const earned = isRecord(saved.earned) ? saved.earned : {}
+  const deeds: Deeds = {
+    ...NO_DEEDS,
+    profit: count(saved.profit),
+    bestSale: count(saved.bestSale),
+    fullHolds: count(saved.fullHolds),
+    contracts: count(saved.contracts),
+    fairWinds: count(saved.fairWinds),
+    miles: count(saved.miles),
+    deposits: count(saved.deposits),
+    loans: count(saved.loans),
+    goods: listOf(GOODS, saved.goods),
+    ships: listOf(SHIP_TYPES, saved.ships),
+    earned: Object.fromEntries(
+      Object.entries(earned).filter(([id, day]) => known(ACHIEVEMENTS, id) && Number.isInteger(day)),
+    ),
+    claimed: listOf(ACHIEVEMENTS, saved.claimed),
+  }
+  return { ...state, deeds }
+}
+
+/** The names on a saved list that this version knows, each once. */
+const listOf = <K extends string>(table: Record<K, unknown>, list: unknown): K[] =>
+  Array.isArray(list)
+    ? [...new Set(list.filter((id): id is K => typeof id === 'string' && Object.hasOwn(table, id)))]
+    : []
 
 /** A damaged gaming table must not cost the player the whole save: the bad part is cleared away. */
 const withSoundGames = (state: GameState): GameState => {
@@ -985,8 +1149,10 @@ const decode = (text: string | null): GameState | undefined => {
     const convoys = withStrandedShipsInPort(
       withPlainShipNames(state.convoys, state.captain.shipName),
     )
-    return withSoundIsland(
-      withSoundGames(convoys && convoys !== state.convoys ? { ...state, convoys } : state),
+    return withSoundDeeds(
+      withSoundIsland(
+        withSoundGames(convoys && convoys !== state.convoys ? { ...state, convoys } : state),
+      ),
     )
   } catch {
     return undefined

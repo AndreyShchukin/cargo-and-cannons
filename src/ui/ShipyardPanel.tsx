@@ -27,7 +27,8 @@ import { PORT_STATE, STATES } from '../data/states.ts'
 import { titleFor } from '../engine/titles.ts'
 import { formatAmount, formatDays } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
-import { Gauge, SuppliesCard, type SuppliesActions } from './SuppliesPanel.tsx'
+import { SupplyCounter } from './chandlery/SupplyCounter.tsx'
+import { Gauge, type SuppliesActions } from './SuppliesPanel.tsx'
 import {
   ActionButton,
   ShipCatalog,
@@ -64,7 +65,7 @@ type ShipyardPanelProps = {
 const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf5e4] p-3 shadow-sm'
 
 /**
- * The yard: the player's ship with her repair and guns, the store room, any
+ * The yard: the chandler's counter, the player's ship with her repair and guns, any
  * ship on order, and a door to the ships this yard sells and builds.
  */
 export const ShipyardPanel = (props: ShipyardPanelProps) => {
@@ -72,12 +73,12 @@ export const ShipyardPanel = (props: ShipyardPanelProps) => {
   const [isCatalogOpen, setCatalogOpen] = useState(false)
   return (
     <section className="flex flex-col gap-4 font-sans">
+      <SupplyCounter game={game} portId={portId} supplies={props.supplies} />
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         <OwnShip {...props} />
         <div className="flex flex-col gap-4">
           {game.order && <OrderCard {...props} />}
           <CatalogDoor game={game} portId={portId} onOpen={() => setCatalogOpen(true)} />
-          <SuppliesCard game={game} portId={portId} supplies={props.supplies} />
         </div>
       </div>
       <HarbourFleet game={game} portId={portId} actions={props.convoyActions} />

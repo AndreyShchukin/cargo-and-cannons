@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NPCS, type NpcId, type NpcSpec } from '../src/data/fleet.ts'
+import { NPC_IDS, NPCS, type NpcId, type NpcSpec } from '../src/data/fleet.ts'
 import { advanceFleet, createFleet, isInPort, type Fleet } from '../src/engine/fleet.ts'
 import { createRng } from '../src/engine/rng.ts'
 import { distanceBetween } from '../src/engine/travel.ts'
@@ -25,7 +25,7 @@ describe('the fleet', () => {
 
   it('starts at sea, every ship about her business', () => {
     const [fleet = []] = sailFor(0)
-    expect(fleet).toHaveLength(Object.keys(NPCS).length)
+    expect(fleet).toHaveLength(NPC_IDS.length)
     // The silver fleet alone waits in Havana for its sailing day.
     for (const ship of fleet) expect(isInPort(ship)).toBe(scheduled(ship.id))
   })

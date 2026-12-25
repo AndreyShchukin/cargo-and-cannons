@@ -16,7 +16,8 @@ import {
 } from '../src/state/game.ts'
 import { tavernVoyage } from '../src/state/tavern.ts'
 import { formatSignedDucats } from '../src/ui/format.ts'
-import { TavernBar } from '../src/ui/TavernPanel.tsx'
+import { barGuestsAt } from '../src/ui/bar/barGuests.ts'
+import { BarTalk } from '../src/ui/bar/BarTalk.tsx'
 
 const opening = (startPort: PortId) => {
   const game = createGame(1, { startPort })
@@ -102,8 +103,24 @@ describe('the first voyage', () => {
   })
 
   it('shows passage risks before payment and the forecast only after the round', () => {
+    const nothing = () => {}
     const bar = (game: GameState) =>
-      renderToStaticMarkup(createElement(TavernBar, { game, portId: 'lisbon', onHear: () => {}, onPayPilot: () => {}, onPayDiver: () => {} }))
+      barGuestsAt(game, 'lisbon')
+        .map((guest) =>
+          renderToStaticMarkup(
+            createElement(BarTalk, {
+              game,
+              portId: 'lisbon',
+              guest,
+              onHear: nothing,
+              onPayPilot: nothing,
+              onPayDiver: nothing,
+              onTellTale: nothing,
+              onLeave: nothing,
+            }),
+          ),
+        )
+        .join('')
     const html = bar(createGame(1))
     expect(html).toContain('Перший рейс · 7 днів')
     expect(html).toContain('Провіанту на 30 днів')
@@ -113,7 +130,7 @@ describe('the first voyage', () => {
     const paid = bar(heard)
     expect(paid).toContain('Вино × 63')
     expect(paid).toContain(formatSignedDucats(tip.net))
-    expect(paid).toContain('Пригостити й розпитати')
+    expect(paid).toContain('Пригостити')
     expect(bar({ ...heard, day: 2 })).not.toContain('Перший рейс')
   })
 })

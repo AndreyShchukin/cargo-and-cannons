@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { RelicArt } from '../treasure/RelicArt.tsx'
+import { achievement } from '../../data/achievements.ts'
+import { AchievementSeal } from '../achievements/AchievementSeal.tsx'
 import { SkillIcon } from '../map/SkillIcons.tsx'
 import { INK_BUTTON } from '../theme.ts'
 import { ArticleIcon } from './ArticleIcon.tsx'
@@ -349,6 +351,14 @@ const ArticlePage = ({ article, onOpen }: ArticlePageProps) => (
                 <span className="mt-0.5 shrink-0">
                   <RelicArt id={item.relic} className="h-9 w-9" />
                 </span>
+              )}
+              {item.achievement && (
+                <AchievementSeal
+                  tier={achievement(item.achievement).tier}
+                  emblem={achievement(item.achievement).emblem}
+                  isEarned
+                  size={40}
+                />
               )}
               {item.skill && (
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#b7791f] bg-[#5a3a1c] text-[#f3d79b]">

@@ -1,0 +1,179 @@
+import type { BuildingId } from '../../data/island.ts'
+import { REQUESTS, type ResidentId } from '../../data/village.ts'
+import { TOWN_REQUESTS } from '../../data/town.ts'
+import { isAboard, type IslandTask, type Load } from '../../state/islandTask.ts'
+import { formatDays } from '../format.ts'
+import { listGoods } from './islandText.ts'
+
+/** What the island asks of the captain, said in a few words: they stand on the map all the time. */
+
+const BUILD_TITLE: Record<BuildingId, string> = {
+  well: 'Відновити криницю',
+  store: 'Накрити склад',
+  garden: 'Засадити городи',
+  market: 'Збудувати ринок',
+  tavern: 'Збудувати таверну',
+  workshop: 'Збудувати майстерню',
+  hospital: 'Збудувати лікарню',
+  shipyard: 'Збудувати верф',
+  lighthouse: 'Збудувати маяк',
+}
+
+const WORK_TITLE: Record<BuildingId, string> = {
+  well: 'Криницю відновлюють',
+  store: 'Склад накривають',
+  garden: 'Городи засаджують',
+  market: 'Ринок будують',
+  tavern: 'Таверну будують',
+  workshop: 'Майстерню будують',
+  hospital: 'Лікарню будують',
+  shipyard: 'Верф будують',
+  lighthouse: 'Маяк будують',
+}
+
+const ASKER: Record<ResidentId, string> = {
+  ilse: 'Ілзе',
+  tome: 'Томе',
+  beatris: 'Беатріс',
+  yusuf: 'Юсуфа',
+}
+
+const askerOf = (index: number): string => {
+  const request = [...REQUESTS, ...TOWN_REQUESTS][index]
+  return request ? ASKER[request.who] : 'людей'
+}
+
+export const taskTitle = (task: IslandTask): string => {
+  switch (task.kind) {
+    case 'letter':
+      return 'Прочитати листа'
+    case 'return':
+      return 'Повернутися на острів'
+    case 'bread':
+      return 'Привезти зерна'
+    case 'boat':
+      return 'Вирішити, що з човном'
+    case 'lamp':
+      return 'Вирішити, чи світити маяку'
+    case 'kruk':
+      return 'Відповісти піратам'
+    case 'raid':
+      return 'Захистити гавань'
+    case 'pieter':
+      return 'Віддати борг Пітера'
+    case 'build':
+      return BUILD_TITLE[task.building]
+    case 'work':
+      return WORK_TITLE[task.building]
+    case 'people':
+      return 'Привезти переселенців'
+    case 'request':
+      return `Виконати прохання ${askerOf(task.index)}`
+    case 'winter':
+      return 'Перезимувати'
+    case 'level':
+      return `Досягти ${task.need}-го рівня`
+    case 'village':
+      return 'Заснувати село'
+    case 'town':
+      return 'Проголосити містечко'
+    case 'done':
+      return 'Усі справи зроблено'
+  }
+}
+
+/** Goods not in the hold yet. */
+const missing = (loads: readonly Load[]): { goodId: Load['goodId']; units: number }[] =>
+  loads
+    .map(({ goodId, units, aboard }) => ({ goodId, units: units - aboard }))
+    .filter(({ units }) => units > 0)
+
+const loadNote = (task: IslandTask & { loads: Load[] }): string =>
+  isAboard(task) ? 'Усе в трюмі, час на острів' : `Купити: ${listGoods(missing(task.loads))}`
+
+/** One short line under the title: what to do about it now. */
+export const taskNote = (task: IslandTask): string => {
+  switch (task.kind) {
+    case 'letter':
+      return 'Він чекає в будь-якому порту'
+    case 'return':
+    case 'build':
+    case 'request':
+    case 'pieter':
+      return loadNote(task)
+    case 'bread':
+      if (isAboard(task)) return loadNote(task)
+      return task.days > 0 ? `Хліба там на ${formatDays(task.days)}` : 'Хліб там скінчився'
+    case 'boat':
+    case 'lamp':
+    case 'kruk':
+    case 'village':
+    case 'town':
+      return 'На тебе чекають на острові'
+    case 'raid':
+      return `Набіг через ${formatDays(task.days)}`
+    case 'work':
+      return `Ще ${formatDays(task.days)}`
+    case 'people':
+      return task.aboard > 0
+        ? `На борту ${task.aboard}, час на острів`
+        : `Людей ${task.have} з ${task.need}`
+    case 'winter':
+      return `Ще ${formatDays(task.days)}`
+    case 'level':
+      return `Зараз ${task.have}-й, торгуй і бери доручення`
+    case 'done':
+      return 'Торгуй і навідуй острів'
+  }
+}
+
+/** Why it matters, for the list of tasks. */
+export const taskReason = (task: IslandTask): string => {
+  switch (task.kind) {
+    case 'letter':
+      return 'Хтось шукає капітана, який тримає слово.'
+    case 'return':
+      return 'Сорок людей віддали тобі останню тисячу дукатів. Їм потрібні зерно й дерево. Можна привезти частину: решту довезеш наступним рейсом.'
+    case 'bread':
+      return 'Без хліба ніхто не загине, але будівництво стоїть.'
+    case 'boat':
+      return 'З туману прийшов чужий човен. Рибалки знають, де острів, і чекають на твоє слово.'
+    case 'lamp':
+      return 'Вежу збудовано. Юсуф просить світла, Ілзе боїться, що його побачать чужі.'
+    case 'kruk':
+      return 'Мартен Крук пропонує захист за право стояти в гавані. Можна дати гавань, відкупитися або відмовити.'
+    case 'raid':
+      return 'Встигни на острів і вийди в бій або відкупися. Інакше заберуть третину зерна й товару.'
+    case 'pieter':
+      return 'Він чекає в таверні містечка. Без боргу Пітер допоможе проти Крука, а з боргом піде до нього.'
+    case 'build':
+      return 'Матеріали можна возити частинами.'
+    case 'work':
+      return 'Роботи йдуть, поки є хліб.'
+    case 'people':
+      return `Шукай у тавернах портів, у кутку «Доручення». Зараз на острові ${task.have} людей, треба ${task.need}.`
+    case 'request':
+      return task.isExtra
+        ? 'За це дякують досвідом. Для наступної епохи не обов’язково.'
+        : 'Без виконаних прохань село не стане містечком.'
+    case 'winter':
+      return 'Торгуй, а на острів час від часу довозь зерна.'
+    case 'level':
+      return 'Люди підуть за капітаном, про якого вже чули. Досвід дають торгівля, доручення й острів.'
+    case 'village':
+      return 'Табір готовий, зима позаду. Дай місту назву.'
+    case 'town':
+      return 'У селі є все, що треба. Проголоси його містечком на острові.'
+    case 'done':
+      return 'Продовження історії ще попереду. А поки слідкуй, щоб людям вистачало зерна.'
+  }
+}
+
+/** What the present age leads to, by its place in the ages. */
+export const AGE_AIM: readonly string[] = [
+  'Відбудувати табір, пережити зиму й заснувати село.',
+  'Виростити село в містечко.',
+  'Підготувати містечко до того, щоб стати портом.',
+]
+
+export const GREAT_AIM = 'Велика мета: збудувати на острові вільне місто для тих, кому нікуди йти.'

@@ -37,8 +37,8 @@ export const BellMark = ({ className }: { className: string }) => (
 )
 
 export const Chip = ({ children }: { children: ReactNode }) => (
-  <li className="flex-1 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1 text-center whitespace-nowrap sm:flex-none short:flex-none">
-    {children}
+  <li className="flex flex-1 items-center justify-center rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-1.5 py-1 whitespace-nowrap sm:px-2.5 sm:flex-none short:flex-none">
+    <span>{children}</span>
   </li>
 )
 
@@ -83,10 +83,12 @@ type SupplyBarProps = {
   total: number
   /** Units aboard; those that still fit are hatched. */
   aboard: number
+  /** Where the units counted are, when it is not the island. */
+  note?: string
 }
 
 /** How much of a good is there, how much more the hold can bring at once. */
-export const SupplyBar = ({ goodId, name, have, total, aboard }: SupplyBarProps) => {
+export const SupplyBar = ({ goodId, name, have, total, aboard, note }: SupplyBarProps) => {
   const hatched = Math.min(aboard, Math.max(0, total - have))
   return (
     <div className="flex items-center gap-3">
@@ -95,6 +97,7 @@ export const SupplyBar = ({ goodId, name, have, total, aboard }: SupplyBarProps)
         <p className="mb-1 flex justify-between gap-2 text-sm sm:text-base short:text-sm!">
           <span className="font-semibold text-stone-900">{name ?? GOODS[goodId].name}</span>
           <span className="text-stone-600 tabular-nums">
+            {note && `${note} `}
             {formatAmount(Math.floor(have))} з {total}
             {aboard > 0 && `, у трюмі ${formatAmount(aboard)}`}
           </span>
@@ -134,13 +137,13 @@ type PanelProps = {
 /** A picture over (on a phone held sideways, beside) what there is to read and do. */
 export const Panel = ({ picture, title, isWide = false, children }: PanelProps) => (
   <article
-    className={`flex flex-1 shrink-0 flex-col overflow-hidden rounded border border-amber-900/30 bg-[#fbf5e4] short:flex-row ${
+    className={`flex shrink-0 grow basis-auto flex-col overflow-hidden rounded border border-amber-900/30 bg-[#fbf5e4] short:flex-row ${
       isWide ? 'lg:min-h-[26rem] lg:flex-row short:min-h-0!' : ''
     }`}
   >
     <div
       className={`h-32 shrink-0 overflow-hidden border-b border-amber-900/30 sm:h-52 short:h-auto! short:w-[34%]! short:border-r short:border-b-0 ${
-        isWide ? 'lg:h-auto lg:w-[40%] lg:border-r lg:border-b-0' : 'lg:h-64'
+        isWide ? 'lg:h-auto lg:w-[40%] lg:border-r lg:border-b-0' : 'lg:h-48'
       }`}
     >
       {picture}

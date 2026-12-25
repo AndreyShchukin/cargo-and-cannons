@@ -30,6 +30,7 @@ import { LedgerCard } from './LedgerCard.tsx'
 import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
 import type { OfficerRole } from '../../data/crew.ts'
 import { PortTooltip } from './PortTooltip.tsx'
+import { TaskCard, TasksDialog } from '../island/IslandTasks.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
 import { chartShift, project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
@@ -69,6 +70,7 @@ type MapScreenProps = {
   onLand: (party: PartyId, midDay?: MidDay) => void
   onMoor: (midDay?: MidDay) => void
   onOpenRelics: () => void
+  onOpenAchievements: () => void
   onGoAshore: (midDay?: MidDay) => void
 }
 
@@ -105,6 +107,7 @@ export const MapScreen = ({
   onLand,
   onMoor,
   onOpenRelics,
+  onOpenAchievements,
   onGoAshore,
 }: MapScreenProps) => {
   const [selected, setSelected] = useState<Location | undefined>(undefined)
@@ -117,6 +120,7 @@ export const MapScreen = ({
     setHoldingsTab((open) => (open === tab ? undefined : tab))
   const [isConvoysOpen, setConvoysOpen] = useState(false)
   const [isErrandsOpen, setErrandsOpen] = useState(false)
+  const [isTasksOpen, setTasksOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
   // The pictures of the port ahead come in while the ship is still at sea.
@@ -181,7 +185,7 @@ export const MapScreen = ({
     !isLandingShut &&
     !game.wonders?.dig &&
     !game.encounter &&
-    !sea.event &&
+    !sea.isInTrouble &&
     attackTarget === undefined
   const { galleon } = game.wonders ?? {}
   const galleonPlace: Location | undefined = galleon && { kind: 'sea', at: wreckAt(galleon) }
@@ -199,12 +203,12 @@ export const MapScreen = ({
     isOverGalleon &&
     !isWreckShut &&
     !game.encounter &&
-    !sea.event &&
+    !sea.isInTrouble &&
     attackTarget === undefined
   useEffect(() => {
-    holdClock(attackTarget !== undefined || isLandingShown || isWreckShown)
+    holdClock(attackTarget !== undefined || isLandingShown || isWreckShown || isTasksOpen)
     return () => holdClock(false)
-  }, [attackTarget, isLandingShown, isWreckShown, holdClock])
+  }, [attackTarget, isLandingShown, isWreckShown, isTasksOpen, holdClock])
 
   const isOffTheIsland = canLandOnIsland(game, unproject(ship.at))
 
@@ -304,6 +308,7 @@ export const MapScreen = ({
           game={game}
           onLearn={onLearnSkill}
           onOpenRelics={onOpenRelics}
+          onOpenAchievements={onOpenAchievements}
           onClose={() => setCaptainOpen(false)}
         />
       )}
@@ -348,6 +353,9 @@ export const MapScreen = ({
             </button>
           </div>
         )}
+        {!(currentPortId && selected) && (
+          <TaskCard game={game} onOpen={() => setTasksOpen(true)} />
+        )}
         <div
           className={`chart-paper ${PARCHMENT_CARD} ${currentPortId && !selected ? 'chart-guide' : 'pointer-events-auto'} overflow-y-auto px-4 py-3`}
         >
@@ -355,7 +363,6 @@ export const MapScreen = ({
             <VoyagePanel
               game={game}
               target={selected}
-              onPickIsland={() => setSelected(ISLAND)}
               onClear={() => {
                 setSelected(undefined)
                 setHoveredPortId(undefined)
@@ -379,7 +386,21 @@ export const MapScreen = ({
           )}
         </div>
       </aside>
-      {attackTarget && !sea.event && !game.encounter && (
+      {isTasksOpen && !sea.isInTrouble && !game.encounter && (
+        <TasksDialog
+          game={game}
+          onSailTo={(place) => {
+            setTasksOpen(false)
+            choose(place)
+          }}
+          onEnterPort={() => {
+            setTasksOpen(false)
+            onEnterPort()
+          }}
+          onClose={() => setTasksOpen(false)}
+        />
+      )}
+      {attackTarget && !sea.isInTrouble && !game.encounter && (
         <AttackPrompt
           game={game}
           target={attackTarget}
@@ -405,7 +426,7 @@ export const MapScreen = ({
           onClose={() => setWreckShut(true)}
         />
       )}
-      {sea.luckyEvent && !sea.event && !game.encounter && (
+      {sea.luckyEvent && !sea.isInTrouble && !game.encounter && (
         <SeaEventToast
           key={sea.luckyEvent.seq}
           event={sea.luckyEvent.event}
@@ -416,7 +437,7 @@ export const MapScreen = ({
       {sea.event && (
         <SeaEventCard event={sea.event} shipType={game.ship.type} onClose={sea.dismissEvent} />
       )}
-      {!sea.event && game.encounter && (
+      {!sea.isInTrouble && game.encounter && (
         <EncounterCard game={game} encounter={game.encounter} actions={sea.pirates} />
       )}
     </section>

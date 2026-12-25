@@ -31,6 +31,8 @@ export type Career = {
   relics?: readonly RelicId[]
   /** Krakens slain; the taverns talk of nothing else. */
   krakens?: number
+  /** Skill points given besides those of the levels, for the hardest achievements. */
+  bonusPoints?: number
 }
 
 export const createCareer = (): Career => ({ xp: 0, skills: [] })
@@ -50,7 +52,13 @@ export const earnedPoints = (level: number): number => level - 1 + titlePoints(l
 
 /** Skill points earned and not yet spent. */
 export const freePoints = (career: Career): number =>
-  Math.max(0, earnedPoints(levelOf(career)) - career.skills.length)
+  Math.max(0, earnedPoints(levelOf(career)) + (career.bonusPoints ?? 0) - career.skills.length)
+
+/** One more skill point, whatever the level. */
+export const withSkillPoint = (career: Career): Career => ({
+  ...career,
+  bonusPoints: (career.bonusPoints ?? 0) + 1,
+})
 
 export const hasCalledAt = (career: Career, portId: PortId): boolean =>
   career.ports?.includes(portId) ?? false
@@ -118,6 +126,13 @@ export const speedFactor = (career: Career): number =>
   rankOf(career, 'selfTaught') * SELF_TAUGHT_PER_RANK +
   rankOf(career, 'sailMaster') * SAIL_MASTER_BONUS +
   relicPower(career.relics, 'speed')
+
+/** Hours of darkness in a day at sea, from sunset to sunrise. */
+export const NIGHT_HOURS = 10
+
+/** How much farther a whole day takes the ship when only her nights are quicker. */
+export const nightSpeedFactorOf = (career: Career): number =>
+  1 + (relicPower(career.relics, 'nightSpeed') * NIGHT_HOURS) / 24
 
 /** Extra speed per rank of the ocean navigator, out in the open ocean only. */
 export const OCEAN_SPEED_PER_RANK = 0.03

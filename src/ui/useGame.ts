@@ -1,3 +1,5 @@
+import type { AchievementId } from '../data/achievements.ts'
+import { claimAllRewards, claimReward, noteAchievements } from '../state/achievements.ts'
 import {
   leaveTableHere,
   matchHere,
@@ -47,6 +49,17 @@ import {
 import { isWreckPoint, type DiveOutcome } from '../engine/galleon.ts'
 import { WRECK_SITES } from '../data/galleon.ts'
 import type { Landing } from '../engine/whale.ts'
+import {
+  boardDutchman,
+  breakSeal,
+  deliverLetters,
+  dropLetters,
+  finishBoarding,
+  keepSeals,
+  passDutchman,
+  stowLetters,
+} from '../state/dutchman.ts'
+import { isDutchmanNear, type Boarding } from '../engine/dutchman.ts'
 import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
@@ -86,6 +99,8 @@ import {
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { isFullTeam, type CrewError } from '../engine/crew.ts'
 import { isLuckyEvent, type SeaEvent } from '../engine/events.ts'
+import type { StormRun } from '../engine/stormGame.ts'
+import { finishStorm, takeHelm, trustCrew, type Weathered } from '../state/storm.ts'
 import { isIslandPoint, type IslandEvent } from '../engine/island.ts'
 import {
   canLandOnIsland,
@@ -102,13 +117,21 @@ import {
   boardSettlers,
   buyCatch,
   decideBoat,
+  buyHospitalChests,
+  foundTown,
   foundVillage,
+  repairInTown,
   loadBarrels,
   meetRequest,
   mendHull,
   sellInVillage,
   signSailors,
 } from '../state/village.ts'
+import { answerKruk, buyPlunder, payPieter, raidersNow } from '../state/raiders.ts'
+import type { KrukAnswer } from '../engine/raiders.ts'
+import { newsOf } from '../engine/island.ts'
+import { buyFromMerchant, decideLamp, tellTale } from '../state/secrecy.ts'
+import type { Lamp } from '../engine/secrecy.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -666,6 +689,27 @@ const COURSE_ERROR_TEXT = {
   drifting: 'Корабель дрейфує до найближчого порту: кермувати нема кому.',
 } as const satisfies Record<SetCourseError, string>
 
+/** What the town tells of a battle in its harbour. */
+const isBattleNews = ({ kind }: IslandEvent): boolean =>
+  kind === 'held' || kind === 'raid' || kind === 'answer' || kind === 'pieter'
+
+/** Word from the island at sea: pirates have come, a raid is on its way, or it is over. */
+const raidNews = (before: GameState, after: GameState): Notice | undefined => {
+  const then = raidersNow(before)
+  const now = raidersNow(after)
+  if (!now) return undefined
+  if (now.raidOn !== undefined && then?.raidOn === undefined)
+    return {
+      tone: 'loss',
+      text: `Крук готує набіг на острів. Лишилося ${formatDays(now.raidOn - after.day)}.`,
+    }
+  if (now.lastRaid && now.lastRaid.day !== then?.lastRaid?.day)
+    return { tone: 'loss', text: 'Крук пограбував склади на острові. Усі люди живі.' }
+  if (now.isWaiting && !then?.isWaiting)
+    return { tone: 'info', text: 'Біля острова став піратський фрегат. Його капітан чекає на розмову.' }
+  return undefined
+}
+
 /** The drift has begun: too few hands, and where the sea is carrying the ship. */
 const driftNotice = (state: GameState): Notice => {
   const destination = state.voyage?.destination
@@ -683,7 +727,9 @@ const isKrakenNear = ({ wonders }: GameState): boolean =>
 
 /** Something rare is before the captain, and time waits. */
 const isWonderNear = (game: GameState): boolean =>
-  isKrakenNear(game) || game.wonders?.whale !== undefined
+  isKrakenNear(game) ||
+  game.wonders?.whale !== undefined ||
+  isDutchmanNear(game.wonders?.dutchman)
 
 const hasNewMast = (before: GameState, after: GameState): boolean =>
   before.ship.brokenMast === true && !after.ship.brokenMast
@@ -714,14 +760,21 @@ export const placeName = (location: Location): string => {
 
 /** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
 export const useGame = (initial: GameState) => {
-  const [game, setGameRaw] = useState<GameState>(initial)
+  // What an older save already has to show is credited at once, without a card for each.
+  const [game, setGameRaw] = useState<GameState>(() => noteAchievements(initial).state)
+  /** Achievements just earned, each waiting to show its card. */
+  const [achievementsEarned, setAchievementsEarned] = useState<readonly AchievementId[]>([])
+  /** The window of achievements is open over the map or the port; time waits. */
+  const [isAchievementsShown, setAchievementsShown] = useState(false)
   // A visit lasts until departure, including trips back to the map while still docked.
   const [smugglingConfirmed, setSmugglingConfirmed] = useState(false)
   /**
    * Every change of state goes through here, so the account book never misses
    * a ducat: known parts get their own lines, the rest goes under `label`.
    */
-  const setGame = (next: GameState, label = 'Інше', parts: readonly Part[] = []) => {
+  const setGame = (reached: GameState, label = 'Інше', parts: readonly Part[] = []) => {
+    const { state: next, earned } = noteAchievements(reached)
+    if (earned.length > 0) setAchievementsEarned((waiting) => [...waiting, ...earned])
     if (dockedPort(game) !== dockedPort(next)) setSmugglingConfirmed(false)
     let ledger = next.ledger ?? []
     let rest = next.player.gold - game.player.gold
@@ -956,6 +1009,16 @@ export const useGame = (initial: GameState) => {
     if (outcome.ok) setGame(outcome.state)
   }
 
+  /** Achievements: the window, the cards of those just earned, and taking the rewards. */
+  const achievements = {
+    isShown: isAchievementsShown,
+    setShown: setAchievementsShown,
+    earned: achievementsEarned[0],
+    dismissEarned: () => setAchievementsEarned((waiting) => waiting.slice(1)),
+    claim: (id: AchievementId) => setGame(claimReward(game, id), 'Досягнення'),
+    claimAll: () => setGame(claimAllRewards(game), 'Досягнення'),
+  }
+
   const upgradeWorkshop = (workshopId: WorkshopId) => {
     const outcome = upgradeWorkshopHere(game, workshopId)
     const done = outcome.ok ? rebuildDoneDay(outcome.state.estate, workshopId) : undefined
@@ -1106,10 +1169,14 @@ export const useGame = (initial: GameState) => {
     })
   }
 
+  /** At the counter the goods leaving it are the receipt: a notice would shift them under the finger. */
+  const takeFromCounter = (outcome: StoresOutcome) =>
+    outcome.ok ? setGame(outcome.state, 'Припаси') : applyStores(outcome)
+
   const supplies = {
-    buyProvisions: (barrels: number) => applyStores(buyProvisionsHere(game, barrels)),
-    buyMedicine: (chests: number) => applyStores(buyMedicineHere(game, chests)),
-    buyCharges: (charges: number) => applyStores(buyChargesHere(game, charges)),
+    buyProvisions: (barrels: number) => takeFromCounter(buyProvisionsHere(game, barrels)),
+    buyMedicine: (chests: number) => takeFromCounter(buyMedicineHere(game, chests)),
+    buyCharges: (charges: number) => takeFromCounter(buyChargesHere(game, charges)),
     fill: () => applyStores(fillStoresHere(game)),
   }
 
@@ -1472,7 +1539,7 @@ export const useGame = (initial: GameState) => {
       dues,
       spoiled,
       banking,
-    } = sailDay(game)
+    } = sailDay(game, { stormWaits: true })
     const banked = banking && bankingNotice(banking)
     if (banked) setNotice(banked)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
@@ -1504,6 +1571,8 @@ export const useGame = (initial: GameState) => {
         text: `Провізії лишилось на ${formatDays(foodDays(state.stores, state.crew, rationFactorOf(state.career)))}. Без їжі матроси почнуть гинути.`,
       })
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
+    const threat = raidNews(game, state)
+    if (threat) setNotice(threat)
     const sofar = passage.current
     passage.current = {
       days: sofar.days + 1,
@@ -1543,7 +1612,9 @@ export const useGame = (initial: GameState) => {
       errandReports.length === 0 &&
       !isMapFound &&
       !isWonderNear(game) &&
+      !game.storm &&
       findsShown === undefined &&
+      !isAchievementsShown &&
       levelsGained === 0,
     MS_PER_DAY / pace,
     sailOneDay,
@@ -1627,7 +1698,7 @@ export const useGame = (initial: GameState) => {
         event: { kind: 'wreck', spoils: found },
         seq: (last?.seq ?? 0) + 1,
       }))
-    if (outcome.state.encounter || outcome.state.wonders?.kraken || outcome.state.wonders?.whale) {
+    if (outcome.state.encounter || (outcome.state.voyage && isWonderNear(outcome.state))) {
       passage.current = { days, made: total, spoiled }
       return
     }
@@ -1694,8 +1765,16 @@ export const useGame = (initial: GameState) => {
       if (outcome.ok) setGame(outcome.state, 'Арешт: конфіскація')
     },
     finish: (outcome: LiveOutcome) => applyEncounter(finishLiveBattle(game, outcome)),
-    close: (towed?: readonly number[]) =>
-      setGame(closeEncounter(game, towed), game.encounter?.arrested ? 'Арешт: конфіскація' : 'Бій'),
+    close: (towed?: readonly number[]) => {
+      const next = closeEncounter(game, towed)
+      setGame(next, game.encounter?.arrested ? 'Арешт: конфіскація' : 'Бій')
+      const { island: held } = next
+      // Back on the quay, the town tells what came of the battle.
+      if (game.encounter?.harbour && held)
+        setIslandNews(newsOf({ ...held, visitedOn: game.day - 1 }).filter(isBattleNews))
+    },
+    /** Kruk's ships are left alone after all: the captain goes back to the quay. */
+    standDown: () => applyEncounter(fleeEncounter(game)),
     repair: () => {
       const outcome = repairWithTrophies(game)
       if (outcome.ok) setGame(outcome.state, 'Ремонт з трофеїв')
@@ -1805,6 +1884,21 @@ export const useGame = (initial: GameState) => {
     },
   }
 
+  /** The storm is over: the ship as it left her, and the card that tells of it. */
+  const weather = (weathered: Weathered | undefined) => {
+    if (!weathered) return
+    setGame(weathered.state)
+    setSeaEvent(weathered.event)
+    if (weathered.state.voyage?.drifting && !game.voyage?.drifting)
+      setNotice(driftNotice(weathered.state))
+  }
+
+  const storm = {
+    takeHelm: () => setGame(takeHelm(game)),
+    trustCrew: () => weather(trustCrew(game)),
+    finish: (run: StormRun) => weather(finishStorm(game, run)),
+  }
+
   const whale = {
     land: () => setGame(landOnWhale(game)),
     pass: () => {
@@ -1822,6 +1916,46 @@ export const useGame = (initial: GameState) => {
         text: `Аптекар забрав ${formatAmount(outcome.pounds)} фунтів амбри за ${formatDucats(outcome.total)}.`,
       })
     },
+  }
+
+  const dutchman = {
+    board: () => setGame(boardDutchman(game)),
+    pass: () => {
+      setGame(passDutchman(game))
+      setNotice({ tone: 'info', text: 'Корабель без вогнів розтанув у тумані.' })
+    },
+    finish: (boarding: Boarding) => setGame(finishBoarding(game, boarding)),
+    stow: () => {
+      const next = stowLetters(game)
+      setGame(next)
+      const letters = next.wonders?.dutchman
+      if (letters)
+        setNotice({ tone: 'info', text: `Листи мертвих у каюті. Їх треба довезти ${portTo(letters.port)}.` })
+    },
+    keepSeals: () => {
+      setGame(keepSeals(game))
+      setNotice({
+        tone: 'info',
+        text: 'До ранку шепіт стих. Зверху лежав чистий аркуш із твоїм ім’ям і завтрашньою датою.',
+      })
+    },
+    breakSeal: () => {
+      const next = breakSeal(game)
+      const gold = next.player.gold - game.player.gold
+      setGame(next, 'Листи з «Летючого голландця»')
+      setNotice(
+        gold > 0
+          ? { tone: 'profit', text: `Під печаткою був старий вексель: ${formatDucats(gold)}.` }
+          : { tone: 'loss', text: 'Під печаткою був порох. Частина листів розсипалася.' },
+      )
+    },
+    deliver: () => {
+      const next = deliverLetters(game)
+      const gold = next.player.gold - game.player.gold
+      setGame(next, 'Листи з «Летючого голландця»')
+      setNotice({ tone: 'profit', text: `За листи родини віддячили: ${formatDucats(gold)}.` })
+    },
+    drop: () => setGame(dropLetters(game)),
   }
 
   const island = {
@@ -1846,6 +1980,14 @@ export const useGame = (initial: GameState) => {
         setGame(foundVillage(game, name))
         setIslandNews([{ kind: 'founding', day: game.day, name: tidyName(name) }])
       },
+      grow: () => {
+        const { village } = game.island ?? {}
+        if (!village) return
+        setGame(foundTown(game))
+        setIslandNews([{ kind: 'town', day: game.day, name: village.name }])
+      },
+      buyChests: () => setGame(buyHospitalChests(game), 'Ліки'),
+      repair: () => setGame(repairInTown(game), 'Ремонт'),
       meetRequest: () => {
         const index = game.island?.village?.requests.length ?? 0
         setGame(meetRequest(game))
@@ -1856,12 +1998,28 @@ export const useGame = (initial: GameState) => {
       signSailors: () => setGame(signSailors(game), 'Найм матросів'),
       loadBarrels: () => setGame(loadBarrels(game), 'Провізія'),
       mendHull: () => setGame(mendHull(game)),
+      buyRare: () => setGame(buyFromMerchant(game), 'Чужий купець'),
+      buyPlunder: () => setGame(buyPlunder(game), 'Здобич Крука'),
+      payPieter: () => {
+        setGame(payPieter(game))
+        setIslandNews([{ kind: 'pieter', day: game.day, state: 'repaid' }])
+      },
+      answerKruk: (choice: KrukAnswer) => {
+        setGame(answerKruk(game, choice), 'Відкуп Крукові')
+        // A refusal is told of after the battle.
+        setIslandNews(choice === 'refused' ? [] : [{ kind: 'answer', day: game.day, choice }])
+      },
+      decideLamp: (lamp: Lamp) => {
+        setGame(decideLamp(game, lamp))
+        setIslandNews([{ kind: 'lamp', day: game.day, state: lamp }])
+      },
       decideBoat: (choice: BoatChoice) => {
         setGame(decideBoat(game, choice), 'Срібло за мовчання')
         setIslandNews([{ kind: 'boat', day: game.day, choice }])
       },
     },
     boardSettlers: () => setGame(boardSettlers(game)),
+    tellTale: () => setGame(tellTale(game), 'Чутка в таверні'),
   }
 
   /** Out of gaol: buys the old hoy at the gate. */
@@ -1918,10 +2076,12 @@ export const useGame = (initial: GameState) => {
     steward,
     convoy,
     learnSkill,
+    achievements,
     treasure,
     kraken,
     galleon,
     whale,
+    dutchman,
     island,
     errandReport: errandReports[0],
     dismissErrandReport: () => setErrandReports((waiting) => waiting.slice(1)),
@@ -1929,6 +2089,7 @@ export const useGame = (initial: GameState) => {
     dismissLevelUp: () => setLevelsGained(0),
     isReading,
     setReading,
+    storm,
     sea: {
       dayFraction,
       speed: pace,
@@ -1938,6 +2099,7 @@ export const useGame = (initial: GameState) => {
       togglePause: () => setPaused((paused) => !paused),
       justArrived,
       event: seaEvent,
+      isInTrouble: seaEvent !== undefined || game.storm !== undefined,
       pirates,
       dismissEvent: () => setSeaEvent(undefined),
       luckyEvent,

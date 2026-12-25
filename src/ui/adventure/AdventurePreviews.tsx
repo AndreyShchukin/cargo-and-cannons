@@ -1,14 +1,19 @@
 import { useState, type ReactNode } from 'react'
 import { DIVES, LOADS } from '../../data/galleon.ts'
 import { kindOf, type DiveRun, type LoadId } from '../../engine/diving.ts'
+import { boardingOf } from '../../engine/dutchman.ts'
+import type { DeckRun } from '../../engine/ghostDeck.ts'
+import { tollOf, type StormRun } from '../../engine/stormGame.ts'
 import { shareOf, type WhaleRun } from '../../engine/whaleback.ts'
+import { BoardingGame } from '../dutchman/BoardingGame.tsx'
 import { formatDucats } from '../format.ts'
 import { DiveGame } from '../galleon/DiveGame.tsx'
+import { StormGame } from '../storm/StormGame.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { WhaleGame } from '../whale/WhaleGame.tsx'
 
 /**
- * The live adventures on pages of their own (address ending in ?dive or ?whale),
+ * The live adventures on pages of their own (address ending in ?dive, ?whale, ?dutchman or ?storm),
  * for trying them without waiting to meet one. Nothing here touches a saved game.
  */
 
@@ -98,6 +103,60 @@ export const WhalePreview = () => {
     >
       В шлюпці: {Math.round(POUNDS * shareOf(over))} фунтів амбри
       {over.end === 'swept' && ', половину забрало море'}.
+    </Report>
+  )
+}
+
+export const BoardingPreview = () => {
+  const [seed, setSeed] = useState(1650)
+  const [over, setOver] = useState<DeckRun | undefined>(undefined)
+  if (!over)
+    return <BoardingGame key={seed} seed={seed} onFinish={setOver} onCannotShow={() => undefined} />
+  const { share, end, hasLantern } = boardingOf(over)
+  return (
+    <Report
+      title={end === 'left' ? 'Корабель розтанув' : 'Ледве врятувалися'}
+      onAgain={() => {
+        setOver(undefined)
+        setSeed(seed + 7919)
+      }}
+    >
+      У торбі {Math.round(share * 100)}% листів
+      {end !== 'left' && ', решта розмокла'}. {hasLantern && 'Ліхтар голландця твій!'}
+    </Report>
+  )
+}
+
+/** A fluyt in good repair with a usual crew, and a hundred tons of one good in her hold. */
+const STORM_STAKE = { hull: 110, hullNow: 110, sailors: 36, goods: 100 }
+
+export const StormPreview = () => {
+  const [seed, setSeed] = useState(1650)
+  const [over, setOver] = useState<StormRun | undefined>(undefined)
+  if (!over)
+    return (
+      <StormGame
+        key={seed}
+        seed={seed}
+        shipType="fluyt"
+        stake={STORM_STAKE}
+        onFinish={setOver}
+        onCannotShow={() => undefined}
+      />
+    )
+  const toll = tollOf(over, STORM_STAKE)
+  const strikes = over.met.filter(({ struck }) => struck).length
+  return (
+    <Report
+      title={strikes === 0 ? 'Шторм позаду, корабель цілий!' : 'Шторм позаду'}
+      onAgain={() => {
+        setOver(undefined)
+        setSeed(seed + 7919)
+      }}
+    >
+      {strikes === 0
+        ? 'Жодна хвиля не дістала корабель.'
+        : `Пропущено хвиль: ${strikes} з ${over.met.length}. Корпус −${toll.hull}, моряки −${toll.sailors}, товар −${toll.goods}.`}
     </Report>
   )
 }

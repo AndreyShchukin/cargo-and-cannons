@@ -1,5 +1,6 @@
 import type { ResidentId } from '../../data/village.ts'
 import {
+  broadHat,
   coif,
   flatCollar,
   fullBeard,
@@ -68,6 +69,40 @@ const YUSUF_LOOK: FigureLook = {
   collar: scarf('#b08a3e'),
   beard: fullBeard('#2a1c14', -8, -4),
   top: turban('#ddd0b0', '#8a5a44'),
+}
+
+/** Crooked Pieter, who once sailed with Kruk. */
+export const PIETER_LOOK: FigureLook = {
+  skin: '#c58a62',
+  hair: '#7a4a28',
+  coat: '#4a5358',
+  iris: '#4a5a5c',
+  wide: 10,
+  neck: 4,
+  isOld: true,
+  lid: 2,
+  browTilt: 3,
+  browWidth: 7,
+  collar: openShirt('#cfc2a4', '#c58a62'),
+  beard: fullBeard('#7a4a28', -4, -2),
+  top: knitCap('#7a3f30', '#8f5140'),
+}
+
+/** Marten Kruk, captain of the «Widow's Lot». */
+export const KRUK_LOOK: FigureLook = {
+  skin: '#cf9a74',
+  hair: '#1f1815',
+  coat: '#2e2a30',
+  iris: '#2a2018',
+  wide: 0,
+  neck: 2,
+  lid: 3,
+  browTilt: 4,
+  browWidth: 7,
+  behind: longHair('#1f1815', 10),
+  collar: flatCollar('#b9a988'),
+  beard: fullBeard('#1f1815', -14, -6),
+  top: broadHat('#2b2526', '#7a3f30'),
 }
 
 export const RESIDENT_LOOKS: Record<ResidentId, FigureLook> = {

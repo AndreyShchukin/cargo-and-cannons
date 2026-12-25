@@ -1,3 +1,4 @@
+import { HELMSMAN, LAMPS, OBSTACLES, PLANK, SOAKED } from '../src/data/dutchman.ts'
 import { BELL, DIVES, LOADS, SHARK } from '../src/data/galleon.ts'
 import { BOAT, BLOWHOLE, LUMPS, WALKER } from '../src/data/whale.ts'
 import {
@@ -10,7 +11,17 @@ import {
   type DiveRun,
   type LoadId,
 } from '../src/engine/diving.ts'
-import { distance, towards, type Push } from '../src/engine/roam.ts'
+import {
+  isCaptainCalling,
+  isGusting,
+  isTolling,
+  postOf,
+  startDeck,
+  stepDeck,
+  type DeckHelm,
+  type DeckRun,
+} from '../src/engine/ghostDeck.ts'
+import { distance, towards, type Push, type Spot } from '../src/engine/roam.ts'
 import {
   isAboutToListen,
   isAtBoat,
@@ -23,7 +34,7 @@ import {
   type WhaleRun,
 } from '../src/engine/whaleback.ts'
 
-/** Plain players for the two live adventures, to weigh how much a run brings. */
+/** Plain players for the live adventures, to weigh how much a run brings. */
 
 const DT = 1 / 30
 const NOWHERE: Push = { x: 0, y: 0 }
@@ -129,5 +140,94 @@ export const workWhale = (seed: number, bot: WhaleBot) => {
     woke: run.wokeAt !== undefined,
     time: run.time,
     stir: run.stir,
+  }
+}
+
+/** `shines`: whether they raise the lantern at a shade coming close; `shelters`: whether they mind the bell and the cold. */
+export type DeckBot = { shines: boolean; shelters: boolean; skill: number; leavesAt: number }
+
+/** Round whatever stands in the way. */
+const around = (from: Spot, to: Spot): Push => {
+  const way = towards(from, to)
+  const block = OBSTACLES.find((each) => {
+    const ahead = (each.x - from.x) * way.x + (each.y - from.y) * way.y
+    if (ahead < 0 || ahead > Math.min(6, distance(from, to))) return false
+    return Math.abs((each.x - from.x) * way.y - (each.y - from.y) * way.x) < each.reach + 0.7
+  })
+  if (!block) return way
+  const side = (from.x - block.x) * -way.y + (from.y - block.y) * way.x >= 0 ? 1 : -1
+  return towards(from, {
+    x: block.x - way.y * side * (block.reach + 1.4),
+    y: block.y + way.x * side * (block.reach + 1.4),
+  })
+}
+
+const BEAT: readonly Spot[] = [
+  { x: 5, y: 27 },
+  { x: -5, y: 8 },
+  { x: 5, y: -10 },
+  { x: -4, y: -28 },
+  { x: 5, y: -28 },
+  { x: -5, y: -10 },
+  { x: 5, y: 8 },
+  { x: -4, y: 30 },
+]
+
+export const deckHelm = (run: DeckRun, bot: DeckBot): DeckHelm => {
+  const { captain } = run
+  const go = (to: Spot): Push => {
+    const push = around(captain, to)
+    return { x: push.x * bot.skill, y: push.y * bot.skill }
+  }
+  const isLate = run.time > bot.leavesAt || run.dawnAt !== undefined
+  const isDone = run.senders.length === 0 && run.hasCaptainsLetter
+  const near = run.shades
+    .filter(({ mood }) => mood !== 'away')
+    .sort((a, b) => distance(a, captain) - distance(b, captain))[0]
+  const gap = near ? distance(near, captain) : Infinity
+  if (isLate || isDone) return { push: go(PLANK), leave: true }
+  if (
+    bot.shines &&
+    near &&
+    gap < 8 &&
+    gap > 0.5 &&
+    !run.isDry &&
+    run.oil > 0.1 &&
+    !isGusting(run)
+  ) {
+    const push = towards(captain, near)
+    return { push: { x: push.x * 0.3, y: push.y * 0.3 }, light: true }
+  }
+  if (bot.shelters && (run.warmth < 35 || isGusting(run) || isTolling(run))) {
+    const lamp = [...LAMPS].sort((a, b) => distance(a, captain) - distance(b, captain))[0]
+    if (lamp && (run.warmth < 35 || distance(lamp, captain) < 14))
+      return { push: distance(lamp, captain) < 2.5 ? NOWHERE : go(lamp) }
+  }
+  if (isCaptainCalling(run))
+    return { push: distance(captain, HELMSMAN) < 2.6 ? NOWHERE : go(HELMSMAN) }
+  const goal = [...run.loose, ...run.senders.filter(({ isSeen }) => isSeen)].sort(
+    (a, b) => distance(a, captain) - distance(b, captain),
+  )[0]
+  if (run.senders.length === 0 && !goal) return { push: go(PLANK), leave: true }
+  // Nobody in sight: up and down the deck, as someone who does not know where they stand.
+  if (!goal) return { push: go(BEAT[Math.floor(run.time / 4.5) % BEAT.length] ?? PLANK) }
+  return { push: distance(goal, captain) < 1.6 ? NOWHERE : go(goal) }
+}
+
+export const workDeck = (seed: number, bot: DeckBot) => {
+  let run = startDeck(seed)
+  let touched = 0
+  while (!run.end) {
+    const before = run
+    run = stepDeck(run, deckHelm(run, bot), DT)
+    touched += run.news.filter(({ kind, at }) => kind === 'touched' && at > before.time).length
+  }
+  const kept = run.end === 'left' ? 1 : 1 - SOAKED
+  return {
+    share: postOf(run) * kept,
+    lantern: run.end === 'left' && run.hasCaptainsLetter,
+    end: run.end,
+    touched,
+    time: run.time,
   }
 }

@@ -451,3 +451,87 @@ export const BOATSWAIN: FigureLook = {
     line('M108 292L150 420L158 570M292 292L250 420L242 570', '#262f1c', 3),
   props: () => foldedArms('#4c5a3a', BOATSWAIN_SKIN),
 }
+
+const CHANDLER_SKIN = '#dcab86'
+
+/** The ship chandler behind the yard's counter, in a leather apron. */
+export const CHANDLER: FigureLook = {
+  skin: CHANDLER_SKIN,
+  hair: '#8d8375',
+  coat: '#4a5a62',
+  iris: '#4d6b72',
+  wide: 14,
+  neck: 6,
+  isOld: true,
+  smirk: 4,
+  top: knitCap('#7a4a22', '#94602f'),
+  collar: openShirt('#e0d4b6', CHANDLER_SKIN),
+  beard: () => moustache('#8d8375'),
+  front: () =>
+    shape('M132 330H268L290 570H110Z', '#8a5a34') +
+    line('M132 330L150 288M268 330L250 288', '#5a3a1c', 7) +
+    line('M132 330H268', '#5a3a1c', 4),
+  props: () => foldedArms('#4a5a62', CHANDLER_SKIN),
+}
+
+const KEEPER_COATS = ['#6e4a2c', '#4a5a46', '#5a4636', '#4a5a62', '#6a3a2a'] as const
+const KEEPER_HATS = [
+  knitCap('#5c6233', '#747a44'),
+  beret('#3a2a20'),
+  coif('#4a3a2a'),
+  knitCap('#7a4a22', '#94602f'),
+  bandana('#8a5a3a', '#e0cfa8'),
+] as const
+const APRONS = ['#d8cba8', '#8a5a34', '#c4b48c', '#6e6a4e'] as const
+
+const apron = (color: string): string =>
+  shape('M132 330H268L290 570H110Z', color) +
+  line('M132 330L150 288M268 330L250 288', darker(color, 0.35), 7) +
+  line('M132 330H268', darker(color, 0.35), 4)
+
+/** The man who keeps a port's tavern: dressed as his town dresses, in an apron, arms folded. */
+export const keeperLook = (name: string, portId: PortId): FigureLook => {
+  const key = keyOf(name)
+  const origin = crowdOf(portId)
+  const isLocal = !isEuropean(origin)
+  const isOld = key % 3 === 0
+  const skin = pick<string>(SKINS[origin], key >>> 3)
+  const hair = isOld ? pick(GREYS, key >>> 5) : pick<string>(HAIRS[origin], key >>> 5)
+  const coat = pick(KEEPER_COATS, key >>> 7)
+  return {
+    skin,
+    hair,
+    browColor: isOld ? darker(hair, 0.25) : hair,
+    coat,
+    iris: isLocal ? pick(DARK_EYES, key >>> 9) : pick(LIGHT_EYES, key >>> 9),
+    wide: pick([14, 8, 20], key >>> 2),
+    neck: 8,
+    isOld,
+    smirk: 4,
+    top: pick(KEEPER_HATS, key >>> 4),
+    // A neckerchief leaves the apron in sight, an open shirt would cover it.
+    collar: scarf(pick(SASHES, key >>> 8)),
+    beard: pick([full(-6), mustached(4), full(4, 2)], key >>> 6)(hair),
+    ...(isLocal && { ...localDress(origin, key), beard: localBeard(origin, hair, key >>> 6) }),
+    front: () => apron(pick(APRONS, key >>> 1)),
+    props: () => foldedArms(coat, skin),
+  }
+}
+
+/** The old pilot of the bar, still with his chart, and the old diver whom the sea has bent. */
+export const pilotLook = (portId: PortId): FigureLook => ({
+  ...lookOf('navigator', 'Старий лоцман', portId),
+  hair: '#a9a59c',
+  browColor: '#8d8375',
+  beard: fullBeard('#a9a59c', 10),
+  isOld: true,
+})
+
+export const diverLook = (portId: PortId): FigureLook => ({
+  ...sailorLook(portId, 3),
+  hair: '#a9a59c',
+  browColor: '#8d8375',
+  beard: fullBeard('#a9a59c', -4),
+  isOld: true,
+  hasEarring: true,
+})

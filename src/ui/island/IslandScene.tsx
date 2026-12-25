@@ -1,15 +1,15 @@
 import type { CSSProperties } from 'react'
-import { VILLAGE_BUILDING_IDS } from '../../data/island.ts'
+import { TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../../data/island.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
-import { isBuilt, type Island } from '../../engine/island.ts'
+import { ageOf, isBuilt, type Island } from '../../engine/island.ts'
 import { Ribbon } from '../PortScene.tsx'
 import { SCENE_HEIGHT, SCENE_WIDTH } from '../portSceneSpots.ts'
 import { SceneLoader } from '../SceneLoader.tsx'
 import { useRevealed } from '../useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
-import { PLAYER_LOOK } from '../ships/shipLooks.ts'
-import { useHarbourArt } from './islandArt.ts'
+import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { useHarbourArt, type Harbour } from './islandArt.ts'
 
 /** A place in the scene: its ribbon's middle, and the box around what it names, in stage pixels. */
 export type IslandSpot<Id extends string> = {
@@ -26,10 +26,16 @@ type IslandSceneProps<Id extends string> = {
   shipType?: ShipTypeId
   /** A strange boat lies at the quay. */
   hasStranger?: boolean
+  /** A foreign merchant lies in the roads. */
+  hasMerchant?: boolean
+  /** Kruk's frigate lies in the bay. */
+  hasPirates?: boolean
   spots: readonly IslandSpot<Id>[]
   picked?: Id | undefined
   onPick: (id: Id) => void
 }
+
+const HARBOUR_OF_AGE: readonly Harbour[] = ['camp', 'village', 'town']
 
 /** Half a ribbon's height, in stage pixels. */
 const RIBBON_HALF = 17
@@ -40,11 +46,14 @@ const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSPr
     ...(isHoy && { '--isle-boat': 'inline' }),
     ...(hasStranger && { '--isle-stranger': 'inline' }),
     ...Object.fromEntries(
-      VILLAGE_BUILDING_IDS.filter((id) => isBuilt(island, id)).flatMap((id) => [
-        [`--isle-${id}`, 'inline'],
-        [`--isle-${id}-site`, 'none'],
-      ]),
+      [...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS]
+        .filter((id) => isBuilt(island, id))
+        .flatMap((id) => [
+          [`--isle-${id}`, 'inline'],
+          [`--isle-${id}-site`, 'none'],
+        ]),
     ),
+    ...(island.village?.town?.secrecy?.lamp?.state === 'lit' && { '--isle-light': 'inline' }),
     ...(isBuilt(island, 'well') && { '--isle-well': 'inline' }),
     ...(isBuilt(island, 'garden') && { '--isle-garden': 'inline' }),
     ...(isBuilt(island, 'store') && { '--isle-store': 'inline', '--isle-store-ruin': 'none' }),
@@ -56,11 +65,13 @@ export const IslandScene = <Id extends string>({
   label,
   shipType = 'hoy',
   hasStranger = false,
+  hasMerchant = false,
+  hasPirates = false,
   spots,
   picked,
   onPick,
 }: IslandSceneProps<Id>) => {
-  const art = useHarbourArt(island.village ? 'village' : 'camp')
+  const art = useHarbourArt(HARBOUR_OF_AGE[ageOf(island)] ?? 'town')
   const isShown = useRevealed(art)
   const { frame, scale } = useStageScale(SCENE_WIDTH)
   const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
@@ -94,6 +105,28 @@ export const IslandScene = <Id extends string>({
           >
             <g transform="translate(250 490) scale(2.6)">
               <ShipFigure type={shipType} look={PLAYER_LOOK} />
+            </g>
+          </svg>
+        )}
+        {art && hasMerchant && (
+          <svg
+            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <g transform="translate(930 500) scale(2.3)">
+              <ShipFigure type="nava" look={NPC_LOOKS.trader} />
+            </g>
+          </svg>
+        )}
+        {art && hasPirates && (
+          <svg
+            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <g transform="translate(690 500) scale(2.7)">
+              <ShipFigure type="frigate" look={NPC_LOOKS.pirate} />
             </g>
           </svg>
         )}

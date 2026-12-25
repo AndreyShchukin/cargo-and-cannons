@@ -34,6 +34,7 @@ import {
   rationsADay,
 } from '../../engine/supplies.ts'
 import { cargoLoad, passengerCount } from '../../engine/trade.ts'
+import { waitingRewards } from '../../state/achievements.ts'
 import { fleetLimitOf, isWanted, type GameState, type Location } from '../../state/game.ts'
 import { daysLeftText, URGENT_DAYS } from '../errandReport.ts'
 import {
@@ -246,6 +247,8 @@ export type Captain = {
   shipName: string
   level: number
   hasFreePoints: boolean
+  /** Rewards for achievements still to be taken. */
+  rewardsWaiting: number
   /** «Каравела · капітан Олекса». */
   subtitle: string
   /** Progress to the next level, 0–1; 1 at the top level. */
@@ -263,10 +266,12 @@ export const captainOf = (game: GameState): Captain => {
   const typeName = SHIP_TYPES[ship.type].name
   const title = titleOf(level).name
   const nickname = nicknameOf(game.games)
+  const rewardsWaiting = waitingRewards(game).length
   return {
     shipName: captain.shipName,
     level,
     hasFreePoints: points > 0,
+    rewardsWaiting,
     subtitle: `${typeName} · ${title.toLowerCase()} ${captain.name}`,
     xpShare: isTop ? 1 : Math.min(1, Math.max(0, (career.xp - from) / Math.max(1, to - from))),
     hint: {
@@ -281,8 +286,11 @@ export const captainOf = (game: GameState): Captain => {
           value: isTop ? `${formatAmount(career.xp)}, найвищий рівень` : `${formatAmount(career.xp)} з ${formatAmount(to)}`,
         },
         ...(points > 0 ? [{ label: 'Вільних очок', value: String(points), tone: 'gain' as const }] : []),
+        ...(rewardsWaiting > 0
+          ? [{ label: 'Нагород за досягнення', value: String(rewardsWaiting), tone: 'gain' as const }]
+          : []),
       ],
-      note: 'Натисни: рівень і навички',
+      note: 'Натисни: рівень, навички й досягнення',
     },
   }
 }

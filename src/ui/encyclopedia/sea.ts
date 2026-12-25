@@ -1,3 +1,4 @@
+import { CRATE_SIZE } from '../chandlery/counterRules.ts'
 import { TRACKS, type Mood } from '../../audio/music.ts'
 import {
   DEFEAT_CARGO_SHARE,
@@ -32,6 +33,7 @@ import {
 import { GOODS } from '../../data/goods.ts'
 import {
   BUILDING_IDS,
+  TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
   BUILDINGS,
   CAMP_GRAIN_ROOM,
@@ -39,7 +41,7 @@ import {
   FIRST_WINTER_DAYS,
 } from '../../data/island.ts'
 import { ARMS, KRAKEN_LEVEL, KRAKEN_WORTH, LOST_PER_HEAD } from '../../data/kraken.ts'
-import { KRAKEN_RELIC, RELIC_IDS, RELICS } from '../../data/relics.ts'
+import { DUTCHMAN_RELIC, KRAKEN_RELIC, RELIC_IDS, RELICS } from '../../data/relics.ts'
 import { SIGHT_RANGE } from '../../data/player.ts'
 import { PORTS, portTo } from '../../data/ports.ts'
 import { ARREST_GOLD_SHARE, OLD_HOY_PRICE, PRISON_DAYS } from '../../data/prison.ts'
@@ -56,12 +58,14 @@ import {
 } from '../../data/supplies.ts'
 import { LAYERS, TREASURE_VALUE } from '../../data/treasure.ts'
 import { DIVER, DIVES } from '../../data/galleon.ts'
+import { LETTERS, LETTERS_TO_CAPTAIN, NIGHT } from '../../data/dutchman.ts'
 import { DAYLIGHT } from '../../data/whale.ts'
 import { PORT_IDS } from '../../data/ports.ts'
 import { ambergrisPrice } from '../../engine/whale.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
 import { HOSTILE_BELOW } from '../../engine/reputation.ts'
 import { formatAmount, formatDays } from '../format.ts'
+import { TOWN_LEVEL } from '../../data/town.ts'
 import { VILLAGE_LEVEL } from '../../data/village.ts'
 import { BUILDING_TEXT, listGoods } from '../island/islandText.ts'
 import { relicEffect } from '../treasure/treasureText.ts'
@@ -131,7 +135,7 @@ const DRAFTS: readonly Draft[] = [
     group: 'У дорозі',
     picture: { kind: 'art', art: 'food' },
     about:
-      'Їжа, ліки й порох лежать у коморі корабля і не займають трюму. Купуй їх у порту перед виходом.',
+      'Їжа, ліки й порох лежать у коморі корабля і не займають трюму. Купуй їх у порту перед виходом: на верфі вони лежать на прилавку.',
     stats: [
       { icon: 'bread', label: 'Бочка їжі, дук.', value: `${CHEAP_BARREL_PRICE}–${BARREL_PRICE}` },
       { icon: 'medicine', label: 'Скринька ліків, дук.', value: String(MEDICINE_PRICE) },
@@ -150,6 +154,11 @@ const DRAFTS: readonly Draft[] = [
         text: `Одна скринька лікує ${PATIENTS_PER_CHEST} хворих.`,
       },
       { icon: 'cannon', title: 'Заряди', text: 'Без них гармати мовчать.' },
+      {
+        icon: 'chest',
+        title: 'Прилавок на верфі',
+        text: `Торкнись ящика, і купиш одразу ${CRATE_SIZE} штук. Відкритий товар бери поштучно.`,
+      },
     ],
   },
   {
@@ -194,13 +203,18 @@ const DRAFTS: readonly Draft[] = [
     note: 'шкода корпусу й вантажу',
     group: 'Небезпеки',
     picture: { kind: 'event', event: 'storm' },
-    about: 'Б’є корпус, змиває вантаж, а часом і людей. На півночі й в океані трапляється частіше.',
+    about: 'Стань до керма й проведи корабель крізь хвилі, і втрат не буде. Або довірся команді, а що забере море, вирішить випадок.',
     stats: [
       { icon: 'hull', label: 'Шкода корпусу', value: shareRange(STORM_HULL_DAMAGE) },
       { icon: 'warning', label: 'Шанс на півночі', value: `${share(STORM_CHANCE_NORTH)} на день` },
       { icon: 'sail', label: 'Шанс на півдні', value: `${share(STORM_CHANCE_SOUTH)} на день` },
     ],
     tips: [
+      {
+        icon: 'sail',
+        title: 'Дивись на хвилю',
+        text: 'Гребінь: у пролом. Бічна: носом до неї. Вал: прямо й «Тримайсь!».',
+      },
       {
         icon: 'hull',
         title: 'Лагодь корабель',
@@ -504,7 +518,7 @@ const DRAFTS: readonly Draft[] = [
   {
     id: 'free-port',
     name: 'Острів Святого Брендана',
-    note: 'табір і село, яких немає на картах',
+    note: 'табір, село й містечко, яких немає на картах',
     group: 'Вільний порт',
     picture: { kind: 'island' },
     about:
@@ -528,6 +542,11 @@ const DRAFTS: readonly Draft[] = [
       },
     ],
     tips: [
+      {
+        icon: 'scroll',
+        title: 'Стеж за завданням',
+        text: 'На карті завжди видно, що зробити далі. Торкнись картки «Завдання»: там усі справи острова й порти, де купити потрібне.',
+      },
       {
         icon: 'dividers',
         title: 'Лише ти знаєш дорогу',
@@ -558,10 +577,25 @@ const DRAFTS: readonly Draft[] = [
         title: 'Клич людей',
         text: 'У тавернах портів, у кутку «Доручення», трапляються ті, кому нікуди йти. Вони попливуть із тобою.',
       },
+      {
+        icon: 'hull',
+        title: 'Виростуй містечко',
+        text: `Коли в селі є все, капітан ${TOWN_LEVEL}-го рівня проголошує його містечком. З’являться лікарня, верф і маяк.`,
+      },
+      {
+        icon: 'warning',
+        title: 'Бережи таємницю',
+        text: 'Містечко видають маяк, чужі купці й переселенці. Фальшива чутка в таверні й дозорці на темному березі допомагають сховатися.',
+      },
+      {
+        icon: 'warning',
+        title: 'Готуйся до піратів',
+        text: 'До містечка прийде Мартен Крук. Можна дати йому гавань, відкупитися або дати бій. Спершу зазирни в таверну до Кривого Пітера.',
+      },
     ],
     list: {
       title: 'Що можна збудувати',
-      items: [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS].map((id) => ({
+      items: [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS].map((id) => ({
         name: BUILDINGS[id].name,
         text: `${listGoods(BUILDINGS[id].needs)}, ${formatDays(BUILDINGS[id].days)} роботи. Дасть ${BUILDING_TEXT[id].gives}`,
       })),
@@ -740,6 +774,46 @@ const DRAFTS: readonly Draft[] = [
       'Про святого Брендана розповідали, що він правив службу на острові, а той виявився велетенською рибою. Амбра справжня: вона утворюється в нутрощах кашалота, плаває в морі роками, а парфумери колись платили за неї дорожче, ніж за золото.',
   },
   {
+    id: 'flying-dutchman',
+    name: '«Летючий голландець»',
+    note: 'корабель-привид і листи мертвих',
+    group: 'Дива',
+    picture: { kind: 'dutchman' },
+    about:
+      'Перед світанком із туману виходить корабель, якого давно немає. Його моряки просять передати листи додому, а в трюмі живуть холодні тіні.',
+    stats: [
+      { icon: 'hourglass', label: 'До світанку', value: `${NIGHT} с` },
+      { icon: 'scroll', label: 'Листів на палубі', value: String(LETTERS) },
+    ],
+    links: [
+      { label: 'Нагорода', links: [{ name: 'Реліквії', to: { chapter: 'sea', article: 'relics' } }] },
+    ],
+    tips: [
+      {
+        icon: 'sailor',
+        title: 'Бери листи',
+        text: 'Зупинись біля блідого моряка, і він віддасть листа. У темряві їх ледь видно, тож підходь ближче або присвіти.',
+      },
+      {
+        icon: 'warning',
+        title: 'Світи на тіні',
+        text: 'Повернись до тіні й підніми ліхтар: вона стане, а потім розтане. Олива вигорає швидко, не марнуй її.',
+      },
+      {
+        icon: 'hourglass',
+        title: 'Слухай дзвін',
+        text: 'Після нього вітер задуває ліхтар, а тіні пришвидшуються. Перечекай у колі палубної лампи.',
+      },
+      {
+        icon: 'chest',
+        title: 'Іди до керма',
+        text: `Старий капітан віддасть свій лист і «${RELICS[DUTCHMAN_RELIC].name}», коли матимеш ${LETTERS_TO_CAPTAIN} листів. Але встигни до трапа.`,
+      },
+    ],
+    history:
+      'Моряки розповідали про привид голландського корабля біля мису Доброї Надії. У друкованих книгах легенда з’явилася наприкінці 18 століття, тож для нашого часу це вигадка наперед. У пізніших оповідях привид справді просить узяти листи до давно померлих людей.',
+  },
+  {
     id: 'relics',
     name: 'Реліквії',
     note: 'знахідки, що допомагають завжди',
@@ -754,11 +828,15 @@ const DRAFTS: readonly Draft[] = [
         links: [
           { name: 'Мапа скарбів', to: { chapter: 'sea', article: 'treasure-map' } },
           { name: 'Кракен', to: { chapter: 'sea', article: 'kraken' } },
+          {
+            name: '«Летючий голландець»',
+            to: { chapter: 'sea', article: 'flying-dutchman' },
+          },
         ],
       },
     ],
     tips: [
-      { icon: 'chest', title: 'Копай до дна', text: `Реліквія лежить лише в останньому сховку. А «${RELICS[KRAKEN_RELIC].name}» беруть тільки в бою з ним.` },
+      { icon: 'chest', title: 'Копай до дна', text: `Реліквія лежить лише в останньому сховку. А «${RELICS[KRAKEN_RELIC].name}» беруть тільки в бою з ним, а «${RELICS[DUTCHMAN_RELIC].name}» дає капітан корабля-привида.` },
       {
         icon: 'scroll',
         title: 'Подивись на свої',

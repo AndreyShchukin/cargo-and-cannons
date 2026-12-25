@@ -1,14 +1,12 @@
 import type { GoodId } from '../data/goods.ts'
-import {
-  BUILDING_XP,
-  LANDING_XP,
-  WINTER_XP,
-  WRECK_WOOD,
-  type BuildingId,
-} from '../data/island.ts'
+import { BUILDING_XP, LANDING_XP, WINTER_XP, WRECK_WOOD, type BuildingId } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
+import { TOWN_FOUNDING_XP } from '../data/town.ts'
 import { BOAT_XP, FOUNDING_XP, REQUEST_XP, SETTLER_XP } from '../data/village.ts'
 import { gainXp } from '../engine/career.ts'
+import { SETTLERS_LOSS } from '../data/secrecy.ts'
+import { withChange } from '../engine/secrecy.ts'
+import { secrecyOf, withSecrecy } from '../engine/village.ts'
 import { recoverAll } from '../engine/crew.ts'
 import {
   createIsland,
@@ -24,7 +22,7 @@ import {
 } from '../engine/island.ts'
 import { settlerCount } from '../engine/settlers.ts'
 import { addToLot, freeHoldSpace, removeFromLot } from '../engine/trade.ts'
-import { canFoundVillage } from './village.ts'
+import { canFoundTown, canFoundVillage } from './village.ts'
 import { dockedPort, shipPosition, skilledSpeed, type GameState } from './game.ts'
 
 /** The island as the player deals with it: the landing, the goods brought, the letters. */
@@ -48,12 +46,23 @@ const xpOf = (event: IslandEvent): number => {
       return event.isGood ? WINTER_XP.good : WINTER_XP.hungry
     case 'founding':
       return FOUNDING_XP
+    case 'town':
+      return TOWN_FOUNDING_XP
     case 'request':
       return REQUEST_XP
     case 'boat':
       return BOAT_XP
     case 'settlers':
       return event.count * SETTLER_XP
+    case 'merchant':
+    case 'newcomers':
+    case 'lamp':
+    case 'kruk':
+    case 'answer':
+    case 'held':
+    case 'raid':
+    case 'pieter':
+      return 0
   }
 }
 
@@ -71,11 +80,31 @@ const refreshed = (state: GameState): GameState => {
 /** Everyone who came to live here finds a hearth. */
 const withSettlersAshore = (state: GameState): GameState => {
   const { island, player } = state
+  const groups = player.settlers?.length ?? 0
   const count = settlerCount(player.settlers)
   if (!island?.village || count === 0) return state
   const { settlers: _ashore, ...rest } = player
-  const village = { ...island.village, people: island.village.people + count }
+  const grown = { ...island.village, people: island.village.people + count }
+  const secrecy = secrecyOf(grown)
+  const village = secrecy
+    ? withSecrecy(
+        grown,
+        withChange(secrecy, {
+          day: state.day,
+          reason: 'settlers',
+          change: -SETTLERS_LOSS * groups,
+        }),
+      )
+    : grown
   return { ...state, player: rest, island: { ...island, village } }
+}
+
+/** The newcomers have been told of, and are neighbours like all the rest. */
+const withNewcomersTold = (island: Island): Island => {
+  const { village } = island
+  if (!village?.town?.newcomers) return island
+  const { newcomers: _told, ...town } = village.town
+  return { ...island, village: { ...village, town } }
 }
 
 /** The captain goes ashore, hears the news, and is thanked for it. The ship must lie at anchor. */
@@ -84,7 +113,7 @@ export const landOnIsland = (state: GameState): { state: GameState; news: Island
   if (!island || state.voyage || !canLandOnIsland(state)) return { state, news: [] }
   const isFirst = island.landedOn === undefined
   const landed: Island = {
-    ...island,
+    ...withNewcomersTold(island),
     landedOn: island.landedOn ?? state.day,
     visitedOn: state.day,
   }
@@ -159,14 +188,15 @@ export const takeWreckWood = (state: GameState): GameState => {
   return { ...state, player: { ...player, cargo }, island: { ...island, wreckTaken: true } }
 }
 
-export type IslandLetter = 'summons' | 'winter' | 'name'
+export type IslandLetter = 'summons' | 'winter' | 'name' | 'town'
 
 /** A letter waiting in this port: from people the captain has never heard of, or from the camp in winter. */
 export const letterHere = (state: GameState): IslandLetter | undefined => {
   if (!dockedPort(state)) return undefined
   if (!state.island) return 'summons'
   if (isWinterLetterDue(state.island, state.day)) return 'winter'
-  return canFoundVillage(state) && !state.island.nameLetterRead ? 'name' : undefined
+  if (canFoundVillage(state) && !state.island.nameLetterRead) return 'name'
+  return canFoundTown(state) && !state.island.townLetterRead ? 'town' : undefined
 }
 
 /** The letter is read: the first one puts the island on the captain's chart. */
@@ -180,6 +210,7 @@ export const readLetter = (state: GameState): GameState => {
       ...island,
       ...(letter === 'winter' && { letterRead: true }),
       ...(letter === 'name' && { nameLetterRead: true }),
+      ...(letter === 'town' && { townLetterRead: true }),
     },
   }
 }

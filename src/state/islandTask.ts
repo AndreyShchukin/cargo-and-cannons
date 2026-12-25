@@ -1,0 +1,240 @@
+import type { GoodId } from '../data/goods.ts'
+import type { BuildingId } from '../data/island.ts'
+import { PORT_POSITIONS } from '../data/map.ts'
+import { goodRole, OPEN_PORT_IDS, tradedGoods, type PortId } from '../data/ports.ts'
+import { PIETER_BRANDY } from '../data/raiders.ts'
+import { TOWN_LEVEL } from '../data/town.ts'
+import { REQUESTS_FOR_TOWN, VILLAGE_LEVEL } from '../data/village.ts'
+import { levelOf } from '../engine/career.ts'
+import {
+  buildingsNow,
+  grainDays,
+  grainWanted,
+  isCampComplete,
+  lacking,
+  siteOf,
+  winterEnd,
+  type Island,
+} from '../engine/island.ts'
+import { settlerCount } from '../engine/settlers.ts'
+import { distanceBetween } from '../engine/travel.ts'
+import {
+  areGoalsMet,
+  homesOf,
+  isBoatWaiting,
+  requestNow,
+  requestsOf,
+  type Village,
+} from '../engine/village.ts'
+import { shipPosition, type GameState } from './game.ts'
+import { isPieterAsking, raidersNow } from './raiders.ts'
+import { isLampUndecided } from './secrecy.ts'
+import { canFoundTown, canFoundVillage } from './village.ts'
+
+/** What the story asks of the captain today: worked out from the island, never kept in the save. */
+
+/** Goods still to bring, and how many of them are in the hold already. */
+export type Load = { goodId: GoodId; units: number; aboard: number }
+
+export type IslandTask =
+  /** Not on the chart yet: a letter waits in any port. */
+  | { kind: 'letter' }
+  /** The people wait for the captain's first return. */
+  | { kind: 'return'; loads: Load[] }
+  | { kind: 'bread'; days: number; loads: Load[] }
+  | { kind: 'boat' }
+  /** The lighthouse stands, and nobody has said whether it may shine. */
+  | { kind: 'lamp' }
+  /** Kruk waits for an answer; a raid is on its way; Pieter waits for his brandy. */
+  | { kind: 'kruk' }
+  | { kind: 'raid'; days: number }
+  | { kind: 'pieter'; loads: Load[] }
+  | { kind: 'build'; building: BuildingId; loads: Load[] }
+  | { kind: 'work'; building: BuildingId; days: number }
+  | { kind: 'people'; have: number; need: number; aboard: number }
+  /** `isExtra`: the next age can come without it. */
+  | { kind: 'request'; index: number; isExtra: boolean; loads: Load[] }
+  | { kind: 'winter'; days: number }
+  | { kind: 'level'; have: number; need: number }
+  | { kind: 'village' }
+  | { kind: 'town' }
+  /** All that can be done on the island today is done. */
+  | { kind: 'done' }
+
+/** With less bread than this it comes before everything else. */
+export const LOW_BREAD_DAYS = 10
+
+/** With more bread than this nobody asks for it. */
+export const AMPLE_BREAD_DAYS = 30
+
+const loadsOf = (
+  { player }: GameState,
+  needs: readonly { goodId: GoodId; units: number }[],
+): Load[] =>
+  needs.map(({ goodId, units }) => ({
+    goodId,
+    units,
+    aboard: Math.min(units, player.cargo[goodId].quantity),
+  }))
+
+/** Whether all a task asks for is in the hold, and only the island is left to reach. */
+export const isAboard = (task: IslandTask): boolean => {
+  if (task.kind === 'people') return task.aboard > 0
+  return 'loads' in task && task.loads.every(({ units, aboard }) => aboard >= units)
+}
+
+/** What takes only the captain's word, said on the island. */
+const isWord = ({ kind }: IslandTask): boolean =>
+  kind === 'boat' || kind === 'lamp' || kind === 'kruk' || kind === 'town'
+
+const buildTasks = (state: GameState, island: Island): IslandTask[] => {
+  const tasks = buildingsNow(island)
+    .filter((id) => {
+      const { daysLeft, builtOn } = siteOf(island, id)
+      return daysLeft === undefined && builtOn === undefined
+    })
+    .map(
+      (building): IslandTask => ({
+        kind: 'build',
+        building,
+        loads: loadsOf(state, lacking(island, building)),
+      }),
+    )
+  return [...tasks.filter(isAboard), ...tasks.filter((task) => !isAboard(task))]
+}
+
+const workTasks = (island: Island): IslandTask[] =>
+  buildingsNow(island).flatMap((building): IslandTask[] => {
+    const { daysLeft } = siteOf(island, building)
+    return daysLeft === undefined ? [] : [{ kind: 'work', building, days: daysLeft }]
+  })
+
+const peopleTasks = ({ player }: GameState, village: Village): IslandTask[] => {
+  const need = homesOf(village)
+  return village.people >= need
+    ? []
+    : [
+        {
+          kind: 'people',
+          have: village.people,
+          need,
+          aboard: settlerCount(player.settlers),
+        },
+      ]
+}
+
+const requestTasks = (state: GameState, village: Village): IslandTask[] => {
+  const request = requestNow(village, state.day)
+  if (!request) return []
+  const index = requestsOf(village).indexOf(request)
+  const isExtra = village.town !== undefined || village.requests.length >= REQUESTS_FOR_TOWN
+  return [{ kind: 'request', index, isExtra, loads: loadsOf(state, [request]) }]
+}
+
+const levelTasks = ({ career }: GameState, need: number): IslandTask[] => {
+  const have = levelOf(career)
+  return have >= need ? [] : [{ kind: 'level', have, need }]
+}
+
+const breadTask = (state: GameState, island: Island): IslandTask => ({
+  kind: 'bread',
+  days: grainDays(island),
+  loads: loadsOf(state, [{ goodId: 'grain', units: grainWanted(island) }]),
+})
+
+const PIETER_NEED = { goodId: 'brandy', units: PIETER_BRANDY } as const
+
+const raidTasks = (state: GameState): IslandTask[] => {
+  const raidOn = raidersNow(state)?.raidOn
+  return raidOn === undefined ? [] : [{ kind: 'raid', days: Math.max(1, raidOn - state.day) }]
+}
+
+const villageTasks = (state: GameState, village: Village): IslandTask[] => {
+  const requests = requestTasks(state, village)
+  const isExtra = requests.some((task) => task.kind === 'request' && task.isExtra)
+  return [
+    ...(isBoatWaiting(village, state.day) ? [{ kind: 'boat' } as const] : []),
+    ...(isLampUndecided(state) ? [{ kind: 'lamp' } as const] : []),
+    ...(raidersNow(state)?.isWaiting ? [{ kind: 'kruk' } as const] : []),
+    ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
+    ...(isExtra ? [] : requests),
+    ...peopleTasks(state, village),
+    ...(isPieterAsking(state)
+      ? [{ kind: 'pieter', loads: loadsOf(state, [PIETER_NEED]) } as const]
+      : []),
+    ...(isExtra ? requests : []),
+  ]
+}
+
+/** What still has to pass by itself: winter, and the captain's name growing. */
+const waitingTasks = (state: GameState, island: Island): IslandTask[] => {
+  const end = winterEnd(island)
+  const { village } = island
+  const isWinter = !village && !island.winter && end !== undefined
+  return [
+    ...(isWinter ? [{ kind: 'winter', days: Math.max(1, end - state.day) } as const] : []),
+    ...(village?.town ? [] : levelTasks(state, village ? TOWN_LEVEL : VILLAGE_LEVEL)),
+  ]
+}
+
+/** Everything there is to do for the island, the most pressing first; never empty. */
+export const islandTasks = (state: GameState): [IslandTask, ...IslandTask[]] => {
+  const { island } = state
+  if (!island) return [{ kind: 'letter' }]
+  const builds = buildTasks(state, island)
+  if (island.landedOn === undefined) {
+    const [first] = builds
+    const wood = first?.kind === 'build' ? first.loads : []
+    const grain = loadsOf(state, [{ goodId: 'grain', units: grainWanted(island) }])
+    return [{ kind: 'return', loads: [...wood, ...grain] }, ...builds]
+  }
+  const { village } = island
+  const days = grainDays(island)
+  const bread = grainWanted(island) > 0 ? [breadTask(state, island)] : []
+  const isLow = days < LOW_BREAD_DAYS
+  const story = village ? villageTasks(state, village) : []
+  const waiting = waitingTasks(state, island)
+  // Once the buildings stand, a level still lacking is the task itself, not a wait beside others.
+  const isLevelLeft = village ? areGoalsMet(village) : isCampComplete(island) && !!island.winter
+  const level = waiting.filter(({ kind }) => kind === 'level')
+  const [first, ...rest]: IslandTask[] = [
+    ...raidTasks(state),
+    ...(isLow ? bread : []),
+    ...story.filter(isWord),
+    ...(canFoundVillage(state) ? [{ kind: 'village' } as const] : []),
+    ...(isLevelLeft ? level : []),
+    ...builds,
+    ...story.filter((task) => !isWord(task)),
+    ...(!isLow && days < AMPLE_BREAD_DAYS ? bread : []),
+    ...workTasks(island),
+    ...waiting.filter(({ kind }) => !isLevelLeft || kind !== 'level'),
+  ]
+  return first ? [first, ...rest] : [{ kind: 'done' }]
+}
+
+export type Seller = { portId: PortId; isCheap: boolean }
+
+/** How many of the nearest ports are named. */
+const SELLERS_SHOWN = 2
+
+/**
+ * Where to buy a good, from where the ship is now: the nearest ports that have it on the
+ * market, and the nearest that makes it, where it is cheap. Ports short of it are left out.
+ */
+export const sellersOf = (state: GameState, goodId: GoodId): Seller[] => {
+  const from = shipPosition(state)
+  const sellers = OPEN_PORT_IDS.filter(
+    (portId) => tradedGoods(portId).includes(goodId) && goodRole(portId, goodId) !== 'consumes',
+  )
+    .map((portId) => ({
+      portId,
+      isCheap: goodRole(portId, goodId) === 'produces',
+      miles: distanceBetween(from, PORT_POSITIONS[portId]),
+    }))
+    .sort((a, b) => a.miles - b.miles)
+  const near = sellers.slice(0, SELLERS_SHOWN)
+  const cheap = sellers.find(({ isCheap }) => isCheap)
+  return [...near, ...(cheap && !near.includes(cheap) ? [cheap] : [])].map(
+    ({ portId, isCheap }) => ({ portId, isCheap }),
+  )
+}

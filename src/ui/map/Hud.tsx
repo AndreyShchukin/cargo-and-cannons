@@ -6,6 +6,7 @@ import { officersAboard } from '../../engine/crew.ts'
 import type { GameState } from '../../state/game.ts'
 import { OCEAN_SPEED, type SailSpeed } from '../useGame.ts'
 import { SEAL_BUTTON } from '../theme.ts'
+import { AchievementSeal } from '../achievements/AchievementSeal.tsx'
 import { DayClock } from './DayClock.tsx'
 import {
   captainOf,
@@ -253,6 +254,7 @@ const Identity = ({ parts, isFull = false }: { parts: Parts; isFull?: boolean })
           «{captain.shipName}»
         </span>
         <LevelBadge captain={captain} />
+        <RewardsMark count={captain.rewardsWaiting} />
       </span>
       {isFull && (
         <>
@@ -273,6 +275,14 @@ const LevelBadge = ({ captain }: { captain: Captain }) => (
     {captain.hasFreePoints ? '+' : ''}
   </span>
 )
+
+/** A gilt seal beside the level while rewards for achievements wait. */
+const RewardsMark = ({ count }: { count: number }) =>
+  count > 0 ? (
+    <span role="img" aria-label={`Нагород за досягнення: ${count}`} className="chart-rewards -my-1 shrink-0">
+      <AchievementSeal tier="gold" emblem="pardoned" isEarned size={24} />
+    </span>
+  ) : null
 
 const Illustration = ({ name }: { name: keyof typeof chartArt }) => (
   <img className="chart-icon" src={chartArt[name]} alt="" draggable={false} />

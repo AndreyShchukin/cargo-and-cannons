@@ -21,20 +21,27 @@ export type SailorLook = {
   hat?: { colour: string; band: string }
   sash?: string
   boots?: string
+  /** One of the dead: seen through, with a light of its own. */
+  isGhost?: boolean
 }
 
 export type SailorPose =
   | { kind: 'swim'; phase: number; effort: number }
-  | { kind: 'walk'; phase: number; effort: number; laden?: boolean }
+  /** `lamp`: the right arm carries a lantern, held high at 1. */
+  | { kind: 'walk'; phase: number; effort: number; laden?: boolean; lamp?: number }
   | { kind: 'hew'; phase: number }
   | { kind: 'stoop'; phase: number }
   | { kind: 'freeze' }
+  /** Holds something out in his right hand; `reach` 0 to 1. */
+  | { kind: 'offer'; phase: number; reach: number }
 
 export type SailorFigure = {
   group: Group
   /** What he carries hangs here. */
   hands: Group
   pose: (pose: SailorPose) => void
+  /** How plainly a ghost is seen, 0 to 1. */
+  fade: (opacity: number) => void
   dispose: () => void
 }
 
@@ -42,8 +49,14 @@ type Limb = { root: Group; joint: Group }
 
 export const createSailor = (look: SailorLook): SailorFigure => {
   const owned: (BufferGeometry | Material)[] = []
+  const paints: MeshLambertMaterial[] = []
   const paint = (color: string) => {
     const material = new MeshLambertMaterial({ color })
+    if (look.isGhost) {
+      material.transparent = true
+      material.emissive.set(color).multiplyScalar(0.55)
+    }
+    paints.push(material)
     owned.push(material)
     return material
   }
@@ -217,7 +230,8 @@ export const createSailor = (look: SailorLook): SailorFigure => {
           setArm(1, 0.75, 1, 0.05)
         } else {
           setArm(0, -swing * 0.9, 0.35 + effort * 0.4)
-          setArm(1, swing * 0.9, 0.35 + effort * 0.4)
+          if (pose.lamp === undefined) setArm(1, swing * 0.9, 0.35 + effort * 0.4)
+          else setArm(1, 0.35 + pose.lamp * 1.75, 0.6 - pose.lamp * 0.3, 0.05)
         }
       } else if (pose.kind === 'hew') {
         // Up slowly, down hard.
@@ -235,6 +249,14 @@ export const createSailor = (look: SailorLook): SailorFigure => {
         setLeg(1, 0.2, 0.95)
         setArm(0, 1.3 + Math.sin(pose.phase * 6) * 0.2, 0.3)
         setArm(1, 1.3 - Math.sin(pose.phase * 6) * 0.2, 0.3)
+      } else if (pose.kind === 'offer') {
+        const sway = Math.sin(pose.phase) * 0.05
+        chest.rotation.z = -0.06 - pose.reach * 0.14
+        body.rotation.z = sway * 0.5
+        setLeg(0, 0.05, 0.08)
+        setLeg(1, -0.05, 0.08)
+        setArm(0, 0.1 + sway, 0.15)
+        setArm(1, 0.35 + pose.reach * 0.95, 0.35, 0.02)
       } else {
         // Caught in mid-step, arms a little out, not breathing.
         body.position.y = -0.1
@@ -245,6 +267,10 @@ export const createSailor = (look: SailorLook): SailorFigure => {
         setArm(0, 0.35, 0.9, 0.75)
         setArm(1, 0.35, 0.9, 0.75)
       }
+    },
+    fade: (opacity) => {
+      group.visible = opacity > 0.01
+      for (const material of paints) material.opacity = opacity
     },
     dispose: () => {
       for (const thing of owned) thing.dispose()

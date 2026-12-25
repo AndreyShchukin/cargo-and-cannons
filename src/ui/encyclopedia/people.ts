@@ -1,3 +1,4 @@
+import { ACHIEVEMENT_IDS, achievement, type Reward } from '../../data/achievements.ts'
 import {
   COOK_SAVING,
   LIEUTENANT_HELM_BONUS,
@@ -35,6 +36,7 @@ import {
 } from '../../data/skills.ts'
 import { SHIP_LEVEL, TITLES } from '../../data/titles.ts'
 import { TRADE_SPREAD } from '../../engine/trade.ts'
+import { rewardText, TIER_NAME } from '../achievements/achievementText.ts'
 import { formatAmount, formatDays } from '../format.ts'
 import { withDetails } from './details.ts'
 import type { Article, Draft, Tip } from './types.ts'
@@ -89,6 +91,10 @@ const shipsAt = (level: number): string =>
     .map((id) => SHIP_TYPES[id].name.toLowerCase())
     .join(', ')
 
+/** The most one achievement gives of a kind of reward. */
+const most = (amount: (reward: Reward) => number): string =>
+  formatAmount(Math.max(...ACHIEVEMENT_IDS.map((id) => amount(achievement(id).reward))))
+
 const TEAM_TIP = {
   icon: 'star',
   title: 'Збери всіх п’ятьох',
@@ -128,6 +134,62 @@ const DRAFTS: readonly Draft[] = [
         name: `${name} · рівень ${level}`,
         text: shipsAt(level) || 'додаткове очко навичок',
       })),
+    },
+  },
+  {
+    id: 'achievements',
+    name: 'Досягнення',
+    note: 'справи, за які дають нагороду',
+    group: 'Капітан',
+    picture: { kind: 'achievement', achievement: 'everyHarbour' },
+    about:
+      'Печатки за те, чого капітан домігся: від першого прибутку до походу навколо світу. Що важча справа, то дорожча печатка й більша нагорода.',
+    stats: [
+      { icon: 'star', label: 'Усього досягнень', value: String(ACHIEVEMENT_IDS.length) },
+      {
+        icon: 'coin',
+        label: 'Дукатів, до',
+        value: most((reward) => (reward.kind === 'ducats' ? reward.ducats : 0)),
+      },
+      {
+        icon: 'scroll',
+        label: 'Досвіду, до',
+        value: most((reward) => (reward.kind === 'xp' ? reward.xp : 0)),
+      },
+    ],
+    links: [
+      {
+        label: 'Читай також',
+        links: [{ name: 'Досвід і звання', to: { chapter: 'people', article: 'captain' } }],
+      },
+    ],
+    tips: [
+      {
+        icon: 'star',
+        title: 'Забери нагороду сам',
+        text: 'Торкнись картки, що з’явилася, або відкрий «Досягнення» у вікні капітана.',
+      },
+      {
+        icon: 'anchor',
+        title: 'Вантаж дають у порту',
+        text: 'Дукати й досвід можна взяти будь-де, а товари, провізію та гармати лише в порту.',
+      },
+      {
+        icon: 'hourglass',
+        title: 'Нічого не згорить',
+        text: 'Нагорода чекає скільки завгодно, і жодне досягнення не можна проґавити назавжди.',
+      },
+    ],
+    list: {
+      title: 'Усі досягнення',
+      items: ACHIEVEMENT_IDS.map((id) => {
+        const { name, tier, how, reward } = achievement(id)
+        return {
+          name: `${name} · ${TIER_NAME[tier].toLowerCase()}`,
+          text: `${how}. Нагорода: ${rewardText(reward)}.`,
+          achievement: id,
+        }
+      }),
     },
   },
   ...BRANCH_IDS.map(branchArticle),

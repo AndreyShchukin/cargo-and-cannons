@@ -5,7 +5,12 @@ import * as convoys from '../../data/convoys.ts'
 import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
+import * as stormGame from '../../data/stormGame.ts'
 import * as island from '../../data/island.ts'
+import * as raiders from '../../data/raiders.ts'
+import * as secrecy from '../../data/secrecy.ts'
+import { LOW_BREAD_DAYS } from '../../state/islandTask.ts'
+import * as town from '../../data/town.ts'
 import * as village from '../../data/village.ts'
 import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
 import * as live from '../../data/liveBattle.ts'
@@ -18,6 +23,7 @@ import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
 import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
 import * as galleon from '../../data/galleon.ts'
 import * as kraken from '../../data/kraken.ts'
+import * as dutchman from '../../data/dutchman.ts'
 import * as whale from '../../data/whale.ts'
 import { RELIC_IDS } from '../../data/relics.ts'
 import { relicPrice } from '../../engine/relics.ts'
@@ -37,7 +43,7 @@ import {
 import { MATE_LEVELS } from '../../engine/npcCaptains.ts'
 import * as passengers from '../../engine/passengers.ts'
 import * as towns from '../../engine/towns.ts'
-import { formatAmount, formatDays, formatPrice } from '../format.ts'
+import { formatAmount, formatDays, formatPrice, formatRatio } from '../format.ts'
 import type { Article, Detail, Draft } from './types.ts'
 import { share, shareRange } from './words.ts'
 
@@ -122,7 +128,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
   captain: [
     {
       label: 'Очки навичок',
-      text: 'Одне за кожен рівень після першого. Два останні звання дають ще по одному.',
+      text: 'Одне за кожен рівень після першого. Два останні звання дають ще по одному, а найважчі досягнення ще одне понад те.',
     },
     {
       label: 'Рівні дорожчають',
@@ -137,6 +143,28 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: `${FIRST_WIN_XP} досвіду за першу перемогу в кожній грі.`,
     },
     { label: 'Збиток', text: 'Невдала угода досвіду не дає, але й не забирає.' },
+  ],
+  achievements: [
+    {
+      label: 'П’ять ступенів',
+      text: 'Мідь, бронза, срібло, золото й легенда. Мідні здобувають за перші години, на легендарні йдуть десятки годин.',
+    },
+    {
+      label: 'Місце для вантажу',
+      text: 'Для товарів потрібне вільне місце в трюмі, для гармат вільні гарматні порти. Діжки з провізією беруть завжди: зайві стоять на палубі.',
+    },
+    {
+      label: 'Прибуток',
+      text: 'Рахуються угоди самого капітана, збитки не віднімаються. Торгівля найманих капітанів та управителів сюди не входить.',
+    },
+    {
+      label: 'Що здобуто, те твоє',
+      text: 'Досягнення лишається, навіть якщо гроші витрачено, а корабель продано. У новій грі все починається спочатку.',
+    },
+    {
+      label: 'Старі збереження',
+      text: 'Порти, кораблі й майно зараховуються одразу. Прибуток, милі, товари, контракти, вклади й позики рахуються від появи досягнень у грі.',
+    },
   ],
   'branch-merchant': [
     {
@@ -493,6 +521,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: `Один заряд на гармату для будь-якого пострілу. У комору влазить ${supplies.CHARGES_PER_GUN_PORT} на кожен гарматний порт.`,
     },
     {
+      label: 'Скільки лежить на прилавку',
+      text: 'Рівно стільки, скільки ще влізе в комору. Порожній прилавок означає, що комора повна.',
+    },
+    {
       label: 'Менший корабель',
       text: 'Якщо пересядеш на менший, зайві припаси викуплять за ту саму ціну.',
     },
@@ -685,10 +717,64 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     { label: 'Досвід', text: `До ${whale.WHALE_XP}, залежно від того, скільки зібрано.` },
   ],
+  'flying-dutchman': [
+    {
+      label: 'Де трапляється',
+      text: `За ${dutchman.DUTCHMAN_OFFSHORE} миль від берега й далі, у будь-якому морі, коли після попереднього дива минуло ${formatDays(treasure.QUIET_SEA_DAYS)} у дорозі. Шанс ${formatPrice(dutchman.DUTCHMAN_CHANCE * 100)}% на день і поволі росте.`,
+    },
+    {
+      label: 'Плисти далі',
+      text: `Нічого не втратиш. Наступна нагода буде не раніше ніж за ${formatDays(kraken.AVOIDED_QUIET_DAYS)} у дорозі.`,
+    },
+    {
+      label: 'Керування',
+      text: 'На телефоні веди пальцем по екрану, на комп’ютері тисни стрілки або W A S D. «Світити» тримай кнопкою або пробілом, ліхтар світить туди, куди дивиться капітан. На трап ступають кнопкою або клавішею E.',
+    },
+    {
+      label: 'Ліхтар',
+      text: `Оливи вистачає на ${dutchman.LANTERN.oil} секунд світла, потім вона збирається знову. З піднятим ліхтарем ідеш на ${share(1 - dutchman.BOARDER.lit)} повільніше.`,
+    },
+    {
+      label: 'Тіні',
+      text: `Спершу їх ${dutchman.SHADE.first}, до світанку стає ${dutchman.SHADE.first + dutchman.SHADE.more.length}. У світлі тінь тане приблизно за секунду, а через ${dutchman.SHADE.away} секунд з’являється деінде. Дотик забирає ${dutchman.WARMTH.touch}% тепла й вибиває один лист, але його можна підняти.`,
+    },
+    {
+      label: 'Лампи на палубі',
+      text: `Їх ${dutchman.LAMPS.length}. У їхнє коло тіні не заходять, там вертається тепло, і вітер не гасить твій ліхтар.`,
+    },
+    {
+      label: 'Дзвін',
+      text: `За ${formatPrice(dutchman.BELL.warning)} секунди після удару вітер гасить ліхтар на ${formatPrice(dutchman.BELL.seconds)} секунди.`,
+    },
+    {
+      label: 'Якщо не встиг',
+      text: `Коли скінчиться тепло або корабель розтане, свої тебе витягнуть. Пропаде ${share(dutchman.SOAKED)} листів, а ліхтаря не буде. Ніхто не гине.`,
+    },
+    {
+      label: 'Кому листи',
+      text: 'Порт названо у вікні «Рідкісні знахідки», строку немає. Поки листи в каюті, інших див не буде.',
+    },
+    {
+      label: 'Шепіт',
+      text: `Після ${formatDays(dutchman.WHISPER_DAYS)} у дорозі листи шепочуть. Можна не чіпати їх або зламати одну печатку: там вексель на ${share(dutchman.SEAL.bill)} вартості листів або порох, від якого пропаде ${share(dutchman.SEAL.loss)}.`,
+    },
+    {
+      label: 'Нагорода',
+      text: `Усі листи разом варті приблизно як скриня скарбів для твого рівня. Досвіду до ${dutchman.LETTERS_XP}.`,
+    },
+    {
+      label: 'Ліхтар голландця',
+      text: 'Прискорює корабель від заходу до сходу сонця. За цілу добу це приблизно на 6% більше миль.',
+    },
+  ],
   'free-port': [
     {
       label: 'Початок гри',
       text: 'Після передісторії ти відпливаєш з острова й обираєш порт, до якого вести хой. Гра починається, коли він туди прийшов. Передісторію можна переглянути знову: на острові відкрий «Журнал».',
+    },
+    {
+      label: 'Завдання',
+      text: `Першим стоїть найважливіше. Якщо хліба менше ніж на ${formatDays(LOW_BREAD_DAYS)}, спершу просять зерна. Біля товару названо найближчі порти, де він є, і найближчий, де його виробляють: там дешевше.`,
     },
     {
       label: 'Висадка',
@@ -696,7 +782,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Скільки їдять',
-      text: `${island.CAMP_DAILY_GRAIN} од. зерна на день на весь табір, а з власними городами ${share(island.GARDEN_GRAIN_SHARE)} від цього. На початку в таборі є ${island.CAMP_FIRST_GRAIN} од.`,
+      text: `${island.CAMP_DAILY_GRAIN} од. зерна на день на весь табір, а з власними городами ${share(island.GARDEN_GRAIN_SHARE)} від цього. У селі є ще й поля, тож на кожні ${island.CAMP_PEOPLE} людей іде ${formatRatio(island.CAMP_DAILY_GRAIN * village.VILLAGE_GRAIN_SHARE)} од. на день. На початку в таборі є ${island.CAMP_FIRST_GRAIN} од.`,
     },
     {
       label: 'Місце для зерна',
@@ -720,7 +806,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Досвід',
-      text: `${island.LANDING_XP} за перше повернення, ${island.BUILDING_XP} за кожну будівлю, ${island.WINTER_XP.good} за добру зиму або ${island.WINTER_XP.hungry} за голодну. У селі: ${village.FOUNDING_XP} за заснування, ${village.SETTLER_XP} за кожного переселенця, ${village.REQUEST_XP} за прохання.`,
+      text: `${island.LANDING_XP} за перше повернення, ${island.BUILDING_XP} за кожну будівлю, ${island.WINTER_XP.good} за добру зиму або ${island.WINTER_XP.hungry} за голодну. У селі: ${village.FOUNDING_XP} за заснування, ${village.SETTLER_XP} за кожного переселенця, ${village.REQUEST_XP} за прохання. Коли село стає містечком, ще ${town.TOWN_FOUNDING_XP}.`,
     },
     {
       label: 'Коли табір стає селом',
@@ -736,7 +822,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Рада',
-      text: `Люди просять по одному, наступне прохання з’являється за ${formatDays(village.REQUEST_PAUSE_DAYS)} після виконаного. Строків немає. Для містечка треба ${village.REQUESTS_FOR_TOWN}.`,
+      text: `Люди просять по одному, наступне прохання з’являється за ${formatDays(village.REQUEST_PAUSE_DAYS)} після виконаного. Строків немає. Для містечка треба ${village.REQUESTS_FOR_TOWN}. Містечко просить ще ${town.TOWN_REQUESTS.length}.`,
     },
     {
       label: 'Ринок на острові',
@@ -753,6 +839,66 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Човен із туману',
       text: `Припливає через ${formatDays(village.BOAT_DAY)} після заснування й чекає на твоє слово. Людей можна лишити, відпустити під присягу або заплатити ${village.BOAT_SILVER} дукатів за мовчання.`,
+    },
+    {
+      label: 'Коли село стає містечком',
+      text: `Збудовано ринок, таверну й майстерню, у селі ${village.VILLAGE_PEOPLE} людей, виконано ${village.REQUESTS_FOR_TOWN} прохання, а капітан має ${town.TOWN_LEVEL}-й рівень. Містечко проголошують на острові.`,
+    },
+    {
+      label: 'Люди й хліб у містечку',
+      text: `Місця стане для ${town.TOWN_PEOPLE} людей, а гурти переселенців тепер по ${town.TOWN_SETTLERS_SIZE.min}–${town.TOWN_SETTLERS_SIZE.max}. Поля ширші, тож на кожні ${island.CAMP_PEOPLE} людей іде ${formatRatio(island.CAMP_DAILY_GRAIN * town.TOWN_GRAIN_SHARE)} од. зерна на день. Склад тримає ${town.TOWN_GRAIN_ROOM} од.`,
+    },
+    {
+      label: 'Лікарня на острові',
+      text: 'Продає скрині з ліками за звичайною ціною.',
+    },
+    {
+      label: 'Верф на острові',
+      text: `Лагодить корпус за дукати, ${share(town.TOWN_REPAIR_SHARE)} від ціни в портах. Дерево возити не треба.`,
+    },
+    {
+      label: 'Маяк на острові',
+      text: `Світити чи ні, вирішуєш ти, і можна передумати. Зі світлом останні ${secrecy.LIGHT_RANGE} миль до острова корабель проходить на ${share(secrecy.LIGHT_SPEED - 1)} швидше, але таємниця спадає на 1 кожні ${formatDays(secrecy.LIGHT_LOSS_DAYS)}, доки не дійде до ${secrecy.LIGHT_LOWEST}. З темного берега дозорці повертають по 1 кожні ${formatDays(secrecy.WATCH_GAIN_DAYS)}.`,
+    },
+    {
+      label: 'Таємниця містечка',
+      text: `Шкала від ${secrecy.FULL_SECRECY} до 0. Легенда від ${secrecy.SECRECY_ZONES[0].from}, Чутки від ${secrecy.SECRECY_ZONES[1].from}, Шукають від ${secrecy.SECRECY_ZONES[2].from}, нижче острів Відомий. Низька таємниця не поразка: місто багатшає, але його легше знайти.`,
+    },
+    {
+      label: 'Що видає острів',
+      text: `Човен із туману: ${secrecy.BOAT_LOSS.silver} за срібло, ${secrecy.BOAT_LOSS.oath} за присягу. Кожен привезений гурт: ${secrecy.SETTLERS_LOSS}. Чужий купець: ${secrecy.MERCHANT_LOSS}. Чужий корабель, що бачить тебе ближче ніж за ${secrecy.SIGHTED_RANGE} миль, коли до острова менше ${secrecy.SIGHTED_NEAR}: ${secrecy.SIGHTED_LOSS}, не частіше ніж раз на ${formatDays(secrecy.SIGHTED_PAUSE_DAYS)}.`,
+    },
+    {
+      label: 'Фальшива чутка',
+      text: `У таверні будь-якого порту, у розмові з господарем біля шинквасу, за ${secrecy.RUMOUR_PRICE} дукатів. Додає ${secrecy.RUMOUR_GAIN}, раз на ${formatDays(secrecy.RUMOUR_PAUSE_DAYS)}.`,
+    },
+    {
+      label: 'Чужі купці',
+      text: `Заходять раз на ${formatDays(secrecy.MERCHANT_DAYS.rumours ?? 0)}, коли ходять чутки, раз на ${formatDays(secrecy.MERCHANT_DAYS.sought ?? 0)}, коли острів шукають, і щотижня у відому гавань. Стоять ${formatDays(secrecy.MERCHANT_STAY_DAYS)}, скуповують частину товару з ринку містечка й продають один рідкісний товар, трохи дорожче за звичайну ціну.`,
+    },
+    {
+      label: 'Мартен Крук',
+      text: `Пірат на фрегаті «Вдовина доля». Приходить, коли таємниця вперше падає нижче за ${raiders.KRUK_SECRECY}, або через ${formatDays(raiders.KRUK_DAYS)} після заснування містечка. Відповідь можна відкласти, а потім і змінити.`,
+    },
+    {
+      label: 'Що відповісти Крукові',
+      text: `Дати гавань: набігів немає, раз на ${formatDays(raiders.PLUNDER_DAYS)} на ринку здобич трохи дешевше, але добре ім’я в кожній країні спадає на 1 за ${formatDays(raiders.HARBOUR_BLAME_DAYS)}. Відкупитися: ${raiders.TRIBUTE_PRICE} дукатів за ${formatDays(raiders.TRIBUTE_DAYS)} спокою, щоразу на ${raiders.TRIBUTE_STEP} дорожче. Відмовити: бій у гавані проти фрегата й шебеки.`,
+    },
+    {
+      label: 'Набіг на острів',
+      text: `Буває після програного бою в гавані або коли острів уже Відомий. Про нього знають за ${formatDays(raiders.RAID_WARNING_DAYS)}. Встигнеш на острів, зможеш вийти в бій або відкупитися. Інакше заберуть третину зерна, риби та матеріалів, а будівництво стане на ${formatDays(raiders.RAID_HALT_DAYS)}. Люди не гинуть. Між бідами минає щонайменше ${formatDays(raiders.RAID_PAUSE_DAYS)}.`,
+    },
+    {
+      label: 'Кривий Пітер',
+      text: `Сидить у таверні містечка й просить ${raiders.PIETER_BRANDY} бренді, щоб віддати борг. Якщо допомогти до бою, він заведе шебеку на рифи й у гавань увійде лише фрегат. Інакше піде до Крука.`,
+    },
+    {
+      label: 'Шебека біля острова',
+      text: `Коли острів шукають або вже знають, ближче ніж за ${raiders.PROWL_RANGE} миль від нього може перестріти шебека Крука. Дозорці на темному березі зменшують цю загрозу вдвічі. Дана гавань або відкуп знімають її зовсім.`,
+    },
+    {
+      label: 'Самі знаходять дорогу',
+      text: `Раз на ${formatDays(secrecy.NEWCOMERS_DAYS)} приходять ${secrecy.NEWCOMERS.sought} людей, коли острів шукають, і ${secrecy.NEWCOMERS.known}, коли гавань відома. Якщо немає хліба чи вільних хат, не лишається ніхто.`,
     },
   ],
   relics: [
@@ -771,6 +917,30 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     { label: 'Чи можна втратити', text: 'Ні. Реліквії лишаються з тобою навіть після в’язниці.' },
   ],
   storm: [
+    {
+      label: 'Біля керма',
+      text: `За шторм приходить ${stormGame.STORM_COURSE.waves} хвиль, кожну видно за ${formatAmount(stormGame.WAVE_WARNING)} секунд. Керуй пальцем, мишкою або стрілками, тримайся кнопкою «Тримайсь!» чи пробілом.`,
+    },
+    {
+      label: 'Гребінь із проломом',
+      text: 'Проведи корабель у світлу смугу. Пропущений гребінь б’є корпус.',
+    },
+    {
+      label: 'Бічна хвиля',
+      text: 'Поверни до неї носом, куди вказують стрілки на воді. Перша пропущена б’є корпус, кожна наступна може змити моряка.',
+    },
+    {
+      label: 'Велетенський вал',
+      text: 'Стань прямо й тримай «Тримайсь!», доки не перевалить. Інакше змиє товар, а з порожнім трюмом постраждає корпус.',
+    },
+    {
+      label: 'Якщо пропустити все',
+      text: `Море забере стільки, скільки в найгіршому штормі без тебе: до ${share(events.STORM_HULL_DAMAGE.max)} корпусу, ${formatAmount(events.STORM_CREW_LOSS.max)} матросів і ${share(events.STORM_CARGO_LOSS.max)} одного товару. Малий або зношений корабель втрачає більше, великий менше.`,
+    },
+    {
+      label: 'Без тебе біля керма',
+      text: 'Якщо довірити шторм команді або пропустити дорогу, втрати випадкові, як описано нижче.',
+    },
     {
       label: 'Де яка погода',
       text: `Північніше Біскаї ${share(events.STORM_CHANCE_NORTH)} на день, на півдні ${share(events.STORM_CHANCE_SOUTH)}, у відкритому океані не менше ${share(events.STORM_CHANCE_OCEAN)}.`,

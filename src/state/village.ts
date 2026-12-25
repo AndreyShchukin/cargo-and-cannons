@@ -1,5 +1,11 @@
 import { SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
+import {
+  TOWN_FOUNDING_XP,
+  TOWN_LEVEL,
+  TOWN_REPAIR_SHARE,
+  TOWN_SETTLERS_SIZE,
+} from '../data/town.ts'
 import { BARREL_PRICE, RATIONS_PER_BARREL } from '../data/supplies.ts'
 import {
   BOAT_CREW,
@@ -14,22 +20,31 @@ import {
   type MarketGoodId,
   type Request,
 } from '../data/village.ts'
-import { gainXp, levelOf, profitXp } from '../engine/career.ts'
+import { BOAT_LOSS } from '../data/secrecy.ts'
+import type { BuildingId } from '../data/island.ts'
+import { gainXp, levelOf, profitXp, repairFactorOf } from '../engine/career.ts'
 import { withDrill } from '../engine/crew.ts'
+import { noteSold } from '../engine/deeds.ts'
 import { isBuilt, isCampComplete, peopleOf } from '../engine/island.ts'
+import { withChange } from '../engine/secrecy.ts'
 import { settlerCount, settlersIn, type Settlers } from '../engine/settlers.ts'
-import { barrelsToTopUp } from '../engine/supplies.ts'
+import { repairShip } from '../engine/shipyard.ts'
+import { affordableChests, barrelsToTopUp, buyMedicine } from '../engine/supplies.ts'
 import { addToLot, freeHoldSpace } from '../engine/trade.ts'
 import {
+  areGoalsMet,
   CATCH_PRICE,
+  createTown,
   createVillage,
   homesFree,
   isBoatWaiting,
   requestNow,
+  secrecyOf,
   stallRoom,
   tidyName,
   villagePrice,
   villageSailors,
+  withSecrecy,
   woodForHull,
   type Village,
 } from '../engine/village.ts'
@@ -59,18 +74,34 @@ export const foundVillage = (state: GameState, name: string): GameState => {
 }
 
 /** The village, if the captain stands in it. */
-const villageHere = (state: GameState): Village | undefined =>
+export const villageHere = (state: GameState): Village | undefined =>
   canLandOnIsland(state) ? state.island?.village : undefined
 
-const withVillage = (state: GameState, village: Village): GameState =>
+export const withVillage = (state: GameState, village: Village): GameState =>
   state.island ? { ...state, island: { ...state.island, village } } : state
+
+/** The village has all it needs, and the captain's name carries far enough. */
+export const canFoundTown = ({ island, career }: GameState): boolean =>
+  island?.village !== undefined &&
+  !island.village.town &&
+  areGoalsMet(island.village) &&
+  levelOf(career) >= TOWN_LEVEL
+
+export const foundTown = (state: GameState): GameState => {
+  const village = villageHere(state)
+  if (!village || !canFoundTown(state)) return state
+  return withVillage(
+    { ...state, career: gainXp(state.career, TOWN_FOUNDING_XP) },
+    { ...village, town: createTown(state.day, village.boat?.choice) },
+  )
+}
 
 /** People in this tavern who would come to the island: only once the village can house them. */
 export const settlersHere = (state: GameState): Settlers | undefined => {
   const portId = dockedPort(state)
   const village = state.island?.village
   if (!portId || !village) return undefined
-  const group = settlersIn(portId, state.day)
+  const group = settlersIn(portId, state.day, village.town && TOWN_SETTLERS_SIZE)
   if (!group || village.met.includes(group.id)) return undefined
   const room = homesFree(village) - settlerCount(state.player.settlers)
   return room > 0 ? { ...group, count: Math.min(group.count, room) } : undefined
@@ -113,7 +144,7 @@ export const toSellInVillage = (state: GameState, goodId: MarketGoodId): number 
   return village ? Math.min(state.player.cargo[goodId].quantity, stallRoom(village, goodId)) : 0
 }
 
-const hasBuilding = (state: GameState, id: 'market' | 'tavern' | 'workshop'): boolean =>
+export const hasBuilding = (state: GameState, id: BuildingId): boolean =>
   state.island !== undefined && isBuilt(state.island, id)
 
 export const sellInVillage = (state: GameState, goodId: MarketGoodId): GameState => {
@@ -128,6 +159,7 @@ export const sellInVillage = (state: GameState, goodId: MarketGoodId): GameState
       ...sold,
       player: { ...sold.player, gold: sold.player.gold + total },
       career: gainXp(state.career, profitXp(profit)),
+      deeds: noteSold(state.deeds, goodId, profit),
     },
     {
       ...village,
@@ -251,6 +283,34 @@ export const mendHull = (state: GameState): GameState => {
   }
 }
 
+/** Chests of medicine the hospital can sell now: what the store room holds and the purse pays for. */
+export const chestsFromHospital = ({ player, stores, ship }: GameState): number =>
+  affordableChests(player.gold, stores, ship.type)
+
+export const buyHospitalChests = (state: GameState): GameState => {
+  if (!villageHere(state) || !hasBuilding(state, 'hospital')) return state
+  const { player, stores, ship } = state
+  const result = buyMedicine(player, stores, ship.type, chestsFromHospital(state))
+  return result.ok ? { ...state, player: result.player, stores: result.stores } : state
+}
+
+export type YardWork = { points: number; cost: number }
+
+const yardRepair = ({ player, ship, career }: GameState) =>
+  repairShip(player, ship, repairFactorOf(career) * TOWN_REPAIR_SHARE)
+
+/** What the town's shipyard would mend for gold: the whole hull, or as much as the purse allows. */
+export const yardWork = (state: GameState): YardWork => {
+  const result = yardRepair(state)
+  return result.ok ? { points: result.points, cost: result.cost } : { points: 0, cost: 0 }
+}
+
+export const repairInTown = (state: GameState): GameState => {
+  if (!villageHere(state) || !hasBuilding(state, 'shipyard')) return state
+  const result = yardRepair(state)
+  return result.ok ? { ...state, player: result.player, ship: result.ship } : state
+}
+
 /** Whether the strangers' boat waits for the captain's word. */
 export const isBoatHere = (state: GameState): boolean => {
   const village = state.island?.village
@@ -262,6 +322,14 @@ export const decideBoat = (state: GameState, choice: BoatChoice): GameState => {
   if (!village || !isBoatHere(state)) return state
   if (choice === 'silver' && state.player.gold < BOAT_SILVER) return state
   const { player } = state
+  // In a town the secret suffers at once; a village hands its choice over when it grows.
+  const secrecy = secrecyOf(village)
+  const hidden = secrecy
+    ? withSecrecy(
+        village,
+        withChange(secrecy, { day: state.day, reason: 'boat', change: -BOAT_LOSS[choice] }),
+      )
+    : village
   return withVillage(
     {
       ...state,
@@ -271,7 +339,7 @@ export const decideBoat = (state: GameState, choice: BoatChoice): GameState => {
       }),
     },
     {
-      ...village,
+      ...hidden,
       boat: { day: state.day, choice },
       people: village.people + (choice === 'stay' ? BOAT_CREW : 0),
       catch: village.catch + (choice === 'oath' ? BOAT_FISH : 0),

@@ -22,8 +22,9 @@ import {
   type BoatChoice,
   type ResidentId,
 } from '../../data/village.ts'
+import type { KrukAnswer } from '../../engine/raiders.ts'
 import type { IslandLetter } from '../../state/island.ts'
-import { goalsMet, type Village } from '../../engine/village.ts'
+import { areGoalsMet, type Village } from '../../engine/village.ts'
 import { formatDays } from '../format.ts'
 
 /** Everything the island says. No text tells who the captain is, nor whether a man or a woman. */
@@ -54,11 +55,34 @@ const GOOD_OF: Partial<Record<GoodId, string>> = {
   wine: 'вина',
   sugar: 'цукру',
   oliveOil: 'олії',
+  glass: 'скла',
+  brandy: 'бренді',
+  soap: 'мила',
+  spices: 'спецій',
+  silk: 'шовку',
+  porcelain: 'порцеляни',
+  ivory: 'слонової кістки',
+  tobacco: 'тютюну',
+  indigo: 'індиго',
+  coffee: 'кави',
+  calico: 'ситцю',
 }
 
 /** «15 дерева, 30 зерна» */
 export const listGoods = (goods: readonly { goodId: GoodId; units: number }[]): string =>
   goods.map(({ goodId, units }) => `${units} ${GOOD_OF[goodId] ?? 'од.'}`).join(', ')
+
+/** What a foreign merchant has brought, as it is told on the quay. */
+const GOOD_BROUGHT: Partial<Record<GoodId, string>> = {
+  spices: 'спеції',
+  silk: 'шовк',
+  porcelain: 'порцеляну',
+  ivory: 'слонову кістку',
+  tobacco: 'тютюн',
+  indigo: 'індиго',
+  coffee: 'каву',
+  calico: 'ситець',
+}
 
 type BuildingText = { why: string; gives: string; line: Line }
 
@@ -103,6 +127,30 @@ export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
       who: TOME,
     },
   },
+  hospital: {
+    why: 'Хворим не місце в таверні. Потрібні світлі вікна й бренді для ран.',
+    gives: 'ліки в дорогу за звичайною ціною.',
+    line: {
+      text: 'Я приймала пологи під човном. Дай мені стіл, вікно й двері, що зачиняються.',
+      who: ILSE,
+    },
+  },
+  shipyard: {
+    why: 'Пісок за причалом має рівний схил. Потрібні стапель, риштування та парусина над ними.',
+    gives: 'повний ремонт корпусу за пів ціни. Дерево возити не треба.',
+    line: {
+      text: 'Майстерня латає. Верф лікує. Різницю почуєш у першому штормі.',
+      who: TOME,
+    },
+  },
+  lighthouse: {
+    why: 'На пагорбі стоїть підмурок старої вежі. Потрібні балки, скло для ліхтаря й олія.',
+    gives: 'вежу над гаванню. Чи світити в ній, вирішиш ти, і передумати можна будь-коли.',
+    line: {
+      text: 'Мій брат загинув біля темного берега. Збудуймо хоча б вежу.',
+      who: YUSUF,
+    },
+  },
 }
 
 /** A building's state in a word or two, for its card. */
@@ -122,12 +170,28 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
       return 'Перша зима'
     case 'founding':
       return event.name
+    case 'town':
+      return 'Містечко'
     case 'request':
       return 'Прохання виконано'
     case 'boat':
       return 'Човен із туману'
     case 'settlers':
+    case 'newcomers':
       return 'Нові люди'
+    case 'merchant':
+      return 'Чужий купець'
+    case 'lamp':
+      return 'Маяк'
+    case 'kruk':
+    case 'answer':
+      return 'Мартен Крук'
+    case 'held':
+      return 'Бій у гавані'
+    case 'raid':
+      return 'Набіг'
+    case 'pieter':
+      return 'Кривий Пітер'
   }
 }
 
@@ -138,7 +202,22 @@ const BUILT_NEWS: Record<BuildingId, string> = {
   market: 'Ринок відкрито. Першого дня продали все, навіть ятку.',
   tavern: 'У таверні світиться. Музики знають три пісні, і всі три сумні.',
   workshop: 'Майстерня під дахом. Томе ночує біля верстата й каже, що так швидше.',
+  hospital: 'Лікарню відчинено. Перший хворий прийшов сам і просив не казати дружині.',
+  shipyard: 'Верф готова. Томе тричі обійшов стапель і вперше за рік нічого не сказав.',
+  lighthouse: 'Вежа стоїть. Світла в ній ще немає: Юсуф хоче запалити, Ілзе не дає.',
 }
+
+const KRUK_NEWS: Record<KrukAnswer, string> = {
+  harbour: 'Кораблі Крука стали біля причалу. Ілзе порахувала дітей двічі.',
+  tribute: 'Крук узяв золото, перерахував і відплив. Обіцяв не поспішати назад.',
+  refused: 'Крукові відмовили. Він сказав, що ще повернеться, і не збрехав.',
+}
+
+/** «12 зерна і 9 одиниць товару» */
+const raidLoot = ({ grain, goods }: { grain: number; goods: number }): string =>
+  [...(grain > 0 ? [`${grain} зерна`] : []), ...(goods > 0 ? [`${goods} од. товару`] : [])].join(
+    ' і ',
+  ) || 'самі порожні мішки'
 
 export const eventNews = (event: IslandEvent): string => {
   switch (event.kind) {
@@ -152,12 +231,34 @@ export const eventNews = (event: IslandEvent): string => {
         : 'Перша зима позаду. Хліба бракувало, рятувала риба. Але всі сорок тут.'
     case 'founding':
       return `Табору більше немає. Є село, і його звуть «${event.name}».`
+    case 'town':
+      return `«${event.name}» більше не село. Дзвонили так довго, що чайки полетіли на той бік острова.`
     case 'request':
       return REQUEST_THANKS[event.index] ?? 'Люди дякують.'
     case 'boat':
       return BOAT_NEWS[event.choice]
     case 'settlers':
       return `На берег зійшли нові люди: ${event.count}. Їх зустріли дзвоном і гарячим хлібом.`
+    case 'newcomers':
+      return `Поки тебе не було, острів знайшли самі й лишилися: ${event.count}. Ілзе питає, хто наступний.`
+    case 'merchant':
+      return `У гавані чужий купець, привіз ${GOOD_BROUGHT[event.goodId] ?? 'рідкісний товар'}. Питав, як зветься місто, і записав.`
+    case 'lamp':
+      return event.state === 'lit'
+        ? 'Маяк засвітили. Юсуф просидів угорі до ранку й нікого не пустив помагати.'
+        : 'Берег лишився темним. У вежу піднялися дозорці з Юсуфовою трубою.'
+    case 'kruk':
+      return 'У бухті став фрегат під чорним прапором. Його капітан хоче говорити лише з тобою.'
+    case 'answer':
+      return KRUK_NEWS[event.choice]
+    case 'held':
+      return 'Гавань вистояла. Дзвонили до півночі, а Ніно зібрав повне відро картечі.'
+    case 'raid':
+      return `Приходив Крук. Люди перечекали в горах, усі живі. Зі складів забрали ${raidLoot(event)}.`
+    case 'pieter':
+      return event.state === 'repaid'
+        ? 'Пітер віддав борг і цілий вечір сидів тверезий. Таверна занепокоєна.'
+        : 'Пітер повернувся до Крука. На столі лишив кухоль і вибачення.'
   }
 }
 
@@ -168,6 +269,11 @@ export const REQUEST_TEXT: readonly string[] = [
   'Ночами я ставлю каганець на скелі. Маленький, щоб бачили лише свої. Олія скінчилася.',
   'Першу хату здано. За звичаєм теслі треба налити, а нічого.',
   'Ніно виповнюється десять. Про пиріг розмови вже весь тиждень. Мені потрібен цукор.',
+  'Зводимо дах над новою вулицею. Одного барила на всіх уже не вистачить.',
+  'Лоцман без скла бачить лише до мису. Зроблю підзорну трубу, і не одну.',
+  'Вчора привезли людей із гарячкою. Потрібне бренді, щоб промивати рани.',
+  'Яблука вродили вперше. Якщо буде цукор, узимку в кожній хаті буде варення.',
+  'Нас уже стільки, що я не знаю всіх на ім’я. Тож хай хоч руки миють. Привези мила.',
 ]
 
 const REQUEST_THANKS: readonly string[] = [
@@ -176,6 +282,11 @@ const REQUEST_THANKS: readonly string[] = [
   'Каганець на скелі знову світить. Його видно лише тому, хто знає, куди дивитися.',
   'Томе випив за хату, за дах і за кожну дошку окремо.',
   'Пиріг був завбільшки з бочку. Ніно просить передати, що десять краще, ніж дев’ять.',
+  'Дах над новою вулицею стоїть рівно. Томе після нього стояв не дуже.',
+  'Юсуф роздав труби дозорцям. Тепер усі знають, що їсть кіт на тому боці бухти.',
+  'Гарячка минула. Беатріс каже, що врятувало бренді, а хворі кажуть, що Беатріс.',
+  'Варення зварили на цілу зиму. До вечора лишилося на пів зими.',
+  'Мило роздали. Ніно миє руки двічі на день і вимагає, щоб це записали в журнал.',
 ]
 
 export const BOAT_TEXT = {
@@ -202,9 +313,18 @@ const BOAT_NEWS: Record<BoatChoice, string> = {
   silver: 'Рибалки взяли срібло й попливли. Срібло мовчить, доки не скінчиться.',
 }
 
+const townLine = (village: Village): Line => {
+  if (areGoalsMet(village))
+    return { text: 'До нас тепер питають дорогу. Мене це тішить і лякає.', who: ILSE }
+  if (village.people < 220)
+    return { text: 'Вулиці вже є, а сусідів ще бракує. Клич цілими родинами.', who: ILSE }
+  return { text: 'Учора двоє заблукали між складом і ринком. Треба вивісок.', who: BEATRIS }
+}
+
 const villageLine = (village: Village): Line => {
+  if (village.town) return townLine(village)
   if (village.people < 60) return { text: 'Нас мало, а хат уже більше. Привозь людей.', who: ILSE }
-  if (goalsMet(village) === 3)
+  if (areGoalsMet(village))
     return {
       text: 'Учора хтось заблукав між хатами. Ото вже справжнє місто.',
       who: YUSUF,
@@ -264,6 +384,16 @@ export const letterText = (letter: IslandLetter, island: Island | undefined): Le
         'Зима минула, а ми ні. Криниця, склад, городи: наметів уже соромно.',
         'Учора сперечалися, як нас звати. Дійшло до відер. Приїзди й вирішуй.',
         'І якщо зустрінеш людей, яким нікуди йти, скажи, що тепер є куди.',
+      ],
+      button: 'Сховати листа',
+    }
+  if (letter === 'town')
+    return {
+      title: 'Лист з острова',
+      lines: [
+        'Хат більше, ніж місця між ними. Учора сусіди сперечалися через тінь від чужого даху.',
+        'Томе розмітив нові вулиці кілочками. Ніно їх повисмикував, тож Томе розмітив знову.',
+        'Кажуть, це вже не село. Приїзди й скажи це при всіх.',
       ],
       button: 'Сховати листа',
     }

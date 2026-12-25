@@ -7,6 +7,7 @@ const BACKDROPS = {
   shelves: '520 40 500 260',
   counter: '560 40 300 300',
   tables: '20 60 480 250',
+  bar: '500 50 460 210',
 } as const
 
 type HireStageProps = {

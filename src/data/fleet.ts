@@ -182,7 +182,10 @@ export const NPC_IDS = [
   'manila-squadron',
 ] as const
 
-export type NpcId = (typeof NPC_IDS)[number]
+/** Kruk's two ships from the story of the island: met only near it, never part of the world's fleet. */
+export const RAIDER_IDS = ['widows-lot', 'wet-nail'] as const
+
+export type NpcId = (typeof NPC_IDS)[number] | (typeof RAIDER_IDS)[number]
 
 /**
  * The world's other ships. Stations are real haunts around 1600: the Salé
@@ -697,6 +700,23 @@ export const NPCS = {
     speed: 80,
     station: { centre: { lat: 14.3, lon: 120.0 }, radius: 420 },
     inspects: true,
+  },
+  'widows-lot': {
+    kind: 'pirate',
+    type: 'frigate',
+    name: 'фрегат «Вдовина доля»',
+    crew: 'люди Мартена Крука',
+    speed: 95,
+    station: { centre: { lat: 31, lon: -20.5 }, radius: 150 },
+    captain: { name: 'Мартен Крук', level: 24 },
+  },
+  'wet-nail': {
+    kind: 'pirate',
+    type: 'xebec',
+    name: 'шебека «Мокрий цвях»',
+    crew: 'люди Мартена Крука',
+    speed: 105,
+    station: { centre: { lat: 31, lon: -20.5 }, radius: 150 },
   },
 } as const satisfies Record<NpcId, NpcSpec>
 
