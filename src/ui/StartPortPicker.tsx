@@ -12,6 +12,7 @@ import {
 } from '../data/startRegions.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { barrelPrice, CHEAP_FOOD_PORTS } from '../data/supplies.ts'
+import { daysFromIsland } from '../engine/firstCourse.ts'
 import { nearestPorts } from '../engine/passengers.ts'
 import { travelDays } from '../engine/travel.ts'
 import { PORT_STORIES } from './encyclopedia/portStories.ts'
@@ -46,14 +47,14 @@ const STEP_TITLE = 'mb-2 text-xs tracking-wide text-stone-500 uppercase'
 
 type StartPortPickerProps = { chosen: PortId; onChoose: (portId: PortId) => void }
 
-/** Where the career begins: first the waters, then a port in them, with what the port is like. */
+/** Where the first voyage from the island goes: the waters, then a port in them, with what it is like. */
 export const StartPortPicker = ({ chosen, onChoose }: StartPortPickerProps) => {
   const regionId = startRegionOf(chosen)
   const region: StartRegion = START_REGIONS[regionId]
   return (
     <div className="flex flex-col gap-4">
       <fieldset>
-        <legend className={STEP_TITLE}>Регіон</legend>
+        <legend className={STEP_TITLE}>Куди пливти</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {START_REGION_IDS.map((id) => (
             <button
@@ -133,6 +134,7 @@ const PortCard = ({ portId }: { portId: PortId }) => {
       <div className="flex flex-col gap-3 p-3 text-sm text-stone-800">
         <p>{about}</p>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
+          <Fact label="Від острова">{formatDays(daysFromIsland(portId))} шляху</Fact>
           <Fact label="Дешево">
             <Goods goods={port.produces} />
           </Fact>

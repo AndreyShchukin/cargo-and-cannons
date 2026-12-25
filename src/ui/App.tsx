@@ -11,7 +11,7 @@ import { FindsDialog, FoundMapCard } from './treasure/FindsDialog.tsx'
 import { DigCard } from './treasure/TreasureHunt.tsx'
 import { IslandScreen } from './island/IslandScreen.tsx'
 import { LetterCard } from './island/LetterCard.tsx'
-import { Prologue } from './island/Prologue.tsx'
+import { Arrival } from './story/Arrival.tsx'
 import { letterHere } from '../state/island.ts'
 import { StartScreen } from './StartScreen.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
@@ -31,14 +31,15 @@ const CURSORS = {
 export const App = () => {
   const [{ game: saved, warning }] = useState(() => readSave(browserStorage()))
   const [game, setGame] = useState<GameState | undefined>(undefined)
-  /** A game just begun, waiting for its first picture to be read. */
+  /** A game just begun: the captain is told where the first voyage ended. */
   const [begun, setBegun] = useState<GameState | undefined>(undefined)
   const setOut = useCallback(() => setGame(begun), [begun])
-  if (begun && !game)
+  const landfall = begun && dockedPort(begun)
+  if (begun && landfall && !game)
     return (
       <>
         <CabinSound />
-        <Prologue onDone={setOut} />
+        <Arrival game={begun} portId={landfall} onDone={setOut} />
       </>
     )
   if (!game)

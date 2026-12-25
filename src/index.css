@@ -1610,43 +1610,258 @@
   }
 }
 
-/* The hoy sails out of the first picture of a new game (src/ui/island/Prologue.tsx). */
-.prologue-hoy {
-  animation: prologue-rock 5s ease-in-out infinite;
+/* The story before a new game (src/ui/story): every layer of a picture moves in its own way. */
+.story-picture {
+  animation: story-appear 0.9s ease-out;
 }
 
-@keyframes prologue-rock {
-  50% {
-    transform: translateY(3px);
+.story-words > * {
+  animation: story-line 0.6s ease-out backwards;
+}
+
+.story-words > :nth-child(2) {
+  animation-delay: 0.35s;
+}
+
+.story-words > :nth-child(3) {
+  animation-delay: 0.9s;
+}
+
+@keyframes story-appear {
+  from {
+    opacity: 0;
   }
 }
 
-.prologue-letter {
-  transition:
-    opacity 0.5s ease,
-    transform 0.5s ease;
+@keyframes story-line {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
-.prologue-leaving .prologue-letter {
-  opacity: 0;
-  transform: translateY(12px);
+.story-rock,
+.story-sail {
+  animation: story-rock 5s ease-in-out infinite;
 }
 
-.prologue-leaving .prologue-hoy {
-  animation: prologue-sail 1.8s ease-in forwards;
+@keyframes story-rock {
+  50% {
+    transform: translateY(5px);
+  }
 }
 
-@keyframes prologue-sail {
+.story-leaving .story-sail {
+  animation: story-sail 1.8s ease-in forwards;
+}
+
+@keyframes story-sail {
   to {
     opacity: 0;
     transform: translateX(45%);
   }
 }
 
+.story-toss {
+  transform-origin: 50% 80%;
+  animation: story-toss 4.2s ease-in-out infinite;
+}
+
+@keyframes story-toss {
+  0%,
+  100% {
+    transform: translate(-1%, 2%) rotate(-7deg);
+  }
+  50% {
+    transform: translate(1%, -3%) rotate(8deg);
+  }
+}
+
+.story-swell-back {
+  animation: story-swell 7s ease-in-out infinite;
+}
+
+.story-swell-front {
+  animation: story-swell 5s ease-in-out -2s infinite reverse;
+}
+
+@keyframes story-swell {
+  0%,
+  100% {
+    transform: translate(-3%, 1.5%) scale(1.08);
+  }
+  50% {
+    transform: translate(3%, -1%) scale(1.08);
+  }
+}
+
+.story-flash {
+  opacity: 0;
+  animation: story-flash 6s linear 1s infinite;
+}
+
+@keyframes story-flash {
+  0%,
+  5%,
+  100% {
+    opacity: 0;
+  }
+  1%,
+  3.5% {
+    opacity: 1;
+  }
+  2.2% {
+    opacity: 0.35;
+  }
+}
+
+.story-rain {
+  background: repeating-linear-gradient(
+    102deg,
+    transparent 0 17px,
+    rgb(220 232 236 / 0.16) 17px 18.5px,
+    transparent 18.5px 41px
+  );
+  mask-image: repeating-linear-gradient(180deg, #000 0 34px, transparent 46px 60px);
+  animation: story-rain 0.45s linear infinite;
+}
+
+@keyframes story-rain {
+  to {
+    transform: translate(-13px, 60px);
+  }
+}
+
+.story-walk {
+  animation: story-walk 9s ease-out both;
+}
+
+@keyframes story-walk {
+  from {
+    transform: translateX(-7%);
+  }
+}
+
+.story-part-left {
+  animation: story-part-left 7s ease-in-out 0.4s both;
+}
+
+.story-part-right {
+  animation: story-part-right 7s ease-in-out 0.4s both;
+}
+
+@keyframes story-part-left {
+  to {
+    opacity: 0.35;
+    transform: translateX(-38%);
+  }
+}
+
+@keyframes story-part-right {
+  to {
+    opacity: 0.35;
+    transform: translateX(38%);
+  }
+}
+
+.story-drift-in {
+  animation: story-drift-in 9s ease-out both;
+}
+
+@keyframes story-drift-in {
+  from {
+    transform: translate(-6%, 1.5%) rotate(-2deg);
+  }
+}
+
+.story-needle {
+  animation: story-needle 7s ease-in-out infinite;
+}
+
+@keyframes story-needle {
+  0% {
+    transform: rotate(-20deg);
+  }
+  30% {
+    transform: rotate(290deg);
+  }
+  45% {
+    transform: rotate(230deg);
+  }
+  75% {
+    transform: rotate(-150deg);
+  }
+  100% {
+    transform: rotate(-20deg);
+  }
+}
+
+.story-fly {
+  animation: story-fly 14s linear infinite alternate;
+}
+
+@keyframes story-fly {
+  from {
+    transform: translate(-8%, 4%);
+  }
+  to {
+    transform: translate(14%, -3%);
+  }
+}
+
+.story-near {
+  transform-origin: 50% 80%;
+  animation: story-near 12s ease-out both;
+}
+
+@keyframes story-near {
+  to {
+    transform: scale(1.06);
+  }
+}
+
+.story-hammer {
+  transform-origin: 55% 92%;
+  animation: story-hammer 1.3s ease-in-out infinite;
+}
+
+@keyframes story-hammer {
+  40% {
+    transform: rotate(-1.4deg);
+  }
+  55% {
+    transform: rotate(0.6deg);
+  }
+}
+
+.story-flicker {
+  animation: story-flicker 1.7s ease-in-out infinite;
+}
+
+@keyframes story-flicker {
+  30% {
+    opacity: 0.8;
+  }
+  60% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.72;
+  }
+}
+
+/* Without motion the pictures stand still, the fog already open and no lightning. */
 @media (prefers-reduced-motion: reduce) {
-  .prologue-hoy,
-  .prologue-leaving .prologue-hoy {
-    animation: none;
+  .story-picture,
+  .story-picture *,
+  .story-words > * {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .story-flash {
+    animation: none !important;
   }
 }
 

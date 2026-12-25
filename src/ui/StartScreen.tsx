@@ -21,6 +21,7 @@ import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { ShipsLog } from './ShipsLog.tsx'
+import { Story } from './story/Story.tsx'
 import { StartPortPicker } from './StartPortPicker.tsx'
 import { relicEffect } from './treasure/treasureText.ts'
 import { INK_BUTTON, INK_INPUT, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from './theme.ts'
@@ -38,21 +39,23 @@ type Hovered = 'ledger' | 'chart' | 'tome' | undefined
 
 const CAPTIONS: Record<Exclude<Hovered, undefined>, string> = {
   ledger: 'Продовжити з того місця, де ти зупинився',
-  chart: `Нова гра: старий ${SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()}, ${formatDucats(STARTING_GOLD)} і чиста карта`,
+  chart: `Нова гра: ${SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()} із уламків, ${formatDucats(STARTING_GOLD)} і острів, якого немає на картах`,
   tome: 'Енциклопедія: кораблі, порти, товари й усі правила моря',
 }
 const IDLE_CAPTION = 'Обери річ на столі'
 
 /**
  * The first screen: the merchant's cabin. The ship's log on the desk carries on with the
- * saved game, the sea chart signs on a new captain, the tome opens the encyclopedia.
+ * saved game, the sea chart tells the story and sets the first course, the tome opens the encyclopedia.
  */
 export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) => {
-  const [isNewGame, setNewGame] = useState(false)
+  const [step, setStep] = useState<'cabin' | 'story' | 'course'>('cabin')
   const fit = useCabinFit()
+  const toCourse = useCallback(() => setStep('course'), [])
+  if (step === 'story') return <Story lastLabel="Відпливти" onDone={toCourse} />
   return (
     <main className="themed-cursors fixed inset-0 overflow-hidden select-none" style={CURSORS}>
-      {isNewGame ? (
+      {step === 'course' ? (
         <>
           <CabinStage fit={fit}>
             <NamePlank style={positionOf(fit, 'plank')} />
@@ -61,12 +64,12 @@ export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) =>
           </CabinStage>
           <div className="absolute inset-0 flex overflow-y-auto bg-black/45 p-3 select-text sm:p-6">
             <div className="m-auto w-full max-w-4xl">
-              <NewGameCard saved={saved} onStart={onStart} onBack={() => setNewGame(false)} />
+              <NewGameCard saved={saved} onStart={onStart} onBack={() => setStep('cabin')} />
             </div>
           </div>
         </>
       ) : (
-        <Cabin fit={fit} saved={saved} onContinue={onContinue} onNewGame={() => setNewGame(true)} />
+        <Cabin fit={fit} saved={saved} onContinue={onContinue} onNewGame={() => setStep('story')} />
       )}
     </main>
   )
@@ -241,7 +244,7 @@ const NewGameCard = ({ saved, onStart, onBack }: NewGameCardProps) => {
         onStart({ captainName, shipName, startPort })
       }}
     >
-      <Title subtitle="Новий капітан" />
+      <Title subtitle="Берег сховався в тумані. Куди візьмеш курс?" />
       <div className="grid gap-3 sm:grid-cols-2">
         <NameField
           label="Ім'я капітана"
@@ -260,16 +263,17 @@ const NewGameCard = ({ saved, onStart, onBack }: NewGameCardProps) => {
       </div>
       <StartPortPicker chosen={startPort} onChoose={setStartPort} />
       <p className="text-xs text-stone-500">
-        Скрізь однаково: старий {SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()},{' '}
-        {formatDucats(STARTING_GOLD)} і знайомі води навколо порту.
+        Скрізь однаково: {SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()} із уламків,{' '}
+        {formatDucats(STARTING_GOLD)} з острова і знайомі води навколо порту. Що ближчий порт, то
+        легше возити припаси.
       </p>
       {/* Stays in sight while the port's description scrolls under it. */}
       <div className="sticky -bottom-3 -mx-4 -mb-4 flex flex-col gap-1.5 rounded-b-md border-t border-amber-900/20 bg-[#f4e9cc] px-4 py-3 sm:-bottom-6 sm:-mx-8 sm:-mb-8 sm:px-8">
         <div className="grid grid-cols-[1fr_auto] gap-3">
-          <button type="submit" className={`${SEAL_BUTTON} whitespace-nowrap`}>
-            ⛵ Вийти в море
+          <button type="submit" className={`${SEAL_BUTTON} min-h-11 whitespace-nowrap`}>
+            Взяти курс
           </button>
-          <button type="button" onClick={onBack} className={`${INK_BUTTON} whitespace-nowrap`}>
+          <button type="button" onClick={onBack} className={`${INK_BUTTON} min-h-11 whitespace-nowrap`}>
             Назад
           </button>
         </div>

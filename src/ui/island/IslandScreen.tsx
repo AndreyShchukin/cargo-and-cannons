@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BUILDINGS,
   BUILDING_IDS,
@@ -35,6 +35,7 @@ import { formatDays, humanName } from '../format.ts'
 import { Figure } from '../people/Person.tsx'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import campArt from './art/camp.svg?url'
+import { Story } from '../story/Story.tsx'
 import { BUILDING_ART, VILLAGE_ART } from './islandArt.ts'
 import { ILSE_LOOK } from './islandLooks.ts'
 import {
@@ -208,17 +209,20 @@ export const IslandScreen = ({
 }: IslandScreenProps) => {
   const [view, setView] = useState<View>('harbour')
   const [building, setBuilding] = useState<BuildingId>(() => firstOpen(island))
+  /** The story from before the game, told again from the journal. */
+  const [isRetelling, setRetelling] = useState(false)
+  const endRetelling = useCallback(() => setRetelling(false), [])
   const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => dialog.current?.focus(), [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.key !== 'Escape' || event.defaultPrevented || isRetelling) return
       if (view === 'harbour') onLeave()
       else setView('harbour')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, onLeave])
+  }, [view, onLeave, isRetelling])
 
   const { village } = island
   const canFound = canFoundVillage(game)
@@ -360,7 +364,9 @@ export const IslandScreen = ({
             />
           )}
           {village && view === 'workshop' && <WorkshopView game={game} onMend={actions.mendHull} />}
-          {view === 'journal' && <JournalView island={island} />}
+          {view === 'journal' && (
+            <JournalView island={island} onRetell={() => setRetelling(true)} />
+          )}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] font-sans sm:px-5 short:hidden">
           {view === 'harbour' ? (
@@ -376,6 +382,7 @@ export const IslandScreen = ({
           )}
         </footer>
       </div>
+      {isRetelling && <Story lastLabel="До журналу" isRetold onDone={endRetelling} />}
       {isBoatHere(game) && <BoatCard game={game} onDecide={actions.decideBoat} />}
     </div>
   )
@@ -694,9 +701,18 @@ const WreckView = ({ game, island, onTake }: WreckViewProps) => {
   )
 }
 
-const JournalView = ({ island }: { island: Island }) => (
+const JournalView = ({ island, onRetell }: { island: Island; onRetell: () => void }) => (
   <article className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-    <h2 className="text-2xl font-bold text-stone-900">Журнал</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-2xl font-bold text-stone-900">Журнал</h2>
+      <button
+        type="button"
+        onClick={onRetell}
+        className={`${INK_BUTTON} min-h-11 font-sans whitespace-nowrap`}
+      >
+        Передісторія
+      </button>
+    </div>
     <ol className="flex flex-col gap-3">
       <Entry when="Осінь 1599 року" title="Тисяча дукатів">
         Сорок людей віддали все, що мали, і лишилися чекати на березі.
