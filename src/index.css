@@ -2723,3 +2723,260 @@
     transition: none;
   }
 }
+
+/* The chandler's counter in the yard: crates on the shelf, loose goods before them. */
+.chandlery {
+  overflow: hidden;
+  border: 2px solid #8a6440;
+  border-radius: 6px;
+  background:
+    radial-gradient(ellipse at 12% 10%, rgb(255 206 120 / 0.28), transparent 55%),
+    repeating-linear-gradient(90deg, transparent 0 58px, rgb(0 0 0 / 0.28) 58px 60px),
+    linear-gradient(#4a2c17, #2c180b);
+}
+.chandlery-keeper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 92px;
+  padding: 8px 10px 8px 104px;
+  overflow: hidden;
+}
+.chandlery-figure {
+  position: absolute;
+  top: 2px;
+  left: -8px;
+  width: 118px;
+  max-width: none;
+}
+.chandlery-speech {
+  border: 1px solid #cdb384;
+  border-radius: 10px;
+  background: #fbf5e4;
+  padding: 7px 11px;
+  font-family: var(--font-serif, serif);
+  font-size: 15px;
+  line-height: 1.3;
+  color: #2a1f14;
+}
+.chandlery-bay {
+  min-width: 0;
+  border-top: 1px solid rgb(0 0 0 / 0.4);
+  padding: 8px 10px 0;
+}
+/* The gauge in gilt: walnut ink would sink into the dark boards. */
+.chandlery-head > span {
+  background: rgb(0 0 0 / 0.45);
+}
+.chandlery-head > span > span {
+  background: #d9ab4c;
+}
+.chandlery-goods {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  margin-inline: -10px;
+}
+.chandlery-row {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.chandlery-crates,
+.chandlery-pieces {
+  position: relative;
+  display: grid;
+  height: 66px;
+  width: 100%;
+  align-items: end;
+}
+.chandlery-crates {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 2px 0 8px;
+}
+.chandlery-pieces {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: 1fr 1fr;
+  padding: 4px 8px 0 4px;
+}
+.chandlery-crate {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  align-items: flex-end;
+}
+.chandlery-crate > svg {
+  width: 100%;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.5));
+  transition: transform 0.15s ease-out;
+}
+.chandlery-piece {
+  display: flex;
+  justify-content: center;
+}
+.chandlery-piece > svg {
+  width: 100%;
+  max-width: 42px;
+  margin-bottom: -2px;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.5));
+}
+.chandlery-crate:active:enabled > svg {
+  transform: scale(0.95);
+}
+.chandlery-crate:disabled,
+.chandlery-pieces:disabled .chandlery-piece {
+  opacity: 0.45;
+}
+.chandlery-crate:focus-visible,
+.chandlery-pieces:focus-visible {
+  outline: 3px solid #e8c66e;
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .chandlery-crate:hover:enabled > svg {
+    transform: translateY(-3px);
+    filter: brightness(1.12) drop-shadow(0 0 7px rgb(255 214 130 / 0.75));
+  }
+  .chandlery-pieces:hover:enabled .chandlery-piece > svg {
+    filter: brightness(1.12) drop-shadow(0 0 4px rgb(255 214 130 / 0.6));
+  }
+}
+.chandlery-gone {
+  z-index: 1;
+  pointer-events: none;
+  animation: chandlery-gone 0.38s ease-in forwards;
+}
+.chandlery-crate.chandlery-gone {
+  height: auto;
+}
+@keyframes chandlery-gone {
+  30% {
+    transform: translateY(-8px) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(26px) scale(0.8);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chandlery-gone {
+    animation-duration: 1ms;
+  }
+}
+.chandlery-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  text-align: center;
+  font-family: var(--font-serif, serif);
+  font-size: 14px;
+  font-style: italic;
+  color: rgb(254 243 199 / 0.7);
+}
+/* The board the goods stand on, with the price on its edge. */
+.chandlery-tag {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-top: 3px solid #c08a54;
+  background: linear-gradient(#8a5a34, #5c381d);
+  font-size: 13px;
+  white-space: nowrap;
+  color: #fdf0cd;
+}
+.chandlery-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 2px solid #1f1007;
+  background: #f4ead0;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #57483a;
+}
+@media (min-width: 640px) {
+  .chandlery-bays {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .chandlery-bay {
+    border-top: 0;
+    border-left: 1px solid rgb(0 0 0 / 0.45);
+  }
+  .chandlery-goods {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chandlery-crates {
+    height: 74px;
+    padding-inline: 8px;
+  }
+  .chandlery-pieces {
+    height: 80px;
+    padding-inline: 8px;
+  }
+  .chandlery-piece > svg {
+    max-width: 37px;
+  }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .chandlery {
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+  }
+  .chandlery-keeper {
+    height: auto;
+    align-items: flex-start;
+    padding: 10px;
+  }
+  .chandlery-figure {
+    top: auto;
+    bottom: -108px;
+    left: -6px;
+    width: 226px;
+  }
+  .chandlery-speech {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+  }
+  .chandlery-foot {
+    grid-column: 1 / -1;
+  }
+  .chandlery-crates {
+    height: 92px;
+  }
+  .chandlery-pieces {
+    height: 98px;
+  }
+  .chandlery-piece > svg {
+    max-width: 44px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* So little height goes to the goods; the header above still shows the purse. */
+  .chandlery-keeper {
+    display: none;
+  }
+  .chandlery-crates {
+    height: 54px;
+  }
+  .chandlery-crate > svg {
+    max-height: 52px;
+  }
+  .chandlery-pieces {
+    height: 60px;
+  }
+  .chandlery-piece > svg {
+    max-width: 29px;
+  }
+  .chandlery-tag {
+    height: 21px;
+  }
+}

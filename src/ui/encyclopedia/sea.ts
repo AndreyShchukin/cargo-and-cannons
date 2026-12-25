@@ -1,3 +1,4 @@
+import { CRATE_SIZE } from '../chandlery/counterRules.ts'
 import { TRACKS, type Mood } from '../../audio/music.ts'
 import {
   DEFEAT_CARGO_SHARE,
@@ -131,7 +132,7 @@ const DRAFTS: readonly Draft[] = [
     group: 'У дорозі',
     picture: { kind: 'art', art: 'food' },
     about:
-      'Їжа, ліки й порох лежать у коморі корабля і не займають трюму. Купуй їх у порту перед виходом.',
+      'Їжа, ліки й порох лежать у коморі корабля і не займають трюму. Купуй їх у порту перед виходом: на верфі вони лежать на прилавку.',
     stats: [
       { icon: 'bread', label: 'Бочка їжі, дук.', value: `${CHEAP_BARREL_PRICE}–${BARREL_PRICE}` },
       { icon: 'medicine', label: 'Скринька ліків, дук.', value: String(MEDICINE_PRICE) },
@@ -150,6 +151,11 @@ const DRAFTS: readonly Draft[] = [
         text: `Одна скринька лікує ${PATIENTS_PER_CHEST} хворих.`,
       },
       { icon: 'cannon', title: 'Заряди', text: 'Без них гармати мовчать.' },
+      {
+        icon: 'chest',
+        title: 'Прилавок на верфі',
+        text: `Торкнись ящика, і купиш одразу ${CRATE_SIZE} штук. Відкритий товар бери поштучно.`,
+      },
     ],
   },
   {
