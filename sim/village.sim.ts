@@ -1,9 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { it } from 'vitest'
-import { GOOD_IDS, GOODS, type GoodId } from '../src/data/goods.ts'
+import type { GoodId } from '../src/data/goods.ts'
 import { CAMP_PEOPLE, ISLAND_POSITION, VILLAGE_BUILDING_IDS } from '../src/data/island.ts'
-import { tradedGoods, type PortId } from '../src/data/ports.ts'
-import { SHIP_TYPES, type ShipTypeId } from '../src/data/ships.ts'
 import { MARKET_GOOD_IDS } from '../src/data/village.ts'
 import { levelOf } from '../src/engine/career.ts'
 import {
@@ -18,21 +15,7 @@ import {
 import { settlerCount } from '../src/engine/settlers.ts'
 import { freeHoldSpace } from '../src/engine/trade.ts'
 import { requestNow, townGoals, type Village } from '../src/engine/village.ts'
-import {
-  buyGoods,
-  createGame,
-  dockedPort,
-  fillStoresHere,
-  hireSailorsHere,
-  planVoyage,
-  sailDay,
-  sellGoods,
-  setCourse,
-  skilledSpeed,
-  toPort,
-  type GameState,
-  type Location,
-} from '../src/state/game.ts'
+import { toPort, type GameState } from '../src/state/game.ts'
 import { giveGrain, giveToBuilding, landOnIsland } from '../src/state/island.ts'
 import {
   boardSettlers,
@@ -42,8 +25,21 @@ import {
   sellInVillage,
   settlersHere,
 } from '../src/state/village.ts'
-import { travelDays } from '../src/engine/travel.ts'
-import { netWorth, play, type Policy } from './bot.ts'
+import { netWorth, play } from './bot.ts'
+import {
+  captainOf,
+  daysToIsland,
+  errandPorts,
+  fitOut,
+  isManned,
+  missing,
+  sail,
+  sellRest,
+  settled,
+  shop,
+  withShip,
+  type Wants,
+} from './islandBot.ts'
 
 // What the village costs a captain of the tenth level: the same trader with and without it.
 // npx vitest run --config sim/vitest.config.ts sim/village.sim.ts --silent=false
@@ -55,25 +51,10 @@ const LIMIT = Number(process.env.LIMIT ?? 420)
 const GAP = Number(process.env.GAP ?? 30)
 /** The farthest port, in days, a run to the island is worth starting from. */
 const NEAR = Number(process.env.NEAR ?? 12)
-/** Most of the hold that goods for the island may take, and of the gold a port call may cost. */
+/** Most of the hold that goods for the island may take. */
 const HOLD_SHARE = { trading: 0.4, bound: 0.85 }
-const GOLD_SHARE = 0.4
 /** Days of bread the captain means to leave behind. */
 const BREAD_DAYS = 64
-
-const trader: Policy = {
-  name: 'trader',
-  pirates: 'flee',
-  tactic: 'gunner',
-  upgrade: true,
-  cannons: 0,
-  officers: true,
-  workshops: [],
-  noPirates: true,
-}
-const settled: Policy = { ...trader, upgrade: false }
-/** Where the captain trades while the island waits: within reach of it, with wood, grain and salt. */
-const HOME_PORTS: PortId[] = ['madeira', 'lisbon', 'seville']
 
 /** The camp is built and the first winter is over; what that costs is island.sim.ts's question. */
 const finishedCamp = (day: number): Island => {
@@ -90,47 +71,7 @@ const finishedCamp = (day: number): Island => {
   }
 }
 
-const tenthLevel = (seed: number): GameState => {
-  const file = process.env.CACHE && `${process.env.CACHE}/l10-${seed}.json`
-  if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as GameState
-  let state = createGame(seed, { startPort: 'lisbon' })
-  while (levelOf(state.career) < 10) state = play(seed, trader, state.day + 10, state).state
-  // Time to buy the ship the new title opens.
-  state = play(seed, trader, state.day + 60, state).state
-  if (file) writeFileSync(file, JSON.stringify(state))
-  return state
-}
-
-/** SHIP=fluyt puts the captain on another deck, fully manned, for the same money. */
-const withShip = (state: GameState): GameState => {
-  const type = process.env.SHIP as ShipTypeId | undefined
-  if (!type) return state
-  const spec = SHIP_TYPES[type]
-  const crew = { ...state.crew, sailors: spec.crew.min + 2 }
-  return {
-    ...state,
-    crew,
-    ship: { ...state.ship, type, hull: spec.hull, cannons: 0 },
-    player: { ...state.player, holdCapacity: spec.hold },
-    shipSpeed: skilledSpeed(state.career, crew, type),
-  }
-}
-
-const sail = (start: GameState, to: Location): GameState => {
-  const set = setCourse(start, to)
-  if (!set.ok) throw new Error(set.error)
-  let state = set.state
-  for (let day = 0; state.voyage; day++) {
-    if (day > 150) throw new Error('adrift')
-    const { encounter: _, ...safe } = sailDay(state).state
-    state = { ...safe, quietUntil: 1e9 }
-  }
-  return state
-}
-
 const villageOf = (state: GameState): Village | undefined => state.island?.village
-
-type Wants = Partial<Record<GoodId, number>>
 
 /** What the island needs by the time the ship gets there, most pressing first, as far as it fits. */
 const wantsOf = (state: GameState, isBound: boolean): Wants => {
@@ -158,81 +99,6 @@ const wantsOf = (state: GameState, isBound: boolean): Wants => {
   return wants
 }
 
-const missing = (state: GameState, wants: Wants): [GoodId, number][] =>
-  (Object.entries(wants) as [GoodId, number][])
-    .map(([goodId, units]): [GoodId, number] => [
-      goodId,
-      units - state.player.cargo[goodId].quantity,
-    ])
-    .filter(([, units]) => units > 0)
-
-/** Buys what the island needs and this port sells, at a fair price. */
-const shop = (start: GameState, wants: Wants): GameState => {
-  const portId = dockedPort(start)
-  if (!portId) return start
-  const least = start.player.gold * (1 - GOLD_SHARE)
-  let state = start
-  for (const [goodId, units] of missing(state, wants)) {
-    if (!tradedGoods(portId).includes(goodId)) continue
-    for (let n = Math.min(units, freeHoldSpace(state.player)); n > 0; n -= 5) {
-      const bought = buyGoods(state, goodId, n)
-      if (!bought.ok || bought.state.player.gold < least) continue
-      if (state.player.gold - bought.state.player.gold > n * GOODS[goodId].basePrice * 1.7) continue
-      state = bought.state
-      break
-    }
-  }
-  return state
-}
-
-/** Clears the hold of all but what the island is to get. */
-const sellRest = (start: GameState, wants: Wants): GameState => {
-  let state = start
-  for (const goodId of GOOD_IDS) {
-    const units = state.player.cargo[goodId].quantity - (wants[goodId] ?? 0)
-    if (units <= 0) continue
-    const sold = sellGoods(state, goodId, units)
-    if (sold.ok) state = sold.state
-  }
-  return state
-}
-
-/** Near home the captain calls where the missing goods are sold, and nowhere else. */
-const errandPorts = (state: GameState, wants: Wants): PortId[] => {
-  const here = dockedPort(state)
-  const sellers = HOME_PORTS.filter(
-    (id) =>
-      id !== here && missing(state, wants).some(([goodId]) => tradedGoods(id).includes(goodId)),
-  )
-  const rare = sellers.filter((id) =>
-    missing(state, wants).some(
-      ([goodId]) => HOME_PORTS.filter((port) => tradedGoods(port).includes(goodId))[0] === id,
-    ),
-  )
-  const chosen = rare.length > 0 ? rare : sellers
-  return chosen.length > 0 ? chosen : HOME_PORTS
-}
-
-/** Food and hands for the run. */
-const fitOut = (start: GameState): GameState => {
-  const filled = fillStoresHere(start)
-  const state = filled.ok ? filled.state : start
-  const short = SHIP_TYPES[state.ship.type].crew.min + 2 - state.crew.sailors
-  for (let n = short; n > 0; n--) {
-    const hired = hireSailorsHere(state, n)
-    if (hired.ok) return hired.state
-  }
-  return state
-}
-
-const isManned = ({ ship, crew }: GameState): boolean =>
-  crew.sailors >= SHIP_TYPES[ship.type].crew.min
-
-const daysToIsland = (state: GameState): number => {
-  const plan = planVoyage(state, { kind: 'sea', at: ISLAND_POSITION })
-  return plan ? travelDays(plan.path.distance, state.shipSpeed) : Infinity
-}
-
 /** Everything a captain does ashore. */
 const visit = (start: GameState): GameState => {
   let state = landOnIsland(start).state
@@ -247,7 +113,7 @@ const visit = (start: GameState): GameState => {
 
 it('what the village costs', () => {
   for (const seed of SEEDS) {
-    const start = withShip({ ...tenthLevel(seed), quietUntil: 1e9 })
+    const start = withShip({ ...captainOf(10, seed), quietUntil: 1e9 })
     let state: GameState = { ...start, island: finishedCamp(start.day) }
     const log = (text: string) => process.env.LOG && console.log(`  day ${state.day}: ${text}`)
     let spent = 0
