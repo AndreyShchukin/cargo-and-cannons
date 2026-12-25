@@ -31,31 +31,19 @@ type VoyagePanelProps = {
   plan: VoyagePlan | undefined
   onClear?: () => void
   onSail: (destination: Location) => void
-  onPickIsland?: () => void
 }
 
 /** In port: the way to the picked place, and the prices last seen there. */
-export const VoyagePanel = ({ game, target, plan, onSail, onClear, onPickIsland }: VoyagePanelProps) => {
+export const VoyagePanel = ({ game, target, plan, onSail, onClear }: VoyagePanelProps) => {
   if (!target) {
     return (
-      <>
-        <div className="chart-prompt">
-          <img src={chartArt.compass} alt="" />
-          <div>
-            <h2>Прокласти курс</h2>
-            <p>Обери порт або точку в морі</p>
-          </div>
+      <div className="chart-prompt">
+        <img src={chartArt.compass} alt="" />
+        <div>
+          <h2>Прокласти курс</h2>
+          <p>Обери порт або точку в морі</p>
         </div>
-        {game.island && onPickIsland && (
-          <button
-            type="button"
-            onClick={onPickIsland}
-            className="chart-island-link pointer-events-auto"
-          >
-            <span className="font-semibold">На острові</span> {campNote(game.island)}
-          </button>
-        )}
-      </>
+      </div>
     )
   }
   const sighting = target.kind === 'port' && game.seenMarkets[target.portId]
@@ -124,12 +112,6 @@ export const VoyagePanel = ({ game, target, plan, onSail, onClear, onPickIsland 
 }
 
 /** How the camp stands, as far as the captain can reckon it from here. */
-const campNote = (island: Island): string => {
-  if (island.landedOn === undefined) return 'чекають зерна'
-  const days = grainDays(island)
-  return days > 0 ? `їжі на ${formatDays(days)}` : 'хліб скінчився'
-}
-
 const campNews = (island: Island): string => {
   if (island.landedOn === undefined) return 'Сорок людей чекають на зерно й дерево.'
   const days = grainDays(island)
