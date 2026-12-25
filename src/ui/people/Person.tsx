@@ -1,7 +1,7 @@
 import { memo, useId, useMemo } from 'react'
 import type { OfficerRole } from '../../data/crew.ts'
 import type { PortId } from '../../data/ports.ts'
-import { BOATSWAIN, lookOf, sailorLook, type Post } from './cast.ts'
+import { BOATSWAIN, CHANDLER, lookOf, sailorLook, type Post } from './cast.ts'
 import { figure, type FigureLook } from './figure.ts'
 
 type FigureProps = { look: FigureLook; isSmall?: boolean; className?: string }
@@ -44,6 +44,10 @@ export const Sailor = memo(({ portId, index, ...rest }: SailorProps) => {
 
 export const Boatswain = memo(({ className }: { className?: string }) => (
   <Figure look={BOATSWAIN} className={className ?? ''} />
+))
+
+export const Chandler = memo(({ className }: { className?: string }) => (
+  <Figure look={CHANDLER} className={className ?? ''} />
 ))
 
 type FaceProps = { role: OfficerRole; name?: string | undefined; portId: PortId }

@@ -1106,10 +1106,14 @@ export const useGame = (initial: GameState) => {
     })
   }
 
+  /** At the counter the goods leaving it are the receipt: a notice would shift them under the finger. */
+  const takeFromCounter = (outcome: StoresOutcome) =>
+    outcome.ok ? setGame(outcome.state, 'Припаси') : applyStores(outcome)
+
   const supplies = {
-    buyProvisions: (barrels: number) => applyStores(buyProvisionsHere(game, barrels)),
-    buyMedicine: (chests: number) => applyStores(buyMedicineHere(game, chests)),
-    buyCharges: (charges: number) => applyStores(buyChargesHere(game, charges)),
+    buyProvisions: (barrels: number) => takeFromCounter(buyProvisionsHere(game, barrels)),
+    buyMedicine: (chests: number) => takeFromCounter(buyMedicineHere(game, chests)),
+    buyCharges: (charges: number) => takeFromCounter(buyChargesHere(game, charges)),
     fill: () => applyStores(fillStoresHere(game)),
   }
 
