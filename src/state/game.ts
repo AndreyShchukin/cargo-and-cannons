@@ -1,4 +1,6 @@
 import { portDues } from '../engine/dues.ts'
+import { loansSettled, noteBought, noteSold, tallied, type Deeds } from '../engine/deeds.ts'
+import { GREAT_HOLD } from '../data/achievements.ts'
 import { ISLAND_POSITION } from '../data/island.ts'
 import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
 import { advanceIsland, createIsland, isIslandPoint, type Island } from '../engine/island.ts'
@@ -251,6 +253,7 @@ import {
   createPlayer,
   emptyCargo,
   sell,
+  freeHoldSpace,
   type Player,
   type TradeError,
   fairTerms,
@@ -444,6 +447,8 @@ export type GameState = {
   ambergris?: number
   /** The camp on the island no chart shows; absent in older saves until its letter is read. */
   island?: Island
+  /** What the captain has done towards the achievements, and those earned; absent until the first deed. */
+  deeds?: Deeds
   rngState: RngState
 }
 
@@ -684,9 +689,13 @@ const trade =
     if (!result.ok) return result
     const career = execute === sell ? gainXp(state.career, profitXp(result.profit)) : state.career
     const reputation = reputationAfterDeal(state, portId)
+    const deeds =
+      execute === sell
+        ? noteSold(state.deeds, goodId, result.profit)
+        : noteBought(state.deeds, goodId)
     return {
       ok: true,
-      state: { ...state, market: result.market, player: result.player, career, reputation },
+      state: { ...state, market: result.market, player: result.player, career, reputation, deeds },
       total: result.total,
       profit: result.profit,
     }
@@ -736,6 +745,10 @@ const depotTrade =
         estate: { ...estate, warehouses: { ...estate.warehouses, [portId]: result.warehouse } },
         career,
         reputation: reputationAfterDeal(state, portId),
+        deeds:
+          execute === sellFromDepot
+            ? noteSold(state.deeds, goodId, result.profit)
+            : noteBought(state.deeds, goodId),
       },
       total: result.total,
       fee: result.fee,
@@ -808,6 +821,9 @@ export const passDay = (state: GameState): DayOutcome => {
       island: advanceIsland(state.island, day, isSightedNearIsland(state)),
     }),
     bank: banked.bank,
+    ...(banked.matured.length > 0 && {
+      deeds: tallied(state.deeds, 'deposits', banked.matured.length),
+    }),
   }
   const lapse = lapseErrands(
     voidHunts(player, (id) => isGoneFrom(fleet, id)),
@@ -1281,7 +1297,13 @@ export const supplyErrandHere = (state: GameState, id: string): ErrandOutcome =>
   const player = { ...result.settled.player, gold: result.settled.player.gold + extra }
   const reputation = boosted(state, result.settled.reputation)
   const career = gainXp(state.career, earnedXp(results.map(({ gold }) => gold)))
-  return { ok: true, state: { ...state, player, reputation, career }, results }
+  const contracts = results.filter(({ errand }) => errand.kind === 'contract').length
+  const deeds = tallied(state.deeds, 'contracts', contracts)
+  return {
+    ok: true,
+    state: { ...state, player, reputation, career, deeds },
+    results,
+  }
 }
 
 export type ShipyardOutcome =
@@ -1564,10 +1586,15 @@ export const setCourse = (
     : here.seenMarkets
   const milesToday = midDay ? midDay.milesToday : 0
   const { chase: _dropped, ...unchased } = here
+  const isFullToTheHatches =
+    portId !== undefined &&
+    here.player.holdCapacity >= GREAT_HOLD &&
+    freeHoldSpace(here.player) <= 0
   return {
     ok: true,
     state: {
       ...unchased,
+      ...(isFullToTheHatches && { deeds: tallied(here.deeds, 'fullHolds') }),
       seenMarkets,
       location: { kind: 'sea', at: shipPosition(here) },
       voyage: { destination, course: startCourse(plan.path, milesToday) },
@@ -2050,7 +2077,17 @@ export const sailDay = (
   const state = before.storm ? weatherStorm(before, before.storm.event) : before
   const alone = sailDayAlone(state, stormWaits)
   const outcome = withWonders(state, withWrecks(state, followChase(alone)))
-  return { ...outcome, state: noteSightings(withNewMast(outcome.state)) }
+  const sailed = noteSightings(withNewMast(outcome.state))
+  const run = tallied(sailed.deeds, 'miles', milesMade(state))
+  const deeds = alone.event?.kind === 'fair-wind' ? tallied(run, 'fairWinds') : run
+  return { ...outcome, state: { ...sailed, deeds } }
+}
+
+/** The miles made good today, up to the destination and no further. */
+const milesMade = (state: GameState): number => {
+  if (!state.voyage) return 0
+  const { course } = state.voyage
+  return sailCourse(course, milesToday(state)).sailed - course.sailed
 }
 
 /** The storm is over and has done this to the ship; short of hands after it, she drifts. */
@@ -2821,7 +2858,15 @@ export const borrowHere = banking((state, portId, amount: number, days: number) 
 )
 
 /** Pays back part or all of a loan, in any bank. */
-export const repayHere = banking((state, _portId, id: number, amount: number) =>
+export const repayHere = (state: GameState, id: number, amount: number) => {
+  const outcome = repayLoan(state, id, amount)
+  if (!outcome.ok) return outcome
+  const settled = loansSettled(state.bank, outcome.state.bank, state.day)
+  const deeds = tallied(state.deeds, 'loans', settled)
+  return { ...outcome, state: { ...outcome.state, deeds } }
+}
+
+const repayLoan = banking((state, _portId, id: number, amount: number) =>
   repay(state.bank, state.player, id, amount, state.day),
 )
 

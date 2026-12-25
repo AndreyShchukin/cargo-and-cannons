@@ -1,3 +1,5 @@
+import type { AchievementId } from '../data/achievements.ts'
+import { claimAllRewards, claimReward, noteAchievements } from '../state/achievements.ts'
 import {
   leaveTableHere,
   matchHere,
@@ -734,14 +736,21 @@ export const placeName = (location: Location): string => {
 
 /** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
 export const useGame = (initial: GameState) => {
-  const [game, setGameRaw] = useState<GameState>(initial)
+  // What an older save already has to show is credited at once, without a card for each.
+  const [game, setGameRaw] = useState<GameState>(() => noteAchievements(initial).state)
+  /** Achievements just earned, each waiting to show its card. */
+  const [achievementsEarned, setAchievementsEarned] = useState<readonly AchievementId[]>([])
+  /** The window of achievements is open over the map or the port; time waits. */
+  const [isAchievementsShown, setAchievementsShown] = useState(false)
   // A visit lasts until departure, including trips back to the map while still docked.
   const [smugglingConfirmed, setSmugglingConfirmed] = useState(false)
   /**
    * Every change of state goes through here, so the account book never misses
    * a ducat: known parts get their own lines, the rest goes under `label`.
    */
-  const setGame = (next: GameState, label = 'Інше', parts: readonly Part[] = []) => {
+  const setGame = (reached: GameState, label = 'Інше', parts: readonly Part[] = []) => {
+    const { state: next, earned } = noteAchievements(reached)
+    if (earned.length > 0) setAchievementsEarned((waiting) => [...waiting, ...earned])
     if (dockedPort(game) !== dockedPort(next)) setSmugglingConfirmed(false)
     let ledger = next.ledger ?? []
     let rest = next.player.gold - game.player.gold
@@ -974,6 +983,16 @@ export const useGame = (initial: GameState) => {
   const learnSkill = (skill: SkillId) => {
     const outcome = learnSkillHere(game, skill)
     if (outcome.ok) setGame(outcome.state)
+  }
+
+  /** Achievements: the window, the cards of those just earned, and taking the rewards. */
+  const achievements = {
+    isShown: isAchievementsShown,
+    setShown: setAchievementsShown,
+    earned: achievementsEarned[0],
+    dismissEarned: () => setAchievementsEarned((waiting) => waiting.slice(1)),
+    claim: (id: AchievementId) => setGame(claimReward(game, id), 'Досягнення'),
+    claimAll: () => setGame(claimAllRewards(game), 'Досягнення'),
   }
 
   const upgradeWorkshop = (workshopId: WorkshopId) => {
@@ -1569,6 +1588,7 @@ export const useGame = (initial: GameState) => {
       !isWonderNear(game) &&
       !game.storm &&
       findsShown === undefined &&
+      !isAchievementsShown &&
       levelsGained === 0,
     MS_PER_DAY / pace,
     sailOneDay,
@@ -2012,6 +2032,7 @@ export const useGame = (initial: GameState) => {
     steward,
     convoy,
     learnSkill,
+    achievements,
     treasure,
     kraken,
     galleon,

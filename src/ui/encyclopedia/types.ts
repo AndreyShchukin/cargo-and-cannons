@@ -1,3 +1,4 @@
+import type { AchievementId } from '../../data/achievements.ts'
 import type { GoodId } from '../../data/goods.ts'
 import type { PortId } from '../../data/ports.ts'
 import type { RelicId } from '../../data/relics.ts'
@@ -95,10 +96,11 @@ export type Picture =
   | { kind: 'whale' }
   | { kind: 'dutchman' }
   | { kind: 'island' }
+  | { kind: 'achievement'; achievement: AchievementId }
   | { kind: 'banner'; banner: 'licence' | 'smugglers' | 'captain' }
 
 /** One entry of an article's list: a skill, a pirate, a rank, a relic. */
-export type ListItem = { name: string; text: string; skill?: SkillId; relic?: RelicId }
+export type ListItem = { name: string; text: string; skill?: SkillId; relic?: RelicId; achievement?: AchievementId }
 
 export type Article = {
   id: string

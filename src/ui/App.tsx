@@ -1,3 +1,5 @@
+import { AchievementsDialog } from './achievements/AchievementsDialog.tsx'
+import { AchievementToast } from './achievements/AchievementToast.tsx'
 import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import { useSoundscape } from '../audio/soundscape.ts'
 import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
@@ -130,6 +132,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
     boardPassengers,
     takeErrand,
     learnSkill,
+    achievements,
     supplyErrand,
     store,
     take,
@@ -190,6 +193,19 @@ const GameView = ({ initial }: { initial: GameState }) => {
     errandReport || sea.isInTrouble || game.encounter || isBusy || game.prison || treasure.isMapFound
       ? undefined
       : letterHere(game)
+  /** Something else holds the captain's eye: the card of an achievement waits for it to end. */
+  const isSpeaking =
+    isBusy ||
+    isReading ||
+    sea.isInTrouble ||
+    game.encounter !== undefined ||
+    game.prison !== undefined ||
+    errandReport !== undefined ||
+    letter !== undefined ||
+    treasure.isMapFound ||
+    game.wonders?.dig !== undefined
+  const { earned, setShown: setAchievementsShown } = achievements
+  const closeAchievements = useCallback(() => setAchievementsShown(false), [setAchievementsShown])
   useSoundscape('ground', portId ? 'quay' : 'sea')
 
   return (
@@ -209,6 +225,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onLand={treasure.land}
           onMoor={galleon.moor}
           onOpenRelics={() => treasure.setFindsShown('relics')}
+          onOpenAchievements={() => achievements.setShown(true)}
           onGoAshore={island.land}
         />
         {sea.isPortShown && portId && (
@@ -313,6 +330,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             game={game}
             initialSkill={skillsFromLevelUp.skill}
             onOpenRelics={() => treasure.setFindsShown('relics')}
+            onOpenAchievements={() => achievements.setShown(true)}
             onLearn={learnSkill}
             onClose={() => setSkillsFromLevelUp(undefined)}
           />
@@ -326,6 +344,23 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onDropLetters={dutchman.drop}
             onSellRelic={treasure.sellRelic}
             onClose={() => treasure.setFindsShown(undefined)}
+          />
+        )}
+        {achievements.isShown && (
+          <AchievementsDialog
+            game={game}
+            onClaim={achievements.claim}
+            onClaimAll={achievements.claimAll}
+            onClose={closeAchievements}
+          />
+        )}
+        {earned && !achievements.isShown && !isSpeaking && levelsGained === 0 && (
+          <AchievementToast
+            key={earned}
+            game={game}
+            id={earned}
+            onClaim={() => achievements.claim(earned)}
+            onClose={achievements.dismissEarned}
           />
         )}
       </div>
