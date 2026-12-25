@@ -65,6 +65,7 @@ import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
 import { addSpoiled, hasSpoiled, type Spoiled } from '../engine/spoilage.ts'
 import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
+import { listGoods } from './island/islandText.ts'
 import { WAREHOUSE_LEVELS, WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type {
   BuyWorkshopError,
@@ -231,9 +232,11 @@ import {
   settleConvoyShipHere,
   setConvoyOrderFor,
   setConvoyRouteFor,
+  setConvoySupplyFor,
   type ConvoyOutcome,
 } from '../state/game.ts'
 import type {
+  ConvoyDelivery,
   ConvoyError,
   ConvoyOrder,
   ConvoyRaid,
@@ -1267,6 +1270,7 @@ export const useGame = (initial: GameState) => {
       convoysSold,
       convoysDismissed,
       convoysPromoted,
+      convoyDeliveries,
       banking,
     } = passDay(game)
     setGame(state, DAY_COSTS, dayParts({ seized, lapsed, convoyIncome }))
@@ -1298,6 +1302,10 @@ export const useGame = (initial: GameState) => {
     }
     if (convoysPromoted) {
       setNotice(promotionNotice(convoysPromoted))
+      return
+    }
+    if (convoyDeliveries) {
+      setNotice(deliveryNotice(convoyDeliveries))
       return
     }
     const banked = banking && bankingNotice(banking)
@@ -1382,6 +1390,14 @@ export const useGame = (initial: GameState) => {
     setRoute: (id: string, route: ConvoyRoute | undefined) => {
       setGame(setConvoyRouteFor(game, id, route))
       setNotice({ tone: 'info', text: 'Наказ відіслано капітанові.' })
+    },
+    supply: (id: string, port: PortId) => {
+      setGame(setConvoySupplyFor(game, id, port))
+      const name = game.convoys?.find((each) => each.id === id)?.name ?? 'корабель'
+      setNotice({
+        tone: 'info',
+        text: `Наказ відіслано: «${name}» возитиме припаси на острів ${PORT_FROM[port]}. Час іде, лише коли ти в морі.`,
+      })
     },
     order: (id: string, order: ConvoyOrder) => {
       setGame(setConvoyOrderFor(game, id, order))
@@ -1535,6 +1551,7 @@ export const useGame = (initial: GameState) => {
       convoysSold,
       convoysDismissed,
       convoysPromoted,
+      convoyDeliveries,
       prizesSold,
       dues,
       spoiled,
@@ -1543,6 +1560,7 @@ export const useGame = (initial: GameState) => {
     const banked = banking && bankingNotice(banking)
     if (banked) setNotice(banked)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
+    if (convoyDeliveries) setNotice(deliveryNotice(convoyDeliveries))
     if (convoysPromoted) setNotice(promotionNotice(convoysPromoted))
     if (convoysSold || convoysDismissed) setNotice(fleetNotice(game, convoysSold, convoysDismissed))
     if (convoyRaids) setNotice(raidNotice(state, convoyRaids))
@@ -2153,6 +2171,18 @@ const promotionNotice = (promoted: readonly Promotion[]): Notice => ({
   tone: 'profit',
   text: promoted
     .map(({ captain, ship, level }) => `Капітан ${captain} («${ship}») досяг рівня ${level}.`)
+    .join(' '),
+})
+
+/** «Чайка» вивантажила на острові: 60 зерна, 20 дерева. */
+const deliveryNotice = (deliveries: readonly ConvoyDelivery[]): Notice => ({
+  tone: 'profit',
+  text: deliveries
+    .map(({ name, given }) =>
+      given.length > 0
+        ? `«${name}», острів: вивантажено ${listGoods(given)}.`
+        : `«${name}», острів: усього вдосталь, вантаж лишився в трюмі.`,
+    )
     .join(' '),
 })
 

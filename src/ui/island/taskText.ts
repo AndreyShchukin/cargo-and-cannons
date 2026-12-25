@@ -1,7 +1,7 @@
 import type { BuildingId } from '../../data/island.ts'
 import { REQUESTS, type ResidentId } from '../../data/village.ts'
 import { TOWN_REQUESTS } from '../../data/town.ts'
-import { isAboard, type IslandTask, type Load } from '../../state/islandTask.ts'
+import { isAboard, isComing, type IslandTask, type Load } from '../../state/islandTask.ts'
 import { formatDays } from '../format.ts'
 import { listGoods } from './islandText.ts'
 
@@ -85,11 +85,13 @@ export const taskTitle = (task: IslandTask): string => {
 /** Goods not in the hold yet. */
 const missing = (loads: readonly Load[]): { goodId: Load['goodId']; units: number }[] =>
   loads
-    .map(({ goodId, units, aboard }) => ({ goodId, units: units - aboard }))
+    .map(({ goodId, units, aboard, coming = 0 }) => ({ goodId, units: units - aboard - coming }))
     .filter(({ units }) => units > 0)
 
-const loadNote = (task: IslandTask & { loads: Load[] }): string =>
-  isAboard(task) ? 'Усе в трюмі, час на острів' : `Купити: ${listGoods(missing(task.loads))}`
+const loadNote = (task: IslandTask & { loads: Load[] }): string => {
+  if (isAboard(task)) return 'Усе в трюмі, час на острів'
+  return isComing(task) ? 'Везе твій флот' : `Купити: ${listGoods(missing(task.loads))}`
+}
 
 /** One short line under the title: what to do about it now. */
 export const taskNote = (task: IslandTask): string => {
@@ -102,7 +104,7 @@ export const taskNote = (task: IslandTask): string => {
     case 'pieter':
       return loadNote(task)
     case 'bread':
-      if (isAboard(task)) return loadNote(task)
+      if (isAboard(task) || isComing(task)) return loadNote(task)
       return task.days > 0 ? `Хліба там на ${formatDays(task.days)}` : 'Хліб там скінчився'
     case 'boat':
     case 'lamp':

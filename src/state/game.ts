@@ -32,7 +32,9 @@ import {
   runConvoys,
   setConvoyOrder,
   setConvoyRoute,
+  setConvoySupply,
   settleConvoyHere,
+  type ConvoyDelivery,
   type ConvoyError,
   type ConvoyOrder,
   type ConvoyRaid,
@@ -549,6 +551,8 @@ export type SailDayOutcome = {
   convoysDismissed?: string[]
   /** Hired captains who rose a level that day. */
   convoysPromoted?: Promotion[]
+  /** Ships of the fleet that unloaded supplies on the island that day. */
+  convoyDeliveries?: ConvoyDelivery[]
   /** What happened in the banks that day: contracts paid out, held back, gone late. */
   banking?: Omit<BankDay, 'bank'>
 }
@@ -626,6 +630,8 @@ export type DayOutcome = {
   convoysDismissed?: string[]
   /** Hired captains who rose a level that day. */
   convoysPromoted?: Promotion[]
+  /** Ships of the fleet that unloaded supplies on the island that day. */
+  convoyDeliveries?: ConvoyDelivery[]
   /** What happened in the banks that day: contracts paid out, held back, gone late. */
   banking?: Omit<BankDay, 'bank'>
 }
@@ -823,11 +829,11 @@ export const passDay = (state: GameState): DayOutcome => {
     wageFactorOf(state.career),
   )
   const { crew, deserted } = paid
-  const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day, fleet)
+  const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day, fleet, state.island)
   const { market, player, convoys, estate } = sent
   const banked = advanceBank(managed.bank, day)
   const island =
-    state.island && advanceIsland(state.island, day, isSightedNearIsland(state))
+    sent.island && advanceIsland(sent.island, day, isSightedNearIsland(state))
   const onIsland =
     island?.landedOn === undefined
       ? state.deeds
@@ -879,6 +885,7 @@ export const passDay = (state: GameState): DayOutcome => {
     ...(sent.soldShips.length > 0 && { convoysSold: sent.soldShips }),
     ...(sent.dismissed.length > 0 && { convoysDismissed: sent.dismissed }),
     ...(sent.promoted.length > 0 && { convoysPromoted: sent.promoted }),
+    ...(sent.deliveries.length > 0 && { convoyDeliveries: sent.deliveries }),
     ...(player.gold !== paid.player.gold && { convoyIncome: player.gold - paid.player.gold }),
     ...(grown.shortages.length > 0 && { shortages: grown.shortages }),
     ...(banked.matured.length + banked.held.length + banked.overdue.length > 0 && {
@@ -1789,6 +1796,7 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
       ...(passed.convoysSold && { convoysSold: passed.convoysSold }),
       ...(passed.convoysDismissed && { convoysDismissed: passed.convoysDismissed }),
       ...(passed.convoysPromoted && { convoysPromoted: passed.convoysPromoted }),
+      ...(passed.convoyDeliveries && { convoyDeliveries: passed.convoyDeliveries }),
       ...(passed.banking && { banking: passed.banking }),
     }
   }
@@ -1872,6 +1880,7 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
     ...(passed.convoysSold && { convoysSold: passed.convoysSold }),
     ...(passed.convoysDismissed && { convoysDismissed: passed.convoysDismissed }),
     ...(passed.convoysPromoted && { convoysPromoted: passed.convoysPromoted }),
+    ...(passed.convoyDeliveries && { convoyDeliveries: passed.convoyDeliveries }),
     ...(passed.banking && { banking: passed.banking }),
   }
 }
@@ -3061,6 +3070,15 @@ export const setConvoyRouteFor = (
   id: string,
   route: ConvoyRoute | undefined,
 ): GameState => ({ ...state, convoys: setConvoyRoute(state.convoys, id, route) })
+
+/** Whether the fleet can carry supplies to the island: once there is a village with a quay. */
+export const canSupplyIsland = (state: GameState): boolean => state.island?.village !== undefined
+
+/** Sets a convoy's captain to carrying supplies from this port to the island. */
+export const setConvoySupplyFor = (state: GameState, id: string, port: PortId): GameState =>
+  canSupplyIsland(state)
+    ? { ...state, convoys: setConvoySupply(state.convoys, id, port) }
+    : state
 
 /** Sends a convoy's captain an order: to a port, to pay off his men, or to sell up. */
 export const setConvoyOrderFor = (state: GameState, id: string, order: ConvoyOrder): GameState => ({

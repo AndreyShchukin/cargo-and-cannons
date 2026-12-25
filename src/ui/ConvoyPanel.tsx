@@ -1,12 +1,15 @@
 import { NPCS } from '../data/fleet.ts'
 import { useState } from 'react'
+import type { Island } from '../engine/island.ts'
+import { isBreadShort } from '../engine/islandSupplies.ts'
 import { GOOD_IDS, GOODS } from '../data/goods.ts'
-import { OPEN_PORT_IDS, PORTS, portTo, type PortId } from '../data/ports.ts'
+import { OPEN_PORT_IDS, PORT_FROM, PORTS, portTo, type PortId } from '../data/ports.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
   convoyDailyCost,
   convoyLoad,
   convoySpeed,
+  daysToIsland,
   convoysOf,
   recentProfit,
   type Convoy,
@@ -15,6 +18,7 @@ import {
   type ConvoyLogEntry,
   type ConvoyNote,
   type ConvoyRoute,
+  type SupplyRun,
 } from '../engine/convoys.ts'
 import { milesLeft } from '../engine/voyage.ts'
 import {
@@ -25,12 +29,13 @@ import {
 import { matesLine } from './matesText.ts'
 import { fleetCaptainProgress, fleetCaptainSkills, fleetCaptainTitle } from './fleetCaptainText.ts'
 import { tradeInValue } from '../engine/shipyard.ts'
-import { cannonPriceFor, fleetLimitOf, type GameState } from '../state/game.ts'
+import { canSupplyIsland, cannonPriceFor, fleetLimitOf, type GameState } from '../state/game.ts'
 import type { EstatePerks } from '../engine/production.ts'
 import { formatAmount, formatDays, formatDucats, formatSignedDucats } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
 import { RouteWizard } from './RouteWizard.tsx'
 import { stopDuties } from './routeText.ts'
+import { SupplyDialog } from './SupplyDialog.tsx'
 import {
   GAIN_TEXT,
   INK_BUTTON,
@@ -43,6 +48,8 @@ import {
 export type ConvoyActions = {
   hire: () => void
   setRoute: (id: string, route: ConvoyRoute | undefined) => void
+  /** Sets the captain to carrying supplies from a port to the island. */
+  supply: (id: string, port: PortId) => void
   arm: (id: string) => void
   /** Sends the captain an order to carry out in a port, wherever he is now. */
   order: (id: string, order: ConvoyOrder) => void
@@ -76,19 +83,44 @@ const ORDER_GOAL = {
   sell: 'щоб продати вантаж і корабель',
 } as const satisfies Record<ConvoyOrderKind, string>
 
-const statusOf = (convoy: Convoy, perks?: EstatePerks): string => {
+const daysLeftOf = (convoy: Convoy, perks?: EstatePerks): string => {
+  const miles = convoy.course ? milesLeft(convoy.course) : 0
+  return formatDays(Math.max(1, Math.ceil(miles / Math.max(1, convoySpeed(convoy, perks)))))
+}
+
+/** What a ship on the supply run is about, and why she lies in port if she does. */
+const supplyStatus = (
+  convoy: Convoy,
+  { port, leg }: SupplyRun,
+  island: Island | undefined,
+  perks?: EstatePerks,
+): string => {
+  const isLeaving = convoy.port === port && convoy.restDays > 0
+  if (leg === 'island') {
+    if (convoy.course) return `Везе припаси на острів, ще ${daysLeftOf(convoy, perks)}`
+    return `Вантажить припаси в порту ${PORTS[port].name}`
+  }
+  if (convoy.course) return `Пливе ${portTo(port)} по припаси, ще ${daysLeftOf(convoy, perks)}`
+  if (!convoy.port) return 'Стоїть біля острова, вивантажує припаси'
+  if (convoy.port !== port) return `Вирушає ${portTo(port)} по припаси`
+  if (isLeaving || !island) return `Стоїть у порту ${PORTS[port].name}`
+  return isBreadShort(island, daysToIsland(convoy, port, perks))
+    ? `Стоїть у порту ${PORTS[port].name}: хліба не купити, бракує грошей або він задорогий`
+    : `Стоїть у порту ${PORTS[port].name}, доки на острові не набереться потреб на рейс`
+}
+
+const statusOf = (convoy: Convoy, island?: Island, perks?: EstatePerks): string => {
   if (!convoy.captain) return `Стоїть без капітана в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
   if (convoy.order) {
     const goal = ORDER_GOAL[convoy.order.kind]
     if (!convoy.course) return `За наказом іде ${portTo(convoy.order.port)}, ${goal}`
-    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy, perks))))
-    return `За наказом пливе ${portTo(convoy.order.port)}, ${goal}, ще ${formatDays(days)}`
+    return `За наказом пливе ${portTo(convoy.order.port)}, ${goal}, ще ${daysLeftOf(convoy, perks)}`
   }
+  if (convoy.supply) return supplyStatus(convoy, convoy.supply, island, perks)
   if (!convoy.route) return `Без наказу в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
   if (convoy.course) {
     const stop = convoy.route.stops[convoy.next % convoy.route.stops.length]
-    const days = Math.max(1, Math.ceil(milesLeft(convoy.course) / Math.max(1, convoySpeed(convoy, perks))))
-    return `У морі ${stop ? portTo(stop.port) : ''}, ще ${formatDays(days)}`
+    return `У морі ${stop ? portTo(stop.port) : ''}, ще ${daysLeftOf(convoy, perks)}`
   }
   return `Вантажиться в порту ${PORTS[convoy.port ?? 'lisbon'].name}`
 }
@@ -132,13 +164,16 @@ const NOTE_TEXT = {
 const logLine = (entry: ConvoyLogEntry): string => {
   const where = entry.pirate
     ? `У морі, ${NPCS[entry.pirate].name}: `
-    : entry.port
-      ? `${PORTS[entry.port].name}: `
-      : ''
+    : entry.given
+      ? 'Острів: '
+      : entry.port
+        ? `${PORTS[entry.port].name}: `
+        : ''
   const parts = [
     entry.sold.length > 0 ? `продав ${dealsText(entry.sold)}` : '',
     entry.bought.length > 0 ? `купив ${dealsText(entry.bought)}` : '',
     entry.stored ? `здав на склад ${unitsText(entry.stored)}` : '',
+    entry.given && entry.given.length > 0 ? `віддав ${unitsText(entry.given)}` : '',
     entry.loaded ? `узяв зі складу ${unitsText(entry.loaded)}` : '',
     entry.note === 'promoted' && entry.level
       ? `капітан досяг рівня ${entry.level}`
@@ -215,6 +250,7 @@ const ConvoyEntry = ({
   actions: ConvoyActions
 }) => {
   const [isEditing, setEditing] = useState(false)
+  const [isSupplying, setSupplying] = useState(false)
   const month = recentProfit(convoy, game.day, 30)
   const here = game.location.kind === 'port' ? game.location.portId : undefined
   const isHere = here !== undefined && convoy.port === here && !convoy.course
@@ -239,7 +275,7 @@ const ConvoyEntry = ({
           <p className="text-xs text-stone-600">{fleetCaptainSkills(convoy.captain)} {matesLine(fleetMates(convoy.captain))}</p>
         </>
       )}
-      <p className="text-sm text-stone-800">{statusOf(convoy, game.estate.perks)}</p>
+      <p className="text-sm text-stone-800">{statusOf(convoy, game.island, game.estate.perks)}</p>
       <p className="text-xs text-stone-600">{cargoText(convoy)}</p>
       <p className="text-xs text-stone-600 tabular-nums">
         Корпус{' '}
@@ -256,14 +292,45 @@ const ConvoyEntry = ({
         · утримання {formatDucats(convoyDailyCost(convoy, game.estate.perks))}/день
       </p>
       {convoy.route && <RouteSummary route={convoy.route} />}
+      {convoy.supply && (
+        <p className="text-sm font-semibold text-stone-800">
+          {`Припаси на острів ${PORT_FROM[convoy.supply.port]}`}
+        </p>
+      )}
       {convoy.captain && (
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className={`self-start whitespace-nowrap ${INK_BUTTON}`}
-        >
-          {convoy.route ? 'Змінити маршрут' : 'Дати маршрут'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className={`min-h-11 whitespace-nowrap ${INK_BUTTON}`}
+          >
+            {convoy.route ? 'Змінити маршрут' : 'Дати маршрут'}
+          </button>
+          {canSupplyIsland(game) && (
+            <button
+              type="button"
+              onClick={() => setSupplying(true)}
+              className={`min-h-11 whitespace-nowrap ${INK_BUTTON}`}
+            >
+              {convoy.supply ? 'Змінити рейс' : 'Припаси на острів'}
+            </button>
+          )}
+        </div>
+      )}
+      {isSupplying && (
+        <SupplyDialog
+          game={game}
+          convoy={convoy}
+          onSave={(port) => {
+            actions.supply(convoy.id, port)
+            setSupplying(false)
+          }}
+          onStop={() => {
+            actions.setRoute(convoy.id, undefined)
+            setSupplying(false)
+          }}
+          onClose={() => setSupplying(false)}
+        />
       )}
       {isEditing && (
         <RouteWizard
@@ -329,7 +396,8 @@ const FleetOrders = ({
 }) => {
   const price = tradeInValue(convoy.ship)
   const here = game.location.kind === 'port' ? game.location.portId : undefined
-  const bound = convoy.route?.stops[convoy.next % convoy.route.stops.length]?.port
+  const bound =
+    convoy.supply?.port ?? convoy.route?.stops[convoy.next % convoy.route.stops.length]?.port
   const [port, setPort] = useState<PortId>(
     convoy.order?.port ?? here ?? convoy.port ?? bound ?? 'lisbon',
   )

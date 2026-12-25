@@ -6,12 +6,11 @@ import { OPEN_PORT_IDS, PORT_FROM, PORTS, tradedGoods, type PortId } from '../da
 import { REGION_IDS, REGIONS } from '../data/regions.ts'
 import { PORT_STATE } from '../data/states.ts'
 import type { Convoy, ConvoyRoute, Purchase, RouteStop } from '../engine/convoys.ts'
-import { buyCost, pricingAt } from '../engine/market.ts'
 import type { GameState } from '../state/game.ts'
-import { formatDays } from './format.ts'
 import { GoodIcon } from './GoodIcon.tsx'
 import { StoreIcon } from './GoodCard.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
+import { seenPrices } from './seenPrices.ts'
 import { defaultMaxPrice, repeatsNeighbour, stopDuties } from './routeText.ts'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from './theme.ts'
 
@@ -28,25 +27,6 @@ type Step = 0 | 1 | 2
 
 const MARGIN_STEP = 0.05
 const MAX_MARGIN = 1
-
-type SeenPrices = { price: (goodId: GoodId) => number; note: string }
-
-/** What the player knows of a port's prices: today's when docked there, else his last look. */
-const seenPrices = (game: GameState, portId: PortId): SeenPrices | undefined => {
-  const isHere = game.location.kind === 'port' && game.location.portId === portId
-  const sighting = game.seenMarkets[portId]
-  const stocks = isHere ? game.market[portId] : sighting?.stocks
-  if (!stocks) return undefined
-  const daysAgo = isHere || !sighting ? 0 : game.day - sighting.day
-  return {
-    price: (goodId) => Math.round(buyCost(goodId, stocks[goodId], 1, pricingAt(portId, goodId))),
-    note: isHere
-      ? 'ціни сьогоднішні'
-      : daysAgo === 0
-        ? 'ціни бачив сьогодні'
-        : `ціни бачив ${formatDays(daysAgo)} тому`,
-  }
-}
 
 type RouteWizardProps = {
   game: GameState
@@ -187,7 +167,7 @@ const StepBar = ({
   </ol>
 )
 
-const Arms = ({ port, className = 'h-7 w-7' }: { port: PortId; className?: string }) => (
+export const Arms = ({ port, className = 'h-7 w-7' }: { port: PortId; className?: string }) => (
   <svg viewBox="-14 -14 28 28" className={`${className} shrink-0`} aria-hidden="true">
     <CoatOfArms stateId={PORT_STATE[port]} x={0} y={0} size={24} />
   </svg>

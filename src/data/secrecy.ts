@@ -21,6 +21,9 @@ export const BOAT_LOSS: Record<BoatChoice, number> = { stay: 0, silver: 5, oath:
 /** Each group of settlers brought here told someone where they were going. */
 export const SETTLERS_LOSS = 3
 
+/** Each time a ship of the fleet unloads here, her crew has one more story for the taverns. */
+export const FLEET_LOSS = 1
+
 /** A foreign merchant in the harbour will tell others. */
 export const MERCHANT_LOSS = 2
 

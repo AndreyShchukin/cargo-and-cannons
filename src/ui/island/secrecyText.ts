@@ -22,6 +22,7 @@ export const ZONE_TEXT: Record<SecrecyZone, string> = {
 
 const REASON: Record<SecrecyReason, string> = {
   settlers: 'Привезені переселенці',
+  fleet: 'Твій корабель із припасами',
   boat: 'Човен із туману',
   merchant: 'Чужий купець у гавані',
   sighted: 'Тебе бачили біля острова',

@@ -28,6 +28,7 @@ import { createRng } from './rng.ts'
 /** Why the scale moved; every move has its reason, and the captain can read it. */
 export const SECRECY_REASONS = [
   'settlers',
+  'fleet',
   'boat',
   'merchant',
   'sighted',
