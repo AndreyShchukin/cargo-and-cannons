@@ -30,6 +30,7 @@ import { LedgerCard } from './LedgerCard.tsx'
 import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
 import type { OfficerRole } from '../../data/crew.ts'
 import { PortTooltip } from './PortTooltip.tsx'
+import { TaskCard, TasksDialog } from '../island/IslandTasks.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
 import { chartShift, project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
@@ -117,6 +118,7 @@ export const MapScreen = ({
     setHoldingsTab((open) => (open === tab ? undefined : tab))
   const [isConvoysOpen, setConvoysOpen] = useState(false)
   const [isErrandsOpen, setErrandsOpen] = useState(false)
+  const [isTasksOpen, setTasksOpen] = useState(false)
   const currentPortId = dockedPort(game)
   const { voyage } = game
   // The pictures of the port ahead come in while the ship is still at sea.
@@ -202,9 +204,9 @@ export const MapScreen = ({
     !sea.isInTrouble &&
     attackTarget === undefined
   useEffect(() => {
-    holdClock(attackTarget !== undefined || isLandingShown || isWreckShown)
+    holdClock(attackTarget !== undefined || isLandingShown || isWreckShown || isTasksOpen)
     return () => holdClock(false)
-  }, [attackTarget, isLandingShown, isWreckShown, holdClock])
+  }, [attackTarget, isLandingShown, isWreckShown, isTasksOpen, holdClock])
 
   const isOffTheIsland = canLandOnIsland(game, unproject(ship.at))
 
@@ -348,6 +350,9 @@ export const MapScreen = ({
             </button>
           </div>
         )}
+        {!(currentPortId && selected) && (
+          <TaskCard game={game} onOpen={() => setTasksOpen(true)} />
+        )}
         <div
           className={`chart-paper ${PARCHMENT_CARD} ${currentPortId && !selected ? 'chart-guide' : 'pointer-events-auto'} overflow-y-auto px-4 py-3`}
         >
@@ -355,7 +360,6 @@ export const MapScreen = ({
             <VoyagePanel
               game={game}
               target={selected}
-              onPickIsland={() => setSelected(ISLAND)}
               onClear={() => {
                 setSelected(undefined)
                 setHoveredPortId(undefined)
@@ -379,6 +383,20 @@ export const MapScreen = ({
           )}
         </div>
       </aside>
+      {isTasksOpen && !sea.isInTrouble && !game.encounter && (
+        <TasksDialog
+          game={game}
+          onSailTo={(place) => {
+            setTasksOpen(false)
+            choose(place)
+          }}
+          onEnterPort={() => {
+            setTasksOpen(false)
+            onEnterPort()
+          }}
+          onClose={() => setTasksOpen(false)}
+        />
+      )}
       {attackTarget && !sea.isInTrouble && !game.encounter && (
         <AttackPrompt
           game={game}

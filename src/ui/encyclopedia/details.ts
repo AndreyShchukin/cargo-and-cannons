@@ -7,6 +7,7 @@ import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
 import * as island from '../../data/island.ts'
+import { LOW_BREAD_DAYS } from '../../state/islandTask.ts'
 import * as town from '../../data/town.ts'
 import * as village from '../../data/village.ts'
 import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
@@ -742,6 +743,10 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Початок гри',
       text: 'Після передісторії ти відпливаєш з острова й обираєш порт, до якого вести хой. Гра починається, коли він туди прийшов. Передісторію можна переглянути знову: на острові відкрий «Журнал».',
+    },
+    {
+      label: 'Завдання',
+      text: `Першим стоїть найважливіше. Якщо хліба менше ніж на ${formatDays(LOW_BREAD_DAYS)}, спершу просять зерна. Біля товару названо найближчі порти, де він є, і найближчий, де його виробляють: там дешевше.`,
     },
     {
       label: 'Висадка',

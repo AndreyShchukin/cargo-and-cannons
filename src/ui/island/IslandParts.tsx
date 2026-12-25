@@ -83,10 +83,12 @@ type SupplyBarProps = {
   total: number
   /** Units aboard; those that still fit are hatched. */
   aboard: number
+  /** Where the units counted are, when it is not the island. */
+  note?: string
 }
 
 /** How much of a good is there, how much more the hold can bring at once. */
-export const SupplyBar = ({ goodId, name, have, total, aboard }: SupplyBarProps) => {
+export const SupplyBar = ({ goodId, name, have, total, aboard, note }: SupplyBarProps) => {
   const hatched = Math.min(aboard, Math.max(0, total - have))
   return (
     <div className="flex items-center gap-3">
@@ -95,6 +97,7 @@ export const SupplyBar = ({ goodId, name, have, total, aboard }: SupplyBarProps)
         <p className="mb-1 flex justify-between gap-2 text-sm sm:text-base short:text-sm!">
           <span className="font-semibold text-stone-900">{name ?? GOODS[goodId].name}</span>
           <span className="text-stone-600 tabular-nums">
+            {note && `${note} `}
             {formatAmount(Math.floor(have))} з {total}
             {aboard > 0 && `, у трюмі ${formatAmount(aboard)}`}
           </span>
