@@ -83,6 +83,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
         setup={{
           foe: battle.foe,
           ourAttack: encounter.ourAttack === true,
+          ...(encounter.harbour && { isHarbour: true as const }),
           ship: game.ship,
           sailors: game.crew.sailors,
           speed: game.shipSpeed * mastFactor(game.ship),
@@ -129,7 +130,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
 const openingOf = (encounter: Encounter): string => {
   const spec = NPCS[encounter.foe]
   if (encounter.harbour)
-    return `${capitalized(spec.name)} входить у гавань. За тобою причал і все місто.`
+    return `${capitalized(spec.name)} входить у гавань. Він відступить, лише коли втратить чверть корпусу або команди.`
   if (encounter.ourAttack) return `Ти наздогнав ${spec.name}. Тепер усе вирішать кермо і гармати.`
   if (encounter.fledFailed)
     return `Відірватися не вдалося: ${spec.name} уже поруч. Доведеться битися.`
@@ -305,18 +306,21 @@ const HarbourChallenge = ({ game, encounter, actions }: ChallengeProps) => {
   )
 }
 
+/** Keeping out of the way is not enough. */
+const HARBOUR_AIM = 'Щоб Крук відступив, фрегат має втратити чверть корпусу або команди.'
+
 /** What hangs on the battle. */
 const harbourStake = (game: GameState): string =>
   raidersNow(game)?.raidOn === undefined
-    ? `Програєш або втечеш, і через ${formatDays(RAID_WARNING_DAYS)} Крук прийде з набігом.`
-    : 'Програєш або втечеш, і Крук пограбує склади одразу.'
+    ? `${HARBOUR_AIM} Інакше через ${formatDays(RAID_WARNING_DAYS)} буде набіг.`
+    : `${HARBOUR_AIM} Інакше Крук пограбує склади одразу.`
 
 /** In the harbour running away is losing it, and driving the pirates off is winning. */
 const harbourEnding = (end: Battle['end'], ending: Ending): Ending => {
   if (end === 'escaped')
     return {
       title: 'Гавань лишилася без захисту',
-      story: 'Вітрила винесли тебе в море, а Крук лишився біля причалу.',
+      story: 'Фрегат майже цілий, і Крук лишився біля причалу.',
       won: false,
     }
   if (end === 'withdrew')

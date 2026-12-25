@@ -215,13 +215,12 @@ const Nickname = ({ game, className }: { game: GameState; className: string }) =
 
 const DeskLedger = ({ game, progress, points, chosen, onChoose, onLearn, onOpenRelics, onOpenAchievements }: LedgerParts) => (
   <div className="flex h-full gap-[22px] px-[22px] py-[18px]">
-    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col gap-3 overflow-y-auto">
+    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col gap-2 overflow-y-auto">
       <div className="flex flex-col gap-0.5">
-        <span className={CAPTION}>РАХУНКОВА КНИГА · АРКУШ ВМІНЬ</span>
         <h1 className="m-0 text-2xl leading-[30px] font-bold text-[#5a3a1c]">Навички капітана</h1>
       </div>
       <div className="flex items-center gap-3.5">
-        <CaptainPortrait width={84} />
+        <CaptainPortrait width={70} />
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[13px] leading-4 text-stone-600 italic">{progress.title}</span>
           <span className="text-[22px] leading-[26px] font-bold break-words text-stone-900">
@@ -405,21 +404,26 @@ const RelicsButton = ({ game, onOpen }: { game: GameState; onOpen: () => void })
 )
 
 /** Opens the achievements: how many are earned, and how many rewards wait. */
-const AchievementsButton = ({ game, onOpen }: { game: GameState; onOpen: () => void }) => (
-  <button
-    type="button"
-    onClick={onOpen}
-    className="relative flex min-h-9 shrink-0 items-center gap-1.5 rounded border border-[#7b3306]/50 bg-[#efe1bd] px-2 py-1 text-[15px] leading-5 font-semibold whitespace-nowrap text-stone-900 shadow-sm hover:bg-[#f7ecd0]"
-  >
-    <AchievementSeal tier="gold" emblem="pardoned" isEarned size={26} />
-    Досягнення
-    <span className={`${SANS} ml-auto text-xs font-normal text-stone-600 tabular-nums`}>
-      {ACHIEVEMENT_IDS.filter((id) => earnedOn(game, id) !== undefined).length}/
-      {ACHIEVEMENT_IDS.length}
-    </span>
-    <WaitingBadge count={waitingRewards(game).length} />
-  </button>
-)
+const AchievementsButton = ({ game, onOpen }: { game: GameState; onOpen: () => void }) => {
+  const waiting = waitingRewards(game).length
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="relative flex min-h-9 shrink-0 items-center gap-1.5 rounded border border-[#7b3306]/50 bg-[#efe1bd] px-2 py-1 text-[15px] leading-5 font-semibold whitespace-nowrap text-stone-900 shadow-sm hover:bg-[#f7ecd0]"
+    >
+      <span className={waiting > 0 ? 'reward-call relative' : undefined}>
+        <AchievementSeal tier="gold" emblem="pardoned" isEarned size={26} />
+      </span>
+      Досягнення
+      <span className={`${SANS} ml-auto text-xs font-normal text-stone-600 tabular-nums`}>
+        {ACHIEVEMENT_IDS.filter((id) => earnedOn(game, id) !== undefined).length}/
+        {ACHIEVEMENT_IDS.length}
+      </span>
+      <WaitingBadge count={waiting} />
+    </button>
+  )
+}
 
 const NoteCard = ({ children }: { children: ReactNode }) => (
   <div className="mt-auto flex flex-col gap-1.5 rounded-md border border-[#7b3306]/40 bg-[#fbf5e4] p-3 shadow-[0_-4px_10px_rgba(90,58,28,0.12)]">

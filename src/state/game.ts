@@ -1,5 +1,13 @@
 import { portDues } from '../engine/dues.ts'
-import { loansSettled, noteBought, noteSold, tallied, type Deeds } from '../engine/deeds.ts'
+import {
+  loansSettled,
+  noteBattle,
+  noteBought,
+  noteIslandDay,
+  noteSold,
+  tallied,
+  type Deeds,
+} from '../engine/deeds.ts'
 import { GREAT_HOLD } from '../data/achievements.ts'
 import { ISLAND_POSITION } from '../data/island.ts'
 import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
@@ -821,6 +829,16 @@ export const passDay = (state: GameState): DayOutcome => {
   const sent = runConvoys(state.convoys, managed.market, paid.player, managed.estate, day, fleet)
   const { market, player, convoys, estate } = sent
   const banked = advanceBank(managed.bank, day)
+  const island =
+    state.island && advanceIsland(state.island, day, isSightedNearIsland(state))
+  const onIsland =
+    island?.landedOn === undefined
+      ? state.deeds
+      : noteIslandDay(state.deeds, island.hungryDays === state.island?.hungryDays)
+  const deeds =
+    banked.matured.length > 0
+      ? tallied(onIsland, 'deposits', banked.matured.length)
+      : onIsland
   const next = {
     ...state,
     day,
@@ -835,13 +853,9 @@ export const passDay = (state: GameState): DayOutcome => {
     ship,
     crew,
     ...(state.convoys && { convoys }),
-    ...(state.island && {
-      island: advanceIsland(state.island, day, isSightedNearIsland(state)),
-    }),
+    ...(island && { island }),
     bank: banked.bank,
-    ...(banked.matured.length > 0 && {
-      deeds: tallied(state.deeds, 'deposits', banked.matured.length),
-    }),
+    ...(deeds && { deeds }),
   }
   const lapse = lapseErrands(
     voidHunts(player, (id) => isGoneFrom(fleet, id)),
@@ -1316,7 +1330,7 @@ export const supplyErrandHere = (state: GameState, id: string): ErrandOutcome =>
   const reputation = boosted(state, result.settled.reputation)
   const career = gainXp(state.career, earnedXp(results.map(({ gold }) => gold)))
   const contracts = results.filter(({ errand }) => errand.kind === 'contract').length
-  const deeds = tallied(state.deeds, 'contracts', contracts)
+  const deeds = tallied(tallied(state.deeds, 'contracts', contracts), 'errands', results.length)
   return {
     ok: true,
     state: { ...state, player, reputation, career, deeds },
@@ -1746,6 +1760,7 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
         ]),
       ),
       player: rescued.player,
+      ...(rescued.player.gold > docked.gold && isHome && { deeds: tallied(rest.deeds, 'rescues') }),
       crew: rescued.crew,
       stores,
       shipSpeed: skilledSpeed(state.career, rescued.crew, rest.ship.type),
@@ -2108,8 +2123,17 @@ export const sailDay = (
   const outcome = withWonders(state, withWrecks(state, followChase(alone)))
   const sailed = noteSightings(withNewMast(outcome.state))
   const run = tallied(sailed.deeds, 'miles', milesMade(state))
-  const deeds = alone.event?.kind === 'fair-wind' ? tallied(run, 'fairWinds') : run
-  return { ...outcome, state: { ...sailed, deeds } }
+  return { ...outcome, state: { ...sailed, deeds: noteSailed(run, outcome) } }
+}
+
+/** What the day at sea and the landing at its end add to the captain's deeds. */
+const noteSailed = (deeds: Deeds, { event, fares, delivered, prizesSold, salvaged }: SailDayOutcome): Deeds => {
+  const winds = tallied(deeds, 'fairWinds', event?.kind === 'fair-wind' ? 1 : 0)
+  const travellers = (fares ?? []).reduce((sum, { passage }) => sum + passage.count, 0)
+  const landed = tallied(winds, 'passengers', travellers)
+  const errands = tallied(landed, 'errands', delivered?.length ?? 0)
+  const prizes = tallied(errands, 'prizes', prizesSold?.length ?? 0)
+  return tallied(prizes, 'wrecks', salvaged?.length ?? 0)
 }
 
 /** The miles made good today, up to the destination and no further. */
@@ -2379,6 +2403,8 @@ export const fleeOddsHere = (state: GameState, foe: NpcId): number =>
     npcSpeedFactor(foeOf(state, foe)),
   )
 
+const isPirateKind = (foe: NpcId): boolean => kindOf(foe) === 'pirate'
+
 /** Try to outsail the pirate. Fail, and she brings you to battle. */
 export const fleeEncounter = (state: GameState): EncounterOutcome => {
   const { encounter } = state
@@ -2390,7 +2416,14 @@ export const fleeEncounter = (state: GameState): EncounterOutcome => {
   const [outcome, rngState] = withRng(state.rngState, (rng) =>
     rng() < chance ? undefined : startBattle(encounter.foe, rng),
   )
-  if (!outcome) return { ok: true, state: { ...withoutEncounter(state), rngState }, escaped: true }
+  if (!outcome) {
+    const deeds = isPirateKind(encounter.foe) ? tallied(state.deeds, 'escapes') : state.deeds
+    return {
+      ok: true,
+      state: { ...withoutEncounter(state), rngState, ...(deeds && { deeds }) },
+      escaped: true,
+    }
+  }
   return {
     ok: true,
     state: { ...state, rngState, encounter: { ...encounter, battle: outcome, fledFailed: true } },
@@ -2595,6 +2628,13 @@ const concludeRound = (
         (isBeaten ? BATTLE_XP : 0) + earnedXp(hunt.results.map(({ gold }) => gold)),
       ),
       fleet,
+      ...(battle.end && {
+        deeds: tallied(
+          noteBattle(state.deeds, battle, encounter, { ship, hands: state.crew.sailors }),
+          'errands',
+          hunt.results.length,
+        ),
+      }),
       ...(isBeaten &&
         kindOf(battle.foe) === 'pirate' && {
           wonders: wonderSpoils(state.wonders ?? NO_WONDERS, {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { tallied } from '../src/engine/deeds.ts'
 import { stormHelm, workStorm } from '../sim/stormBot.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
 import { addToLot } from '../src/engine/trade.ts'
@@ -65,7 +66,10 @@ describe('a storm on the way', () => {
     const helm = takeHelm(met.stormy)
     const run = workStorm(helm.storm?.seed ?? 0, (now) => stormHelm(now, { sees: 3 }))
     const { storm: _met, ...untouched } = helm
-    expect(finishStorm(helm, run)?.state).toEqual(untouched)
+    expect(finishStorm(helm, run)?.state).toEqual({
+      ...untouched,
+      deeds: tallied(untouched.deeds, 'storms'),
+    })
     expect(finishStorm(helm, run)?.event.helm?.struck).toBe(0)
   })
 
