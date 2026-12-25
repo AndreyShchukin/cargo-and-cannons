@@ -57,11 +57,31 @@ const GOOD_OF: Partial<Record<GoodId, string>> = {
   glass: 'скла',
   brandy: 'бренді',
   soap: 'мила',
+  spices: 'спецій',
+  silk: 'шовку',
+  porcelain: 'порцеляни',
+  ivory: 'слонової кістки',
+  tobacco: 'тютюну',
+  indigo: 'індиго',
+  coffee: 'кави',
+  calico: 'ситцю',
 }
 
 /** «15 дерева, 30 зерна» */
 export const listGoods = (goods: readonly { goodId: GoodId; units: number }[]): string =>
   goods.map(({ goodId, units }) => `${units} ${GOOD_OF[goodId] ?? 'од.'}`).join(', ')
+
+/** What a foreign merchant has brought, as it is told on the quay. */
+const GOOD_BROUGHT: Partial<Record<GoodId, string>> = {
+  spices: 'спеції',
+  silk: 'шовк',
+  porcelain: 'порцеляну',
+  ivory: 'слонову кістку',
+  tobacco: 'тютюн',
+  indigo: 'індиго',
+  coffee: 'каву',
+  calico: 'ситець',
+}
 
 type BuildingText = { why: string; gives: string; line: Line }
 
@@ -124,7 +144,7 @@ export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
   },
   lighthouse: {
     why: 'На пагорбі стоїть підмурок старої вежі. Потрібні балки, скло для ліхтаря й олія.',
-    gives: 'вежу над гаванню. Чи запалювати в ній світло, місто вирішить згодом.',
+    gives: 'вежу над гаванню. Чи світити в ній, вирішиш ти, і передумати можна будь-коли.',
     line: {
       text: 'Мій брат загинув біля темного берега. Збудуймо хоча б вежу.',
       who: YUSUF,
@@ -156,7 +176,12 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
     case 'boat':
       return 'Човен із туману'
     case 'settlers':
+    case 'newcomers':
       return 'Нові люди'
+    case 'merchant':
+      return 'Чужий купець'
+    case 'lamp':
+      return 'Маяк'
   }
 }
 
@@ -192,6 +217,14 @@ export const eventNews = (event: IslandEvent): string => {
       return BOAT_NEWS[event.choice]
     case 'settlers':
       return `На берег зійшли нові люди: ${event.count}. Їх зустріли дзвоном і гарячим хлібом.`
+    case 'newcomers':
+      return `Поки тебе не було, острів знайшли самі й лишилися: ${event.count}. Ілзе питає, хто наступний.`
+    case 'merchant':
+      return `У гавані чужий купець, привіз ${GOOD_BROUGHT[event.goodId] ?? 'рідкісний товар'}. Питав, як зветься місто, і записав.`
+    case 'lamp':
+      return event.state === 'lit'
+        ? 'Маяк засвітили. Юсуф просидів угорі до ранку й нікого не пустив помагати.'
+        : 'Берег лишився темним. У вежу піднялися дозорці з Юсуфовою трубою.'
   }
 }
 

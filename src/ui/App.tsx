@@ -241,6 +241,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onSupplyErrand={supplyErrand}
             onPayPilot={treasure.payPilot}
             onPayDiver={galleon.payDiver}
+            onTellTale={island.tellTale}
             onSellAmbergris={whale.sellAmbergris}
             onSellRelic={treasure.sellRelic}
             crewActions={crew}

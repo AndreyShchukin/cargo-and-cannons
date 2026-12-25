@@ -1,3 +1,7 @@
+import { RUMOUR_GAIN, RUMOUR_PRICE } from '../data/secrecy.ts'
+import { daysToRumour } from '../engine/secrecy.ts'
+import { secrecyNow, taleBar } from '../state/secrecy.ts'
+import { TALES } from './island/secrecyText.ts'
 import type { ConvoyActions } from './ConvoyPanel.tsx'
 import { SHORTAGE_NAMES, eventEffect, shortagesNow } from '../engine/towns.ts'
 import { useState } from 'react'
@@ -72,6 +76,7 @@ type TavernPanelProps = {
   onHearRumour: (about: PortId) => void
   onPayPilot: () => void
   onPayDiver: () => void
+  onTellTale: () => void
   onBoardPassengers: (id: string) => void
   onBoardSettlers: () => void
   onTakeErrand: (id: string) => void
@@ -103,6 +108,7 @@ export const TavernPanel = (props: TavernPanelProps) => {
           onHear={props.onHearRumour}
           onPayPilot={props.onPayPilot}
           onPayDiver={props.onPayDiver}
+          onTellTale={props.onTellTale}
         />
       )}
       {corner === 'board' && (
@@ -266,13 +272,15 @@ type BarProps = {
   onHear: (about: PortId) => void
   onPayPilot: () => void
   onPayDiver: () => void
+  onTellTale: () => void
 }
 
 /** Talk at the counter, and foreign sailors to treat for their home prices. */
-export const TavernBar = ({ game, portId, onHear, onPayPilot, onPayDiver }: BarProps) => (
+export const TavernBar = ({ game, portId, onHear, onPayPilot, onPayDiver, onTellTale }: BarProps) => (
   <>
     <PilotCard game={game} onPay={onPayPilot} />
     <DiverCard game={game} onPay={onPayDiver} />
+    <TaleCard game={game} onTell={onTellTale} />
     <KrakenFame game={game} />
     <TownGossip game={game} />
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -292,6 +300,42 @@ export const TavernBar = ({ game, portId, onHear, onPayPilot, onPayDiver }: BarP
     </p>
   </>
 )
+
+/** A false tale about the island: once the small town has a secret to keep. */
+const TaleCard = ({ game, onTell }: { game: GameState; onTell: () => void }) => {
+  const secrecy = secrecyNow(game)
+  if (!secrecy) return null
+  const bar = taleBar(game)
+  const { rumourOn } = secrecy
+  const isJustTold = rumourOn === game.day
+  return (
+    <article className={CARD}>
+      <h3 className="font-serif text-lg font-semibold text-stone-900">Чутка про острів</h3>
+      <p className="font-serif text-stone-700 italic">{TALES[game.day % TALES.length]}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-sm text-stone-600">
+          {isJustTold
+            ? 'За столами вже сперечаються, де саме льоди. Тепер шукатимуть там.'
+            : bar === 'legend'
+              ? 'Про острів ніхто й не говорить. Нехай так і буде.'
+              : bar === 'too-soon'
+                ? `Попередню ще переказують. Нова піде за ${formatDays(daysToRumour(secrecy, game.day))}.`
+                : `Пригости всіх і пошли цікавих не туди. Таємниця зросте на ${RUMOUR_GAIN}, зараз ${secrecy.level}.`}
+        </p>
+        {(bar === undefined || bar === 'no-gold') && (
+          <button
+            type="button"
+            onClick={onTell}
+            disabled={bar !== undefined}
+            className={`${SMALL_BUTTON} min-h-11 shrink-0 whitespace-nowrap`}
+          >
+            Пустити за {RUMOUR_PRICE}
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
 
 const KRAKEN_TALES = [
   '«Тихо, це ж капітан, що поклав Кракена! Місце біля вогню!»',

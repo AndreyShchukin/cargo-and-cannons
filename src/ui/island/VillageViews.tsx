@@ -52,6 +52,7 @@ import stranger from './art/stranger.svg?url'
 import { BELL_ART, BUILDING_ART } from './islandArt.ts'
 import { RESIDENT_LOOKS } from './islandLooks.ts'
 import { Panel, Quote, SupplyBar } from './IslandParts.tsx'
+import { ForeignMerchant } from './SecrecyViews.tsx'
 import {
   BOAT_OPTIONS,
   BOAT_TEXT,
@@ -276,9 +277,10 @@ type MarketViewProps = {
   village: Village
   onSell: (goodId: MarketGoodId) => void
   onBuyCatch: () => void
+  onBuyRare: () => void
 }
 
-export const MarketView = ({ game, village, onSell, onBuyCatch }: MarketViewProps) => {
+export const MarketView = ({ game, village, onSell, onBuyCatch, onBuyRare }: MarketViewProps) => {
   const fish = catchToBuy(game)
   return (
     <Panel
@@ -289,6 +291,7 @@ export const MarketView = ({ game, village, onSell, onBuyCatch }: MarketViewProp
       <p className={`${TEXT} short:hidden`}>
         Тут купують потроху й за звичайною ціною. За місяць попит повертається.
       </p>
+      <ForeignMerchant game={game} onBuy={onBuyRare} />
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {MARKET_GOOD_IDS.map((goodId) => {
           const units = toSellInVillage(game, goodId)
@@ -491,25 +494,6 @@ export const ShipyardView = ({ game, onRepair }: { game: GameState; onRepair: ()
     </Panel>
   )
 }
-
-/** The tower stands dark until the town makes up its mind. */
-export const LighthouseView = () => (
-  <Panel
-    isWide
-    title="Маяк"
-    picture={<img src={BUILDING_ART.lighthouse} alt="" className="h-full w-full object-cover" />}
-  >
-    <Quote
-      line={{ text: 'Мій брат загинув біля темного берега. Запали світло.', who: RESIDENTS.yusuf }}
-    />
-    <Quote
-      line={{ text: 'Світло бачать усі. Не лише ті, кого ми чекаємо.', who: RESIDENTS.ilse }}
-    />
-    <p className={`${TEXT} ${RULED}`}>
-      Рада ще сперечається. Поки вона не вирішить, вежа стоїть темна.
-    </p>
-  </Panel>
-)
 
 /** Fishermen who found the island by mistake: the captain decides what becomes of them. */
 export const BoatCard = ({

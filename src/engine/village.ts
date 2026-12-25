@@ -27,12 +27,17 @@ import {
   type Request,
 } from '../data/village.ts'
 import { workDay, type Site } from './island.ts'
+import { advanceSecrecy, createSecrecy, type Secrecy } from './secrecy.ts'
 import type { OwnedShip } from './shipyard.ts'
 
 /** What the village gains when it becomes a small town. */
 export type Town = {
   foundedOn: number
   sites: Record<TownBuildingId, Site>
+  /** How well the town is hidden; missing in towns from before it mattered, until their next day. */
+  secrecy?: Secrecy
+  /** People who found the way themselves since the captain was last ashore. */
+  newcomers?: number
 }
 
 export type Village = {
@@ -76,12 +81,20 @@ export const createVillage = (name: string, day: number, people: number): Villag
   catch: 0,
 })
 
-export const createTown = (day: number): Town => ({
+export const createTown = (day: number, boat?: BoatChoice): Town => ({
   foundedOn: day,
+  secrecy: createSecrecy(boat),
   sites: { hospital: { given: {} }, shipyard: { given: {} }, lighthouse: { given: {} } },
 })
 
-const advanceTown = (town: Town, day: number): Town => {
+/** How well the town is hidden today; undefined before there is one. */
+export const secrecyOf = ({ town, boat }: Village): Secrecy | undefined =>
+  town && (town.secrecy ?? createSecrecy(boat?.choice))
+
+export const withSecrecy = (village: Village, secrecy: Secrecy): Village =>
+  village.town ? { ...village, town: { ...village.town, secrecy } } : village
+
+const buildTown = (town: Town, day: number): Town => {
   const { hospital, shipyard, lighthouse } = town.sites
   return {
     ...town,
@@ -93,8 +106,40 @@ const advanceTown = (town: Town, day: number): Town => {
   }
 }
 
+/** A foreign merchant buys this share of what lies on the stalls. */
+const MERCHANT_BUYS = 0.5
+
+/** The secret's day: who saw the island, who came to trade and who came to stay. */
+const hideTown = (village: Village, day: number, isFed: boolean, isSighted: boolean): Village => {
+  const { town } = village
+  const secrecy = secrecyOf(village)
+  if (!town || !secrecy) return village
+  const today = advanceSecrecy(secrecy, { day, foundedOn: town.foundedOn, isSighted })
+  // Nobody stays where there is no bread.
+  const came = isFed ? Math.min(today.newcomers, homesFree(village)) : 0
+  const newcomers = (town.newcomers ?? 0) + came
+  const isTrading = today.secrecy.merchant?.cameOn === day
+  return {
+    ...village,
+    people: village.people + came,
+    ...(isTrading && {
+      stalls: Object.fromEntries(
+        Object.entries(village.stalls).map(([goodId, units]) => [goodId, units * MERCHANT_BUYS]),
+      ),
+    }),
+    town: { ...town, secrecy: today.secrecy, ...(newcomers > 0 && { newcomers }) },
+  }
+}
+
 /** A day in the village: the fed build, the stalls empty, the boats bring fish. */
-export const advanceVillage = (village: Village, day: number, isFed: boolean): Village => {
+export const advanceVillage = (
+  village: Village,
+  day: number,
+  isFed: boolean,
+  isSighted = false,
+): Village => hideTown(workVillage(village, day, isFed), day, isFed, isSighted)
+
+const workVillage = (village: Village, day: number, isFed: boolean): Village => {
   const { market, tavern, workshop } = village.sites
   const sites = isFed
     ? {
@@ -103,7 +148,7 @@ export const advanceVillage = (village: Village, day: number, isFed: boolean): V
         workshop: workDay(workshop, day),
       }
     : village.sites
-  const town = village.town && (isFed ? advanceTown(village.town, day) : village.town)
+  const town = village.town && (isFed ? buildTown(village.town, day) : village.town)
   const grown = { ...village, sites, ...(town && { town }) }
   if (market.builtOn === undefined) return grown
   const stalls = Object.fromEntries(

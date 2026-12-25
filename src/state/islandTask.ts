@@ -26,6 +26,7 @@ import {
   type Village,
 } from '../engine/village.ts'
 import { shipPosition, type GameState } from './game.ts'
+import { isLampUndecided } from './secrecy.ts'
 import { canFoundTown, canFoundVillage } from './village.ts'
 
 /** What the story asks of the captain today: worked out from the island, never kept in the save. */
@@ -40,6 +41,8 @@ export type IslandTask =
   | { kind: 'return'; loads: Load[] }
   | { kind: 'bread'; days: number; loads: Load[] }
   | { kind: 'boat' }
+  /** The lighthouse stands, and nobody has said whether it may shine. */
+  | { kind: 'lamp' }
   | { kind: 'build'; building: BuildingId; loads: Load[] }
   | { kind: 'work'; building: BuildingId; days: number }
   | { kind: 'people'; have: number; need: number; aboard: number }
@@ -73,6 +76,10 @@ export const isAboard = (task: IslandTask): boolean => {
   if (task.kind === 'people') return task.aboard > 0
   return 'loads' in task && task.loads.every(({ units, aboard }) => aboard >= units)
 }
+
+/** What takes only the captain's word, said on the island. */
+const isWord = ({ kind }: IslandTask): boolean =>
+  kind === 'boat' || kind === 'lamp' || kind === 'town'
 
 const buildTasks = (state: GameState, island: Island): IslandTask[] => {
   const tasks = buildingsNow(island)
@@ -134,6 +141,7 @@ const villageTasks = (state: GameState, village: Village): IslandTask[] => {
   const isExtra = requests.some((task) => task.kind === 'request' && task.isExtra)
   return [
     ...(isBoatWaiting(village, state.day) ? [{ kind: 'boat' } as const] : []),
+    ...(isLampUndecided(state) ? [{ kind: 'lamp' } as const] : []),
     ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
     ...(isExtra ? [] : requests),
     ...peopleTasks(state, village),
@@ -174,11 +182,11 @@ export const islandTasks = (state: GameState): [IslandTask, ...IslandTask[]] => 
   const level = waiting.filter(({ kind }) => kind === 'level')
   const [first, ...rest]: IslandTask[] = [
     ...(isLow ? bread : []),
-    ...story.filter(({ kind }) => kind === 'boat' || kind === 'town'),
+    ...story.filter(isWord),
     ...(canFoundVillage(state) ? [{ kind: 'village' } as const] : []),
     ...(isLevelLeft ? level : []),
     ...builds,
-    ...story.filter(({ kind }) => kind !== 'boat' && kind !== 'town'),
+    ...story.filter((task) => !isWord(task)),
     ...(!isLow && days < AMPLE_BREAD_DAYS ? bread : []),
     ...workTasks(island),
     ...waiting.filter(({ kind }) => !isLevelLeft || kind !== 'level'),

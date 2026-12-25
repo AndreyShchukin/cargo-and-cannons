@@ -24,6 +24,7 @@ import {
 import type { GeoPoint } from '../data/map.ts'
 import { TOWN_GRAIN_ROOM, TOWN_GRAIN_SHARE } from '../data/town.ts'
 import { MARKET_GRAIN_ROOM, VILLAGE_GRAIN_SHARE, type BoatChoice } from '../data/village.ts'
+import type { Lamp } from './secrecy.ts'
 import { distanceBetween } from './travel.ts'
 import { advanceVillage, type Village } from './village.ts'
 
@@ -186,7 +187,12 @@ export const winterEnd = (island: Island): number | undefined =>
   island.landedOn === undefined ? undefined : island.landedOn + FIRST_WINTER_DAYS
 
 /** A day in the camp: the people eat, the fed ones build, and one day winter is over. */
-export const advanceIsland = (island: Island, day: number): Island => {
+export const advanceIsland = (
+  island: Island,
+  day: number,
+  /** A foreign ship saw the captain close to the island today. */
+  isSighted = false,
+): Island => {
   const end = winterEnd(island)
   if (end === undefined) return island
   const isFed = island.grain >= dailyGrain(island)
@@ -201,14 +207,14 @@ export const advanceIsland = (island: Island, day: number): Island => {
           garden: workDay(garden, day),
         },
         ...(island.village && {
-          village: advanceVillage(island.village, day, true),
+          village: advanceVillage(island.village, day, true, isSighted),
         }),
       }
     : {
         ...island,
         hungryDays: island.hungryDays + 1,
         ...(island.village && {
-          village: advanceVillage(island.village, day, false),
+          village: advanceVillage(island.village, day, false, isSighted),
         }),
       }
   if (next.winter || day < end) return next
@@ -229,6 +235,10 @@ export type IslandEvent = { day: number } & (
   | { kind: 'boat'; choice: BoatChoice }
   /** Settlers put ashore just now; told once, not kept in the journal. */
   | { kind: 'settlers'; count: number }
+  /** A foreign merchant at the quay, and people who found the way themselves; not kept either. */
+  | { kind: 'merchant'; goodId: GoodId }
+  | { kind: 'newcomers'; count: number }
+  | { kind: 'lamp'; state: Lamp }
 )
 
 const villageJournal = ({ foundedOn, name, requests, boat, town }: Village): IslandEvent[] => [
@@ -264,8 +274,18 @@ export const journalOf = (island: Island): IslandEvent[] => {
 
 /** What has happened since the captain was last ashore. */
 export const newsOf = (island: Island): IslandEvent[] => {
-  const { visitedOn } = island
-  return visitedOn === undefined ? [] : journalOf(island).filter(({ day }) => day > visitedOn)
+  const { visitedOn, village } = island
+  if (visitedOn === undefined) return []
+  const { merchant } = village?.town?.secrecy ?? {}
+  const { newcomers = 0 } = village?.town ?? {}
+  const kept = journalOf(island).filter(({ day }) => day > visitedOn)
+  return [
+    ...kept,
+    ...(newcomers > 0 ? [{ kind: 'newcomers', day: visitedOn, count: newcomers } as const] : []),
+    ...(merchant && merchant.cameOn > visitedOn
+      ? [{ kind: 'merchant', day: merchant.cameOn, goodId: merchant.goodId } as const]
+      : []),
+  ]
 }
 
 /** Whether a letter from the camp waits in port: once, in the thick of the first winter. */

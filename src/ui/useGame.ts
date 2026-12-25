@@ -125,6 +125,8 @@ import {
   sellInVillage,
   signSailors,
 } from '../state/village.ts'
+import { buyFromMerchant, decideLamp, tellTale } from '../state/secrecy.ts'
+import type { Lamp } from '../engine/secrecy.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -1942,12 +1944,18 @@ export const useGame = (initial: GameState) => {
       signSailors: () => setGame(signSailors(game), 'Найм матросів'),
       loadBarrels: () => setGame(loadBarrels(game), 'Провізія'),
       mendHull: () => setGame(mendHull(game)),
+      buyRare: () => setGame(buyFromMerchant(game), 'Чужий купець'),
+      decideLamp: (lamp: Lamp) => {
+        setGame(decideLamp(game, lamp))
+        setIslandNews([{ kind: 'lamp', day: game.day, state: lamp }])
+      },
       decideBoat: (choice: BoatChoice) => {
         setGame(decideBoat(game, choice), 'Срібло за мовчання')
         setIslandNews([{ kind: 'boat', day: game.day, choice }])
       },
     },
     boardSettlers: () => setGame(boardSettlers(game)),
+    tellTale: () => setGame(tellTale(game), 'Чутка в таверні'),
   }
 
   /** Out of gaol: buys the old hoy at the gate. */
