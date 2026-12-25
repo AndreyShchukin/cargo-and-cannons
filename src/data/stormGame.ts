@@ -27,6 +27,8 @@ export const BEAM_SEA = {
   bearing: 0.9,
   /** How far off the wave her bow may point and still cut it. */
   slack: 0.45,
+  /** How many may strike before one takes a man: the first only batters her side. */
+  warnings: 1,
 } as const
 export const GIANT = {
   /** How far off her course she may lie and still climb it. */

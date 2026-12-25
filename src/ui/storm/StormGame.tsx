@@ -3,13 +3,12 @@ import { playSurge } from '../../audio/kraken.ts'
 import { BATTLE_SOUNDS, playSound, prepareSounds } from '../../audio/sounds.ts'
 import { useSoundscape } from '../../audio/soundscape.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
-import type { WaveKind } from '../../data/stormGame.ts'
 import {
   isHoldingFast,
   isReadyFor,
+  lastTaken,
   startStorm,
   stepStorm,
-  takenBy,
   tollOf,
   wavesAhead,
   type Stake,
@@ -95,7 +94,6 @@ export const StormGame = ({
   const toll = tollOf(run, stake)
   const [next] = wavesAhead(run)
   const left = stake.hullNow - toll.hull
-  const loss = (kind: WaveKind) => LOSS_TEXT[takenBy(kind, stake)]
   return (
     <AdventureScreen
       label="Шторм"
@@ -107,15 +105,15 @@ export const StormGame = ({
       rules={[
         <>
           <b>Гребінь із проломом</b>: веди корабель пальцем ліворуч чи праворуч, у світлу смугу.
-          Інакше {loss('breaker')}.
+          Інакше постраждає корпус.
         </>,
         <>
           <b>Бічна хвиля</b>: поверни до неї носом, куди вказують стрілки на воді. Інакше{' '}
-          {loss('beam')}.
+          {stake.sailors > 0 ? 'вдарить у борт, а далі змиватиме моряків' : 'постраждає корпус'}.
         </>,
         <>
           <b>Велетенський вал</b>: стань прямо й тримай «Тримайсь!», доки не перевалить. Інакше{' '}
-          {loss('giant')}.
+          {stake.goods > 0 ? 'море забере товар' : 'постраждає корпус'}.
         </>,
         <>Поки тримаєш «Тримайсь!», корабель майже не слухає керма.</>,
       ]}
@@ -168,12 +166,6 @@ const Loss = ({ name, left, lost }: { name: string; left: number; lost: number }
   </p>
 )
 
-const LOSS_TEXT = {
-  hull: 'постраждає корпус',
-  sailors: 'змиє моряка',
-  goods: 'море забере товар',
-} as const satisfies Record<keyof StormToll, string>
-
 const STRUCK_TEXT = {
   hull: 'Хвиля вдарила в корпус!',
   sailors: 'Людина за бортом!',
@@ -185,8 +177,9 @@ const newsText = (run: StormRun, stake: Stake): string | undefined => {
     return run.met.some(({ struck }) => struck) ? 'Шторм стихає' : 'Шторм позаду, жодного удару!'
   const [next] = wavesAhead(run)
   const last = run.met.at(-1)
+  const taken = lastTaken(run, stake)
   const isJustStruck = last?.struck === true && run.time - last.at < NEWS_SECONDS
-  if (last && isJustStruck) return STRUCK_TEXT[takenBy(last.kind, stake)]
+  if (taken && isJustStruck) return STRUCK_TEXT[taken]
   if (!next) return undefined
   if (next.kind === 'breaker')
     return isReadyFor(run, next)

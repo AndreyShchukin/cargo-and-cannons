@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stormHelm, workStorm } from '../sim/stormBot.ts'
+import { SAILORS, sailorAtHelm, stormHelm, workStorm } from '../sim/stormBot.ts'
 import { STORM_COURSE, STORM_ROOM, WAVE_KINDS } from '../src/data/stormGame.ts'
 import {
   startStorm,
@@ -75,6 +75,37 @@ describe('the toll', () => {
       expect(struckIn(run)).toBe(STORM_COURSE.waves)
       expect(tollOf(run, STAKE)).toEqual({ hull: 17, sailors: 3, goods: 30 })
     }
+  })
+
+  it('takes no man for the first beam sea, and one for each after it', () => {
+    const run = workStorm(5, () => IDLE)
+    const beams = run.met.filter(({ kind }) => kind === 'beam')
+    const after = (count: number) => tollOf({ ...run, met: beams.slice(0, count) }, STAKE)
+    expect(after(1)).toMatchObject({ sailors: 0, goods: 0 })
+    expect(after(1).hull).toBeGreaterThan(0)
+    expect(after(2)).toEqual({ ...after(1), sailors: 1 })
+  })
+
+  it('grows with every wave that strikes, however small the loss', () => {
+    const run = workStorm(5, () => IDLE)
+    const small = { ...STAKE, hull: 60, hullNow: 60, sailors: 8, goods: 12, hullFactor: 0.4 }
+    const sum = (count: number) => {
+      const { hull, sailors, goods } = tollOf({ ...run, met: run.met.slice(0, count) }, small)
+      return hull + sailors + goods
+    }
+    run.met.forEach((_, i) => expect(sum(i + 1)).toBeGreaterThan(sum(i)))
+  })
+
+  it('costs a clumsy hand at the helm less than chance would', () => {
+    const tolls = SEEDS.map((seed) =>
+      tollOf(workStorm(seed, sailorAtHelm(seed, SAILORS.first)), STAKE),
+    )
+    const mean = (of: (toll: (typeof tolls)[number]) => number) =>
+      tolls.reduce((sum, toll) => sum + of(toll), 0) / tolls.length
+    // A storm left to the crew: a tenth of the hull, a tenth of one good, 0.8 of a man.
+    expect(mean((toll) => toll.hull)).toBeLessThan(11)
+    expect(mean((toll) => toll.sailors)).toBeLessThan(0.8)
+    expect(mean((toll) => toll.goods)).toBeLessThan(12)
   })
 
   it('never takes more than a tenth of a small crew', () => {
