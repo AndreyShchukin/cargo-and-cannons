@@ -551,13 +551,24 @@ const DRAWINGS = {
   ),
 } as const satisfies Record<GoodId, ReactNode>
 
+/** The drawing alone, 48 units square, to stand inside a bigger picture. */
+export const GoodDrawing = ({ goodId, transform }: { goodId: GoodId; transform?: string }) => (
+  <g
+    transform={transform}
+    stroke={INK}
+    strokeWidth="1.5"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+  >
+    {DRAWINGS[goodId]}
+  </g>
+)
+
 type GoodIconProps = { goodId: GoodId; className?: string }
 
 export const GoodIcon = ({ goodId, className = 'h-12 w-12' }: GoodIconProps) => (
   <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-    <g stroke={INK} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
-      {DRAWINGS[goodId]}
-    </g>
+    <GoodDrawing goodId={goodId} />
   </svg>
 )
 
@@ -609,5 +620,32 @@ export const Crates = ({
         <path d={`M${x} ${y} L${x + 9} ${y + 8.5}`} stroke={INK} strokeWidth="0.6" />
       </g>
     ))}
+  </svg>
+)
+
+/** A small gabled store house, for goods kept in the warehouse ashore. */
+export const StoreIcon = ({
+  className = 'h-4 w-4',
+}: {
+  className?: string
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    className={`${className} shrink-0`}
+    aria-hidden="true"
+  >
+    <path
+      d="M3 11 L12 4 L21 11 V20 H3 Z"
+      fill="#c9a46a"
+      stroke="#5b3a1a"
+      strokeWidth="1.5"
+    />
+    <path
+      d="M9 20 V14 H15 V20"
+      fill="#7a4a22"
+      stroke="#5b3a1a"
+      strokeWidth="1.5"
+    />
+    <path d="M9 14 L15 20 M15 14 L9 20" stroke="#e8d3a8" strokeWidth="1" />
   </svg>
 )

@@ -4,9 +4,12 @@ import { afterSmuggling } from '../engine/licences.ts'
 import { standingWith, type Reputation } from '../engine/reputation.ts'
 import { dockedPort, tradeRightHere, type GameState } from '../state/game.ts'
 
+/** Where bought goods go and sold ones come from: the hold or the warehouse here. */
+export type TradeVia = 'hold' | 'store'
+
 export type MarketOrder = {
   side: 'buy' | 'sell'
-  via: 'hold' | 'store'
+  via: TradeVia
   goodId: GoodId
   quantity: number
   total: number

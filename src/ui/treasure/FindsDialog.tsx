@@ -13,7 +13,7 @@ import { DiveScene } from '../galleon/DiveScene.tsx'
 import { CoastScrap } from './CoastScrap.tsx'
 import { CloseButton, Overlay } from './Overlay.tsx'
 import { RelicArt } from './RelicArt.tsx'
-import { RelicSale } from './Antiquary.tsx'
+import { RelicSale } from './RelicSale.tsx'
 import { FOUND_STORY, relicEffect, whereabouts } from './treasureText.ts'
 
 /** A map just come by: the find, the scrap itself and how to read it. */

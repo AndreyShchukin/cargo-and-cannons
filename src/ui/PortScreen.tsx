@@ -5,39 +5,30 @@ import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
 import type { RelicId } from '../data/relics.ts'
-import { AmbergrisSale } from './whale/AmbergrisSale.tsx'
-import { Antiquary } from './treasure/Antiquary.tsx'
 import { BookButton } from './encyclopedia/BookButton.tsx'
 import { playSound } from '../audio/sounds.ts'
 import { useSoundscape } from '../audio/soundscape.ts'
 import { SoundToggle } from './SoundToggle.tsx'
 import { useEffect, useRef, useState } from 'react'
-import { GOOD_IDS, type GoodId } from '../data/goods.ts'
-import { PORTS, tradedGoods, type PortId } from '../data/ports.ts'
+import type { GoodId } from '../data/goods.ts'
+import { PORTS, type PortId } from '../data/ports.ts'
 import type { ShipTypeId } from '../data/ships.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { workshopsIn, type WorkshopId } from '../data/workshops.ts'
-import {
-  freeWarehouseSpace,
-  ownsWorkshop,
-  warehouseCapacityIn,
-  warehouseIn,
-} from '../engine/production.ts'
-import { PORTERAGE_SHARE } from '../engine/depot.ts'
-import { cargoLoad, freeHoldSpace } from '../engine/trade.ts'
+import { ownsWorkshop } from '../engine/production.ts'
+import { cargoLoad } from '../engine/trade.ts'
 import { amendsPrice, standingWith } from '../engine/reputation.ts'
 import { StandingBadge } from './StandingBadge.tsx'
 import { ChanceryDialog } from './ChanceryDialog.tsx'
 import { isWanted, type GameState } from '../state/game.ts'
-import { SmugglingDialog, TradeBadge } from './Licence.tsx'
-import { needsSmugglingConfirmation, type MarketOrder } from './marketTrade.ts'
+import { TradeBadge } from './Licence.tsx'
 import { formatAmount } from './format.ts'
 import { Barrel, Coin } from './GoodIcon.tsx'
 import { Hourglass, PlaceIcon } from './PlaceIcon.tsx'
 import { PortScene, type PlaceId, type Places } from './PortScene.tsx'
+import { Market } from './market/Market.tsx'
+import { marketSpotLabel, type MarketSpotId } from './market/marketSpots.ts'
 import { PortVignette } from './PortVignette.tsx'
-import { GoodCard, StoreIcon, type TradeVia } from './GoodCard.tsx'
-import { TownNeeds } from './TownNeeds.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import { MS_PER_DAY, type Notice } from './useGame.ts'
@@ -214,6 +205,8 @@ export const PortScreen = (props: PortScreenProps) => {
   const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
   // In the yard of the player's holdings: the workshop, warehouse or desk walked up to, if any.
   const [yardSpot, setYardSpot] = useState<YardSpotId | undefined>(undefined)
+  // On the market square: the stall walked up to, if any.
+  const [marketSpot, setMarketSpot] = useState<MarketSpotId | undefined>(undefined)
   // The fleet's books are looked through on the quay.
   useSoundscape('port', view === 'fleet' ? 'quay' : view)
   const goTo = (next: View) => {
@@ -222,25 +215,30 @@ export const PortScreen = (props: PortScreenProps) => {
     setCorner(undefined)
     setBankSpot(undefined)
     setYardSpot(undefined)
+    setMarketSpot(undefined)
     setView(next)
   }
+  const isAtStall = view === 'market' && marketSpot !== undefined
   const isAtCorner =
     (view === 'tavern' && corner !== undefined) ||
     (view === 'bank' && bankSpot !== undefined) ||
-    (view === 'workshops' && yardSpot !== undefined)
+    (view === 'workshops' && yardSpot !== undefined) ||
+    isAtStall
   // People fill these views, so a small phone gives them the room of the header and the footer.
   const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar')
+  const isRoomy = isHiring || view === 'market'
   const leaveCorner = () => {
     endTalk()
     setCorner(undefined)
     setBankSpot(undefined)
     setYardSpot(undefined)
+    setMarketSpot(undefined)
   }
   // Each place opens at its top, not where the last one was scrolled to.
   const ledger = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ledger.current?.scrollTo({ top: 0 })
-  }, [view, corner, bankSpot, yardSpot, isTalking])
+  }, [view, corner, bankSpot, yardSpot, marketSpot, isTalking])
   const back = () =>
     isTalking ? endTalk() : isAtCorner ? leaveCorner() : goTo('quay')
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
@@ -269,11 +267,12 @@ export const PortScreen = (props: PortScreenProps) => {
       else if (view === 'tavern' && corner) setCorner(undefined)
       else if (view === 'bank' && bankSpot) setBankSpot(undefined)
       else if (view === 'workshops' && yardSpot) setYardSpot(undefined)
+      else if (view === 'market' && marketSpot) setMarketSpot(undefined)
       else setView('quay')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, view, corner, bankSpot, yardSpot, isTalking, isWaiting])
+  }, [onClose, view, corner, bankSpot, yardSpot, marketSpot, isTalking, isWaiting])
 
   return (
     <div
@@ -289,7 +288,7 @@ export const PortScreen = (props: PortScreenProps) => {
         className="relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
       >
         {isWaiting && <DayPassing />}
-        <div className={`shrink-0 ${isHiring ? 'short:hidden' : ''}`}>
+        <div className={`shrink-0 ${isRoomy ? 'short:hidden' : ''}`}>
           <PortHeader
             game={game}
             portId={portId}
@@ -312,7 +311,7 @@ export const PortScreen = (props: PortScreenProps) => {
               {isTalking ? (
                 corner === 'bar' ? '← Назад' : '← До столу'
               ) : isAtCorner ? (
-                view === 'workshops' ? '← До двору' : '← До зали'
+                view === 'workshops' ? '← До двору' : view === 'market' ? '← На площу' : '← До зали'
               ) : (
                 <>
                   ←<span className={view === 'market' ? 'max-[350px]:sr-only' : ''}> До порту</span>
@@ -332,7 +331,9 @@ export const PortScreen = (props: PortScreenProps) => {
                     : BANKS[portId].name
                   : view === 'workshops' && yardSpot
                     ? yardLabel(portId, yardSpot)
-                    : VIEW_TITLES[view]}
+                    : view === 'market' && marketSpot
+                      ? marketSpotLabel(marketSpot)
+                      : VIEW_TITLES[view]}
             </h2>
             {view === 'tavern' && <TavernStats game={game} />}
             {view === 'market' && (
@@ -346,7 +347,11 @@ export const PortScreen = (props: PortScreenProps) => {
           ref={ledger}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 short:py-1.5!"
         >
-          <PortNotice notice={notice} market={view === 'market'} />
+          {/* At a stall the merchant says it himself; only a warning is worth the room above him. */}
+          <PortNotice
+            notice={isAtStall && notice?.tone !== 'error' && !notice?.warning ? undefined : notice}
+            market={view === 'market'}
+          />
           {view === 'quay' && (
             <>
               <QuayStores game={game} portId={portId} supplies={props.supplies} />
@@ -354,11 +359,7 @@ export const PortScreen = (props: PortScreenProps) => {
             </>
           )}
           {view === 'market' && (
-            <>
-              <Antiquary game={game} portId={portId} onSell={props.onSellRelic} />
-              <AmbergrisSale game={game} portId={portId} onSell={props.onSellAmbergris} />
-              <Market {...props} />
-            </>
+            <Market {...props} spot={marketSpot} onSpot={setMarketSpot} />
           )}
           {view === 'workshops' && (
             <WorkshopPanel
@@ -394,7 +395,7 @@ export const PortScreen = (props: PortScreenProps) => {
           )}
         </div>
         <footer
-          className={`flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5! ${isHiring ? 'short:hidden' : ''} ${isTalking || corner === 'tables' ? 'max-sm:hidden' : ''}`}
+          className={`flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5! ${isRoomy ? 'short:hidden' : ''} ${isTalking || isAtStall || corner === 'tables' ? 'max-sm:hidden' : ''}`}
         >
           <button
             type="button"
@@ -631,136 +632,5 @@ const PortHeader = ({
         ×
       </button>
     </header>
-  )
-}
-
-const VIA_TAB =
-  'flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-3 text-sm sm:flex-none'
-
-/** Hold or warehouse: where the market's goods go. Shown only where the player keeps a warehouse. */
-const ViaSwitch = ({
-  via,
-  onChange,
-  holdLeft,
-  storeLeft,
-}: {
-  via: TradeVia
-  onChange: (via: TradeVia) => void
-  holdLeft: number
-  storeLeft: number
-}) => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans">
-    <div
-      role="radiogroup"
-      aria-label="Куди везти товар"
-      className="flex w-full overflow-hidden rounded border border-amber-900/40 bg-[#f4e9cc] sm:w-auto"
-    >
-      {(
-        [
-          ['hold', 'У трюм', <Barrel key="i" className="h-4 w-4" />, holdLeft],
-          ['store', 'На склад', <StoreIcon key="i" />, storeLeft],
-        ] as const
-      ).map(([id, label, icon, left]) => (
-        <button
-          key={id}
-          type="button"
-          role="radio"
-          aria-checked={via === id}
-          onClick={() => onChange(id)}
-          className={`${VIA_TAB} ${
-            via === id
-              ? 'bg-[#5b3a1a] font-semibold text-amber-50'
-              : 'text-stone-700 hover:bg-amber-900/10'
-          }`}
-        >
-          {icon}
-          {label}
-          <span className="text-xs tabular-nums opacity-75">{formatAmount(left)}</span>
-        </button>
-      ))}
-    </div>
-    {via === 'store' && (
-      <p className="text-xs text-stone-600">
-        Носії несуть товар між ринком і складом за {Math.round(PORTERAGE_SHARE * 100)}% від угоди.
-      </p>
-    )}
-  </div>
-)
-
-/** The port's own goods, and any the captain carries or keeps in the warehouse here. */
-const shownGoods = (game: GameState, portId: PortId): GoodId[] => {
-  const traded = tradedGoods(portId)
-  const warehouse = warehouseIn(game.estate, portId)
-  return GOOD_IDS.filter(
-    (goodId) =>
-      traded.includes(goodId) ||
-      game.player.cargo[goodId].quantity > 0 ||
-      (warehouse?.[goodId].quantity ?? 0) > 0,
-  )
-}
-
-const Market = ({
-  game,
-  portId,
-  onBuy,
-  onSell,
-  onBuyToStore,
-  onSellFromStore,
-  onBuyLicence,
-  smugglingConfirmed,
-}: PortScreenProps) => {
-  const [chosenVia, setVia] = useState<TradeVia>('hold')
-  const [pending, setPending] = useState<MarketOrder>()
-  const submit = (order: MarketOrder) => {
-    setPending(undefined)
-    const buy = order.via === 'store' ? onBuyToStore : onBuy
-    const sell = order.via === 'store' ? onSellFromStore : onSell
-    const trade = order.side === 'buy' ? buy : sell
-    trade(order.goodId, order.quantity)
-  }
-  const requestTrade = (order: MarketOrder) => {
-    if (needsSmugglingConfirmation(game, smugglingConfirmed)) setPending(order)
-    else submit(order)
-  }
-  const warehouse = warehouseIn(game.estate, portId)
-  const via = warehouse ? chosenVia : 'hold'
-  return (
-    <>
-      {pending && (
-        <SmugglingDialog
-          game={game}
-          portId={portId}
-          order={pending}
-          onCancel={() => setPending(undefined)}
-          onConfirm={() => submit(pending)}
-          onBuyLicence={onBuyLicence}
-        />
-      )}
-      <TownNeeds game={game} portId={portId} />
-      {warehouse && (
-        <ViaSwitch
-          via={via}
-          onChange={setVia}
-          holdLeft={freeHoldSpace(game.player)}
-          storeLeft={freeWarehouseSpace(warehouse, warehouseCapacityIn(game.estate, portId))}
-        />
-      )}
-      <div className="grid grid-cols-1 gap-3 font-sans sm:grid-cols-2 lg:grid-cols-4">
-        {shownGoods(game, portId).map((goodId) => (
-          <GoodCard
-            key={goodId}
-            game={game}
-            portId={portId}
-            goodId={goodId}
-            via={via}
-            onTrade={requestTrade}
-          />
-        ))}
-      </div>
-      <p className="font-sans text-xs text-stone-500">
-        Ціни за одиницю. Велика партія рухає ціну, тож точна сума угоди на кнопці. Стрілка показує,
-        наскільки тут продаж вигідніший чи гірший за твою закупівлю.
-      </p>
-    </>
   )
 }

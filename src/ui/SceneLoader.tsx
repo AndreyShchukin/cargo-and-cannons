@@ -4,7 +4,8 @@ const WAITING_TEXT = {
   port: 'Швартуємось…',
   tavern: 'Заходимо в таверну…',
   yard: 'Йдемо до господарства…',
-} as const satisfies Record<SceneKind | 'yard', string>
+  market: 'Йдемо на ринок…',
+} as const satisfies Record<SceneKind | 'yard' | 'market', string>
 
 /** The compass rose of the chart, its needle swinging while the picture comes in. */
 const CompassRose = () => (
