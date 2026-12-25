@@ -19,7 +19,7 @@ export type SecrecyZone = (typeof SECRECY_ZONES)[number]['id']
 export const BOAT_LOSS: Record<BoatChoice, number> = { stay: 0, silver: 5, oath: 10 }
 
 /** Each group of settlers brought here told someone where they were going. */
-export const SETTLERS_LOSS = 1
+export const SETTLERS_LOSS = 3
 
 /** A foreign merchant in the harbour will tell others. */
 export const MERCHANT_LOSS = 2
@@ -34,7 +34,7 @@ export const SIGHTED_RANGE = 60
 export const SIGHTED_PAUSE_DAYS = 10
 
 /** A lit lighthouse is seen, a mark in so many days, but alone it never tells everything. */
-export const LIGHT_LOSS_DAYS = 5
+export const LIGHT_LOSS_DAYS = 3
 export const LIGHT_LOWEST = 40
 
 /** The watch in the dark tower leads strangers astray: a mark back in so many days. */
@@ -46,7 +46,7 @@ export const LIGHT_SPEED = 1.25
 
 /** A false tale told in a tavern far away. */
 export const RUMOUR_PRICE = 150
-export const RUMOUR_GAIN = 5
+export const RUMOUR_GAIN = 3
 export const RUMOUR_PAUSE_DAYS = 30
 
 /** Days between foreign merchants, and how long one stays; none looks for a legend. */

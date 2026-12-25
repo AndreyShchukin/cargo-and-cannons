@@ -68,10 +68,10 @@ export const KRUK_LINE: Record<KrukMood, Line> = {
 }
 
 /** The plain facts under his words. */
-export const krukFacts = (raiders: Raiders, day: number): string | undefined => {
+export const krukFacts = (raiders: Raiders, day: number): string => {
   switch (moodOf(raiders, day)) {
     case 'raid':
-      return `Його чекають через ${formatDays(Math.max(1, (raiders.raidOn ?? day) - day))}. Заберуть третину зерна й товару, а будівництво стане на ${formatDays(RAID_HALT_DAYS)}. Люди сховаються в горах.`
+      return `Його чекають через ${formatDays(Math.max(1, (raiders.raidOn ?? day) - day))}. Заберуть половину зерна й товару, а будівництво стане на ${formatDays(RAID_HALT_DAYS)}. Люди сховаються в горах.`
     case 'harbour':
       return `Набігів немає, на ринку буває здобич. Раз на ${formatDays(HARBOUR_BLAME_DAYS)} добре ім’я в кожній країні спадає на 1.`
     case 'peace':
@@ -80,7 +80,7 @@ export const krukFacts = (raiders: Raiders, day: number): string | undefined => 
     case 'gone':
       return 'Поки про острів мало знають, він сюди не поспішає.'
     case 'offer':
-      return undefined
+      return `Він чекатиме ще ${formatDays(Math.max(1, raiders.calmUntil - day))}, а потім прийде з набігом.`
   }
 }
 

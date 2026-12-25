@@ -135,7 +135,9 @@ const wantsOf = (state: GameState, isBound: boolean): Wants => {
 const answer = (state: GameState): GameState => {
   const village = villageOf(state)
   const raiders = village && raidersOf(village)
-  if (!raiders?.isWaiting || KRUK === 'silent') return state
+  // A raid on its way can still be bought off or fought.
+  if (!raiders || KRUK === 'silent' || (!raiders.isWaiting && raiders.raidOn === undefined))
+    return state
   if (KRUK === 'harbour' || KRUK === 'tribute') return answerKruk(state, KRUK)
   return withVillage(
     state,
@@ -216,7 +218,8 @@ it('what the small town costs', () => {
         const people = settlerCount(ready.player.settlers)
         state = sail(ready, { kind: 'sea', at: ISLAND_POSITION }, watch)
         const raiders = villageOf(state) && raidersOf(villageOf(state) as Village)
-        if (KRUK === 'tribute' && raiders?.isWaiting) tributes += tributePrice(raiders)
+        if (KRUK === 'tribute' && raiders && (raiders.isWaiting || raiders.raidOn !== undefined))
+          tributes += tributePrice(raiders)
         state = visit(state)
         visited = state.day
         landings++

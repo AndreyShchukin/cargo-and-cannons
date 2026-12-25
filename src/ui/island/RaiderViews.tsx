@@ -63,7 +63,7 @@ export const KrukView = ({ game, raiders, onAnswer }: KrukViewProps) => {
       }
     >
       <Quote line={KRUK_LINE[mood]} />
-      {facts && <p className="text-[15px] leading-snug sm:text-base short:text-sm!">{facts}</p>}
+      <p className="text-[15px] leading-snug sm:text-base short:text-sm!">{facts}</p>
       {pieter && (
         <PieterSays
           line={pieter}

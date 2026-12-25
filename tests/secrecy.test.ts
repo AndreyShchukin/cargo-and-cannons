@@ -136,14 +136,14 @@ describe('the scale', () => {
 
   it('gathers the month by reason and forgets what is older', () => {
     const lit = run(hidden({ lamp: { state: 'lit', since: FOUNDED } }), 60)
-    expect(monthOf(lit)).toEqual([{ reason: 'light', change: -6 }])
+    expect(monthOf(lit)).toEqual([{ reason: 'light', change: -10 }])
   })
 })
 
 describe('the lighthouse', () => {
-  it('costs a mark in five days, but never below its floor', () => {
+  it('costs a mark in three days, but never below its floor', () => {
     const lamp = { state: 'lit', since: FOUNDED } as const
-    expect(run(hidden({ lamp }), 25).level).toBe(FULL_SECRECY - 5)
+    expect(run(hidden({ lamp }), 15).level).toBe(FULL_SECRECY - 5)
     expect(
       run(hidden({ level: LIGHT_LOWEST, lamp, merchantOn: 1e6, crowdOn: 1e6 }), 50).level,
     ).toBe(LIGHT_LOWEST)

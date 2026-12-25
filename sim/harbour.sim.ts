@@ -105,6 +105,7 @@ it('the battle in the harbour', () => {
           const battle = fight(
             startLive({
               foe: 'widows-lot',
+              isHarbour: true,
               ship: { type, hull, cannons },
               sailors,
               speed,
@@ -115,7 +116,7 @@ it('the battle in the harbour', () => {
             }),
             isWary,
           )
-          // At the end of the clock the pirates sail off: held, though nobody was beaten.
+          // At the end of the clock a mauled frigate sails off, though nobody was beaten.
           const isTimeUp = battle.end === 'withdrew' && battle.time >= BATTLE_SECONDS
           const end = isTimeUp ? 'time up' : (battle.end ?? 'none')
           ends[end] = (ends[end] ?? 0) + 1

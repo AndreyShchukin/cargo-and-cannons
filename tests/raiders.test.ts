@@ -147,9 +147,13 @@ describe('Kruk', () => {
     expect(createGame(1).fleet.some(({ id }) => id === 'wet-nail')).toBe(false)
   })
 
-  it('waits for the answer as long as it takes, and is a task on the map', () => {
-    expect(islandTasks(ashore(met))[0]).toEqual({ kind: 'kruk' })
-    expect(run(met, 500, 90, 400).raidOn).toBeUndefined()
+  it('waits a month for the answer, is a task on the map, and takes silence for a refusal', () => {
+    expect(islandTasks(ashore(met))[0]).toEqual({ kind: 'kruk', days: 10 })
+    expect(run(met, 9, 90, 400)).toEqual(met)
+    const tired = run(met, 10, 90, 400)
+    expect(tired.isWaiting).toBeUndefined()
+    expect(tired.raidOn).toBe(410 + RAID_WARNING_DAYS)
+    expect(answersNow(ashore(tired))).toEqual(['harbour', 'tribute', 'refused'])
   })
 
   it('takes gold for four months of peace, and asks more the next time', () => {
@@ -234,7 +238,7 @@ describe('the battle in the harbour', () => {
       // A second defeat lets the pirates in at once.
       const again = fought(after, end)
       expect(raidersNow(again)?.raidOn).toBeUndefined()
-      expect(again.island?.grain).toBe(100)
+      expect(again.island?.grain).toBe(75)
     },
   )
 })
@@ -276,15 +280,15 @@ describe('a raid', () => {
     return { before: island, after: advanceIsland(island, 401) }
   }
 
-  it('takes a third of goods and grain, and nobody dies', () => {
+  it('takes half of goods and grain, and nobody dies', () => {
     const { before, after } = raided()
-    expect(after.grain).toBeLessThan(before.grain * 0.68)
-    expect(after.grain).toBeGreaterThan(before.grain * 0.64)
+    expect(after.grain).toBeLessThan(before.grain * 0.51)
+    expect(after.grain).toBeGreaterThan(before.grain * 0.48)
     expect(after.village?.people).toBe(before.village?.people)
-    expect(after.village?.catch).toBe(7)
-    expect(after.village?.town?.sites.hospital.given).toEqual({ wood: 20, glass: 7 })
+    expect(after.village?.catch).toBe(5)
+    expect(after.village?.town?.sites.hospital.given).toEqual({ wood: 15, glass: 5 })
     expect(after.village?.town?.sites.shipyard).toEqual(built)
-    expect(newsOf(after)).toContainEqual({ kind: 'raid', day: 401, grain: 49, goods: 16 })
+    expect(newsOf(after)).toContainEqual({ kind: 'raid', day: 401, grain: 74, goods: 25 })
   })
 
   it('stops the building for twenty days', () => {
