@@ -53,7 +53,12 @@ export const VILLAGE_BUILDING_IDS = ['market', 'tavern', 'workshop'] as const
 
 export type VillageBuildingId = (typeof VILLAGE_BUILDING_IDS)[number]
 
-export type BuildingId = CampBuildingId | VillageBuildingId
+/** What the small town raises to become a port. */
+export const TOWN_BUILDING_IDS = ['hospital', 'shipyard', 'lighthouse'] as const
+
+export type TownBuildingId = (typeof TOWN_BUILDING_IDS)[number]
+
+export type BuildingId = CampBuildingId | VillageBuildingId | TownBuildingId
 
 export type BuildingSpec = {
   name: string
@@ -97,6 +102,32 @@ export const BUILDINGS = {
       { goodId: 'cloth', units: 15 },
     ],
     days: 16,
+  },
+  hospital: {
+    name: 'Лікарня',
+    needs: [
+      { goodId: 'wood', units: 60 },
+      { goodId: 'glass', units: 10 },
+      { goodId: 'brandy', units: 15 },
+    ],
+    days: 16,
+  },
+  shipyard: {
+    name: 'Верф',
+    needs: [
+      { goodId: 'wood', units: 120 },
+      { goodId: 'cloth', units: 30 },
+    ],
+    days: 20,
+  },
+  lighthouse: {
+    name: 'Маяк',
+    needs: [
+      { goodId: 'wood', units: 80 },
+      { goodId: 'glass', units: 20 },
+      { goodId: 'oliveOil', units: 10 },
+    ],
+    days: 18,
   },
 } as const satisfies Record<BuildingId, BuildingSpec>
 

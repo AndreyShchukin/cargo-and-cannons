@@ -3,9 +3,13 @@ import type { BuildingId } from '../../data/island.ts'
 import bell from './art/bell.svg?url'
 import garden from './art/garden.svg?url'
 import villageUrl from './art/village.svg?url'
+import hospital from './art/hospital.svg?url'
+import lighthouse from './art/lighthouse.svg?url'
 import market from './art/market.svg?url'
+import shipyard from './art/shipyard.svg?url'
 import store from './art/store.svg?url'
 import tavern from './art/tavern.svg?url'
+import townUrl from './art/town.svg?url'
 import well from './art/well.svg?url'
 import workshop from './art/workshop.svg?url'
 
@@ -16,6 +20,9 @@ export const BUILDING_ART: Record<BuildingId, string> = {
   market,
   tavern,
   workshop,
+  hospital,
+  shipyard,
+  lighthouse,
 }
 
 /** The bell the people gather at. */
@@ -24,10 +31,14 @@ export const BELL_ART = bell
 /** The village's harbour as a picture, to show a corner of it. */
 export const VILLAGE_ART = villageUrl
 
+/** The small town's harbour, for the same use. */
+export const TOWN_ART = townUrl
+
 /** The harbour in each age the game has so far, as markup: finished buildings can be switched on in it. */
 const HARBOURS = {
   camp: () => import('./art/camp.svg?raw'),
   village: () => import('./art/village.svg?raw'),
+  town: () => import('./art/town.svg?raw'),
 } as const
 
 export type Harbour = keyof typeof HARBOURS

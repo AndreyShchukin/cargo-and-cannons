@@ -1,5 +1,11 @@
 import { SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
+import {
+  TOWN_FOUNDING_XP,
+  TOWN_LEVEL,
+  TOWN_REPAIR_SHARE,
+  TOWN_SETTLERS_SIZE,
+} from '../data/town.ts'
 import { BARREL_PRICE, RATIONS_PER_BARREL } from '../data/supplies.ts'
 import {
   BOAT_CREW,
@@ -14,14 +20,18 @@ import {
   type MarketGoodId,
   type Request,
 } from '../data/village.ts'
-import { gainXp, levelOf, profitXp } from '../engine/career.ts'
+import type { BuildingId } from '../data/island.ts'
+import { gainXp, levelOf, profitXp, repairFactorOf } from '../engine/career.ts'
 import { withDrill } from '../engine/crew.ts'
 import { isBuilt, isCampComplete, peopleOf } from '../engine/island.ts'
 import { settlerCount, settlersIn, type Settlers } from '../engine/settlers.ts'
-import { barrelsToTopUp } from '../engine/supplies.ts'
+import { repairShip } from '../engine/shipyard.ts'
+import { affordableChests, barrelsToTopUp, buyMedicine } from '../engine/supplies.ts'
 import { addToLot, freeHoldSpace } from '../engine/trade.ts'
 import {
+  areGoalsMet,
   CATCH_PRICE,
+  createTown,
   createVillage,
   homesFree,
   isBoatWaiting,
@@ -65,12 +75,28 @@ const villageHere = (state: GameState): Village | undefined =>
 const withVillage = (state: GameState, village: Village): GameState =>
   state.island ? { ...state, island: { ...state.island, village } } : state
 
+/** The village has all it needs, and the captain's name carries far enough. */
+export const canFoundTown = ({ island, career }: GameState): boolean =>
+  island?.village !== undefined &&
+  !island.village.town &&
+  areGoalsMet(island.village) &&
+  levelOf(career) >= TOWN_LEVEL
+
+export const foundTown = (state: GameState): GameState => {
+  const village = villageHere(state)
+  if (!village || !canFoundTown(state)) return state
+  return withVillage(
+    { ...state, career: gainXp(state.career, TOWN_FOUNDING_XP) },
+    { ...village, town: createTown(state.day) },
+  )
+}
+
 /** People in this tavern who would come to the island: only once the village can house them. */
 export const settlersHere = (state: GameState): Settlers | undefined => {
   const portId = dockedPort(state)
   const village = state.island?.village
   if (!portId || !village) return undefined
-  const group = settlersIn(portId, state.day)
+  const group = settlersIn(portId, state.day, village.town && TOWN_SETTLERS_SIZE)
   if (!group || village.met.includes(group.id)) return undefined
   const room = homesFree(village) - settlerCount(state.player.settlers)
   return room > 0 ? { ...group, count: Math.min(group.count, room) } : undefined
@@ -113,7 +139,7 @@ export const toSellInVillage = (state: GameState, goodId: MarketGoodId): number 
   return village ? Math.min(state.player.cargo[goodId].quantity, stallRoom(village, goodId)) : 0
 }
 
-const hasBuilding = (state: GameState, id: 'market' | 'tavern' | 'workshop'): boolean =>
+const hasBuilding = (state: GameState, id: BuildingId): boolean =>
   state.island !== undefined && isBuilt(state.island, id)
 
 export const sellInVillage = (state: GameState, goodId: MarketGoodId): GameState => {
@@ -249,6 +275,34 @@ export const mendHull = (state: GameState): GameState => {
     ...withoutGoods(state, 'wood', wood),
     ship: { ...ship, hull: ship.hull + points },
   }
+}
+
+/** Chests of medicine the hospital can sell now: what the store room holds and the purse pays for. */
+export const chestsFromHospital = ({ player, stores, ship }: GameState): number =>
+  affordableChests(player.gold, stores, ship.type)
+
+export const buyHospitalChests = (state: GameState): GameState => {
+  if (!villageHere(state) || !hasBuilding(state, 'hospital')) return state
+  const { player, stores, ship } = state
+  const result = buyMedicine(player, stores, ship.type, chestsFromHospital(state))
+  return result.ok ? { ...state, player: result.player, stores: result.stores } : state
+}
+
+export type YardWork = { points: number; cost: number }
+
+const yardRepair = ({ player, ship, career }: GameState) =>
+  repairShip(player, ship, repairFactorOf(career) * TOWN_REPAIR_SHARE)
+
+/** What the town's shipyard would mend for gold: the whole hull, or as much as the purse allows. */
+export const yardWork = (state: GameState): YardWork => {
+  const result = yardRepair(state)
+  return result.ok ? { points: result.points, cost: result.cost } : { points: 0, cost: 0 }
+}
+
+export const repairInTown = (state: GameState): GameState => {
+  if (!villageHere(state) || !hasBuilding(state, 'shipyard')) return state
+  const result = yardRepair(state)
+  return result.ok ? { ...state, player: result.player, ship: result.ship } : state
 }
 
 /** Whether the strangers' boat waits for the captain's word. */

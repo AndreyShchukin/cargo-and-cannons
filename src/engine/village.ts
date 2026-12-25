@@ -1,6 +1,12 @@
 import { SHIP_TYPES } from '../data/ships.ts'
 import { GOODS } from '../data/goods.ts'
-import { VILLAGE_BUILDING_IDS, type VillageBuildingId } from '../data/island.ts'
+import {
+  TOWN_BUILDING_IDS,
+  VILLAGE_BUILDING_IDS,
+  type TownBuildingId,
+  type VillageBuildingId,
+} from '../data/island.ts'
+import { TOWN_PEOPLE, TOWN_REQUESTS } from '../data/town.ts'
 import {
   BOAT_DAY,
   CATCH_PRICE_SHARE,
@@ -23,6 +29,12 @@ import {
 import { workDay, type Site } from './island.ts'
 import type { OwnedShip } from './shipyard.ts'
 
+/** What the village gains when it becomes a small town. */
+export type Town = {
+  foundedOn: number
+  sites: Record<TownBuildingId, Site>
+}
+
 export type Village = {
   /** The town's name, given by the player. */
   name: string
@@ -41,6 +53,8 @@ export type Village = {
   hired?: { day: number; sailors: number }
   /** What was done with the strangers from the fog. */
   boat?: { day: number; choice: BoatChoice }
+  /** The village has grown into a small town. */
+  town?: Town
 }
 
 /** The name as it will be kept: trimmed, single-spaced, not too long. */
@@ -62,6 +76,23 @@ export const createVillage = (name: string, day: number, people: number): Villag
   catch: 0,
 })
 
+export const createTown = (day: number): Town => ({
+  foundedOn: day,
+  sites: { hospital: { given: {} }, shipyard: { given: {} }, lighthouse: { given: {} } },
+})
+
+const advanceTown = (town: Town, day: number): Town => {
+  const { hospital, shipyard, lighthouse } = town.sites
+  return {
+    ...town,
+    sites: {
+      hospital: workDay(hospital, day),
+      shipyard: workDay(shipyard, day),
+      lighthouse: workDay(lighthouse, day),
+    },
+  }
+}
+
 /** A day in the village: the fed build, the stalls empty, the boats bring fish. */
 export const advanceVillage = (village: Village, day: number, isFed: boolean): Village => {
   const { market, tavern, workshop } = village.sites
@@ -72,7 +103,9 @@ export const advanceVillage = (village: Village, day: number, isFed: boolean): V
         workshop: workDay(workshop, day),
       }
     : village.sites
-  if (market.builtOn === undefined) return { ...village, sites }
+  const town = village.town && (isFed ? advanceTown(village.town, day) : village.town)
+  const grown = { ...village, sites, ...(town && { town }) }
+  if (market.builtOn === undefined) return grown
   const stalls = Object.fromEntries(
     MARKET_GOOD_IDS.map((goodId) => [
       goodId,
@@ -80,8 +113,7 @@ export const advanceVillage = (village: Village, day: number, isFed: boolean): V
     ]),
   )
   return {
-    ...village,
-    sites,
+    ...grown,
     stalls,
     catch: Math.max(village.catch, Math.min(CATCH_ROOM, village.catch + 1)),
   }
@@ -96,12 +128,16 @@ export const villagePrice = (goodId: MarketGoodId): number => GOODS[goodId].base
 
 export const CATCH_PRICE = Math.round(GOODS.fish.basePrice * CATCH_PRICE_SHARE)
 
+/** All the people will ask for, in order: a small town goes on where the village stopped. */
+export const requestsOf = (village: Village): readonly Request[] =>
+  village.town ? [...REQUESTS, ...TOWN_REQUESTS] : REQUESTS
+
 /** What the people ask for today, if anything. */
 export const requestNow = (village: Village, day: number): Request | undefined => {
   const last = village.requests.at(-1)
   return last !== undefined && day < last + REQUEST_PAUSE_DAYS
     ? undefined
-    : REQUESTS[village.requests.length]
+    : requestsOf(village)[village.requests.length]
 }
 
 /** Sailors willing to sign on in the village tavern. */
@@ -122,14 +158,32 @@ export const woodForHull = ({ type }: OwnedShip, points: number): number => {
 export const isBoatWaiting = (village: Village, day: number): boolean =>
   !village.boat && day >= village.foundedOn + BOAT_DAY
 
+/** People the place has homes for in its present age. */
+export const homesOf = (village: Village): number => (village.town ? TOWN_PEOPLE : VILLAGE_PEOPLE)
+
 /** People there is still room for. */
-export const homesFree = (village: Village): number => Math.max(0, VILLAGE_PEOPLE - village.people)
+export const homesFree = (village: Village): number =>
+  Math.max(0, homesOf(village) - village.people)
 
 export type TownGoal = {
   id: 'buildings' | 'people' | 'requests'
   have: number
   need: number
 }
+
+/** What the small town must have before it can become a port. */
+const portGoals = (village: Village, { sites }: Town): TownGoal[] => [
+  {
+    id: 'buildings',
+    have: TOWN_BUILDING_IDS.filter((id) => sites[id].builtOn !== undefined).length,
+    need: TOWN_BUILDING_IDS.length,
+  },
+  { id: 'people', have: village.people, need: TOWN_PEOPLE },
+]
+
+/** What the place needs before its next age, whichever that is. */
+export const goalsOf = (village: Village): TownGoal[] =>
+  village.town ? portGoals(village, village.town) : townGoals(village)
 
 /** What the village must have before it can become a small town. */
 export const townGoals = (village: Village): TownGoal[] => [
@@ -147,4 +201,8 @@ export const townGoals = (village: Village): TownGoal[] => [
 ]
 
 export const goalsMet = (village: Village): number =>
-  townGoals(village).filter(({ have, need }) => have >= need).length
+  goalsOf(village).filter(({ have, need }) => have >= need).length
+
+/** Everything the next age asks for is there. */
+export const areGoalsMet = (village: Village): boolean =>
+  goalsMet(village) === goalsOf(village).length

@@ -33,6 +33,7 @@ import {
 import { GOODS } from '../../data/goods.ts'
 import {
   BUILDING_IDS,
+  TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
   BUILDINGS,
   CAMP_GRAIN_ROOM,
@@ -64,6 +65,7 @@ import { ambergrisPrice } from '../../engine/whale.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
 import { HOSTILE_BELOW } from '../../engine/reputation.ts'
 import { formatAmount, formatDays } from '../format.ts'
+import { TOWN_LEVEL } from '../../data/town.ts'
 import { VILLAGE_LEVEL } from '../../data/village.ts'
 import { BUILDING_TEXT, listGoods } from '../island/islandText.ts'
 import { relicEffect } from '../treasure/treasureText.ts'
@@ -516,7 +518,7 @@ const DRAFTS: readonly Draft[] = [
   {
     id: 'free-port',
     name: 'Острів Святого Брендана',
-    note: 'табір і село, яких немає на картах',
+    note: 'табір, село й містечко, яких немає на картах',
     group: 'Вільний порт',
     picture: { kind: 'island' },
     about:
@@ -570,10 +572,15 @@ const DRAFTS: readonly Draft[] = [
         title: 'Клич людей',
         text: 'У тавернах портів, у кутку «Доручення», трапляються ті, кому нікуди йти. Вони попливуть із тобою.',
       },
+      {
+        icon: 'hull',
+        title: 'Виростуй містечко',
+        text: `Коли в селі є все, капітан ${TOWN_LEVEL}-го рівня проголошує його містечком. З’являться лікарня, верф і маяк.`,
+      },
     ],
     list: {
       title: 'Що можна збудувати',
-      items: [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS].map((id) => ({
+      items: [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS].map((id) => ({
         name: BUILDINGS[id].name,
         text: `${listGoods(BUILDINGS[id].needs)}, ${formatDays(BUILDINGS[id].days)} роботи. Дасть ${BUILDING_TEXT[id].gives}`,
       })),

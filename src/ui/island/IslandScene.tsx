@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
-import { VILLAGE_BUILDING_IDS } from '../../data/island.ts'
+import { TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../../data/island.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
-import { isBuilt, type Island } from '../../engine/island.ts'
+import { ageOf, isBuilt, type Island } from '../../engine/island.ts'
 import { Ribbon } from '../PortScene.tsx'
 import { SCENE_HEIGHT, SCENE_WIDTH } from '../portSceneSpots.ts'
 import { SceneLoader } from '../SceneLoader.tsx'
@@ -9,7 +9,7 @@ import { useRevealed } from '../useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { PLAYER_LOOK } from '../ships/shipLooks.ts'
-import { useHarbourArt } from './islandArt.ts'
+import { useHarbourArt, type Harbour } from './islandArt.ts'
 
 /** A place in the scene: its ribbon's middle, and the box around what it names, in stage pixels. */
 export type IslandSpot<Id extends string> = {
@@ -31,6 +31,8 @@ type IslandSceneProps<Id extends string> = {
   onPick: (id: Id) => void
 }
 
+const HARBOUR_OF_AGE: readonly Harbour[] = ['camp', 'village', 'town']
+
 /** Half a ribbon's height, in stage pixels. */
 const RIBBON_HALF = 17
 
@@ -40,10 +42,12 @@ const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSPr
     ...(isHoy && { '--isle-boat': 'inline' }),
     ...(hasStranger && { '--isle-stranger': 'inline' }),
     ...Object.fromEntries(
-      VILLAGE_BUILDING_IDS.filter((id) => isBuilt(island, id)).flatMap((id) => [
-        [`--isle-${id}`, 'inline'],
-        [`--isle-${id}-site`, 'none'],
-      ]),
+      [...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS]
+        .filter((id) => isBuilt(island, id))
+        .flatMap((id) => [
+          [`--isle-${id}`, 'inline'],
+          [`--isle-${id}-site`, 'none'],
+        ]),
     ),
     ...(isBuilt(island, 'well') && { '--isle-well': 'inline' }),
     ...(isBuilt(island, 'garden') && { '--isle-garden': 'inline' }),
@@ -60,7 +64,7 @@ export const IslandScene = <Id extends string>({
   picked,
   onPick,
 }: IslandSceneProps<Id>) => {
-  const art = useHarbourArt(island.village ? 'village' : 'camp')
+  const art = useHarbourArt(HARBOUR_OF_AGE[ageOf(island)] ?? 'town')
   const isShown = useRevealed(art)
   const { frame, scale } = useStageScale(SCENE_WIDTH)
   const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined

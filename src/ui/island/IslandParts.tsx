@@ -140,7 +140,7 @@ export const Panel = ({ picture, title, isWide = false, children }: PanelProps) 
   >
     <div
       className={`h-32 shrink-0 overflow-hidden border-b border-amber-900/30 sm:h-52 short:h-auto! short:w-[34%]! short:border-r short:border-b-0 ${
-        isWide ? 'lg:h-auto lg:w-[40%] lg:border-r lg:border-b-0' : 'lg:h-64'
+        isWide ? 'lg:h-auto lg:w-[40%] lg:border-r lg:border-b-0' : 'lg:h-48'
       }`}
     >
       {picture}

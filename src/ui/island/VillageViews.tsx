@@ -1,26 +1,32 @@
 import { useState } from 'react'
 import { SHIP_TYPES } from '../../data/ships.ts'
-import { BARREL_PRICE } from '../../data/supplies.ts'
+import { BARREL_PRICE, MEDICINE_PRICE } from '../../data/supplies.ts'
+import { TOWN_LEVEL } from '../../data/town.ts'
 import { SAILOR_HIRE_PRICE } from '../../data/crew.ts'
 import {
   BOAT_CHOICES,
   BOAT_SILVER,
   MARKET_GOOD_IDS,
   REQUEST_PAUSE_DAYS,
-  REQUESTS,
   TOWN_NAME_LENGTH,
   TOWN_NAMES,
   VILLAGE_LEVEL,
   type BoatChoice,
   type MarketGoodId,
 } from '../../data/village.ts'
+import { medicineCapacity } from '../../data/supplies.ts'
+import { medicineOf } from '../../engine/supplies.ts'
 import { levelOf } from '../../engine/career.ts'
 import type { Island } from '../../engine/island.ts'
 import {
+  areGoalsMet,
   CATCH_PRICE,
+  createTown,
+  goalsOf,
+  homesOf,
+  requestsOf,
   stallRoom,
   tidyName,
-  townGoals,
   villagePrice,
   villageSailors,
   type TownGoal,
@@ -30,10 +36,12 @@ import type { GameState } from '../../state/game.ts'
 import {
   barrelsToLoad,
   catchToBuy,
+  chestsFromHospital,
   hullWork,
   requestHere,
   sailorsToSign,
   toSellInVillage,
+  yardWork,
 } from '../../state/village.ts'
 import { formatAmount, formatDays, formatDucats } from '../format.ts'
 import { GoodIcon } from '../GoodIcon.tsx'
@@ -126,17 +134,60 @@ export const NamingView = ({ onFound }: { onFound: (name: string) => void }) => 
   )
 }
 
+/** What still keeps the grown village from becoming a small town. */
+export const TownAhead = ({ game }: { game: GameState }) => (
+  <p className="rounded border border-amber-900/30 bg-[#fbf5e4] px-3.5 py-2.5 font-sans text-[15px] leading-snug short:text-sm!">
+    <b>Далі містечко.</b> Сюди їхатимуть цілими вулицями, коли капітан матиме {TOWN_LEVEL}-й рівень.
+    Зараз у тебе {levelOf(game.career)}-й.
+  </p>
+)
+
+/** Whether the village is ready and only the captain's name is still too small. */
+export const isTownAhead = (game: GameState): boolean => {
+  const village = game.island?.village
+  return (
+    village !== undefined &&
+    !village.town &&
+    areGoalsMet(village) &&
+    levelOf(game.career) < TOWN_LEVEL
+  )
+}
+
+/** The village becomes a small town, said aloud under the bell. */
+export const GrowingView = ({ village, onGrow }: { village: Village; onGrow: () => void }) => (
+  <Panel
+    isWide
+    title={`«${village.name}» вже не село`}
+    picture={<img src={BELL_ART} alt="" className="h-full w-full object-cover" />}
+  >
+    <Quote
+      line={{ text: 'Я розмітив нові вулиці. Скажи слово, і почнемо.', who: RESIDENTS.tome }}
+    />
+    <ul className={`${TEXT} grid list-disc gap-1 pl-5`}>
+      <li>Місця стане для {homesOf({ ...village, town: createTown(0) })} людей.</li>
+      <li>У портах тебе чекатимуть більші гурти переселенців.</li>
+      <li>Можна буде звести лікарню, верф і маяк.</li>
+      <li>Поля виростуть, тож привозити треба менше хліба на кожного.</li>
+    </ul>
+    <button type="button" onClick={onGrow} className={`${WIDE_SEAL} mt-auto`}>
+      Проголосити містечко
+    </button>
+  </Panel>
+)
+
 const GOAL_NAMES: Record<TownGoal['id'], string> = {
-  buildings: 'Будівлі села',
+  buildings: 'Будівлі',
   people: 'Люди',
   requests: 'Прохання',
 }
 
 const Goals = ({ village }: { village: Village }) => (
   <div className={RULED}>
-    <h3 className="mb-1.5 font-semibold text-stone-900 short:hidden">Щоб стати містечком</h3>
+    <h3 className="mb-1.5 font-semibold text-stone-900 short:hidden">
+      {village.town ? 'Щоб стати портом' : 'Щоб стати містечком'}
+    </h3>
     <ul className="grid gap-1.5">
-      {townGoals(village).map(({ id, have, need }) => (
+      {goalsOf(village).map(({ id, have, need }) => (
         <li key={id} className="flex items-center gap-3 text-sm sm:text-base short:text-sm!">
           <span className="w-24 shrink-0 whitespace-nowrap sm:w-28">{GOAL_NAMES[id]}</span>
           <span
@@ -166,7 +217,7 @@ type CouncilViewProps = {
 /** The people under the bell: what they ask for, and how far the village has come. */
 export const CouncilView = ({ game, village, onMeet }: CouncilViewProps) => {
   const request = requestHere(game)
-  const next = REQUESTS[village.requests.length]
+  const next = requestsOf(village)[village.requests.length]
   const who = (request ?? next)?.who ?? 'ilse'
   const aboard = request ? game.player.cargo[request.goodId].quantity : 0
   const lastMet = village.requests.at(-1)
@@ -361,6 +412,104 @@ export const WorkshopView = ({ game, onMend }: { game: GameState; onMend: () => 
     </Panel>
   )
 }
+
+type HospitalViewProps = { game: GameState; onBuy: () => void }
+
+export const HospitalView = ({ game, onBuy }: HospitalViewProps) => {
+  const chests = chestsFromHospital(game)
+  const aboard = medicineOf(game.stores)
+  const room = medicineCapacity(game.ship.type)
+  return (
+    <Panel
+      isWide
+      title="Лікарня"
+      picture={<img src={BUILDING_ART.hospital} alt="" className="h-full w-full object-cover" />}
+    >
+      <Quote
+        line={{
+          text:
+            aboard >= room
+              ? 'Ліки в тебе є. Лишилося не хворіти.'
+              : 'Візьми скриню. Краще хай припадає пилом, ніж знадобиться порожня.',
+          who: RESIDENTS.ilse,
+        }}
+      />
+      <p className={TEXT}>
+        Скринь із ліками на борту: {aboard} з {room}. Хворі матроси одужують на острові самі, біля
+        криниці.
+      </p>
+      <button
+        type="button"
+        onClick={onBuy}
+        disabled={chests === 0}
+        className={`${WIDE_SEAL} mt-auto`}
+      >
+        {chests > 0
+          ? `Купити ліки за ${formatAmount(chests * MEDICINE_PRICE)}`
+          : aboard >= room
+            ? 'Ліків на борту досить'
+            : 'Бракує грошей'}
+      </button>
+    </Panel>
+  )
+}
+
+export const ShipyardView = ({ game, onRepair }: { game: GameState; onRepair: () => void }) => {
+  const { points, cost } = yardWork(game)
+  const full = SHIP_TYPES[game.ship.type].hull
+  const isSound = game.ship.hull >= full
+  return (
+    <Panel
+      isWide
+      title="Верф"
+      picture={<img src={BUILDING_ART.shipyard} alt="" className="h-full w-full object-cover" />}
+    >
+      <Quote
+        line={{
+          text: isSound
+            ? 'Стукаю по дошках, а вони дзвенять. Нічого тут лагодити.'
+            : 'Витягнемо на берег і зробимо як слід. Беру пів ціни, бо свої.',
+          who: RESIDENTS.tome,
+        }}
+      />
+      <p className={TEXT}>
+        Корпус цілий на {Math.round((game.ship.hull / full) * 100)}%. Дерево на верфі своє, платиш
+        лише половину звичайної ціни.
+      </p>
+      <button
+        type="button"
+        onClick={onRepair}
+        disabled={points <= 0}
+        className={`${WIDE_SEAL} mt-auto`}
+      >
+        {points > 0
+          ? `Відремонтувати за ${formatAmount(cost)}`
+          : isSound
+            ? 'Корпус цілий'
+            : 'Бракує грошей'}
+      </button>
+    </Panel>
+  )
+}
+
+/** The tower stands dark until the town makes up its mind. */
+export const LighthouseView = () => (
+  <Panel
+    isWide
+    title="Маяк"
+    picture={<img src={BUILDING_ART.lighthouse} alt="" className="h-full w-full object-cover" />}
+  >
+    <Quote
+      line={{ text: 'Мій брат загинув біля темного берега. Запали світло.', who: RESIDENTS.yusuf }}
+    />
+    <Quote
+      line={{ text: 'Світло бачать усі. Не лише ті, кого ми чекаємо.', who: RESIDENTS.ilse }}
+    />
+    <p className={`${TEXT} ${RULED}`}>
+      Рада ще сперечається. Поки вона не вирішить, вежа стоїть темна.
+    </p>
+  </Panel>
+)
 
 /** Fishermen who found the island by mistake: the captain decides what becomes of them. */
 export const BoatCard = ({
