@@ -17,6 +17,8 @@ npx vitest run --config sim/vitest.config.ts sim/circuits.sim.ts --silent=false 
 npx vitest run --config sim/vitest.config.ts sim/treasure.sim.ts --silent=false   # how often a treasure map turns up, and what a chest brings (SEEDS)
 npx vitest run --config sim/vitest.config.ts sim/storm.sim.ts --silent=false     # the storm at the helm: players of four skills against leaving it to the crew
 npx vitest run --config sim/vitest.config.ts sim/wonders.sim.ts --silent=false    # the same trader with and without the rare adventures (SEEDS, DAYS, PLAYER=slow, OCEAN=1, OUT), ~2 min a game
+npx vitest run --config sim/vitest.config.ts sim/town.sim.ts --silent=false      # what the island's small town costs a level 20 captain (SEEDS, SHIP, LAMP, KRUK, TALES=1, GOLD, STAY=1, CACHE=dir), ~1 min a game after the first
+npx vitest run --config sim/vitest.config.ts sim/harbour.sim.ts --silent=false   # the battle with Kruk in the harbour, by ship and captain (N, SHIPS)
 ```
 
 `run.sim.ts` takes `SEEDS`, `DAYS` and `POL` (a JSON list of policies, see `Policy` in `bot.ts`) from the environment.

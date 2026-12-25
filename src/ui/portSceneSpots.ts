@@ -333,12 +333,9 @@ export const SCENE_SPOTS = {
 
 const SHIP_GROUP = '<g class="pa-b pa-b-harbour">'
 
-/**
- * The player's ship cut out of the picture, to be laid again over the people on the quay: it lies
- * in the water nearer to the viewer, so its masts and rigging pass in front of the walkers.
- */
-export const shipOf = (art: string): string => {
-  const start = art.indexOf(SHIP_GROUP)
+/** A whole group cut out of a picture's markup, from its opening tag to the matching closing one. */
+export const groupOf = (art: string, opening: string): string => {
+  const start = art.indexOf(opening)
   if (start < 0) return ''
   let depth = 0
   for (const tag of art.slice(start).matchAll(/<g\b|<\/g>/g)) {
@@ -349,3 +346,9 @@ export const shipOf = (art: string): string => {
   }
   return ''
 }
+
+/**
+ * The player's ship cut out of the picture, to be laid again over the people on the quay: it lies
+ * in the water nearer to the viewer, so its masts and rigging pass in front of the walkers.
+ */
+export const shipOf = (art: string): string => groupOf(art, SHIP_GROUP)
