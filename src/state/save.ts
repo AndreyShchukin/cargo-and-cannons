@@ -34,7 +34,9 @@ import { KRUK_ANSWERS } from '../engine/raiders.ts'
 import { SECRECY_REASONS } from '../engine/secrecy.ts'
 import { RELICS } from '../data/relics.ts'
 import { ACHIEVEMENTS } from '../data/achievements.ts'
-import { NO_DEEDS, type Deeds } from '../engine/deeds.ts'
+import { STATES } from '../data/states.ts'
+import { isPirate } from '../engine/battle.ts'
+import { countersFrom, NO_DEEDS, type Deeds } from '../engine/deeds.ts'
 import { PARTIES } from '../data/treasure.ts'
 import { LOADS, WRECK_SITES } from '../data/galleon.ts'
 import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
@@ -1100,14 +1102,11 @@ const withSoundDeeds = (state: GameState): GameState => {
     ...NO_DEEDS,
     profit: count(saved.profit),
     bestSale: count(saved.bestSale),
-    fullHolds: count(saved.fullHolds),
-    contracts: count(saved.contracts),
-    fairWinds: count(saved.fairWinds),
-    miles: count(saved.miles),
-    deposits: count(saved.deposits),
-    loans: count(saved.loans),
+    ...countersFrom((counter) => count(saved[counter])),
     goods: listOf(GOODS, saved.goods),
     ships: listOf(SHIP_TYPES, saved.ships),
+    famousPirates: listOf(NPCS, saved.famousPirates).filter(isPirate),
+    friends: listOf(STATES, saved.friends),
     earned: Object.fromEntries(
       Object.entries(earned).filter(([id, day]) => known(ACHIEVEMENTS, id) && Number.isInteger(day)),
     ),

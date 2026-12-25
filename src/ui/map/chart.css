@@ -97,6 +97,18 @@
 .chart-ship {
   padding: 11px 12px 10px;
 }
+.chart-rewards {
+  margin-right: 8px;
+}
+/* The seal is small here: its count stands off the rim instead of covering the crown. */
+.chart-rewards .reward-badge {
+  top: -5px;
+  right: -9px;
+  height: 14px;
+  min-width: 14px;
+  padding: 0 3px;
+  font-size: 9.5px;
+}
 .chart-captain {
   position: relative;
 }
@@ -446,6 +458,7 @@
     position: absolute;
     bottom: 1px;
     left: -3px;
+    margin: 0;
   }
   [data-layout='strip'] .chart-plate {
     grid-template-columns: 64px auto minmax(0,1fr);

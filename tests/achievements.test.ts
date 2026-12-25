@@ -1,17 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ACHIEVEMENT_CHAPTER_IDS,
   ACHIEVEMENT_IDS,
   ACHIEVEMENTS,
   achievement,
+  achievementsIn,
+  FED_DAYS,
+  isHidden,
   type AchievementId,
 } from '../src/data/achievements.ts'
+import { PIRATE_IDS } from '../src/data/battle.ts'
+import { NPCS } from '../src/data/fleet.ts'
 import { GOOD_IDS } from '../src/data/goods.ts'
 import { OPEN_PORT_IDS, PORTS } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
+import { BUILDING_IDS, TOWN_BUILDING_IDS } from '../src/data/island.ts'
+import { RELIC_IDS } from '../src/data/relics.ts'
+import { STATE_IDS } from '../src/data/states.ts'
+import { COLLECTION } from '../src/data/tavernGames.ts'
 import { MAX_WORKSHOP_LEVEL } from '../src/data/workshops.ts'
+import { startBattle, type Encounter, type EscortFate } from '../src/engine/battle.ts'
 import { freePoints } from '../src/engine/career.ts'
 import { loansSettled, NO_DEEDS, type Deeds } from '../src/engine/deeds.ts'
 import { createBank, type LoanContract } from '../src/engine/bank.ts'
+import { createIsland } from '../src/engine/island.ts'
+import { createRng } from '../src/engine/rng.ts'
 import { addToLot } from '../src/engine/trade.ts'
 import {
   canClaim,
@@ -28,11 +41,16 @@ import {
 import {
   buyGoods,
   createGame,
+  finishLiveBattle,
+  fleeEncounter,
+  passDay,
   sailDay,
   sellGoods,
   setCourse,
   type GameState,
+  type LiveOutcome,
 } from '../src/state/game.ts'
+import { PEOPLE_ARTICLES } from '../src/ui/encyclopedia/people.ts'
 import { loadGame, saveGame, type SaveStorage } from '../src/state/save.ts'
 
 /** A game with no pirates about. */
@@ -46,6 +64,8 @@ const withDeeds = (deeds: Partial<Deeds>, state = game()): GameState => ({
   ...state,
   deeds: { ...NO_DEEDS, ...deeds },
 })
+
+const FAMOUS = PIRATE_IDS.filter((id) => 'captain' in NPCS[id])
 
 /** A captain who has earned these and taken nothing yet. */
 const earner = (ids: readonly AchievementId[], state = game()): GameState =>
@@ -76,17 +96,22 @@ describe('the list of achievements', () => {
     expect(ACHIEVEMENTS.everyHarbour.goal).toBe(OPEN_PORT_IDS.length)
     expect(ACHIEVEMENTS.everyGood.goal).toBe(GOOD_IDS.length)
     expect(ACHIEVEMENTS.masterOfCraft.goal).toBe(MAX_WORKSHOP_LEVEL)
+    expect(ACHIEVEMENTS.cabinOfWonders.goal).toBe(RELIC_IDS.length)
+    expect(ACHIEVEMENTS.playerOfTheSeas.goal).toBe(COLLECTION.length)
+    expect(ACHIEVEMENTS.roofBeforeWinter.goal).toBe(BUILDING_IDS.length)
+    expect(ACHIEVEMENTS.lanternInTheFog.goal).toBe(TOWN_BUILDING_IDS.length)
+    expect(ACHIEVEMENTS.terrorOfTheSeas.goal).toBe(FAMOUS.length)
   })
 
   it('says the number it asks for in the words of the task', () => {
-    for (const id of ['allEurope', 'newWorld', 'spiceRoute', 'farEast', 'everyHarbour', 'everyGood'] as const)
+    for (const id of ['allEurope', 'newWorld', 'spiceRoute', 'farEast', 'everyHarbour', 'everyGood', 'cabinOfWonders', 'playerOfTheSeas', 'terrorOfTheSeas'] as const)
       expect(ACHIEVEMENTS[id].how).toContain(String(ACHIEVEMENTS[id].goal))
   })
 
   it('has different names, and nine in each chapter', () => {
-    expect(new Set(ACHIEVEMENT_IDS.map((id) => achievement(id).name)).size).toBe(36)
-    for (const chapter of ['trade', 'ports', 'ships', 'estate'])
-      expect(ACHIEVEMENT_IDS.filter((id) => achievement(id).chapter === chapter)).toHaveLength(9)
+    expect(new Set(ACHIEVEMENT_IDS.map((id) => achievement(id).name)).size).toBe(78)
+    for (const chapter of ACHIEVEMENT_CHAPTER_IDS)
+      expect(achievementsIn(chapter)).toHaveLength(chapter === 'hidden' ? 6 : 9)
   })
 })
 
@@ -269,6 +294,174 @@ describe('taking the reward', () => {
   })
 })
 
+describe('battles', () => {
+  type Fight = Partial<LiveOutcome> & { encounter?: Partial<Encounter>; from?: GameState }
+
+  const fight = ({ encounter = {}, from = game(), ...outcome }: Fight): GameState => {
+    const foe = encounter.foe ?? 'sale-rover'
+    const battle = startBattle(foe, createRng(1))
+    const done = finishLiveBattle(
+      { ...from, encounter: { foe, ...encounter, battle } },
+      {
+        end: 'sunk',
+        hull: from.ship.hull,
+        sailors: from.crew.sailors,
+        chargesUsed: 0,
+        enemy: { hull: 0, cannons: 6, sailors: 20, rigging: 1 },
+        seconds: 60,
+        ...outcome,
+      },
+    )
+    if (!done.ok) throw new Error(done.error)
+    return done.state
+  }
+
+  const manned = (sailors: number): GameState => {
+    const state = game()
+    return { ...state, crew: { ...state.crew, sailors } }
+  }
+
+  it('counts a victory once, with all it shows', () => {
+    const { deeds } = fight({ from: manned(9) })
+    expect(deeds).toMatchObject({
+      victories: 1,
+      pirates: 1,
+      boardings: 0,
+      soundVictories: 1,
+      daringVictories: 1,
+      squadrons: 0,
+      famousPirates: ['sale-rover'],
+    })
+    expect(fight({ from: manned(10) }).deeds?.daringVictories).toBe(0)
+  })
+
+  it('asks for nine tenths of the hull', () => {
+    const full = SHIP_TYPES.hoy.hull
+    expect(fight({ hull: full * 0.9 }).deeds?.soundVictories).toBe(1)
+    expect(fight({ hull: full * 0.9 - 1 }).deeds?.soundVictories).toBe(0)
+  })
+
+  it('gives nothing for a battle lost or broken off', () => {
+    for (const end of ['beaten', 'withdrew'] as const)
+      expect(fight({ end }).deeds).toEqual(NO_DEEDS)
+  })
+
+  it('counts getting away from pirates, not from warships', () => {
+    expect(fight({ end: 'escaped' }).deeds?.escapes).toBe(1)
+    expect(fight({ end: 'escaped', encounter: { foe: 'manila-squadron' } }).deeds?.escapes).toBe(0)
+    for (let seed = 1; seed < 200; seed++) {
+      const run = fleeEncounter({ ...game(), rngState: seed, encounter: { foe: 'sale-rover' } })
+      if (!run.ok) throw new Error(run.error)
+      expect(run.state.deeds?.escapes ?? 0).toBe(run.escaped ? 1 : 0)
+      if (run.escaped) return
+    }
+    throw new Error('never got away in 200 tries')
+  })
+
+  it('knows a squadron of three from a smaller company', () => {
+    const escort = { name: 'пінас', type: 'pinnace', cannons: 8, crew: 40, speed: 100 } as const
+    const squadron = (escorts: number, fates: EscortFate[]) =>
+      fight({
+        end: 'captured',
+        encounter: {
+          foe: 'manila-squadron',
+          escorts: Array.from({ length: escorts }, () => escort),
+        },
+        escorts: fates,
+        escortHulls: fates.map(() => 10),
+      }).deeds
+    expect(squadron(2, ['sunk', 'captured'])).toMatchObject({ squadrons: 1, boardings: 2, pirates: 0 })
+    expect(squadron(2, ['sunk', 'afloat'])?.squadrons).toBe(0)
+    expect(squadron(1, ['sunk'])?.squadrons).toBe(0)
+  })
+
+  it('wants all seven famous pirates, each of them once, and Kruk is not one', () => {
+    const beatAll = [...FAMOUS, ...FAMOUS, 'widows-lot' as const].reduce<GameState>((from, foe) => {
+      const { encounter: _read, ...next } = fight({ from, encounter: { foe } })
+      return next
+    }, game())
+    expect(progressOf(beatAll, 'terrorOfTheSeas')).toBe(7)
+    expect(beatAll.deeds?.famousPirates).toHaveLength(7)
+    expect(beatAll.deeds?.pirates).toBe(15)
+  })
+})
+
+describe('people, wonders and the island', () => {
+  const friendOf = (count: number): GameState['reputation'] =>
+    Object.fromEntries(STATE_IDS.slice(0, count).map((id) => [id, 30]))
+
+  it('remembers old friends for seven countries, and wants twelve at once', () => {
+    const six = noteAchievements(game({ reputation: friendOf(6) })).state
+    const lost = noteAchievements({ ...six, reputation: { [STATE_IDS[6]]: 30 } }).state
+    expect(earnedOn(lost, 'sevenCapitals')).toBe(lost.day)
+    expect(progressOf(lost, 'welcomeEverywhere')).toBe(1)
+    expect(noteAchievements(game({ reputation: friendOf(12) })).earned).toContain(
+      'welcomeEverywhere',
+    )
+  })
+
+  it('counts passengers and sold prizes when the ship comes in', () => {
+    const start = game()
+    const passage = { id: 'a', to: 'seville' as const, count: 8, fare: 100, dueDay: 99 }
+    const player = { ...start.player, passengers: [passage] }
+    const prizes = [{ name: 'пінас', type: 'pinnace' as const, hull: 20 }]
+    const set = setCourse({ ...start, player, prizes }, { kind: 'port', portId: 'seville' })
+    if (!set.ok) throw new Error(set.error)
+    let state = set.state
+    for (let day = 0; day < 60 && state.voyage; day++) state = sailDay(state).state
+    expect(state.deeds).toMatchObject({ passengers: 8, prizes: 1 })
+  })
+
+  it('sees a captain with neither money nor goods put to sea again', () => {
+    const start = game()
+    const set = setCourse(
+      { ...start, player: { ...start.player, gold: 5 } },
+      { kind: 'port', portId: 'seville' },
+    )
+    if (!set.ok) throw new Error(set.error)
+    let state = set.state
+    for (let day = 0; day < 60 && state.voyage; day++) state = sailDay(state).state
+    expect(state.deeds?.rescues).toBe(1)
+    expect(progressOf(state, 'emptyPockets')).toBe(0)
+    const out = setCourse(state, { kind: 'port', portId: 'lisbon' })
+    if (!out.ok) throw new Error(out.error)
+    expect(progressOf(out.state, 'emptyPockets')).toBe(1)
+  })
+
+  it('gives a hungry island a second chance', () => {
+    const hungry = { ...createIsland(), landedOn: 1, winter: { endedOn: 91, hungryDays: 40 } }
+    let state = game({ day: 100, island: { ...hungry, grain: FED_DAYS + 1 } })
+    for (let day = 1; day < FED_DAYS; day++) state = passDay(state).state
+    expect(progressOf(state, 'fullWinter')).toBe(0)
+    expect(progressOf(passDay(state).state, 'fullWinter')).toBe(1)
+    const starved = passDay({ ...state, island: { ...hungry, grain: 0 } }).state
+    expect(starved.deeds?.fedDays).toBe(0)
+    const good = { ...hungry, winter: { endedOn: 91, hungryDays: 10 } }
+    expect(progressOf(game({ island: good }), 'fullWinter')).toBe(1)
+  })
+
+  it('welcomes home only after a thousand days, and only in the first port', () => {
+    expect(progressOf(game({ day: 1000 }), 'homeBerth')).toBe(0)
+    expect(progressOf(game({ day: 1001 }), 'homeBerth')).toBe(1)
+    const away = game({ day: 1001, location: { kind: 'port', portId: 'seville' } })
+    expect(progressOf(away, 'homeBerth')).toBe(0)
+  })
+
+  it('keeps the last page of the story closed', () => {
+    expect(progressOf(game(), 'freePort')).toBe(0)
+  })
+})
+
+describe('hidden achievements', () => {
+  it('are not given away by the encyclopedia', () => {
+    const book = JSON.stringify(PEOPLE_ARTICLES)
+    for (const id of ACHIEVEMENT_IDS.filter(isHidden)) {
+      expect(book).not.toContain(achievement(id).name)
+      expect(book).not.toContain(achievement(id).how)
+    }
+  })
+})
+
 describe('the save', () => {
   it('keeps the deeds', () => {
     const storage = memory()
@@ -286,6 +479,10 @@ describe('the save', () => {
       goods: ['salt', 'gold bars'],
       earned: { firstProfit: 3, fromTheFuture: 5 },
       claimed: ['fromTheFuture'],
+      victories: 4,
+      escapes: -2,
+      famousPirates: ['sale-rover', 'anna'],
+      friends: ['spain', 'atlantis'],
     }
     saveGame(storage, { ...game(), deeds: broken as unknown as Deeds })
     expect(loadGame(storage)?.deeds).toEqual({
@@ -293,6 +490,9 @@ describe('the save', () => {
       miles: 40,
       goods: ['salt'],
       earned: { firstProfit: 3 },
+      victories: 4,
+      famousPirates: ['sale-rover'],
+      friends: ['spain'],
     })
   })
 })

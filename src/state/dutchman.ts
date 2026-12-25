@@ -3,6 +3,7 @@ import { AVOIDED_QUIET_DAYS } from '../data/kraken.ts'
 import { DUTCHMAN_RELIC } from '../data/relics.ts'
 import { QUIET_SEA_DAYS } from '../data/treasure.ts'
 import { gainXp, levelOf } from '../engine/career.ts'
+import { tallied } from '../engine/deeds.ts'
 import {
   lettersGold,
   lettersXp,
@@ -92,6 +93,7 @@ export const deliverLetters = (state: GameState): GameState => {
     ...state,
     player: { ...state.player, gold: state.player.gold + gold },
     career: gainXp(state.career, lettersXp(dutchman.share)),
+    deeds: tallied(state.deeds, 'letters'),
     wonders: NO_WONDERS,
   }
 }

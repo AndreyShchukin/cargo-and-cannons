@@ -245,6 +245,90 @@
   }
 }
 
+/* Rewards that wait to be taken: the seal rocks and sends out a ring of light, its count pops in. */
+@keyframes reward-rock {
+  0%,
+  62%,
+  100% {
+    transform: none;
+  }
+  68% {
+    transform: rotate(-14deg) scale(1.16);
+  }
+  76% {
+    transform: rotate(12deg) scale(1.16);
+  }
+  84% {
+    transform: rotate(-7deg) scale(1.1);
+  }
+  92% {
+    transform: rotate(4deg) scale(1.04);
+  }
+}
+
+@keyframes reward-ring {
+  0%,
+  60% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes reward-badge {
+  0% {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.reward-call {
+  display: inline-block;
+}
+
+.reward-call > svg {
+  display: block;
+  animation: reward-rock 2.6s ease-in-out infinite;
+}
+
+.reward-call::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid #f0cd7c;
+  box-shadow: 0 0 8px 2px rgb(240 205 124 / 0.7);
+  pointer-events: none;
+  animation: reward-ring 2.6s ease-out infinite;
+}
+
+.reward-badge {
+  animation: reward-badge 0.45s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reward-call > svg,
+  .reward-badge {
+    animation: none;
+  }
+  /* Nothing moves, but the light stays on. */
+  .reward-call::before {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
 /* A workshop at work while the player watches: fire, drops, steam, the wheel, each unit landing. */
 @keyframes workshop-flicker {
   0%,

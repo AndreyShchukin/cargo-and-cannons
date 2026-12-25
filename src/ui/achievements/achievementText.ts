@@ -18,6 +18,8 @@ const GOOD_AFTER_NUMBER: Partial<Record<GoodId, string>> = {
   fineSpices: 'тонких прянощів',
   cocoa: 'какао',
   grain: 'зерна',
+  wood: 'дерева',
+  silver: 'срібла',
 }
 
 /** «600 дукатів», «25 вина», «20 000 досвіду + очко навичок». */
