@@ -113,7 +113,10 @@ import {
   boardSettlers,
   buyCatch,
   decideBoat,
+  buyHospitalChests,
+  foundTown,
   foundVillage,
+  repairInTown,
   loadBarrels,
   meetRequest,
   mendHull,
@@ -1903,6 +1906,14 @@ export const useGame = (initial: GameState) => {
         setGame(foundVillage(game, name))
         setIslandNews([{ kind: 'founding', day: game.day, name: tidyName(name) }])
       },
+      grow: () => {
+        const { village } = game.island ?? {}
+        if (!village) return
+        setGame(foundTown(game))
+        setIslandNews([{ kind: 'town', day: game.day, name: village.name }])
+      },
+      buyChests: () => setGame(buyHospitalChests(game), 'Ліки'),
+      repair: () => setGame(repairInTown(game), 'Ремонт'),
       meetRequest: () => {
         const index = game.island?.village?.requests.length ?? 0
         setGame(meetRequest(game))

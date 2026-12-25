@@ -12,14 +12,17 @@ import {
   ISLAND_LANDING_RANGE,
   ISLAND_POSITION,
   STOREHOUSE_GRAIN_ROOM,
+  TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
   WINTER_LETTER_DAY,
   type BuildingId,
   type BuildingSpec,
   type CampBuildingId,
   type Need,
+  type VillageBuildingId,
 } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
+import { TOWN_GRAIN_ROOM, TOWN_GRAIN_SHARE } from '../data/town.ts'
 import { MARKET_GRAIN_ROOM, VILLAGE_GRAIN_SHARE, type BoatChoice } from '../data/village.ts'
 import { distanceBetween } from './travel.ts'
 import { advanceVillage, type Village } from './village.ts'
@@ -55,6 +58,8 @@ export type Island = {
   letterRead?: true
   /** The letter that asks for a name has been read. */
   nameLetterRead?: true
+  /** The letter that says the village has grown too small has been read. */
+  townLetterRead?: true
   /** The camp has a name and is a village now. */
   village?: Village
 }
@@ -76,26 +81,39 @@ export const isIslandPoint = ({ lat, lon }: GeoPoint): boolean =>
 const isCampBuilding = (id: BuildingId): id is CampBuildingId =>
   (BUILDING_IDS as readonly BuildingId[]).includes(id)
 
+const isVillageSite = (id: BuildingId): id is VillageBuildingId =>
+  (VILLAGE_BUILDING_IDS as readonly BuildingId[]).includes(id)
+
 const EMPTY_SITE: Site = { given: {} }
 
-/** A building's site, in the camp or in the village; bare ground before the village is founded. */
+/** A building's site, in whichever age it belongs to; bare ground until that age comes. */
 export const siteOf = (island: Island, id: BuildingId): Site =>
-  isCampBuilding(id) ? island.sites[id] : (island.village?.sites[id] ?? EMPTY_SITE)
+  isCampBuilding(id)
+    ? island.sites[id]
+    : ((isVillageSite(id) ? island.village?.sites[id] : island.village?.town?.sites[id]) ??
+      EMPTY_SITE)
 
 const withSite = (island: Island, id: BuildingId, site: Site): Island => {
   if (isCampBuilding(id)) return { ...island, sites: { ...island.sites, [id]: site } }
   const { village } = island
-  return village
+  if (!village) return island
+  if (isVillageSite(id))
+    return { ...island, village: { ...village, sites: { ...village.sites, [id]: site } } }
+  const { town } = village
+  return town
     ? {
         ...island,
-        village: { ...village, sites: { ...village.sites, [id]: site } },
+        village: { ...village, town: { ...town, sites: { ...town.sites, [id]: site } } },
       }
     : island
 }
 
 /** What can be built in the island's present age. */
 export const buildingsNow = (island: Island): readonly BuildingId[] =>
-  island.village ? VILLAGE_BUILDING_IDS : BUILDING_IDS
+  island.village?.town ? TOWN_BUILDING_IDS : island.village ? VILLAGE_BUILDING_IDS : BUILDING_IDS
+
+/** The island's present age, from 0: its place in `EPOCHS`. */
+export const ageOf = ({ village }: Island): number => (village?.town ? 2 : village ? 1 : 0)
 
 export const peopleOf = (island: Island): number => island.village?.people ?? CAMP_PEOPLE
 
@@ -109,16 +127,20 @@ export const isCampComplete = (island: Island): boolean =>
   builtCount(island) === BUILDING_IDS.length
 
 /** Most grain the camp can keep. */
-export const grainRoom = (island: Island): number =>
-  isBuilt(island, 'market')
-    ? MARKET_GRAIN_ROOM
-    : isBuilt(island, 'store')
-      ? STOREHOUSE_GRAIN_ROOM
-      : CAMP_GRAIN_ROOM
+export const grainRoom = (island: Island): number => {
+  if (island.village?.town) return TOWN_GRAIN_ROOM
+  if (isBuilt(island, 'market')) return MARKET_GRAIN_ROOM
+  return isBuilt(island, 'store') ? STOREHOUSE_GRAIN_ROOM : CAMP_GRAIN_ROOM
+}
+
+/** The share of its bread the place cannot grow itself. */
+const grainShare = (island: Island): number => {
+  if (island.village) return island.village.town ? TOWN_GRAIN_SHARE : VILLAGE_GRAIN_SHARE
+  return isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1
+}
 
 export const dailyGrain = (island: Island): number =>
-  ((CAMP_DAILY_GRAIN * peopleOf(island)) / CAMP_PEOPLE) *
-  (island.village ? VILLAGE_GRAIN_SHARE : isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1)
+  ((CAMP_DAILY_GRAIN * peopleOf(island)) / CAMP_PEOPLE) * grainShare(island)
 
 /** Whole days the grain will last. */
 export const grainDays = (island: Island): number => Math.floor(island.grain / dailyGrain(island))
@@ -202,23 +224,31 @@ export type IslandEvent = { day: number } & (
   | { kind: 'built'; building: BuildingId }
   | { kind: 'winter'; isGood: boolean }
   | { kind: 'founding'; name: string }
+  | { kind: 'town'; name: string }
   | { kind: 'request'; index: number }
   | { kind: 'boat'; choice: BoatChoice }
   /** Settlers put ashore just now; told once, not kept in the journal. */
   | { kind: 'settlers'; count: number }
 )
 
-const villageJournal = ({ foundedOn, name, requests, boat }: Village): IslandEvent[] => [
+const villageJournal = ({ foundedOn, name, requests, boat, town }: Village): IslandEvent[] => [
   { kind: 'founding', day: foundedOn, name },
   ...requests.map((day, index): IslandEvent => ({ kind: 'request', day, index })),
+  ...(town ? [{ kind: 'town', day: town.foundedOn, name } as const] : []),
   ...(boat ? [{ kind: 'boat', day: boat.day, choice: boat.choice } as const] : []),
+]
+
+const ALL_BUILDING_IDS: readonly BuildingId[] = [
+  ...BUILDING_IDS,
+  ...VILLAGE_BUILDING_IDS,
+  ...TOWN_BUILDING_IDS,
 ]
 
 /** Everything that has happened on the island since the first landing, oldest first. */
 export const journalOf = (island: Island): IslandEvent[] => {
   const { landedOn, winter, village } = island
   if (landedOn === undefined) return []
-  const built = [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS].flatMap((building): IslandEvent[] => {
+  const built = ALL_BUILDING_IDS.flatMap((building): IslandEvent[] => {
     const { builtOn } = siteOf(island, building)
     return builtOn === undefined ? [] : [{ kind: 'built', day: builtOn, building }]
   })

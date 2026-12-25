@@ -6,6 +6,7 @@ import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as island from '../../data/island.ts'
+import * as town from '../../data/town.ts'
 import * as village from '../../data/village.ts'
 import { LICENCE_PRICE_PER_POINT } from '../../data/licences.ts'
 import * as live from '../../data/liveBattle.ts'
@@ -771,7 +772,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Досвід',
-      text: `${island.LANDING_XP} за перше повернення, ${island.BUILDING_XP} за кожну будівлю, ${island.WINTER_XP.good} за добру зиму або ${island.WINTER_XP.hungry} за голодну. У селі: ${village.FOUNDING_XP} за заснування, ${village.SETTLER_XP} за кожного переселенця, ${village.REQUEST_XP} за прохання.`,
+      text: `${island.LANDING_XP} за перше повернення, ${island.BUILDING_XP} за кожну будівлю, ${island.WINTER_XP.good} за добру зиму або ${island.WINTER_XP.hungry} за голодну. У селі: ${village.FOUNDING_XP} за заснування, ${village.SETTLER_XP} за кожного переселенця, ${village.REQUEST_XP} за прохання. Коли село стає містечком, ще ${town.TOWN_FOUNDING_XP}.`,
     },
     {
       label: 'Коли табір стає селом',
@@ -787,7 +788,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Рада',
-      text: `Люди просять по одному, наступне прохання з’являється за ${formatDays(village.REQUEST_PAUSE_DAYS)} після виконаного. Строків немає. Для містечка треба ${village.REQUESTS_FOR_TOWN}.`,
+      text: `Люди просять по одному, наступне прохання з’являється за ${formatDays(village.REQUEST_PAUSE_DAYS)} після виконаного. Строків немає. Для містечка треба ${village.REQUESTS_FOR_TOWN}. Містечко просить ще ${town.TOWN_REQUESTS.length}.`,
     },
     {
       label: 'Ринок на острові',
@@ -804,6 +805,26 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Човен із туману',
       text: `Припливає через ${formatDays(village.BOAT_DAY)} після заснування й чекає на твоє слово. Людей можна лишити, відпустити під присягу або заплатити ${village.BOAT_SILVER} дукатів за мовчання.`,
+    },
+    {
+      label: 'Коли село стає містечком',
+      text: `Збудовано ринок, таверну й майстерню, у селі ${village.VILLAGE_PEOPLE} людей, виконано ${village.REQUESTS_FOR_TOWN} прохання, а капітан має ${town.TOWN_LEVEL}-й рівень. Містечко проголошують на острові.`,
+    },
+    {
+      label: 'Люди й хліб у містечку',
+      text: `Місця стане для ${town.TOWN_PEOPLE} людей, а гурти переселенців тепер по ${town.TOWN_SETTLERS_SIZE.min}–${town.TOWN_SETTLERS_SIZE.max}. Поля ширші, тож на кожні ${island.CAMP_PEOPLE} людей іде ${formatRatio(island.CAMP_DAILY_GRAIN * town.TOWN_GRAIN_SHARE)} од. зерна на день. Склад тримає ${town.TOWN_GRAIN_ROOM} од.`,
+    },
+    {
+      label: 'Лікарня на острові',
+      text: 'Продає скрині з ліками за звичайною ціною.',
+    },
+    {
+      label: 'Верф на острові',
+      text: `Лагодить корпус за дукати, ${share(town.TOWN_REPAIR_SHARE)} від ціни в портах. Дерево возити не треба.`,
+    },
+    {
+      label: 'Маяк на острові',
+      text: 'Вежу можна збудувати, але світла в ній поки немає: рада ще сперечається.',
     },
   ],
   relics: [

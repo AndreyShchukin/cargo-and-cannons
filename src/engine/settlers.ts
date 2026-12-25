@@ -16,14 +16,18 @@ export type Settlers = {
 }
 
 /** Who looks for a new home in this port's tavern. The same people wait there for some days. */
-export const settlersIn = (portId: PortId, day: number): Settlers | undefined => {
+export const settlersIn = (
+  portId: PortId,
+  day: number,
+  size: { min: number; max: number } = SETTLERS_SIZE,
+): Settlers | undefined => {
   const stay = Math.floor(day / SETTLERS_STAY_DAYS)
   const random = createRng(stay * 7867 + PORT_IDS.indexOf(portId) * 60_493 + 2311)
   if (random() >= SETTLERS_CHANCE) return undefined
   return {
     id: `${portId}-${stay}`,
     kind: Math.floor(random() * SETTLER_KINDS.length),
-    count: randomInt(random, SETTLERS_SIZE.min, SETTLERS_SIZE.max),
+    count: randomInt(random, size.min, size.max),
   }
 }
 

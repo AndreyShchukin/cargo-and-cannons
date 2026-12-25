@@ -27,7 +27,7 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
-import { BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
+import { BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
 import { RELICS } from '../data/relics.ts'
 import { PARTIES } from '../data/treasure.ts'
@@ -920,6 +920,12 @@ const isSite = (site: unknown): boolean =>
   isOptionalDay(site.daysLeft) &&
   isOptionalDay(site.builtOn)
 
+const isTown = (town: unknown): boolean => {
+  if (!isRecord(town) || !Number.isInteger(town.foundedOn)) return false
+  const { sites } = town
+  return isRecord(sites) && TOWN_BUILDING_IDS.every((id) => isSite(sites[id]))
+}
+
 const isVillage = (village: unknown): boolean => {
   if (!isRecord(village)) return false
   const { sites, stalls } = village
@@ -935,6 +941,7 @@ const isVillage = (village: unknown): boolean => {
     Object.values(stalls).every(Number.isFinite) &&
     isRecord(sites) &&
     VILLAGE_BUILDING_IDS.every((id) => isSite(sites[id])) &&
+    (village.town === undefined || isTown(village.town)) &&
     (village.hired === undefined ||
       (isRecord(village.hired) &&
         Number.isInteger(village.hired.day) &&
@@ -967,6 +974,12 @@ const isIsland = (island: unknown): boolean => {
 /** A damaged camp is dropped, not the whole game: its letter comes again in the next port. */
 const withSoundIsland = (state: GameState): GameState => {
   if (state.island === undefined || isIsland(state.island)) return state
+  // A town gone wrong leaves the village, ready to grow again.
+  if (state.island.village) {
+    const { town: _gone, ...village } = state.island.village
+    const smaller = { ...state.island, village }
+    if (isIsland(smaller)) return { ...state, island: smaller }
+  }
   // A village gone wrong leaves the camp, ready to be named anew.
   const { village: _lost, ...camp } = state.island
   if (isIsland(camp)) return { ...state, island: camp }

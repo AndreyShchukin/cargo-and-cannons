@@ -18,7 +18,7 @@ import {
 } from '../../state/game.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
 import { TradeBadge } from '../Licence.tsx'
-import { grainDays, isIslandPoint, type Island } from '../../engine/island.ts'
+import { grainDays, ageOf, isIslandPoint, type Island } from '../../engine/island.ts'
 import { PLAGUE_TEXT, placeName } from '../useGame.ts'
 import { openOceanMiles } from '../../engine/openSea.ts'
 import { COASTAL_SHIP_OCEAN_STORMS } from '../../data/events.ts'
@@ -133,7 +133,7 @@ const campNote = (island: Island): string => {
 const campNews = (island: Island): string => {
   if (island.landedOn === undefined) return 'Сорок людей чекають на зерно й дерево.'
   const days = grainDays(island)
-  const place = island.village ? 'в селі' : 'в таборі'
+  const place = ['в таборі', 'в селі', 'в містечку'][ageOf(island)] ?? 'на острові'
   return days > 0
     ? `За твоїми підрахунками, хліба ${place} ще на ${formatDays(days)}.`
     : `За твоїми підрахунками, хліб ${place} вже скінчився.`
