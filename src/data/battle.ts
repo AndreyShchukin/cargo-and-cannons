@@ -90,6 +90,8 @@ export const SHIP_ARMS = {
   wokou: { cannons: 8, crew: 90, purse: { min: 700, max: 1400 } },
   'moro-raider': { cannons: 6, crew: 80, purse: { min: 400, max: 900 } },
   'manila-squadron': { cannons: 28, crew: 180, purse: { min: 1000, max: 2000 } },
+  'widows-lot': { cannons: 16, crew: 85, purse: { min: 900, max: 1800 } },
+  'wet-nail': { cannons: 8, crew: 50, purse: { min: 400, max: 900 } },
 } as const satisfies Record<NpcId, ShipArms>
 
 export const PIRATE_IDS = [

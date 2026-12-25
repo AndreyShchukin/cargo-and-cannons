@@ -24,9 +24,10 @@ import {
 import type { GeoPoint } from '../data/map.ts'
 import { TOWN_GRAIN_ROOM, TOWN_GRAIN_SHARE } from '../data/town.ts'
 import { MARKET_GRAIN_ROOM, VILLAGE_GRAIN_SHARE, type BoatChoice } from '../data/village.ts'
+import { isRaidDay, sacked, withRaid, type KrukAnswer } from './raiders.ts'
 import type { Lamp } from './secrecy.ts'
 import { distanceBetween } from './travel.ts'
-import { advanceVillage, type Village } from './village.ts'
+import { advanceVillage, raidersOf, withRaiders, type Village } from './village.ts'
 
 /** One building's site: goods brought so far, then the days of work left, then the day it was done. */
 export type Site = {
@@ -186,6 +187,48 @@ export const workDay = (site: Site, day: number): Site => {
 export const winterEnd = (island: Island): number | undefined =>
   island.landedOn === undefined ? undefined : island.landedOn + FIRST_WINTER_DAYS
 
+/** What lies on a building's site can be carried off; what is being built or stands cannot. */
+const sackSite = (site: Site): { site: Site; taken: number } => {
+  if (site.daysLeft !== undefined || site.builtOn !== undefined) return { site, taken: 0 }
+  const lots = Object.entries(site.given).map(([goodId, units]) => ({ goodId, ...sacked(units) }))
+  return {
+    site: { given: Object.fromEntries(lots.map(({ goodId, left }) => [goodId, left])) },
+    taken: lots.reduce((sum, { taken }) => sum + taken, 0),
+  }
+}
+
+/** A raid: a third of the grain, the fish and the building goods is gone. The people hide in the hills. */
+export const sackIsland = (island: Island, day: number): Island => {
+  const { village } = island
+  const raiders = village && raidersOf(village)
+  if (!village?.town || !raiders) return island
+  const grain = sacked(island.grain)
+  const fish = sacked(village.catch)
+  const { hospital, shipyard, lighthouse } = village.town.sites
+  const sites = {
+    hospital: sackSite(hospital),
+    shipyard: sackSite(shipyard),
+    lighthouse: sackSite(lighthouse),
+  }
+  const goods = fish.taken + TOWN_BUILDING_IDS.reduce((sum, id) => sum + sites[id].taken, 0)
+  const town = {
+    ...village.town,
+    sites: {
+      hospital: sites.hospital.site,
+      shipyard: sites.shipyard.site,
+      lighthouse: sites.lighthouse.site,
+    },
+  }
+  return {
+    ...island,
+    grain: grain.left,
+    village: withRaiders(
+      { ...village, catch: fish.left, town },
+      withRaid(raiders, { day, grain: grain.taken, goods }),
+    ),
+  }
+}
+
 /** A day in the camp: the people eat, the fed ones build, and one day winter is over. */
 export const advanceIsland = (
   island: Island,
@@ -197,7 +240,7 @@ export const advanceIsland = (
   if (end === undefined) return island
   const isFed = island.grain >= dailyGrain(island)
   const { well, store, garden } = island.sites
-  const next: Island = isFed
+  const fed: Island = isFed
     ? {
         ...island,
         grain: island.grain - dailyGrain(island),
@@ -217,6 +260,8 @@ export const advanceIsland = (
           village: advanceVillage(island.village, day, false, isSighted),
         }),
       }
+  const raiders = fed.village && raidersOf(fed.village)
+  const next = raiders && isRaidDay(raiders, day) ? sackIsland(fed, day) : fed
   if (next.winter || day < end) return next
   return { ...next, winter: { endedOn: day, hungryDays: next.hungryDays } }
 }
@@ -239,14 +284,37 @@ export type IslandEvent = { day: number } & (
   | { kind: 'merchant'; goodId: GoodId }
   | { kind: 'newcomers'; count: number }
   | { kind: 'lamp'; state: Lamp }
+  /** Kruk's ships in the bay, what he was told, and what came of it. */
+  | { kind: 'kruk' }
+  | { kind: 'answer'; choice: KrukAnswer }
+  | { kind: 'held' }
+  | { kind: 'raid'; grain: number; goods: number }
+  | { kind: 'pieter'; state: 'repaid' | 'left' }
 )
 
-const villageJournal = ({ foundedOn, name, requests, boat, town }: Village): IslandEvent[] => [
-  { kind: 'founding', day: foundedOn, name },
-  ...requests.map((day, index): IslandEvent => ({ kind: 'request', day, index })),
-  ...(town ? [{ kind: 'town', day: town.foundedOn, name } as const] : []),
-  ...(boat ? [{ kind: 'boat', day: boat.day, choice: boat.choice } as const] : []),
-]
+const raidersJournal = (village: Village): IslandEvent[] => {
+  const { cameOn, answer, heldOn, lastRaid, pieter } = raidersOf(village) ?? {}
+  return [
+    ...(cameOn === undefined ? [] : [{ kind: 'kruk', day: cameOn } as const]),
+    ...(pieter ? [{ kind: 'pieter', day: pieter.day, state: pieter.state } as const] : []),
+    ...(answer && answer.day !== heldOn
+      ? [{ kind: 'answer', day: answer.day, choice: answer.choice } as const]
+      : []),
+    ...(heldOn === undefined ? [] : [{ kind: 'held', day: heldOn } as const]),
+    ...(lastRaid ? [{ kind: 'raid', ...lastRaid } as const] : []),
+  ]
+}
+
+const villageJournal = (village: Village): IslandEvent[] => {
+  const { foundedOn, name, requests, boat, town } = village
+  return [
+    { kind: 'founding', day: foundedOn, name },
+    ...requests.map((day, index): IslandEvent => ({ kind: 'request', day, index })),
+    ...(town ? [{ kind: 'town', day: town.foundedOn, name } as const] : []),
+    ...(boat ? [{ kind: 'boat', day: boat.day, choice: boat.choice } as const] : []),
+    ...raidersJournal(village),
+  ]
+}
 
 const ALL_BUILDING_IDS: readonly BuildingId[] = [
   ...BUILDING_IDS,

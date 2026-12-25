@@ -52,7 +52,9 @@ import stranger from './art/stranger.svg?url'
 import { BELL_ART, BUILDING_ART } from './islandArt.ts'
 import { RESIDENT_LOOKS } from './islandLooks.ts'
 import { Panel, Quote, SupplyBar } from './IslandParts.tsx'
-import { ForeignMerchant } from './SecrecyViews.tsx'
+import { plunderOffer } from '../../state/raiders.ts'
+import { PieterCorner } from './RaiderViews.tsx'
+import { ForeignMerchant, OfferRow } from './SecrecyViews.tsx'
 import {
   BOAT_OPTIONS,
   BOAT_TEXT,
@@ -278,9 +280,18 @@ type MarketViewProps = {
   onSell: (goodId: MarketGoodId) => void
   onBuyCatch: () => void
   onBuyRare: () => void
+  onBuyPlunder: () => void
 }
 
-export const MarketView = ({ game, village, onSell, onBuyCatch, onBuyRare }: MarketViewProps) => {
+export const MarketView = ({
+  game,
+  village,
+  onSell,
+  onBuyCatch,
+  onBuyRare,
+  onBuyPlunder,
+}: MarketViewProps) => {
+  const plunder = plunderOffer(game)
   const fish = catchToBuy(game)
   return (
     <Panel
@@ -292,6 +303,7 @@ export const MarketView = ({ game, village, onSell, onBuyCatch, onBuyRare }: Mar
         Тут купують потроху й за звичайною ціною. За місяць попит повертається.
       </p>
       <ForeignMerchant game={game} onBuy={onBuyRare} />
+      {plunder && <OfferRow name="Здобич Крука" offer={plunder} onBuy={onBuyPlunder} />}
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {MARKET_GOOD_IDS.map((goodId) => {
           const units = toSellInVillage(game, goodId)
@@ -344,9 +356,10 @@ type TavernViewProps = {
   village: Village
   onSign: () => void
   onLoad: () => void
+  onPayPieter: () => void
 }
 
-export const TavernView = ({ game, village, onSign, onLoad }: TavernViewProps) => {
+export const TavernView = ({ game, village, onSign, onLoad, onPayPieter }: TavernViewProps) => {
   const count = sailorsToSign(game)
   const barrels = barrelsToLoad(game)
   const willing = villageSailors(village, game.day)
@@ -362,6 +375,7 @@ export const TavernView = ({ game, village, onSign, onLoad }: TavernViewProps) =
           ? `Піти в море готові ${willing}. У команді зараз ${game.crew.sailors} з ${SHIP_TYPES[game.ship.type].crew.max}.`
           : 'Усі охочі вже пішли з тобою. Нові наважаться за кілька днів.'}
       </p>
+      <PieterCorner game={game} onPay={onPayPieter} />
       <div className="mt-auto grid gap-2 sm:grid-cols-2 short:grid-cols-1">
         <button type="button" onClick={onLoad} disabled={barrels <= 0} className={WIDE_INK}>
           {barrels > 0

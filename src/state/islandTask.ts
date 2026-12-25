@@ -2,6 +2,7 @@ import type { GoodId } from '../data/goods.ts'
 import type { BuildingId } from '../data/island.ts'
 import { PORT_POSITIONS } from '../data/map.ts'
 import { goodRole, OPEN_PORT_IDS, tradedGoods, type PortId } from '../data/ports.ts'
+import { PIETER_BRANDY } from '../data/raiders.ts'
 import { TOWN_LEVEL } from '../data/town.ts'
 import { REQUESTS_FOR_TOWN, VILLAGE_LEVEL } from '../data/village.ts'
 import { levelOf } from '../engine/career.ts'
@@ -26,6 +27,7 @@ import {
   type Village,
 } from '../engine/village.ts'
 import { shipPosition, type GameState } from './game.ts'
+import { isPieterAsking, raidersNow } from './raiders.ts'
 import { isLampUndecided } from './secrecy.ts'
 import { canFoundTown, canFoundVillage } from './village.ts'
 
@@ -43,6 +45,10 @@ export type IslandTask =
   | { kind: 'boat' }
   /** The lighthouse stands, and nobody has said whether it may shine. */
   | { kind: 'lamp' }
+  /** Kruk waits for an answer; a raid is on its way; Pieter waits for his brandy. */
+  | { kind: 'kruk' }
+  | { kind: 'raid'; days: number }
+  | { kind: 'pieter'; loads: Load[] }
   | { kind: 'build'; building: BuildingId; loads: Load[] }
   | { kind: 'work'; building: BuildingId; days: number }
   | { kind: 'people'; have: number; need: number; aboard: number }
@@ -79,7 +85,7 @@ export const isAboard = (task: IslandTask): boolean => {
 
 /** What takes only the captain's word, said on the island. */
 const isWord = ({ kind }: IslandTask): boolean =>
-  kind === 'boat' || kind === 'lamp' || kind === 'town'
+  kind === 'boat' || kind === 'lamp' || kind === 'kruk' || kind === 'town'
 
 const buildTasks = (state: GameState, island: Island): IslandTask[] => {
   const tasks = buildingsNow(island)
@@ -136,15 +142,26 @@ const breadTask = (state: GameState, island: Island): IslandTask => ({
   loads: loadsOf(state, [{ goodId: 'grain', units: grainWanted(island) }]),
 })
 
+const PIETER_NEED = { goodId: 'brandy', units: PIETER_BRANDY } as const
+
+const raidTasks = (state: GameState): IslandTask[] => {
+  const raidOn = raidersNow(state)?.raidOn
+  return raidOn === undefined ? [] : [{ kind: 'raid', days: Math.max(1, raidOn - state.day) }]
+}
+
 const villageTasks = (state: GameState, village: Village): IslandTask[] => {
   const requests = requestTasks(state, village)
   const isExtra = requests.some((task) => task.kind === 'request' && task.isExtra)
   return [
     ...(isBoatWaiting(village, state.day) ? [{ kind: 'boat' } as const] : []),
     ...(isLampUndecided(state) ? [{ kind: 'lamp' } as const] : []),
+    ...(raidersNow(state)?.isWaiting ? [{ kind: 'kruk' } as const] : []),
     ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
     ...(isExtra ? [] : requests),
     ...peopleTasks(state, village),
+    ...(isPieterAsking(state)
+      ? [{ kind: 'pieter', loads: loadsOf(state, [PIETER_NEED]) } as const]
+      : []),
     ...(isExtra ? requests : []),
   ]
 }
@@ -181,6 +198,7 @@ export const islandTasks = (state: GameState): [IslandTask, ...IslandTask[]] => 
   const isLevelLeft = village ? areGoalsMet(village) : isCampComplete(island) && !!island.winter
   const level = waiting.filter(({ kind }) => kind === 'level')
   const [first, ...rest]: IslandTask[] = [
+    ...raidTasks(state),
     ...(isLow ? bread : []),
     ...story.filter(isWord),
     ...(canFoundVillage(state) ? [{ kind: 'village' } as const] : []),

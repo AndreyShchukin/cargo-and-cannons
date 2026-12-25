@@ -7,6 +7,7 @@ import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
 import * as island from '../../data/island.ts'
+import * as raiders from '../../data/raiders.ts'
 import * as secrecy from '../../data/secrecy.ts'
 import { LOW_BREAD_DAYS } from '../../state/islandTask.ts'
 import * as town from '../../data/town.ts'
@@ -848,6 +849,26 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Чужі купці',
       text: `Заходять раз на ${formatDays(secrecy.MERCHANT_DAYS.rumours ?? 0)}, коли ходять чутки, раз на ${formatDays(secrecy.MERCHANT_DAYS.sought ?? 0)}, коли острів шукають, і щотижня у відому гавань. Стоять ${formatDays(secrecy.MERCHANT_STAY_DAYS)}, скуповують частину товару з ринку містечка й продають один рідкісний товар, трохи дорожче за звичайну ціну.`,
+    },
+    {
+      label: 'Мартен Крук',
+      text: `Пірат на фрегаті «Вдовина доля». Приходить, коли таємниця вперше падає нижче за ${raiders.KRUK_SECRECY}, або через ${formatDays(raiders.KRUK_DAYS)} після заснування містечка. Відповідь можна відкласти, а потім і змінити.`,
+    },
+    {
+      label: 'Що відповісти Крукові',
+      text: `Дати гавань: набігів немає, раз на ${formatDays(raiders.PLUNDER_DAYS)} на ринку здобич трохи дешевше, але добре ім’я в кожній країні спадає на 1 за ${formatDays(raiders.HARBOUR_BLAME_DAYS)}. Відкупитися: ${raiders.TRIBUTE_PRICE} дукатів за ${formatDays(raiders.TRIBUTE_DAYS)} спокою, щоразу на ${raiders.TRIBUTE_STEP} дорожче. Відмовити: бій у гавані проти фрегата й шебеки.`,
+    },
+    {
+      label: 'Набіг на острів',
+      text: `Буває після програного бою в гавані або коли острів уже Відомий. Про нього знають за ${formatDays(raiders.RAID_WARNING_DAYS)}. Встигнеш на острів, зможеш вийти в бій або відкупитися. Інакше заберуть третину зерна, риби та матеріалів, а будівництво стане на ${formatDays(raiders.RAID_HALT_DAYS)}. Люди не гинуть. Між бідами минає щонайменше ${formatDays(raiders.RAID_PAUSE_DAYS)}.`,
+    },
+    {
+      label: 'Кривий Пітер',
+      text: `Сидить у таверні містечка й просить ${raiders.PIETER_BRANDY} бренді, щоб віддати борг. Якщо допомогти до бою, він заведе шебеку на рифи й у гавань увійде лише фрегат. Інакше піде до Крука.`,
+    },
+    {
+      label: 'Шебека біля острова',
+      text: `Коли острів шукають або вже знають, ближче ніж за ${raiders.PROWL_RANGE} миль від нього може перестріти шебека Крука. Дозорці на темному березі зменшують цю загрозу вдвічі. Дана гавань або відкуп знімають її зовсім.`,
     },
     {
       label: 'Самі знаходять дорогу',

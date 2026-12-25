@@ -34,6 +34,15 @@ export const changeStanding = (
   return { ...reputation, [stateId]: next }
 }
 
+/** A good name fades by a mark everywhere; a bad one gets no worse. */
+export const fadedGoodName = (reputation: Reputation): Reputation =>
+  Object.fromEntries(
+    Object.entries(reputation).map(([stateId, standing]) => [
+      stateId,
+      standing > 0 ? Math.max(0, standing - 1) : standing,
+    ]),
+  )
+
 export const isFriendly = (reputation: Reputation, stateId: StateId): boolean =>
   standingWith(reputation, stateId) >= FRIENDLY_FROM
 

@@ -28,6 +28,8 @@ type IslandSceneProps<Id extends string> = {
   hasStranger?: boolean
   /** A foreign merchant lies in the roads. */
   hasMerchant?: boolean
+  /** Kruk's frigate lies in the bay. */
+  hasPirates?: boolean
   spots: readonly IslandSpot<Id>[]
   picked?: Id | undefined
   onPick: (id: Id) => void
@@ -64,6 +66,7 @@ export const IslandScene = <Id extends string>({
   shipType = 'hoy',
   hasStranger = false,
   hasMerchant = false,
+  hasPirates = false,
   spots,
   picked,
   onPick,
@@ -113,6 +116,17 @@ export const IslandScene = <Id extends string>({
           >
             <g transform="translate(930 500) scale(2.3)">
               <ShipFigure type="nava" look={NPC_LOOKS.trader} />
+            </g>
+          </svg>
+        )}
+        {art && hasPirates && (
+          <svg
+            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <g transform="translate(690 500) scale(2.7)">
+              <ShipFigure type="frigate" look={NPC_LOOKS.pirate} />
             </g>
           </svg>
         )}

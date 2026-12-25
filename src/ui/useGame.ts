@@ -125,6 +125,9 @@ import {
   sellInVillage,
   signSailors,
 } from '../state/village.ts'
+import { answerKruk, buyPlunder, payPieter, raidersNow } from '../state/raiders.ts'
+import type { KrukAnswer } from '../engine/raiders.ts'
+import { newsOf } from '../engine/island.ts'
 import { buyFromMerchant, decideLamp, tellTale } from '../state/secrecy.ts'
 import type { Lamp } from '../engine/secrecy.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
@@ -683,6 +686,27 @@ const COURSE_ERROR_TEXT = {
   'short-handed': 'Замало матросів, щоб вийти в море. Найми їх у таверні.',
   drifting: 'Корабель дрейфує до найближчого порту: кермувати нема кому.',
 } as const satisfies Record<SetCourseError, string>
+
+/** What the town tells of a battle in its harbour. */
+const isBattleNews = ({ kind }: IslandEvent): boolean =>
+  kind === 'held' || kind === 'raid' || kind === 'answer' || kind === 'pieter'
+
+/** Word from the island at sea: pirates have come, a raid is on its way, or it is over. */
+const raidNews = (before: GameState, after: GameState): Notice | undefined => {
+  const then = raidersNow(before)
+  const now = raidersNow(after)
+  if (!now) return undefined
+  if (now.raidOn !== undefined && then?.raidOn === undefined)
+    return {
+      tone: 'loss',
+      text: `Крук готує набіг на острів. Лишилося ${formatDays(now.raidOn - after.day)}.`,
+    }
+  if (now.lastRaid && now.lastRaid.day !== then?.lastRaid?.day)
+    return { tone: 'loss', text: 'Крук пограбував склади на острові. Усі люди живі.' }
+  if (now.isWaiting && !then?.isWaiting)
+    return { tone: 'info', text: 'Біля острова став піратський фрегат. Його капітан чекає на розмову.' }
+  return undefined
+}
 
 /** The drift has begun: too few hands, and where the sea is carrying the ship. */
 const driftNotice = (state: GameState): Notice => {
@@ -1528,6 +1552,8 @@ export const useGame = (initial: GameState) => {
         text: `Провізії лишилось на ${formatDays(foodDays(state.stores, state.crew, rationFactorOf(state.career)))}. Без їжі матроси почнуть гинути.`,
       })
     if (state.voyage?.drifting && !game.voyage?.drifting) setNotice(driftNotice(state))
+    const threat = raidNews(game, state)
+    if (threat) setNotice(threat)
     const sofar = passage.current
     passage.current = {
       days: sofar.days + 1,
@@ -1719,8 +1745,16 @@ export const useGame = (initial: GameState) => {
       if (outcome.ok) setGame(outcome.state, 'Арешт: конфіскація')
     },
     finish: (outcome: LiveOutcome) => applyEncounter(finishLiveBattle(game, outcome)),
-    close: (towed?: readonly number[]) =>
-      setGame(closeEncounter(game, towed), game.encounter?.arrested ? 'Арешт: конфіскація' : 'Бій'),
+    close: (towed?: readonly number[]) => {
+      const next = closeEncounter(game, towed)
+      setGame(next, game.encounter?.arrested ? 'Арешт: конфіскація' : 'Бій')
+      const { island: held } = next
+      // Back on the quay, the town tells what came of the battle.
+      if (game.encounter?.harbour && held)
+        setIslandNews(newsOf({ ...held, visitedOn: game.day - 1 }).filter(isBattleNews))
+    },
+    /** Kruk's ships are left alone after all: the captain goes back to the quay. */
+    standDown: () => applyEncounter(fleeEncounter(game)),
     repair: () => {
       const outcome = repairWithTrophies(game)
       if (outcome.ok) setGame(outcome.state, 'Ремонт з трофеїв')
@@ -1945,6 +1979,16 @@ export const useGame = (initial: GameState) => {
       loadBarrels: () => setGame(loadBarrels(game), 'Провізія'),
       mendHull: () => setGame(mendHull(game)),
       buyRare: () => setGame(buyFromMerchant(game), 'Чужий купець'),
+      buyPlunder: () => setGame(buyPlunder(game), 'Здобич Крука'),
+      payPieter: () => {
+        setGame(payPieter(game))
+        setIslandNews([{ kind: 'pieter', day: game.day, state: 'repaid' }])
+      },
+      answerKruk: (choice: KrukAnswer) => {
+        setGame(answerKruk(game, choice), 'Відкуп Крукові')
+        // A refusal is told of after the battle.
+        setIslandNews(choice === 'refused' ? [] : [{ kind: 'answer', day: game.day, choice }])
+      },
       decideLamp: (lamp: Lamp) => {
         setGame(decideLamp(game, lamp))
         setIslandNews([{ kind: 'lamp', day: game.day, state: lamp }])

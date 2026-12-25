@@ -55,6 +55,12 @@ export const taskTitle = (task: IslandTask): string => {
       return 'Вирішити, що з човном'
     case 'lamp':
       return 'Вирішити, чи світити маяку'
+    case 'kruk':
+      return 'Відповісти піратам'
+    case 'raid':
+      return 'Захистити гавань'
+    case 'pieter':
+      return 'Віддати борг Пітера'
     case 'build':
       return BUILD_TITLE[task.building]
     case 'work':
@@ -93,15 +99,19 @@ export const taskNote = (task: IslandTask): string => {
     case 'return':
     case 'build':
     case 'request':
+    case 'pieter':
       return loadNote(task)
     case 'bread':
       if (isAboard(task)) return loadNote(task)
       return task.days > 0 ? `Хліба там на ${formatDays(task.days)}` : 'Хліб там скінчився'
     case 'boat':
     case 'lamp':
+    case 'kruk':
     case 'village':
     case 'town':
       return 'На тебе чекають на острові'
+    case 'raid':
+      return `Набіг через ${formatDays(task.days)}`
     case 'work':
       return `Ще ${formatDays(task.days)}`
     case 'people':
@@ -130,6 +140,12 @@ export const taskReason = (task: IslandTask): string => {
       return 'З туману прийшов чужий човен. Рибалки знають, де острів, і чекають на твоє слово.'
     case 'lamp':
       return 'Вежу збудовано. Юсуф просить світла, Ілзе боїться, що його побачать чужі.'
+    case 'kruk':
+      return 'Мартен Крук пропонує захист за право стояти в гавані. Можна дати гавань, відкупитися або відмовити.'
+    case 'raid':
+      return 'Встигни на острів і вийди в бій або відкупися. Інакше заберуть третину зерна й товару.'
+    case 'pieter':
+      return 'Він чекає в таверні містечка. Без боргу Пітер допоможе проти Крука, а з боргом піде до нього.'
     case 'build':
       return 'Матеріали можна возити частинами.'
     case 'work':

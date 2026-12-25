@@ -204,6 +204,8 @@ export type Encounter = {
   escortFates?: readonly EscortFate[]
   /** Ships taken in this battle, alone or in a squadron: to tow into port or strip for timber. */
   trophies?: readonly Prize[]
+  /** Set when Kruk is fought in the island's own harbour: its fate hangs on the outcome. */
+  harbour?: true
   /** Set once her carpenters have patched her hull with the trophies' timber. */
   repaired?: true
 }

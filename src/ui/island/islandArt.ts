@@ -13,6 +13,7 @@ import store from './art/store.svg?url'
 import tavern from './art/tavern.svg?url'
 import townUrl from './art/town.svg?url'
 import veil from './art/veil.svg?url'
+import kruk from './art/kruk.svg?url'
 import well from './art/well.svg?url'
 import workshop from './art/workshop.svg?url'
 
@@ -36,6 +37,9 @@ export const LAMP_ART = { lit: lampLit, dark: lampDark } as const
 
 /** The island from the sea, in its fog. */
 export const VEIL_ART = veil
+
+/** Kruk's frigate and xebec in the bay, under grey skies. */
+export const KRUK_ART = kruk
 
 /** The village's harbour as a picture, to show a corner of it. */
 export const VILLAGE_ART = villageUrl
