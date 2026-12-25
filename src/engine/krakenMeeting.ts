@@ -89,7 +89,7 @@ export const reachLair = (wonders: Wonders, at: GeoPoint | undefined): Wonders =
 /** What lies in the belly of a beast slain by a captain of this level. */
 export const krakenGold = (seed: number, level: number): number => {
   const { min, max } = treasureRange(level)
-  return KRAKEN_WORTH * randomInt(createRng(seed + 53), min, max)
+  return Math.round(KRAKEN_WORTH * randomInt(createRng(seed + 53), min, max))
 }
 
 /** Of the men who went over the side in the fight, those who are brought back aboard. */

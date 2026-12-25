@@ -57,6 +57,7 @@ import {
   takeGoodsHere,
   toPort,
   type GameState,
+  type Location,
 } from '../src/state/game.ts'
 
 export type PiratePolicy = 'flee' | 'pay' | 'fight' | 'smart'
@@ -88,6 +89,20 @@ export type Policy = {
   skills?: readonly SkillId[]
   /** Units aboard that are bound for the island and never sold. */
   keep?: Partial<Record<GoodId, number>>
+  /** Goes after the rare adventures; without it they are left alone. */
+  adventurer?: Adventurer
+}
+
+/** What a bot does about treasure maps, sea beasts and ghost ships. */
+export type Adventurer = {
+  /** After every day under way: deals with whatever has come up out of the sea. */
+  meet: (state: GameState) => GameState
+  /** On arrival: sells and delivers what the adventures brought, listens to old sailors. */
+  call: (state: GameState) => GameState
+  /** Where the adventure in hand leads: a spot at sea to stop at on the way, or a port to go to next. */
+  goal: (state: GameState) => Location | undefined
+  /** At anchor on that spot. */
+  work: (state: GameState) => GameState
 }
 
 export type Stats = {
@@ -114,6 +129,8 @@ export type Stats = {
   routeCount: Record<string, number>
   goodCount: Record<string, number>
   broke: boolean
+  /** Days that going out to an adventure's spot cost, over sailing straight to the next port. */
+  detours: { day: number; days: number }[]
 }
 
 // --- distances, each found when first asked for (pathfinding is the slow part) ---
@@ -256,8 +273,8 @@ const resolveEncounter = (s: GameState, p: Policy, st: Stats, r: () => number): 
 }
 
 /** Sail to a port day by day, dealing with whatever the sea throws. */
-const voyage = (s0: GameState, dest: PortId, p: Policy, st: Stats, r: () => number): GameState => {
-  const set = setCourse(s0, toPort(dest))
+const voyage = (s0: GameState, to: Location, p: Policy, st: Stats, r: () => number): GameState => {
+  const set = setCourse(s0, to)
   if (!set.ok) return s0
   let s = set.state
   st.voyages++
@@ -277,6 +294,7 @@ const voyage = (s0: GameState, dest: PortId, p: Policy, st: Stats, r: () => numb
     if (ev === 'sickness') st.sickness++
     if (ev === 'fair-wind') st.fairWind++
     if (s.encounter) s = resolveEncounter(s, p, st, r)
+    if (p.adventurer && !out.arrived) s = p.adventurer.meet(s)
     if (out.arrived) break
   }
   return s
@@ -456,6 +474,7 @@ export const newStats = (): Stats => ({
   routeCount: {},
   goodCount: {},
   broke: false,
+  detours: [],
 })
 
 /** Every free point goes to the first skill on the bot's list that can take another rank. */
@@ -490,6 +509,7 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
     const here = dockedPort(s)
     if (!here) break
     s = sellAll(s, st, p.keep)
+    if (p.adventurer) s = p.adventurer.call(s)
     s = spendPoints(s, p)
     s = tendWorkshops(s, here, p, st)
     s = tendShip(s, here, p, st)
@@ -504,7 +524,9 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
     const space = freeHoldSpace(s.player)
     const budget = Math.max(0, s.player.gold - 300)
     const allowed = portsFor(s, p)
-    const ports = allowed.filter((d) => d !== here)
+    const goal = p.adventurer?.goal(s)
+    const bound = goal?.kind === 'port' && goal.portId !== here ? goal.portId : undefined
+    const ports = bound ? [bound] : allowed.filter((d) => d !== here)
     let plans = ports.map((d) => {
       const leg = planFor(s, here, d, budget, space, p.seen)
       if (p.myopic) return leg
@@ -535,7 +557,13 @@ export const play = (seed: number, p: Policy, maxDays: number, start?: GameState
     }
     st.routeCount[`${here}>${best.dest}`] = (st.routeCount[`${here}>${best.dest}`] ?? 0) + 1
     const dayBefore = s.day
-    s = voyage(s, best.dest, p, st, r)
+    if (goal?.kind === 'sea') {
+      s = voyage(s, goal, p, st, r)
+      if (s.location.kind === 'sea' && !s.voyage) s = p.adventurer?.work(s) ?? s
+    }
+    s = voyage(s, toPort(best.dest), p, st, r)
+    if (goal?.kind === 'sea')
+      st.detours.push({ day: dayBefore, days: s.day - dayBefore - Math.ceil(best.days) })
     // could not sail (no crew, no food): wait a day rather than spin in port
     if (s.day === dayBefore) {
       s = passDay(s).state
