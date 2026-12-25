@@ -1,6 +1,7 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import {
+  WORKSHOPS,
   WAREHOUSE_CAPACITY,
   WAREHOUSE_LEVELS,
   WAREHOUSE_UPKEEP_PER_LEVEL,
@@ -49,9 +50,13 @@ import {
 import { clockText, hourOf } from './dayTime.ts'
 import { formatAmount, formatDays, formatRatio } from './format.ts'
 import { Barrel, Coin, Crates, GoodIcon } from './GoodIcon.tsx'
-import { WorkshopIcon } from './WorkshopIcon.tsx'
-import { PropertySection } from './PropertySection.tsx'
+import { HousesSection, LandSection } from './PropertySection.tsx'
 import { StewardSection, type StewardActions } from './StewardSection.tsx'
+import type { YardState } from './yard/art/town.ts'
+import { LandPicture, WorkshopPicture, YardCrop } from './yard/YardArt.tsx'
+import { YardHall } from './yard/YardHall.tsx'
+import type { YardSpotId } from './yard/yardLayout.ts'
+import { yardStateOf } from './yard/yardNotes.ts'
 
 type WorkshopPanelProps = {
   game: GameState
@@ -66,6 +71,9 @@ type WorkshopPanelProps = {
   stewardActions: StewardActions
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
+  /** The place in the yard the player stands at; left out while looking over the whole yard. */
+  spot: YardSpotId | undefined
+  onSpot: (spot: YardSpotId) => void
   /** Set while the day runs on before the player's eyes. */
   clock?: WorkClock | undefined
 }
@@ -73,73 +81,126 @@ type WorkshopPanelProps = {
 /** The day ticking by while the player watches the workshop work. */
 export type WorkClock = { dayFraction: number; isPaused: boolean; onTogglePause: () => void }
 
-/** Workshops that can be bought in this port, and the player's warehouse here. */
-export const WorkshopPanel = ({
-  game,
-  portId,
-  onBuyWorkshop,
-  onBuyWarehouse,
-  onUpgradeWarehouse,
-  onUpgradeWorkshop,
-  onBuyHouse,
-  onBuyManor,
-  onCollectRent,
-  stewardActions,
-  onStore,
-  onTake,
-  clock,
-}: WorkshopPanelProps) => {
-  const workshops = workshopsIn(portId)
-  const warehouse = warehouseIn(game.estate, portId)
-  const level = warehouseLevelIn(game.estate, portId)
-
+/**
+ * The player's holdings in this port: first the painted yard, then the place the player walks up to,
+ * a workshop, the warehouse, the houses, the land or the steward's desk.
+ */
+export const WorkshopPanel = (props: WorkshopPanelProps) => {
+  const { game, portId, spot, onSpot, clock } = props
+  const fresh = yardStateOf(game, portId)
+  // The clock ticks many times a second: the picture is drawn anew only when something in it changed.
+  const key = JSON.stringify(fresh)
+  const yard = useMemo<YardState>(() => JSON.parse(key), [key])
   return (
     <section className="flex flex-col gap-4 font-sans">
       {clock && <DayRunning day={game.day} clock={clock} />}
-      {workshops.map((workshop) =>
-        ownsWorkshop(game.estate, workshop.id) && warehouse ? (
-          <WorkshopStatus
-            key={workshop.id}
-            workshop={ownedWorkshop(game.estate, workshop.id)}
-            level={workshopLevelOf(game.estate, workshop.id)}
-            rebuildDay={rebuildDoneDay(game.estate, workshop.id)}
-            today={game.day}
-            gold={game.player.gold}
-            onUpgrade={onUpgradeWorkshop}
-            warehouse={warehouse}
-            opened={openedIn(game.estate, workshop.id)}
-            room={freeWarehouseSpace(warehouse, warehouseCapacityIn(game.estate, portId))}
-            dayFraction={clock?.dayFraction}
-            isPaused={clock?.isPaused ?? true}
-          />
-        ) : (
-          <WorkshopOffer key={workshop.id} game={game} workshop={workshop} onBuy={onBuyWorkshop} />
-        ),
-      )}
-      {warehouse ? (
-        <WarehouseTable
-          level={level}
-          upgradePrice={nextWarehousePrice(game.estate, portId)}
-          gold={game.player.gold}
-          onUpgrade={onUpgradeWarehouse}
-          warehouse={warehouse}
-          player={game.player}
-          goodIds={warehouseGoods(workshops, warehouse, game.player)}
-          onStore={onStore}
-          onTake={onTake}
-        />
+      {spot ? (
+        <YardPlace {...props} spot={spot} yard={yard} />
       ) : (
-        <WarehouseOffer gold={game.player.gold} onBuy={onBuyWarehouse} />
+        <YardHall
+          game={game}
+          portId={portId}
+          state={yard}
+          isPaused={clock?.isPaused ?? false}
+          onPick={onSpot}
+        />
       )}
-      <PropertySection
-        game={game}
-        portId={portId}
-        onBuyHouse={onBuyHouse}
-        onBuyManor={onBuyManor}
-        onCollectRent={onCollectRent}
-      />
-      <StewardSection game={game} portId={portId} actions={stewardActions} />
     </section>
+  )
+}
+
+const PICTURE = 'aspect-[36/22] sm:w-80 short:w-56!'
+
+type YardPlaceProps = WorkshopPanelProps & { spot: YardSpotId; yard: YardState }
+
+const YardPlace = (props: YardPlaceProps) => {
+  const { game, portId, spot, yard } = props
+  switch (spot) {
+    case 'warehouse':
+      return <WarehousePlace {...props} />
+    case 'houses':
+      return (
+        <HousesSection
+          game={game}
+          portId={portId}
+          picture={<YardCrop state={yard} zone="houses" className={PICTURE} />}
+          onBuyHouse={props.onBuyHouse}
+          onCollectRent={props.onCollectRent}
+        />
+      )
+    case 'land':
+      return (
+        <LandSection
+          game={game}
+          portId={portId}
+          picture={<LandPicture portId={portId} isOwned={yard.hasManor} className={PICTURE} />}
+          onBuyManor={props.onBuyManor}
+        />
+      )
+    case 'steward':
+      return <StewardSection game={game} portId={portId} actions={props.stewardActions} />
+    default:
+      return <WorkshopPlace {...props} workshopId={spot} />
+  }
+}
+
+/** One workshop: what it makes and how it stands, and under it its goods in the warehouse. */
+const WorkshopPlace = (props: YardPlaceProps & { workshopId: WorkshopId }) => {
+  const { game, portId, workshopId, clock } = props
+  const warehouse = warehouseIn(game.estate, portId)
+  if (!warehouse || !ownsWorkshop(game.estate, workshopId)) {
+    return <WorkshopOffer game={game} workshop={WORKSHOPS[workshopId]} onBuy={props.onBuyWorkshop} />
+  }
+  const workshop = ownedWorkshop(game.estate, workshopId)
+  return (
+    <>
+      <WorkshopStatus
+        workshop={workshop}
+        level={workshopLevelOf(game.estate, workshopId)}
+        rebuildDay={rebuildDoneDay(game.estate, workshopId)}
+        today={game.day}
+        gold={game.player.gold}
+        onUpgrade={props.onUpgradeWorkshop}
+        warehouse={warehouse}
+        opened={openedIn(game.estate, workshopId)}
+        room={freeWarehouseSpace(warehouse, warehouseCapacityIn(game.estate, portId))}
+        dayFraction={clock?.dayFraction}
+        isPaused={clock?.isPaused ?? true}
+      />
+      <WarehouseTable
+        level={warehouseLevelIn(game.estate, portId)}
+        warehouse={warehouse}
+        player={game.player}
+        goodIds={workshopGoods(workshop)}
+        onStore={props.onStore}
+        onTake={props.onTake}
+      />
+    </>
+  )
+}
+
+const WarehousePlace = (props: YardPlaceProps) => {
+  const { game, portId, yard } = props
+  const warehouse = warehouseIn(game.estate, portId)
+  const picture = <YardCrop state={yard} zone="warehouse" className={PICTURE} />
+  if (!warehouse) {
+    return <WarehouseOffer gold={game.player.gold} picture={picture} onBuy={props.onBuyWarehouse} />
+  }
+  return (
+    <WarehouseTable
+      level={warehouseLevelIn(game.estate, portId)}
+      upgrade={{
+        price: nextWarehousePrice(game.estate, portId),
+        gold: game.player.gold,
+        picture,
+        onUpgrade: props.onUpgradeWarehouse,
+      }}
+      warehouse={warehouse}
+      player={game.player}
+      goodIds={warehouseGoods(workshopsIn(portId), warehouse, game.player)}
+      onStore={props.onStore}
+      onTake={props.onTake}
+    />
   )
 }
 
@@ -176,7 +237,7 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
   const canBuy = bar === undefined && game.player.gold >= workshop.price
   return (
     <article className={`${CARD} flex flex-wrap items-center gap-4`}>
-      <WorkshopIcon workshopId={workshop.id} className="h-20 w-20 shrink-0" />
+      <WorkshopPicture workshopId={workshop.id} isIdle={false} isPaused={false} className={PICTURE} />
       <div className="flex min-w-48 flex-1 flex-col gap-1">
         <h3 className="font-serif text-xl font-bold text-stone-900">{workshop.name}</h3>
         <RecipeLine workshop={workshop} />
@@ -207,11 +268,13 @@ const WorkshopOffer = ({ game, workshop, onBuy }: WorkshopOfferProps) => {
 }
 
 /** A warehouse for sale in a port where the player has none. */
-const WarehouseOffer = ({ gold, onBuy }: { gold: number; onBuy: () => void }) => {
+type WarehouseOfferProps = { gold: number; picture: ReactNode; onBuy: () => void }
+
+const WarehouseOffer = ({ gold, picture, onBuy }: WarehouseOfferProps) => {
   const { capacity, price } = WAREHOUSE_LEVELS[0]
   return (
     <article className={`${CARD} flex flex-wrap items-center gap-4`}>
-      <Crates level={3} className="h-20 w-20 shrink-0 p-2" />
+      {picture}
       <div className="flex min-w-48 flex-1 flex-col gap-1">
         <h3 className="font-serif text-xl font-bold text-stone-900">Склад</h3>
         <p className="text-sm text-stone-600">
@@ -319,11 +382,12 @@ const WorkshopStatus = (props: WorkshopStatusProps) => {
   const isWorking = today > 0
   return (
     <article className={`${CARD} flex flex-col gap-3`}>
-      <div className="flex items-start gap-3 sm:items-center sm:gap-4">
-        <WorkshopIcon
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <WorkshopPicture
           workshopId={workshop.id}
-          isRunning={isWorking && dayFraction !== undefined && !isPaused}
-          className={`h-14 w-14 shrink-0 sm:h-20 sm:w-20 ${isWorking ? '' : 'opacity-60 grayscale'}`}
+          isIdle={!isWorking}
+          isPaused={isPaused}
+          className={PICTURE}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -420,10 +484,8 @@ const warehouseGoods = (workshops: Workshop[], warehouse: Cargo, player: Player)
 
 type WarehouseTableProps = {
   level: number
-  /** Ducats for the next level; undefined when the warehouse is the largest. */
-  upgradePrice: number | undefined
-  gold: number
-  onUpgrade: () => void
+  /** On the warehouse's own page: its picture and the next level, whose price is undefined at the largest. */
+  upgrade?: { price: number | undefined; gold: number; picture: ReactNode; onUpgrade: () => void }
   warehouse: Cargo
   player: Player
   goodIds: GoodId[]
@@ -432,8 +494,7 @@ type WarehouseTableProps = {
 }
 
 const WarehouseTable = (props: WarehouseTableProps) => {
-  const { level, upgradePrice, gold, onUpgrade, warehouse, player, goodIds, onStore, onTake } =
-    props
+  const { level, upgrade, warehouse, player, goodIds, onStore, onTake } = props
   const capacity = warehouseLevel(level).capacity
   const used = totalUnits(warehouse)
   return (
@@ -455,20 +516,25 @@ const WarehouseTable = (props: WarehouseTableProps) => {
           {formatAmount(used)} / {formatAmount(capacity)}
         </div>
       </div>
-      {upgradePrice !== undefined && (
-        <div className={`${CARD} flex flex-wrap items-center justify-between gap-2 py-2`}>
-          <p className="text-sm text-stone-600">
-            Розширити до {formatAmount(warehouseLevel(level + 1).capacity)} місць. Утримання{' '}
-            {formatAmount((level + 1) * WAREHOUSE_UPKEEP_PER_LEVEL)} дук. на день.
-          </p>
-          <button
-            type="button"
-            onClick={onUpgrade}
-            disabled={gold < upgradePrice}
-            className={`${INK_BUTTON} flex items-center gap-2 whitespace-nowrap`}
-          >
-            Розширити <Coin /> {formatAmount(upgradePrice)}
-          </button>
+      {upgrade && (
+        <div className={`${CARD} flex flex-wrap items-center gap-4`}>
+          {upgrade.picture}
+          {upgrade.price !== undefined && (
+            <div className="flex min-w-48 flex-1 flex-col items-start gap-3">
+              <p className="text-sm text-stone-600">
+                Розширити до {formatAmount(warehouseLevel(level + 1).capacity)} місць. Утримання{' '}
+                {formatAmount((level + 1) * WAREHOUSE_UPKEEP_PER_LEVEL)} дук. на день.
+              </p>
+              <button
+                type="button"
+                onClick={upgrade.onUpgrade}
+                disabled={upgrade.gold < upgrade.price}
+                className={`${INK_BUTTON} flex items-center gap-2 whitespace-nowrap`}
+              >
+                Розширити <Coin /> {formatAmount(upgrade.price)}
+              </button>
+            </div>
+          )}
         </div>
       )}
       {goodIds.length === 0 && (

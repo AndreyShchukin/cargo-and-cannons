@@ -23,6 +23,7 @@ import { formatAmount, formatDucats } from './format.ts'
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`
 import { GoodIcon } from './GoodIcon.tsx'
+import { Person } from './people/Person.tsx'
 import { INK_BUTTON, INK_INPUT, } from './theme.ts'
 
 /** The chosen order, in the walnut of the map's frame. */
@@ -45,31 +46,6 @@ export const Stars = ({ skill }: { skill: StewardSkill }) => (
     {'★'.repeat(skill)}
     <span className="text-stone-300">{'★'.repeat(3 - skill)}</span>
   </span>
-)
-
-/** A steward with a ledger under his arm. */
-const StewardIcon = () => (
-  <svg viewBox="0 0 48 48" className="h-12 w-12 shrink-0" aria-hidden="true">
-    <circle cx="24" cy="14" r="7" fill="#e9d3a4" stroke="#3f2a16" strokeWidth="1.5" />
-    <path d="M17 11 Q24 3 31 11 Z" fill="#3f2a16" />
-    <path
-      d="M11 44 Q12 25 24 24 Q36 25 37 44 Z"
-      fill="#5a3a1c"
-      stroke="#3f2a16"
-      strokeWidth="1.5"
-    />
-    <rect
-      x="27"
-      y="29"
-      width="10"
-      height="12"
-      rx="1"
-      fill="#efe1bd"
-      stroke="#3f2a16"
-      strokeWidth="1.2"
-    />
-    <path d="M29 33 H35 M29 36 H35" stroke="#8a5a2e" strokeWidth="1" />
-  </svg>
 )
 
 const skillLine = (skill: StewardSkill): string => {
@@ -104,8 +80,7 @@ export const StewardSection = ({ game, portId, actions }: StewardSectionProps) =
   if (!steward) {
     return (
       <section className="flex flex-col gap-2">
-        <h3 className="font-serif text-xl font-bold text-stone-900">Управитель</h3>
-        <p className="text-sm text-stone-500">
+          <p className="text-sm text-stone-500">
           Управителя наймають у таверні цього порту. Він сидить там не щодня, тож заглядай.
         </p>
       </section>
@@ -120,10 +95,16 @@ export const StewardSection = ({ game, portId, actions }: StewardSectionProps) =
   ]
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="font-serif text-xl font-bold text-stone-900">Управитель</h3>
       <article className={`${CARD} flex flex-col gap-2`}>
         <div className="flex items-start gap-3">
-          <StewardIcon />
+          <span className="relative block h-28 w-24 shrink-0 overflow-hidden rounded border-2 border-[#8a6440] bg-[#d9c494] sm:h-36 sm:w-32">
+            <Person
+              post="steward"
+              name={steward.name}
+              portId={portId}
+              className="absolute top-[-8%] left-[-10%] w-[120%] max-w-none"
+            />
+          </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p className="font-serif text-lg font-semibold text-stone-900">
               {steward.name} <Stars skill={steward.skill} />

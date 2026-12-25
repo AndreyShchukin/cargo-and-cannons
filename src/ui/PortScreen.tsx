@@ -51,6 +51,8 @@ import { matchHere } from '../state/tavernGames.ts'
 import { WorkshopPanel } from './WorkshopPanel.tsx'
 import { BankPanel, type BankActions } from './BankPanel.tsx'
 import { BANK_SPOT_LABELS, type BankSpotId } from './bank/bankSpots.ts'
+import type { YardSpotId } from './yard/yardLayout.ts'
+import { yardLabel } from './yard/yardNotes.ts'
 import type { StewardActions } from './StewardSection.tsx'
 import { BANKS, hasBank } from '../data/bank.ts'
 
@@ -201,6 +203,8 @@ export const PortScreen = (props: PortScreenProps) => {
     corner === 'hire' && guestsAt(game, portId).some(({ post }) => post === talkingTo)
   // Inside the bank: the place in the hall the player walked up to, if any.
   const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
+  // In the yard of the player's holdings: the workshop, warehouse or desk walked up to, if any.
+  const [yardSpot, setYardSpot] = useState<YardSpotId | undefined>(undefined)
   // The fleet's books are looked through on the quay.
   useSoundscape('port', view === 'fleet' ? 'quay' : view)
   const goTo = (next: View) => {
@@ -208,22 +212,26 @@ export const PortScreen = (props: PortScreenProps) => {
     setTalkingTo(undefined)
     setCorner(undefined)
     setBankSpot(undefined)
+    setYardSpot(undefined)
     setView(next)
   }
   const isAtCorner =
-    (view === 'tavern' && corner !== undefined) || (view === 'bank' && bankSpot !== undefined)
+    (view === 'tavern' && corner !== undefined) ||
+    (view === 'bank' && bankSpot !== undefined) ||
+    (view === 'workshops' && yardSpot !== undefined)
   // People fill these views, so a small phone gives them the room of the header and the footer.
   const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables')
   const leaveCorner = () => {
     setTalkingTo(undefined)
     setCorner(undefined)
     setBankSpot(undefined)
+    setYardSpot(undefined)
   }
   // Each place opens at its top, not where the last one was scrolled to.
   const ledger = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ledger.current?.scrollTo({ top: 0 })
-  }, [view, corner, bankSpot, isTalking])
+  }, [view, corner, bankSpot, yardSpot, isTalking])
   const back = () =>
     isTalking ? setTalkingTo(undefined) : isAtCorner ? leaveCorner() : goTo('quay')
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
@@ -251,11 +259,12 @@ export const PortScreen = (props: PortScreenProps) => {
       else if (isTalking) setTalkingTo(undefined)
       else if (view === 'tavern' && corner) setCorner(undefined)
       else if (view === 'bank' && bankSpot) setBankSpot(undefined)
+      else if (view === 'workshops' && yardSpot) setYardSpot(undefined)
       else setView('quay')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, view, corner, bankSpot, isTalking, isWaiting])
+  }, [onClose, view, corner, bankSpot, yardSpot, isTalking, isWaiting])
 
   return (
     <div
@@ -294,7 +303,7 @@ export const PortScreen = (props: PortScreenProps) => {
               {isTalking ? (
                 '← До столу'
               ) : isAtCorner ? (
-                '← До зали'
+                view === 'workshops' ? '← До двору' : '← До зали'
               ) : (
                 <>
                   ←<span className={view === 'market' ? 'max-[350px]:sr-only' : ''}> До порту</span>
@@ -312,7 +321,9 @@ export const PortScreen = (props: PortScreenProps) => {
                   ? bankSpot
                     ? BANK_SPOT_LABELS[bankSpot]
                     : BANKS[portId].name
-                  : VIEW_TITLES[view]}
+                  : view === 'workshops' && yardSpot
+                    ? yardLabel(portId, yardSpot)
+                    : VIEW_TITLES[view]}
             </h2>
             {view === 'tavern' && <TavernStats game={game} />}
             {view === 'market' && (
@@ -343,6 +354,8 @@ export const PortScreen = (props: PortScreenProps) => {
           {view === 'workshops' && (
             <WorkshopPanel
               {...props}
+              spot={yardSpot}
+              onSpot={setYardSpot}
               clock={
                 isWorkClockOn
                   ? {

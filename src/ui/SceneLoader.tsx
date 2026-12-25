@@ -3,7 +3,8 @@ import type { SceneKind } from './sceneArt.ts'
 const WAITING_TEXT = {
   port: 'Швартуємось…',
   tavern: 'Заходимо в таверну…',
-} as const satisfies Record<SceneKind, string>
+  yard: 'Йдемо до господарства…',
+} as const satisfies Record<SceneKind | 'yard', string>
 
 /** The compass rose of the chart, its needle swinging while the picture comes in. */
 const CompassRose = () => (
@@ -22,7 +23,7 @@ const CompassRose = () => (
 )
 
 type SceneLoaderProps = {
-  kind: SceneKind
+  kind: keyof typeof WAITING_TEXT
   /** Set once the picture is drawn underneath: the parchment fades away. */
   isGone: boolean
 }
