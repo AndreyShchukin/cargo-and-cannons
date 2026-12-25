@@ -40,7 +40,7 @@ export type Raiders = {
   answer?: { choice: KrukAnswer; day: number }
   /** How many times peace has been bought. */
   tributes?: number
-  /** No raid is planned before this day. */
+  /** No raid is planned before this day; while he waits, the last day he does. */
   calmUntil: number
   /** The day of the raid the town already knows of. */
   raidOn?: number
@@ -85,12 +85,15 @@ const harbourDay = (raiders: Raiders, since: number, day: number): Raiders =>
 
 type Today = { day: number; foundedOn: number; secrecy: Secrecy }
 
-/** Kruk's day: he comes, comes again when the peace runs out, or plans a raid. */
+/** Kruk's day: he comes, comes again when the peace runs out, tires of waiting, or plans a raid. */
 export const advanceRaiders = (raiders: Raiders, { day, foundedOn, secrecy }: Today): Raiders => {
   if (raiders.cameOn === undefined)
     return secrecy.level < KRUK_SECRECY || day >= foundedOn + KRUK_DAYS
       ? { ...raiders, cameOn: day, isWaiting: true, calmUntil: day + PARLEY_DAYS }
       : raiders
+  // Nobody answered him in time.
+  if (raiders.isWaiting && raiders.raidOn === undefined && day >= raiders.calmUntil)
+    return { ...without(raiders, 'isWaiting'), raidOn: day + RAID_WARNING_DAYS }
   const { answer } = raiders
   if (answer?.choice === 'harbour') return harbourDay(raiders, answer.day, day)
   if (answer?.choice === 'tribute')
@@ -112,7 +115,7 @@ export const withRaid = (raiders: Raiders, loot: RaidLoot): Raiders => ({
   calmUntil: loot.day + RAID_PAUSE_DAYS,
 })
 
-/** Units left and units taken when a third is carried off. */
+/** Units left and units taken when the pirates have carried off their share. */
 export const sacked = (units: number): { left: number; taken: number } => {
   const taken = Math.floor(units * RAID_SHARE)
   return { left: units - taken, taken }

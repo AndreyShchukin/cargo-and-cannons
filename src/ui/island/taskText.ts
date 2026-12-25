@@ -106,10 +106,11 @@ export const taskNote = (task: IslandTask): string => {
       return task.days > 0 ? `Хліба там на ${formatDays(task.days)}` : 'Хліб там скінчився'
     case 'boat':
     case 'lamp':
-    case 'kruk':
     case 'village':
     case 'town':
       return 'На тебе чекають на острові'
+    case 'kruk':
+      return `Чекає ще ${formatDays(task.days)}`
     case 'raid':
       return `Набіг через ${formatDays(task.days)}`
     case 'work':
@@ -141,9 +142,9 @@ export const taskReason = (task: IslandTask): string => {
     case 'lamp':
       return 'Вежу збудовано. Юсуф просить світла, Ілзе боїться, що його побачать чужі.'
     case 'kruk':
-      return 'Мартен Крук пропонує захист за право стояти в гавані. Можна дати гавань, відкупитися або відмовити.'
+      return 'Мартен Крук пропонує захист за право стояти в гавані. Можна дати гавань, відкупитися або відмовити. Мовчання закінчиться набігом.'
     case 'raid':
-      return 'Встигни на острів і вийди в бій або відкупися. Інакше заберуть третину зерна й товару.'
+      return 'Встигни на острів і вийди в бій або відкупися. Інакше заберуть половину зерна й товару.'
     case 'pieter':
       return 'Він чекає в таверні містечка. Без боргу Пітер допоможе проти Крука, а з боргом піде до нього.'
     case 'build':

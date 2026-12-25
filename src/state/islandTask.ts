@@ -46,7 +46,7 @@ export type IslandTask =
   /** The lighthouse stands, and nobody has said whether it may shine. */
   | { kind: 'lamp' }
   /** Kruk waits for an answer; a raid is on its way; Pieter waits for his brandy. */
-  | { kind: 'kruk' }
+  | { kind: 'kruk'; days: number }
   | { kind: 'raid'; days: number }
   | { kind: 'pieter'; loads: Load[] }
   | { kind: 'build'; building: BuildingId; loads: Load[] }
@@ -144,6 +144,13 @@ const breadTask = (state: GameState, island: Island): IslandTask => ({
 
 const PIETER_NEED = { goodId: 'brandy', units: PIETER_BRANDY } as const
 
+const krukTasks = (state: GameState): IslandTask[] => {
+  const raiders = raidersNow(state)
+  return raiders?.isWaiting
+    ? [{ kind: 'kruk', days: Math.max(1, raiders.calmUntil - state.day) }]
+    : []
+}
+
 const raidTasks = (state: GameState): IslandTask[] => {
   const raidOn = raidersNow(state)?.raidOn
   return raidOn === undefined ? [] : [{ kind: 'raid', days: Math.max(1, raidOn - state.day) }]
@@ -155,7 +162,7 @@ const villageTasks = (state: GameState, village: Village): IslandTask[] => {
   return [
     ...(isBoatWaiting(village, state.day) ? [{ kind: 'boat' } as const] : []),
     ...(isLampUndecided(state) ? [{ kind: 'lamp' } as const] : []),
-    ...(raidersNow(state)?.isWaiting ? [{ kind: 'kruk' } as const] : []),
+    ...krukTasks(state),
     ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
     ...(isExtra ? [] : requests),
     ...peopleTasks(state, village),

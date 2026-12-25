@@ -1,3 +1,4 @@
+import { HARBOUR_HELD_SHARE } from '../data/raiders.ts'
 import {
   REPAIR_HULL_SHARE,
   REPAIR_RIGGING,
@@ -143,6 +144,8 @@ export type LiveBattle = {
   kind: NpcKind
   /** Set when the player gave chase: a foe sailing off is then a prize lost, not an escape. */
   ourAttack: boolean
+  /** Set in our own harbour: unless their lead ship is mauled, the town is theirs. */
+  isHarbour?: true
   time: number
   /** The way the wind blows towards, radians. */
   wind: number
@@ -216,6 +219,8 @@ export type Helm = {
 export type LiveSetup = {
   foe: NpcId
   ourAttack?: boolean
+  /** We stand between them and our town: see `isHarbour` of the battle. */
+  isHarbour?: true
   ship: { type: ShipTypeId; hull: number; cannons: number }
   sailors: number
   /** The player's speed at sea today, miles a day: crew and navigator already counted. */
@@ -330,6 +335,7 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
     foe: setup.foe,
     kind: spec.kind,
     ourAttack: setup.ourAttack === true,
+    ...(setup.isHarbour && { isHarbour: true }),
     time: 0,
     wind: start.wind,
     us: vessel(
@@ -786,6 +792,14 @@ const wound = (
 const leadTaken = (battle: LiveBattle): BattleEnd | undefined =>
   battle.leadOut === 'sunk' || battle.leadOut === 'captured' ? battle.leadOut : undefined
 
+/** Nobody was sunk or taken in the harbour: whether the pirates still have a mind to land. */
+const harbourEnd = (battle: LiveBattle): BattleEnd => (isMauled(battle) ? 'withdrew' : 'escaped')
+
+/** The lead ship has lost enough of her hull or her crew to leave the harbour alone. */
+const isMauled = ({ them }: LiveBattle): boolean =>
+  them.hull <= them.maxHull * (1 - HARBOUR_HELD_SHARE) ||
+  them.sailors <= them.mustered * (1 - HARBOUR_HELD_SHARE)
+
 /** How the battle stands after this moment, if it is over. */
 const endOf = (battle: LiveBattle): BattleEnd | undefined => {
   const { us } = battle
@@ -795,10 +809,11 @@ const endOf = (battle: LiveBattle): BattleEnd | undefined => {
   if (us.hull <= 1 || us.sailors <= 0) return 'beaten'
   const apart = separation(battle)
   if (apart > PARTING_DISTANCE || battle.apartFor >= apartNeeded(battle)) {
+    if (battle.isHarbour) return lead ?? harbourEnd(battle)
     const allBroken = afloat.every((index) => isBroken(asSeenBy(battle, index)))
     return lead ?? (battle.ourAttack || allBroken ? 'withdrew' : 'escaped')
   }
-  if (battle.time >= BATTLE_SECONDS) return lead ?? 'withdrew'
+  if (battle.time >= BATTLE_SECONDS) return lead ?? (battle.isHarbour ? harbourEnd(battle) : 'withdrew')
   return undefined
 }
 

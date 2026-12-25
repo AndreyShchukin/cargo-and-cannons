@@ -281,6 +281,23 @@ describe('how a battle ends', () => {
     expect(stepLive(chased, { rudder: 0 }, 1 / 60).end).toBe('withdrew')
   })
 
+  it('in our harbour the pirates go only if the frigate is mauled, however long we sail about', () => {
+    const start = startLive({ ...SETUP, foe: 'widows-lot', isHarbour: true })
+    const ends = (battle: LiveBattle) => stepLive(battle, { rudder: 0 }, 1 / 60).end
+    const { them } = start
+    const mauled = { ...them, hull: them.maxHull * 0.7 }
+    const bled = { ...them, sailors: Math.floor(them.sailors * 0.7) }
+    const late = { ...start, time: BATTLE_SECONDS }
+    expect(ends(late)).toBe('escaped')
+    expect(ends({ ...late, them: mauled })).toBe('withdrew')
+    expect(ends({ ...late, them: bled })).toBe('withdrew')
+    const away = placed(start, 900, 0)
+    expect(ends(away)).toBe('escaped')
+    expect(ends({ ...away, them: { ...away.them, hull: them.maxHull * 0.7 } })).toBe('withdrew')
+    // At sea the clock still ends a battle with nobody the worse.
+    expect(ends({ ...startLive(SETUP), time: BATTLE_SECONDS })).toBe('withdrew')
+  })
+
   it('a foe whose hull is gone is sunk', () => {
     const battle = placed(startLive(SETUP), 0, 90)
     const sinking = { ...battle, them: { ...battle.them, hull: 0.5 } }

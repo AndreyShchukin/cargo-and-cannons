@@ -7,11 +7,11 @@ export const KRUK_SECRECY = 75
 export const KRUK_DAYS = 60
 
 /** Peace for so much gold, dearer each time, and for so long. */
-export const TRIBUTE_PRICE = 3000
-export const TRIBUTE_STEP = 1500
+export const TRIBUTE_PRICE = 1500
+export const TRIBUTE_STEP = 500
 export const TRIBUTE_DAYS = 120
 
-/** While Kruk waits for an answer nothing happens for this long. */
+/** Kruk waits for an answer this long; silence after that is a refusal, and a raid is on its way. */
 export const PARLEY_DAYS = 30
 
 /** With pirates in the harbour a good name fades by a mark in so many days, in every country. */
@@ -27,7 +27,7 @@ export const RAID_WARNING_DAYS = 20
 export const RAID_PAUSE_DAYS = 90
 
 /** A raid takes this share of goods and grain, and the building stands still for so long. */
-export const RAID_SHARE = 1 / 3
+export const RAID_SHARE = 1 / 2
 export const RAID_HALT_DAYS = 20
 
 /** The xebec lies in wait near a talked-about island: how near, and how likely a day. */
@@ -40,6 +40,12 @@ export const XEBEC_GONE_DAYS = 90
 
 /** What Crooked Pieter owes, and wants paid. */
 export const PIETER_BRANDY = 15
+
+/**
+ * The harbour is held only against a frigate that has lost this share of her hull or her
+ * crew: sailing in circles until dusk saves the ship, not the town.
+ */
+export const HARBOUR_HELD_SHARE = 0.25
 
 /** Experience for holding the harbour. */
 export const DEFENCE_XP = 400
