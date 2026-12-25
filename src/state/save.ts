@@ -512,6 +512,21 @@ const isWhale = (whale: unknown): boolean =>
     (whale.stage === 'over' &&
       [whale.pounds, whale.lost, whale.drowned].every(Number.isInteger)))
 
+const isDutchman = (dutchman: unknown): boolean =>
+  isRecord(dutchman) &&
+  Number.isInteger(dutchman.seed) &&
+  (PORT_IDS as readonly unknown[]).includes(dutchman.port) &&
+  (dutchman.stage === 'sighted' ||
+    dutchman.stage === 'aboard' ||
+    (dutchman.stage === 'over' &&
+      Number.isFinite(dutchman.share) &&
+      ['left', 'chilled', 'faded'].includes(String(dutchman.end))) ||
+    (dutchman.stage === 'carrying' &&
+      Number.isFinite(dutchman.share) &&
+      Number.isInteger(dutchman.days) &&
+      (dutchman.whisper === undefined ||
+        ['now', 'sealed', 'bill', 'dust'].includes(String(dutchman.whisper)))))
+
 const isWonders = (wonders: unknown): boolean =>
   isRecord(wonders) &&
   Number.isInteger(wonders.seaDays) &&
@@ -519,6 +534,7 @@ const isWonders = (wonders: unknown): boolean =>
   (wonders.kraken === undefined || isKraken(wonders.kraken)) &&
   (wonders.galleon === undefined || isGalleon(wonders.galleon)) &&
   (wonders.whale === undefined || isWhale(wonders.whale)) &&
+  (wonders.dutchman === undefined || isDutchman(wonders.dutchman)) &&
   (wonders.dig === undefined || (wonders.map !== undefined && isDig(wonders.dig)))
 
 const isStorm = (storm: unknown): boolean =>

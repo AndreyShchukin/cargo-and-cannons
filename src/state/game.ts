@@ -42,6 +42,7 @@ import {
   cargoLossFactorOf,
   contractFactorOf,
   duesFactorOf,
+  nightSpeedFactorOf,
   oceanSpeedFactorOf,
   rationFactorOf,
   repairFactorOf,
@@ -258,6 +259,7 @@ import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
 import { patrol, type SeaBattle } from '../engine/patrol.ts'
 import { distanceBetween, travelDays } from '../engine/travel.ts'
 import { applySeaEvent, rollSeaEvent, runAfter, type SeaEvent } from '../engine/events.ts'
+import { carryLetters, isDutchmanNear, watchForDutchman } from '../engine/dutchman.ts'
 import { watchForWhale } from '../engine/whale.ts'
 import { afloatWrecks, isPassedBy, maybeSpawnWreck, type Wrecks } from '../engine/wrecks.ts'
 import {
@@ -1571,6 +1573,7 @@ export const setCourse = (
 export const milesToday = (state: GameState): number =>
   sailingSpeed(state) *
   state.run *
+  nightSpeedFactorOf(state.career) *
   (isOpenOcean(shipPosition(state)) ? oceanSpeedFactorOf(state.career) : 1)
 
 /** Days still to sail on the current voyage; 0 when not under way. */
@@ -2078,7 +2081,7 @@ const withNewMast = (state: GameState): GameState => {
   return { ...state, ship }
 }
 
-/** Once in a long while a day under way brings something rare: a treasure map, signs of the Kraken, an island no chart shows. */
+/** Once in a long while a day under way brings something rare: a treasure map, signs of the Kraken, an island no chart shows, a ship out of the fog. */
 const withWonders = (before: GameState, outcome: SailDayOutcome): SailDayOutcome => {
   const { state } = outcome
   if (!before.voyage) return outcome
@@ -2095,6 +2098,9 @@ const wondersAfter = (state: GameState, salvaged: boolean): Wonders | undefined 
     return reachLair(wonders, isAlone ? location.at : undefined)
   }
   if (wonders.galleon || wonders.whale) return wonders
+  // The letters whisper at sea, and only to a captain with nothing else on hand.
+  if (wonders.dutchman)
+    return location.kind === 'sea' && !encounter ? carryLetters(wonders) : wonders
   if (location.kind !== 'sea') return state.wonders
   const seed = wonderSeed(state.rngState, state.day)
   const day = wonderDay(wonders, { at: location.at, seed, salvaged })
@@ -2108,7 +2114,9 @@ const wondersAfter = (state: GameState, salvaged: boolean): Wonders | undefined 
     lair,
     seed,
   })
-  return watched === day ? watchForWhale(day, { at: location.at, seed }) : watched
+  if (watched !== day) return watched
+  const sighted = watchForWhale(day, { at: location.at, seed })
+  return sighted === day ? watchForDutchman(day, { at: location.at, seed }) : sighted
 }
 
 /** Where a day more on this course brings the ship; undefined off course, on a chase, adrift or all but arrived. */
@@ -2196,8 +2204,8 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
   let spoiled: Spoiled = {}
   for (let day = 0; day < MAX_VOYAGE_DAYS; day++) {
     const sailed = sailDay(atSea)
-    const { kraken, whale } = sailed.state.wonders ?? {}
-    // So do the signs of the Kraken, the beast itself, and an island no chart shows.
+    const { kraken, whale, dutchman } = sailed.state.wonders ?? {}
+    // So do the signs of the Kraken, the beast itself, an island no chart shows, and the Dutchman.
     const krakenStirred = kraken !== undefined && kraken !== atSea.wonders?.kraken
     atSea = sailed.state
     dues += sailed.dues ?? 0
@@ -2210,7 +2218,7 @@ export const sailTo = (state: GameState, destination: Location): SailOutcome => 
     delivered = sailed.delivered ?? delivered
     lapsed.push(...(sailed.lapsed ?? []))
     // A pirate alongside stops the passage: the player must deal with her first.
-    if (sailed.arrived || atSea.encounter || krakenStirred || whale) break
+    if (sailed.arrived || atSea.encounter || krakenStirred || whale || isDutchmanNear(dutchman)) break
   }
   return {
     ok: true,

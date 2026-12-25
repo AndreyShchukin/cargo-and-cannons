@@ -12,6 +12,7 @@ import { BranchCrest } from '../map/CaptainArt.tsx'
 import { chartArt } from '../map/chartArt.ts'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
 import { BellArt, DiveScene } from '../galleon/DiveScene.tsx'
+import { DutchmanScene, LettersArt } from '../dutchman/DutchmanScene.tsx'
 import { AmbergrisArt } from '../whale/AmbergrisArt.tsx'
 import { WhaleScene } from '../whale/WhaleScene.tsx'
 import { KrakenCrest, KrakenView } from '../kraken/KrakenView.tsx'
@@ -101,6 +102,8 @@ export const Thumbnail = ({ picture, className }: { picture: Picture; className:
       return <BellArt className={className} />
     case 'whale':
       return <AmbergrisArt className={className} />
+    case 'dutchman':
+      return <LettersArt className={className} />
     case 'treasure-map':
       return <CoastScrap map={SAMPLE_MAP} className={className} />
     case 'island':
@@ -155,6 +158,8 @@ export const HeadPicture = ({ picture }: { picture: Picture }) => {
   if (picture.kind === 'galleon')
     return <DiveScene galleon={SAMPLE_GALLEON} className={FRAME} />
   if (picture.kind === 'whale') return <WhaleScene whale={SAMPLE_WHALE} className={FRAME} />
+  if (picture.kind === 'dutchman')
+    return <DutchmanScene moment="sighted" className={FRAME} />
   if (picture.kind === 'banner')
     return (
       <img

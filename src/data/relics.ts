@@ -12,12 +12,15 @@ export const RELIC_IDS = [
   'quadrant',
   'mallet',
   'krakenEye',
+  'deadLantern',
 ] as const
 
 export type RelicId = (typeof RELIC_IDS)[number]
 
 /** The rest lie at the bottom of buried chests; this one is taken from the Kraken alone. */
 export const KRAKEN_RELIC = 'krakenEye' satisfies RelicId
+/** And this one is given by the captain of the Flying Dutchman. */
+export const DUTCHMAN_RELIC = 'deadLantern' satisfies RelicId
 
 /** What a relic can add to, each a share: 0.1 is ten per cent. */
 export type RelicPower =
@@ -25,6 +28,7 @@ export type RelicPower =
   | 'deckAim'
   | 'speed'
   | 'oceanSpeed'
+  | 'nightSpeed'
   | 'sight'
   | 'wages'
   | 'haggle'
@@ -128,5 +132,12 @@ export const RELICS = {
     tale: 'Бурштинова куля завбільшки з людську голову. Вона не тьмяніє, і здається, що зіниця стежить за тобою.',
     powers: { awe: 0.3 },
     value: 25_000,
+  },
+  deadLantern: {
+    name: 'Ліхтар голландця',
+    effect: 'Уночі корабель іде на {nightSpeed} швидше',
+    tale: 'Зелений вогник у ньому горить без олії, і вітер його не задуває. З ним стерновий бачить дорогу в найгустішій темряві.',
+    powers: { nightSpeed: 0.15 },
+    value: 15_000,
   },
 } as const satisfies Record<RelicId, Relic>

@@ -451,3 +451,25 @@ export const BOATSWAIN: FigureLook = {
     line('M108 292L150 420L158 570M292 292L250 420L242 570', '#262f1c', 3),
   props: () => foldedArms('#4c5a3a', BOATSWAIN_SKIN),
 }
+
+const CHANDLER_SKIN = '#dcab86'
+
+/** The ship chandler behind the yard's counter, in a leather apron. */
+export const CHANDLER: FigureLook = {
+  skin: CHANDLER_SKIN,
+  hair: '#8d8375',
+  coat: '#4a5a62',
+  iris: '#4d6b72',
+  wide: 14,
+  neck: 6,
+  isOld: true,
+  smirk: 4,
+  top: knitCap('#7a4a22', '#94602f'),
+  collar: openShirt('#e0d4b6', CHANDLER_SKIN),
+  beard: () => moustache('#8d8375'),
+  front: () =>
+    shape('M132 330H268L290 570H110Z', '#8a5a34') +
+    line('M132 330L150 288M268 330L250 288', '#5a3a1c', 7) +
+    line('M132 330H268', '#5a3a1c', 4),
+  props: () => foldedArms('#4a5a62', CHANDLER_SKIN),
+}

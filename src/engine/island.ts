@@ -20,7 +20,7 @@ import {
   type Need,
 } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
-import { MARKET_GRAIN_ROOM, type BoatChoice } from '../data/village.ts'
+import { MARKET_GRAIN_ROOM, VILLAGE_GRAIN_SHARE, type BoatChoice } from '../data/village.ts'
 import { distanceBetween } from './travel.ts'
 import { advanceVillage, type Village } from './village.ts'
 
@@ -118,7 +118,7 @@ export const grainRoom = (island: Island): number =>
 
 export const dailyGrain = (island: Island): number =>
   ((CAMP_DAILY_GRAIN * peopleOf(island)) / CAMP_PEOPLE) *
-  (isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1)
+  (island.village ? VILLAGE_GRAIN_SHARE : isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1)
 
 /** Whole days the grain will last. */
 export const grainDays = (island: Island): number => Math.floor(island.grain / dailyGrain(island))

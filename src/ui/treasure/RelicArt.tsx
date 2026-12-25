@@ -375,6 +375,36 @@ const DRAWINGS: Record<RelicId, ReactNode> = {
       />
     </>
   ),
+  deadLantern: (
+    <>
+      <circle cx="50" cy="56" r="42" fill="#8fc4a4" opacity="0.22" />
+      <path d="M36 22 Q50 -4 64 22" fill="none" stroke={INK} strokeWidth="6" />
+      <path d="M36 22 Q50 -4 64 22" fill="none" stroke={BRASS_DARK} strokeWidth="3" />
+      <path
+        d="M30 32 L42 18 H58 L70 32 Z"
+        fill={BRASS_DARK}
+        stroke={INK}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path d="M36 29 L44 21 H50 L44 29 Z" fill={BRASS} />
+      <path d="M33 32 H67 V80 H33 Z" fill="#40584c" stroke={INK} strokeWidth="1.8" />
+      <path d="M37 35 H63 V77 H37 Z" fill="#8db69a" />
+      <path d="M50 38 Q63 56 50 74 Q37 56 50 38 Z" fill="#d3ecc9" />
+      <path d="M50 50 Q56 60 50 70 Q44 60 50 50 Z" fill="#f8fbe6" />
+      <path d="M50 33 V79 M33 56 H67" stroke={BRASS_DARK} strokeWidth="3" />
+      <path d="M40 38 V54" stroke="#eef7e4" strokeWidth="2.4" strokeLinecap="round" />
+      <path
+        d="M26 90 L31 80 H69 L74 90 Z"
+        fill={BRASS_DARK}
+        stroke={INK}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path d="M33 83 H64" stroke={BRASS_LIT} strokeWidth="2" strokeLinecap="round" />
+      <path d="M30 40 V72 M70 40 V72" stroke={BRASS} strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
 }
 
 type RelicArtProps = {

@@ -93,6 +93,7 @@ export type Picture =
   | { kind: 'kraken' }
   | { kind: 'galleon' }
   | { kind: 'whale' }
+  | { kind: 'dutchman' }
   | { kind: 'island' }
   | { kind: 'banner'; banner: 'licence' | 'smugglers' | 'captain' }
 
