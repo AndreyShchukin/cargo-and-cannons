@@ -159,13 +159,15 @@ const Spot = ({ place, spot, info, ribbonZoom, ribbonShift, onPick }: SpotProps)
 type RibbonProps = {
   label: string
   note: string | undefined
+  /** Somebody waits there: a wax seal hangs on the ribbon. */
+  isCalling?: boolean
   style: CSSProperties
 }
 
 const FOLD = 'block h-[34px] w-[14px] mt-[6px]'
 
 /** A parchment banner with the place's name, its ends folded back like a cartouche. */
-export const Ribbon = ({ label, note, style }: RibbonProps) => (
+export const Ribbon = ({ label, note, isCalling = false, style }: RibbonProps) => (
   <span
     className="port-tag pointer-events-none absolute flex items-stretch whitespace-nowrap"
     style={style}
@@ -182,5 +184,8 @@ export const Ribbon = ({ label, note, style }: RibbonProps) => (
     <svg viewBox="0 0 14 34" aria-hidden="true" className={`${FOLD} -ml-[2px]`}>
       <path d="M0 0H14L8 14L14 28H0Z" fill="#b89c6a" stroke="#5a3c20" strokeWidth="1" />
     </svg>
+    {isCalling && (
+      <span className="absolute -top-1.5 right-1 h-5 w-5 rounded-full border-2 border-[#5a2418] bg-[#8a3a1e] shadow-[inset_0_1px_2px_rgba(255,220,180,.6)]" />
+    )}
   </span>
 )

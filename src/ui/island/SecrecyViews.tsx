@@ -6,9 +6,16 @@ import {
   type SecrecyZone,
 } from '../../data/secrecy.ts'
 import { isBuilt, type Island } from '../../engine/island.ts'
-import { daysToRumour, monthOf, zoneOf, type Lamp, type Secrecy } from '../../engine/secrecy.ts'
+import {
+  daysToRumour,
+  monthOf,
+  zoneOf,
+  type Berth,
+  type Lamp,
+  type Secrecy,
+} from '../../engine/secrecy.ts'
 import type { GameState } from '../../state/game.ts'
-import { merchantOffer, type Offer } from '../../state/secrecy.ts'
+import { merchantOffers, type Offer } from '../../state/secrecy.ts'
 import { formatAmount, formatDays } from '../format.ts'
 import { GoodIcon } from '../GoodIcon.tsx'
 import { Figure } from '../people/Person.tsx'
@@ -226,11 +233,18 @@ export const LighthouseView = ({ secrecy, onDecide }: LighthouseViewProps) => {
   )
 }
 
-/** On the market, while a foreign merchant is in the harbour: the one rare thing on offer. */
-export const ForeignMerchant = ({ game, onBuy }: { game: GameState; onBuy: () => void }) => {
-  const offer = merchantOffer(game)
-  return offer ? <OfferRow name="Чужий купець" offer={offer} onBuy={onBuy} /> : null
-}
+type ForeignMerchantProps = { game: GameState; onBuy: (berth: Berth) => void }
+
+/** While foreign merchants are in the harbour: the one rare thing each of them offers. */
+export const ForeignMerchant = ({ game, onBuy }: ForeignMerchantProps) =>
+  merchantOffers(game).map((offer) => (
+    <OfferRow
+      key={offer.berth}
+      name="Чужий купець"
+      offer={offer}
+      onBuy={() => onBuy(offer.berth)}
+    />
+  ))
 
 type OfferRowProps = { name: string; offer: Offer; onBuy: () => void }
 

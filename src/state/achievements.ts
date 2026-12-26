@@ -13,7 +13,7 @@ import { SHIP_TYPES } from '../data/ships.ts'
 import { STATE_IDS, type StateId } from '../data/states.ts'
 import { RATIONS_PER_BARREL } from '../data/supplies.ts'
 import { COLLECTION } from '../data/tavernGames.ts'
-import { loanDue } from '../engine/bank.ts'
+import { homeSavings, loanDue } from '../engine/bank.ts'
 import { gainXp, withSkillPoint } from '../engine/career.ts'
 import { officersAboard } from '../engine/crew.ts'
 import { NO_DEEDS, noted, type Deeds } from '../engine/deeds.ts'
@@ -38,7 +38,7 @@ const holdingsOf = (state: GameState) => Object.values(state.estate.holdings ?? 
 const ownMoney = ({ player, bank }: GameState): number =>
   bank.contracts.reduce(
     (sum, contract) => sum + (contract.kind === 'deposit' ? contract.principal : 0),
-    player.gold + bank.deposit,
+    player.gold + bank.deposit + homeSavings(bank),
   ) - loanDue(bank)
 
 /** Ship types commanded, the one under the captain now included, the hoy he began with not. */

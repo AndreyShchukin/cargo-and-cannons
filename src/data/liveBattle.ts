@@ -68,6 +68,18 @@ export const SHIP_BEAM = 17
 /** Where the ships start: this far apart, the foe off the bow. */
 export const START_DISTANCE = 520
 
+/**
+ * The island's fort on its rock, in the battle for the harbour: astern of us and off to one
+ * side when the fight begins. Its guns carry a little further than a ship's and never miss
+ * a chance, but they are slow: a pirate has to be drawn under them.
+ */
+export const FORT_ASTERN = 200
+export const FORT_ASIDE = 190
+export const FORT_RADIUS = 36
+export const FORT_GUNS = 8
+export const FORT_RANGE = 340
+export const FORT_RELOAD_SECONDS = 12
+
 /** Past this distance the ships have parted and the battle is over. */
 export const PARTING_DISTANCE = 850
 

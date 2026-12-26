@@ -44,7 +44,7 @@ import {
   buyFromMerchant,
   decideLamp,
   isLampUndecided,
-  merchantOffer,
+  merchantOffers,
   secrecyNow,
   taleBar,
   tellTale,
@@ -211,12 +211,12 @@ describe('foreign merchants', () => {
   it('sell what fits in the hold and the purse', () => {
     const merchant = merchantOn(398)
     const state = ashore(hidden({ level: 60, merchant, merchantOn: 398 }))
-    const offer = merchantOffer(state)
+    const offer = merchantOffers(state)[0]
     expect(offer?.canBuy).toBe(merchant.units)
     const bought = buyFromMerchant(state)
     expect(bought.player.cargo[merchant.goodId].quantity).toBe(merchant.units)
     expect(bought.player.gold).toBe(20_000 - merchant.units * merchantPrice(merchant))
-    expect(merchantOffer(bought)?.units).toBe(0)
+    expect(merchantOffers(bought)[0]?.units).toBe(0)
     expect(buyFromMerchant(bought)).toBe(bought)
     const poor = { ...state, player: { ...state.player, gold: merchantPrice(merchant) - 1 } }
     expect(buyFromMerchant(poor)).toBe(poor)

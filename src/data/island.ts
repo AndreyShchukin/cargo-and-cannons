@@ -58,7 +58,12 @@ export const TOWN_BUILDING_IDS = ['hospital', 'shipyard', 'lighthouse'] as const
 
 export type TownBuildingId = (typeof TOWN_BUILDING_IDS)[number]
 
-export type BuildingId = CampBuildingId | VillageBuildingId | TownBuildingId
+/** What the port raises to become a free town. */
+export const FREE_PORT_BUILDING_IDS = ['school', 'bank', 'fort'] as const
+
+export type FreePortBuildingId = (typeof FREE_PORT_BUILDING_IDS)[number]
+
+export type BuildingId = CampBuildingId | VillageBuildingId | TownBuildingId | FreePortBuildingId
 
 export type BuildingSpec = {
   name: string
@@ -128,6 +133,33 @@ export const BUILDINGS = {
       { goodId: 'oliveOil', units: 10 },
     ],
     days: 18,
+  },
+  school: {
+    name: 'Школа',
+    needs: [
+      { goodId: 'wood', units: 90 },
+      { goodId: 'glass', units: 12 },
+      { goodId: 'calico', units: 15 },
+    ],
+    days: 20,
+  },
+  bank: {
+    name: 'Банк',
+    needs: [
+      { goodId: 'wood', units: 100 },
+      { goodId: 'silver', units: 25 },
+      { goodId: 'cloth', units: 20 },
+    ],
+    days: 24,
+  },
+  fort: {
+    name: 'Форт',
+    needs: [
+      { goodId: 'wood', units: 200 },
+      { goodId: 'silver', units: 15 },
+      { goodId: 'brandy', units: 30 },
+    ],
+    days: 30,
   },
 } as const satisfies Record<BuildingId, BuildingSpec>
 
