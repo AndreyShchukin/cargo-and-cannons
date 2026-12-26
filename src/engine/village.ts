@@ -1,8 +1,11 @@
 import { SHIP_TYPES } from '../data/ships.ts'
 import { GOODS } from '../data/goods.ts'
+import { FREE_PORT_PEOPLE, MOORING_FEE } from '../data/freePort.ts'
 import {
+  FREE_PORT_BUILDING_IDS,
   TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
+  type FreePortBuildingId,
   type TownBuildingId,
   type VillageBuildingId,
 } from '../data/island.ts'
@@ -27,9 +30,17 @@ import {
   type Request,
 } from '../data/village.ts'
 import { workDay, type Site } from './island.ts'
-import { advanceSecrecy, createSecrecy, type Secrecy } from './secrecy.ts'
+import { advanceSecrecy, createSecrecy, merchantsOf, type Secrecy } from './secrecy.ts'
 import { advanceRaiders, isWorkHalted, NO_RAIDERS, type Raiders } from './raiders.ts'
 import type { OwnedShip } from './shipyard.ts'
+
+/** What the small town gains when it becomes a port. */
+export type FreePort = {
+  foundedOn: number
+  sites: Record<FreePortBuildingId, Site>
+  /** Mooring fees the foreign merchants paid since the captain was last ashore. */
+  dues?: number
+}
 
 /** What the village gains when it becomes a small town. */
 export type Town = {
@@ -41,6 +52,8 @@ export type Town = {
   newcomers?: number
   /** Kruk's pirates, once they are heard of. */
   raiders?: Raiders
+  /** The small town has grown into a port. */
+  port?: FreePort
 }
 
 export type Village = {
@@ -90,6 +103,11 @@ export const createTown = (day: number, boat?: BoatChoice): Town => ({
   sites: { hospital: { given: {} }, shipyard: { given: {} }, lighthouse: { given: {} } },
 })
 
+export const createFreePort = (day: number): FreePort => ({
+  foundedOn: day,
+  sites: { school: { given: {} }, bank: { given: {} }, fort: { given: {} } },
+})
+
 /** How well the town is hidden today; undefined before there is one. */
 export const secrecyOf = ({ town, boat }: Village): Secrecy | undefined =>
   town && (town.secrecy ?? createSecrecy(boat?.choice))
@@ -103,10 +121,24 @@ export const raidersOf = ({ town }: Village): Raiders | undefined =>
 export const withRaiders = (village: Village, raiders: Raiders): Village =>
   village.town ? { ...village, town: { ...village.town, raiders } } : village
 
+const buildPort = (port: FreePort, day: number): FreePort => {
+  const { school, bank, fort } = port.sites
+  return {
+    ...port,
+    sites: {
+      school: workDay(school, day),
+      bank: workDay(bank, day),
+      fort: workDay(fort, day),
+    },
+  }
+}
+
 const buildTown = (town: Town, day: number): Town => {
+  const { port } = town
   const { hospital, shipyard, lighthouse } = town.sites
   return {
     ...town,
+    ...(port && { port: buildPort(port, day) }),
     sites: {
       hospital: workDay(hospital, day),
       shipyard: workDay(shipyard, day),
@@ -123,11 +155,17 @@ const hideTown = (village: Village, day: number, isFed: boolean, isSighted: bool
   const { town } = village
   const secrecy = secrecyOf(village)
   if (!town || !secrecy) return village
-  const today = advanceSecrecy(secrecy, { day, foundedOn: town.foundedOn, isSighted })
+  const { port } = town
+  const today = advanceSecrecy(secrecy, {
+    day,
+    foundedOn: town.foundedOn,
+    isSighted,
+    isPort: port !== undefined,
+  })
   // Nobody stays where there is no bread.
   const came = isFed ? Math.min(today.newcomers, homesFree(village)) : 0
   const newcomers = (town.newcomers ?? 0) + came
-  const isTrading = today.secrecy.merchant?.cameOn === day
+  const isTrading = merchantsOf(today.secrecy).some(({ merchant }) => merchant.cameOn === day)
   return {
     ...village,
     people: village.people + came,
@@ -136,7 +174,12 @@ const hideTown = (village: Village, day: number, isFed: boolean, isSighted: bool
         Object.entries(village.stalls).map(([goodId, units]) => [goodId, units * MERCHANT_BUYS]),
       ),
     }),
-    town: { ...town, secrecy: today.secrecy, ...(newcomers > 0 && { newcomers }) },
+    town: {
+      ...town,
+      secrecy: today.secrecy,
+      ...(newcomers > 0 && { newcomers }),
+      ...(port && isTrading && { port: { ...port, dues: (port.dues ?? 0) + MOORING_FEE } }),
+    },
   }
 }
 
@@ -226,7 +269,10 @@ export const isBoatWaiting = (village: Village, day: number): boolean =>
   !village.boat && day >= village.foundedOn + BOAT_DAY
 
 /** People the place has homes for in its present age. */
-export const homesOf = (village: Village): number => (village.town ? TOWN_PEOPLE : VILLAGE_PEOPLE)
+export const homesOf = ({ town }: Village): number => {
+  if (town?.port) return FREE_PORT_PEOPLE
+  return town ? TOWN_PEOPLE : VILLAGE_PEOPLE
+}
 
 /** People there is still room for. */
 export const homesFree = (village: Village): number =>
@@ -237,6 +283,16 @@ export type TownGoal = {
   have: number
   need: number
 }
+
+/** What the port must have before it can become a free town. */
+const freeTownGoals = (village: Village, { sites }: FreePort): TownGoal[] => [
+  {
+    id: 'buildings',
+    have: FREE_PORT_BUILDING_IDS.filter((id) => sites[id].builtOn !== undefined).length,
+    need: FREE_PORT_BUILDING_IDS.length,
+  },
+  { id: 'people', have: village.people, need: FREE_PORT_PEOPLE },
+]
 
 /** What the small town must have before it can become a port. */
 const portGoals = (village: Village, { sites }: Town): TownGoal[] => [
@@ -249,8 +305,11 @@ const portGoals = (village: Village, { sites }: Town): TownGoal[] => [
 ]
 
 /** What the place needs before its next age, whichever that is. */
-export const goalsOf = (village: Village): TownGoal[] =>
-  village.town ? portGoals(village, village.town) : townGoals(village)
+export const goalsOf = (village: Village): TownGoal[] => {
+  const { town } = village
+  if (town?.port) return freeTownGoals(village, town.port)
+  return town ? portGoals(village, town) : townGoals(village)
+}
 
 /** What the village must have before it can become a small town. */
 export const townGoals = (village: Village): TownGoal[] => [

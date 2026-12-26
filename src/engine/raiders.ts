@@ -116,8 +116,11 @@ export const withRaid = (raiders: Raiders, loot: RaidLoot): Raiders => ({
 })
 
 /** Units left and units taken when the pirates have carried off their share. */
-export const sacked = (units: number): { left: number; taken: number } => {
-  const taken = Math.floor(units * RAID_SHARE)
+export const sacked = (
+  units: number,
+  share: number = RAID_SHARE,
+): { left: number; taken: number } => {
+  const taken = Math.floor(units * share)
   return { left: units - taken, taken }
 }
 

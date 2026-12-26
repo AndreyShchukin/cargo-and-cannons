@@ -27,7 +27,7 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
-import { BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
+import { BUILDING_IDS, FREE_PORT_BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
 import { FULL_SECRECY } from '../data/secrecy.ts'
 import { KRUK_ANSWERS } from '../engine/raiders.ts'
@@ -447,6 +447,7 @@ const isStocks = (stocks: unknown): boolean =>
 const isBank = (bank: unknown): boolean =>
   isRecord(bank) &&
   Number.isFinite(bank.deposit) &&
+  (bank.home === undefined || Number.isFinite(bank.home)) &&
   (bank.depositPort === undefined || known(BANKS, bank.depositPort)) &&
   (bank.depositShares === undefined ||
     (isRecord(bank.depositShares) &&
@@ -1002,6 +1003,7 @@ const isSecrecy = (secrecy: unknown): boolean => {
         (lamp.state === 'lit' || lamp.state === 'dark') &&
         Number.isInteger(lamp.since))) &&
     (merchant === undefined || isMerchant(merchant)) &&
+    (secrecy.otherMerchant === undefined || isMerchant(secrecy.otherMerchant)) &&
     isOptionalDay(secrecy.merchantOn) &&
     isOptionalDay(secrecy.sightedOn) &&
     isOptionalDay(secrecy.crowdOn) &&
@@ -1036,11 +1038,18 @@ const isRaiders = (raiders: unknown): boolean => {
   )
 }
 
+const isFreePort = (port: unknown): boolean => {
+  if (!isRecord(port) || !Number.isInteger(port.foundedOn) || !isOptionalDay(port.dues)) return false
+  const { sites } = port
+  return isRecord(sites) && FREE_PORT_BUILDING_IDS.every((id) => isSite(sites[id]))
+}
+
 const isTown = (town: unknown): boolean => {
   if (!isRecord(town) || !Number.isInteger(town.foundedOn)) return false
   if (town.secrecy !== undefined && !isSecrecy(town.secrecy)) return false
   if (town.raiders !== undefined && !isRaiders(town.raiders)) return false
   if (town.newcomers !== undefined && !Number.isInteger(town.newcomers)) return false
+  if (town.port !== undefined && !isFreePort(town.port)) return false
   const { sites } = town
   return isRecord(sites) && TOWN_BUILDING_IDS.every((id) => isSite(sites[id]))
 }
@@ -1102,6 +1111,12 @@ const withSoundIsland = (state: GameState): GameState => {
     const { secrecy: _spilt, newcomers: _untold, raiders: _unmet, ...town } = state.island.village.town
     const kept = { ...state.island, village: { ...village, town } }
     if (isIsland(kept)) return { ...state, island: kept }
+  }
+  // A port gone wrong leaves the small town.
+  if (isRecord(state.island.village?.town)) {
+    const { port: _gone, ...town } = state.island.village.town
+    const smaller = { ...state.island, village: { ...state.island.village, town } }
+    if (isIsland(smaller)) return { ...state, island: smaller }
   }
   // A town gone wrong leaves the village, ready to grow again.
   if (state.island.village) {

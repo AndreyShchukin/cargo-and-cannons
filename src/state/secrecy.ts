@@ -3,7 +3,9 @@ import type { PortId } from '../data/ports.ts'
 import {
   daysToRumour,
   merchantPrice,
+  merchantsOf,
   withRumour,
+  type Berth,
   type Lamp,
   type Merchant,
   type Secrecy,
@@ -59,24 +61,29 @@ export const tellTale = (state: GameState): GameState => {
 
 export type Offer = Merchant & { price: number; canBuy: number }
 
-/** What the foreign merchant offers, and how much of it the captain can take now. */
-export const merchantOffer = (state: GameState): Offer | undefined => {
-  const merchant = secrecyNow(state)?.merchant
-  if (!merchant) return undefined
-  const price = merchantPrice(merchant)
+export type BerthOffer = Offer & { berth: Berth }
+
+/** What the foreign merchants at the quay offer, and how much of it the captain can take now. */
+export const merchantOffers = (state: GameState): BerthOffer[] => {
+  const secrecy = secrecyNow(state)
+  if (!secrecy) return []
   const { player } = state
-  const canBuy = Math.max(
-    0,
-    Math.min(merchant.units, freeHoldSpace(player), Math.floor(player.gold / price)),
-  )
-  return { ...merchant, price, canBuy }
+  return merchantsOf(secrecy).map(({ berth, merchant }) => {
+    const price = merchantPrice(merchant)
+    const canBuy = Math.max(
+      0,
+      Math.min(merchant.units, freeHoldSpace(player), Math.floor(player.gold / price)),
+    )
+    return { ...merchant, berth, price, canBuy }
+  })
 }
 
-export const buyFromMerchant = (state: GameState): GameState => {
+export const buyFromMerchant = (state: GameState, berth: Berth = 'merchant'): GameState => {
   const village = villageHere(state)
   const secrecy = secrecyNow(state)
-  const offer = merchantOffer(state)
-  if (!village || !secrecy?.merchant || !offer || offer.canBuy === 0) return state
+  const merchant = secrecy?.[berth]
+  const offer = merchantOffers(state).find((each) => each.berth === berth)
+  if (!village || !secrecy || !merchant || !offer || offer.canBuy === 0) return state
   const { goodId, canBuy, price } = offer
   const { player } = state
   const cost = canBuy * price
@@ -85,7 +92,7 @@ export const buyFromMerchant = (state: GameState): GameState => {
     { ...state, player: { ...player, gold: player.gold - cost, cargo } },
     withSecrecy(village, {
       ...secrecy,
-      merchant: { ...secrecy.merchant, units: secrecy.merchant.units - canBuy },
+      [berth]: { ...merchant, units: merchant.units - canBuy },
     }),
   )
 }

@@ -17,6 +17,9 @@ const BUILD_TITLE: Record<BuildingId, string> = {
   hospital: 'Збудувати лікарню',
   shipyard: 'Збудувати верф',
   lighthouse: 'Збудувати маяк',
+  school: 'Збудувати школу',
+  bank: 'Збудувати банк',
+  fort: 'Збудувати форт',
 }
 
 const WORK_TITLE: Record<BuildingId, string> = {
@@ -29,6 +32,9 @@ const WORK_TITLE: Record<BuildingId, string> = {
   hospital: 'Лікарню будують',
   shipyard: 'Верф будують',
   lighthouse: 'Маяк будують',
+  school: 'Школу будують',
+  bank: 'Банк будують',
+  fort: 'Форт будують',
 }
 
 const ASKER: Record<ResidentId, string> = {
@@ -77,6 +83,8 @@ export const taskTitle = (task: IslandTask): string => {
       return 'Заснувати село'
     case 'town':
       return 'Проголосити містечко'
+    case 'port':
+      return 'Проголосити порт'
     case 'done':
       return 'Усі справи зроблено'
   }
@@ -110,6 +118,7 @@ export const taskNote = (task: IslandTask): string => {
     case 'lamp':
     case 'village':
     case 'town':
+    case 'port':
       return 'На тебе чекають на острові'
     case 'kruk':
       return `Чекає ще ${formatDays(task.days)}`
@@ -146,7 +155,7 @@ export const taskReason = (task: IslandTask): string => {
     case 'kruk':
       return 'Мартен Крук пропонує захист за право стояти в гавані. Можна дати гавань, відкупитися або відмовити. Мовчання закінчиться набігом.'
     case 'raid':
-      return 'Встигни на острів і вийди в бій або відкупися. Інакше заберуть половину зерна й товару.'
+      return 'Встигни на острів і вийди в бій або відкупися. Інакше заберуть зерно й товар зі складів.'
     case 'pieter':
       return 'Він чекає в таверні містечка. Без боргу Пітер допоможе проти Крука, а з боргом піде до нього.'
     case 'build':
@@ -167,6 +176,8 @@ export const taskReason = (task: IslandTask): string => {
       return 'Табір готовий, зима позаду. Дай місту назву.'
     case 'town':
       return 'У селі є все, що треба. Проголоси його містечком на острові.'
+    case 'port':
+      return 'У містечку є все, що треба. Проголоси його портом на острові.'
     case 'done':
       return 'Продовження історії ще попереду. А поки слідкуй, щоб людям вистачало зерна.'
   }
@@ -177,6 +188,7 @@ export const AGE_AIM: readonly string[] = [
   'Відбудувати табір, пережити зиму й заснувати село.',
   'Виростити село в містечко.',
   'Підготувати містечко до того, щоб стати портом.',
+  'Виростити порт у вільне місто.',
 ]
 
 export const GREAT_AIM = 'Велика мета: збудувати на острові вільне місто для тих, кому нікуди йти.'

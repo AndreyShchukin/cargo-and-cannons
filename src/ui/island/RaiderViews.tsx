@@ -2,6 +2,7 @@ import { PIETER_BRANDY } from '../../data/raiders.ts'
 import { krukEscorts, tributePrice, type KrukAnswer, type Raiders } from '../../engine/raiders.ts'
 import type { GameState } from '../../state/game.ts'
 import { answersNow, canPayPieter, isPieterAsking, raidersNow } from '../../state/raiders.ts'
+import { hasBuilding } from '../../state/village.ts'
 import { Figure } from '../people/Person.tsx'
 import { INK_BUTTON } from '../theme.ts'
 import { KRUK_ART } from './islandArt.ts'
@@ -42,7 +43,7 @@ type KrukViewProps = {
 /** Kruk's ships in the bay: what he wants, and what the captain answers. */
 export const KrukView = ({ game, raiders, onAnswer }: KrukViewProps) => {
   const mood = moodOf(raiders, game.day)
-  const facts = krukFacts(raiders, game.day)
+  const facts = krukFacts(raiders, game.day, hasBuilding(game, 'fort'))
   const answers = answersNow(game)
   const pieter = answers.includes('refused') ? pieterLine(raiders) : undefined
   const hasXebec = krukEscorts(raiders, game.day).length > 0

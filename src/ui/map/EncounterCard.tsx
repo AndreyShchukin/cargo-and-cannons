@@ -31,7 +31,9 @@ import {
   type LiveOutcome,
 } from '../../state/game.ts'
 import { RAID_WARNING_DAYS } from '../../data/raiders.ts'
+import { FORT_GUNS } from '../../data/liveBattle.ts'
 import { raidersNow } from '../../state/raiders.ts'
+import { hasBuilding } from '../../state/village.ts'
 import { formatAmount, formatDays, formatDucats } from '../format.ts'
 import { Coin } from '../GoodIcon.tsx'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
@@ -83,7 +85,10 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
         setup={{
           foe: battle.foe,
           ourAttack: encounter.ourAttack === true,
-          ...(encounter.harbour && { isHarbour: true as const }),
+          ...(encounter.harbour && {
+            isHarbour: true as const,
+            hasFort: hasBuilding(game, 'fort'),
+          }),
           ship: game.ship,
           sailors: game.crew.sailors,
           speed: game.shipSpeed * mastFactor(game.ship),
@@ -291,6 +296,11 @@ const HarbourChallenge = ({ game, encounter, actions }: ChallengeProps) => {
           ['Швидкість', sailingSpeed(game), spec.speed],
         ]}
       />
+      {hasBuilding(game, 'fort') && (
+        <p className="text-center font-sans text-sm text-stone-700">
+          Форт прикриває гавань: {FORT_GUNS} гармат. Замани фрегат у золоте коло, і вони стрілятимуть.
+        </p>
+      )}
       <div className="flex flex-col gap-2 bg-[#f4e9cc] font-sans short:sticky short:bottom-0 short:-mx-4 short:-mb-4 short:grid short:grid-cols-2 short:px-4 short:py-2">
         <button type="button" onClick={actions.fight} className={`${SEAL_BUTTON} min-h-11 w-full`}>
           Битися
