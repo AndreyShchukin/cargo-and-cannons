@@ -1,6 +1,6 @@
 import { ARREST_FINE_DAYS, SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
 import { ARREST_GOLD_SHARE, PRISON_DAYS } from '../../data/prison.ts'
-import { NPCS, navyStateOf, type NpcKind } from '../../data/fleet.ts'
+import { isSquadronShip, NPCS, navyStateOf, type NpcKind } from '../../data/fleet.ts'
 import { STATES } from '../../data/states.ts'
 import { standingWith } from '../../engine/reputation.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
@@ -97,6 +97,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
           prowess: prowessHere(game),
           theirProwess: npcProwess(foeOf(game, battle.foe)),
           ...(encounter.escorts && { escorts: encounter.escorts }),
+          ...(encounter.allies && { allies: encounter.allies }),
           ...(game.crew.drill && { drill: game.crew.drill }),
           seed: game.rngState,
         }}
@@ -113,7 +114,9 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
         className={`${PARCHMENT_CARD} sea-event-in flex max-h-full w-full max-w-lg flex-col gap-3 overflow-y-auto px-4 py-4 font-serif`}
       >
         {!battle &&
-          (encounter.harbour ? (
+          (isSquadronShip(encounter.foe) ? (
+            <SquadronChallenge game={game} encounter={encounter} actions={actions} />
+          ) : encounter.harbour ? (
             <HarbourChallenge game={game} encounter={encounter} actions={actions} />
           ) : (
             <Challenge game={game} encounter={encounter} actions={actions} />
@@ -135,6 +138,8 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
 /** Why it came to blows, said as the battle opens. */
 const openingOf = (encounter: Encounter): string => {
   const spec = NPCS[encounter.foe]
+  if (isSquadronShip(encounter.foe))
+    return `${capitalized(spec.name)} веде ескадру в гавань. Вона відступить, коли він втратить чверть корпусу або команди.`
   if (encounter.harbour)
     return `${capitalized(spec.name)} входить у гавань. Він відступить, лише коли втратить чверть корпусу або команди.`
   if (encounter.ourAttack) return `Ти наздогнав ${spec.name}. Тепер усе вирішать кермо і гармати.`
@@ -317,6 +322,74 @@ const HarbourChallenge = ({ game, encounter, actions }: ChallengeProps) => {
   )
 }
 
+/** Before the battle on the night of the bell: who comes, who stands beside the captain, and what is at stake. */
+const SquadronChallenge = ({ game, encounter, actions }: ChallengeProps) => {
+  const { escorts = [], allies = [], foe } = encounter
+  const spec = NPCS[foe]
+  const { cannons, crew } = SHIP_ARMS[foe]
+  const sumOf = (ships: readonly { cannons: number; crew: number }[], what: 'cannons' | 'crew') =>
+    ships.reduce((sum, ship) => sum + ship[what], 0)
+  return (
+    <>
+      <header className="text-center">
+        <h2 id="encounter-title" className="text-2xl font-bold text-stone-900">
+          Бій у гавані
+        </h2>
+        <p className="text-stone-700 italic">
+          {`${capitalized(spec.name)}${escorts.length > 0 ? `, за ним ${escorts.map(({ name }) => name).join(' і ')}` : ' іде сам'}.`}
+        </p>
+      </header>
+      <BattleScene ours={ourShip(game)} theirs={theirShip(undefined, foe)} range="near" />
+      <Compare
+        foe="Ескадра"
+        us="Місто"
+        rows={[
+          ['Кораблі', 1 + allies.length, 1 + escorts.length],
+          [
+            'Гармати',
+            game.ship.cannons + sumOf(allies, 'cannons'),
+            cannons + sumOf(escorts, 'cannons'),
+          ],
+          ['Команда', game.crew.sailors + sumOf(allies, 'crew'), crew + sumOf(escorts, 'crew')],
+        ]}
+      />
+      <p className="text-center font-sans text-sm text-stone-700">
+        Поруч із тобою {allies.map(({ name }) => name).join(', ')}.
+        {hasBuilding(game, 'fort') && ` Форт додає ${FORT_GUNS} гармат.`}
+      </p>
+      <p className="text-center font-sans text-xs text-stone-600">
+        Програєш, і згорять ратуша та монетний двір, а половина хліба пропаде. Ніхто не загине, і в
+        дзвін можна буде вдарити знову.
+      </p>
+      <div className="flex flex-col gap-2 bg-[#f4e9cc] font-sans short:sticky short:bottom-0 short:-mx-4 short:-mb-4 short:grid short:grid-cols-2 short:px-4 short:py-2">
+        <button type="button" onClick={actions.fight} className={`${SEAL_BUTTON} min-h-11 w-full`}>
+          Битися
+        </button>
+        <button type="button" onClick={actions.standDown} className={`${INK_BUTTON} min-h-11 w-full`}>
+          Повернутися на берег
+        </button>
+      </div>
+    </>
+  )
+}
+
+/** On the night of the bell the city itself is won or lost. */
+const nightEnding = (end: Battle['end'], ending: Ending): Ending => {
+  if (end === 'escaped' || end === 'beaten')
+    return {
+      title: 'Ніч програно',
+      story: 'Ескадра зайшла в гавань. Люди перечекали в горах, а ратуша й монетний двір горять.',
+      won: false,
+    }
+  if (end === 'withdrew')
+    return {
+      title: 'Місто встояло',
+      story: 'Флагман розвернувся в туман, за ним решта. На вежі дзвонять, і цього разу від радості.',
+      won: true,
+    }
+  return { ...ending, title: 'Місто встояло' }
+}
+
 /** Keeping out of the way is not enough. */
 const HARBOUR_AIM = 'Щоб Крук відступив, фрегат має втратити чверть корпусу або команди.'
 
@@ -436,7 +509,9 @@ const Aftermath = ({ game, battle, encounter, onClose, onRepair }: AftermathProp
   const plain = endingOf(battle.end, kind, capitalized(spec.name.split(' ')[0] ?? 'Корабель'))
   const ending = encounter.arrested
     ? ARRESTED_ENDING
-    : encounter.harbour
+    : isSquadronShip(battle.foe)
+      ? nightEnding(battle.end, plain)
+      : encounter.harbour
       ? harbourEnding(battle.end, plain)
       : plain
   const { spoils } = encounter
@@ -463,7 +538,7 @@ const Aftermath = ({ game, battle, encounter, onClose, onRepair }: AftermathProp
           </li>
         ) : null}
         {spoils?.chest ? (
-          <li className={GAIN_TEXT}>{encounter.harbour ? 'Скарбниця Крука' : 'Скарбниця ескадри'}: {formatDucats(spoils.chest)}</li>
+          <li className={GAIN_TEXT}>{encounter.harbour && !isSquadronShip(battle.foe) ? 'Скарбниця Крука' : 'Скарбниця ескадри'}: {formatDucats(spoils.chest)}</li>
         ) : null}
         {spoils?.goods?.map(({ goodId, quantity }) => (
           <li key={goodId}>
@@ -613,14 +688,14 @@ const durationOf = (seconds: number): string => {
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
-type CompareProps = { foe: string; rows: [string, number, number][] }
+type CompareProps = { foe: string; us?: string; rows: [string, number, number][] }
 
-export const Compare = ({ foe, rows }: CompareProps) => (
+export const Compare = ({ foe, us = 'Ти', rows }: CompareProps) => (
   <table className="w-full font-sans text-sm">
     <thead>
       <tr className="text-xs tracking-wide text-stone-500 uppercase">
         <th className="text-left font-normal" />
-        <th className="text-right font-normal">Ти</th>
+        <th className="text-right font-normal">{us}</th>
         <th className="text-right font-normal">{foe}</th>
       </tr>
     </thead>

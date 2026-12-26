@@ -4,6 +4,7 @@ import {
   FORT_RANGE,
   RANGE_SPREAD,
   type ShotKind,
+  ALLY_LEAVING_SECONDS,
 } from '../../data/liveBattle.ts'
 import {
   BROADSIDES,
@@ -15,6 +16,8 @@ import {
   gunsManned,
   gunsOn,
   inArc,
+  isAllySeen,
+  markOf,
   nearestFoe,
   outAtOf,
   outOf,
@@ -30,7 +33,7 @@ import {
   type Vessel,
 } from '../../engine/liveBattle.ts'
 import { BUILDS } from '../ships/shipBuilds.ts'
-import type { ShipLook } from '../ships/shipLooks.ts'
+import { ALLY_LOOKS, type ShipLook } from '../ships/shipLooks.ts'
 
 /** Where the camera stands: the sea point under the anchor, the zoom, and the turn (bow always up). */
 export type Camera = { x: number; y: number; scale: number; turn: number }
@@ -133,6 +136,8 @@ export const drawBattle = (
   const ships = foeShips(battle)
   for (const index of afloat) drawWake(ctx, ships[index] ?? battle.them)
   drawWake(ctx, battle.us)
+  const friends = (battle.allies ?? []).filter((ally) => isAllySeen(battle, ally))
+  for (const { ship } of friends) drawWake(ctx, ship)
   const px = 1 / camera.scale
   const guides = gunneryGuides(battle)
   drawGunneryUnder(ctx, battle, guides, px)
@@ -153,6 +158,12 @@ export const drawBattle = (
     drawShip(ctx, ship, looks.theirs, battle.wind, battle.time, sinking ? 0.7 + 0.3 * shown : 1)
     ctx.globalAlpha = 1
   })
+  for (const { ship, colours, leftAt } of friends) {
+    ctx.globalAlpha = leavingFade(battle.time, leftAt)
+    drawShip(ctx, ship, ALLY_LOOKS[colours], battle.wind, battle.time)
+    ctx.globalAlpha = 1
+    if (leftAt === undefined) drawFriendBar(ctx, ship, camera.turn)
+  }
   drawShip(ctx, battle.us, looks.ours, battle.wind, battle.time)
   if (battle.grapple) drawGrapnels(ctx, battle)
   drawGunneryOver(ctx, guides, px)
@@ -177,6 +188,24 @@ export const drawBattle = (
   drawFoeMarkers(ctx, battle, (x, y) => toScreen(camera, width, height, x, y), width, height)
 }
 
+/** How much of an ally is left to see: all of her in the fight, less and less as she draws off. */
+export const leavingFade = (time: number, leftAt: number | undefined): number =>
+  leftAt === undefined ? 1 : Math.max(0, 1 - (time - leftAt) / ALLY_LEAVING_SECONDS)
+
+/** What is left of a friend's hull, in gilt, so that she is told from the foe at a glance. */
+const drawFriendBar = (ctx: CanvasRenderingContext2D, ship: Vessel, turn: number): void => {
+  const width = 36
+  ctx.save()
+  ctx.translate(ship.x, ship.y)
+  ctx.rotate(-turn)
+  ctx.translate(-width / 2, -ship.length * 0.62)
+  ctx.fillStyle = 'rgba(29, 26, 23, 0.72)'
+  ctx.fillRect(-1.5, -1.5, width + 3, 7)
+  ctx.fillStyle = `rgb(${GILT})`
+  ctx.fillRect(0, 0, width * Math.max(0, ship.hull / ship.maxHull), 4)
+  ctx.restore()
+}
+
 /** Every aim guide on the sea this moment: the foes' warnings and our own. */
 export const gunneryGuides = (battle: LiveBattle): AimGuide[] => {
   if (battle.end) return []
@@ -186,7 +215,7 @@ export const gunneryGuides = (battle: LiveBattle): AimGuide[] => {
     ...firingFoes(battle).flatMap((index) =>
       aimGuides(
         ships[index] ?? battle.them,
-        battle.us,
+        markOf(battle, index),
         index === 0 ? battle.theirShot : 'round',
         false,
         index === 0 ? battle.theirProwess?.spread : 1,
@@ -211,7 +240,7 @@ export const drawGunneryUnder = (
   const ships = foeShips(battle)
   // The lead's gunners load what the battle says; her escorts are drawn with round shot's reach.
   for (const index of firingFoes(battle))
-    drawArcs(ctx, ships[index] ?? battle.them, battle.us, false, reachOf(index === 0 ? battle.theirShot : 'round'))
+    drawArcs(ctx, ships[index] ?? battle.them, markOf(battle, index), false, reachOf(index === 0 ? battle.theirShot : 'round'))
   if (gunsManned(battle.grapple))
     drawArcs(ctx, battle.us, (side: Broadside) => targetOf(battle, side), true, reachOf(battle.shot))
   for (const guide of guides) drawAimFan(ctx, guide, px)

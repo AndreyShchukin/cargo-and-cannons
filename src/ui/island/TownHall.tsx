@@ -74,7 +74,11 @@ export const TownHall = ({ game, city, onWrite, onCouncil }: TownHallProps) => {
         </p>
         {isBellReady(game) && (
           <p className={`${TEXT} rounded border border-amber-900/30 bg-[#f1e3bd] px-3 py-2`}>
-            Три справи скінчено, місто повне. Дзвін на вежі мовчить: ця ніч іще попереду.
+            {city.held
+              ? 'Місто пережило ніч дзвону. Який прапор підняти на вежі, рада вирішить разом із тобою.'
+              : city.night
+                ? 'Ескадра стоїть за туманом. Вона чекатиме, доки ти вирішиш, як її зустріти.'
+                : 'Три справи скінчено, місто повне. Дзвін на вежі чекає лише на твою руку.'}
           </p>
         )}
         <LetterOnTable key={picked} view={crownView(game, picked)} onWrite={() => onWrite(picked)} />

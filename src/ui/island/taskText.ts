@@ -1,4 +1,5 @@
 import type { BuildingId } from '../../data/island.ts'
+import { shipsInWords } from './night/nightText.ts'
 import { OPEN_PORT_IDS, PORTS } from '../../data/ports.ts'
 import { MEETING_PORT } from '../../data/saldana.ts'
 import { SEAL_STANDING, type CrownId } from '../../data/freeCity.ts'
@@ -115,6 +116,12 @@ export const taskTitle = (task: IslandTask): string => {
       return 'Написати до корон'
     case 'seal':
       return `Здобути печатку: ${CROWN_NAME[task.crown]}`
+    case 'bell':
+      return 'Вдарити в дзвін'
+    case 'answer':
+      return 'Відповісти королю'
+    case 'squadron':
+      return 'Зустріти ескадру'
     case 'done':
       return 'Усі справи зроблено'
   }
@@ -157,7 +164,12 @@ export const taskNote = (task: IslandTask): string => {
     case 'town':
     case 'port':
     case 'city':
+    case 'bell':
       return 'На тебе чекають на острові'
+    case 'answer':
+      return 'Лист лежить у ратуші на острові'
+    case 'squadron':
+      return `За туманом біля острова ${shipsInWords(task.ships)}`
     case 'spy':
       return 'Він у гавані на острові'
     case 'meeting':
@@ -247,6 +259,12 @@ export const taskReason = (task: IslandTask): string => {
       return 'Рада просить корони визнати місто. Лист пишуть у ратуші, а везеш його ти. Поспіху немає, і місто росте й без печаток.'
     case 'seal':
       return `Лист віддають у канцелярії порту: ${crownPorts(task.crown)}. Разом із ним кладуть дарунок. Печатку ставлять тому, чиє добре ім’я в цій країні від ${SEAL_STANDING}.`
+    case 'bell':
+      return 'Три справи скінчено, місто повне. На дзвін прийдуть і друзі, і королівська ескадра. Строку немає: бий, коли все буде напоготові.'
+    case 'answer':
+      return 'Дон Енріке привіз листа від короля. Ескадра стоїть за туманом і чекатиме, скільки треба.'
+    case 'squadron':
+      return 'Є три шляхи: печатки трьох корон, фальшиві вогні на березі або бій у гавані. Ескадра чекає на твоє слово.'
     case 'done':
       return 'Продовження історії ще попереду. А поки слідкуй, щоб людям вистачало зерна.'
   }
@@ -258,7 +276,7 @@ export const AGE_AIM: readonly string[] = [
   'Виростити село в містечко.',
   'Підготувати містечко до того, щоб стати портом.',
   'Виростити порт у вільне місто.',
-  'Скінчити три справи ради й заселити місто.',
+  'Скінчити три справи ради, заселити місто й пережити ніч дзвону.',
 ]
 
 export const GREAT_AIM = 'Велика мета: збудувати на острові вільне місто для тих, кому нікуди йти.'

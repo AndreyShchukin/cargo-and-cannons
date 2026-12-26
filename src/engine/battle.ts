@@ -63,6 +63,7 @@ import {
   type NpcKind,
   type NpcSpec,
 } from '../data/fleet.ts'
+import type { Ally } from '../data/bellNight.ts'
 import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import type { GeoPoint } from '../data/map.ts'
 import type { StateId } from '../data/states.ts'
@@ -204,8 +205,10 @@ export type Encounter = {
   escortFates?: readonly EscortFate[]
   /** Ships taken in this battle, alone or in a squadron: to tow into port or strip for timber. */
   trophies?: readonly Prize[]
-  /** Set when Kruk is fought in the island's own harbour: its fate hangs on the outcome. */
+  /** Set when Kruk or the king's squadron is fought in the island's own harbour: its fate hangs on the outcome. */
   harbour?: true
+  /** Who comes out to fight beside the captain on the night of the bell. */
+  allies?: readonly Ally[]
   /** Set once her carpenters have patched her hull with the trophies' timber. */
   repaired?: true
 }

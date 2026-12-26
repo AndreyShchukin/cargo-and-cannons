@@ -13,11 +13,13 @@ import { GREAT_HOLD } from '../data/achievements.ts'
 import { ISLAND_POSITION } from '../data/island.ts'
 import { BRIG_SIGHT, FALSE_COURSE_STANDING, NOTICED_WOOD } from '../data/saldana.ts'
 import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
+import { NIGHT_XP } from '../data/bellNight.ts'
 import { DEFENCE_XP, PROWL_RANGE } from '../data/raiders.ts'
 import {
   advanceIsland,
   createIsland,
   isIslandPoint,
+  burnCity,
   sackIsland,
   type Island,
 } from '../engine/island.ts'
@@ -26,12 +28,14 @@ import { brigAt, isLieFoundOut } from '../engine/saldana.ts'
 import type { Witness } from '../engine/secrecy.ts'
 import {
   hasFind,
+  cityOf,
   raidersOf,
   raidWarningOf,
   saldanaOf,
   secrecyOf,
   withClueLeft,
   withRaiders,
+  withDawn,
 } from '../engine/village.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
@@ -334,7 +338,7 @@ import {
   QUIET_DAYS,
   WANTED_DAYS,
 } from '../data/battle.ts'
-import { NPCS, escortsOf, navyStateOf, type Escort, type NpcId } from '../data/fleet.ts'
+import { NPCS, escortsOf, isSquadronShip, navyStateOf, type Escort, type NpcId } from '../data/fleet.ts'
 import {
   ARREST_GOLD_SHARE,
   OLD_HOY_FOOD_DAYS,
@@ -2768,6 +2772,21 @@ const withSquadronMoney = (
 
 const XEBEC_LOST: readonly EscortFate[] = ['sunk', 'captured']
 
+/** What the battle on the night of the bell means for the city: the dawn, or the council's houses in ashes. */
+const withNightSettled = (state: GameState, { battle }: Encounter): GameState => {
+  const { island, day } = state
+  const village = island?.village
+  const end = battle?.end
+  if (!end || !village || !cityOf(village)?.night) return state
+  if (end !== 'sunk' && end !== 'captured' && end !== 'withdrew')
+    return { ...state, island: burnCity(island, day) }
+  return {
+    ...state,
+    island: { ...island, village: withDawn(village, { day, way: 'battle' }) },
+    career: gainXp(state.career, NIGHT_XP),
+  }
+}
+
 /** What a battle with Kruk's ships means for the island: the harbour held or lost, the xebec gone. */
 const withKrukSettled = (state: GameState, encounter: Encounter): GameState => {
   const { island, day } = state
@@ -2808,7 +2827,8 @@ export const closeEncounter = (state: GameState, towed: readonly number[] = []):
   if (encounter.arrested) return arrest(state)
   const taken = (encounter.trophies ?? []).filter((_, i) => towed.includes(i))
   const prizes = [...(state.prizes ?? []), ...taken].slice(0, TOW_LIMIT)
-  const sailing = withKrukSettled(withoutEncounter(state), encounter)
+  const settle = isSquadronShip(encounter.foe) ? withNightSettled : withKrukSettled
+  const sailing = settle(withoutEncounter(state), encounter)
   return prizes.length > 0 ? { ...sailing, prizes } : sailing
 }
 

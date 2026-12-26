@@ -7,6 +7,7 @@ import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
+import * as bellNight from '../../data/bellNight.ts'
 import * as freeCity from '../../data/freeCity.ts'
 import * as freePort from '../../data/freePort.ts'
 import * as island from '../../data/island.ts'
@@ -1031,6 +1032,26 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Дарунки до листів',
       text: `${freeCity.CROWN_IDS.map((id) => `${CROWN_SHORT[id]}: ${goodAmount(freeCity.SEAL_GIFTS[id].goodId, freeCity.SEAL_GIFTS[id].units)}`).join('. ')}.`,
+    },
+    {
+      label: 'Ніч дзвону',
+      text: `Коли скінчено три справи ради й у місті ${formatAmount(freeCity.FREE_CITY_PEOPLE)} людей, у дзвін на вежі можна вдарити. Строку немає ні до дзвону, ні після нього. На дзвін приходить королівська ескадра: ${bellNight.SQUADRON_SIZE.few} кораблі, а якщо на мапі дона Енріке вже ${bellNight.FULL_SQUADRON_TRACES} сліди чи більше, то ${bellNight.SQUADRON_SIZE.many}. Хибний курс у Севільї прибирає один корабель. За ніч, яку місто пережило, дають ${formatAmount(bellNight.NIGHT_XP)} досвіду.`,
+    },
+    {
+      label: 'Три печатки',
+      text: `З ${freeCity.SEALS_NEEDED} печатками на світанку піднімають прапори трьох корон, і ескадра йде без бою.`,
+    },
+    {
+      label: 'Фальшиві вогні',
+      text: `Потрібна мапа рифів із дому лоцмана в старому кварталі. Ліхтарі тягнуть уздовж берега. Корабель іде на найближчий вогонь, а вітер зносить його вбік. Один вогонь обдурить один корабель. Ліхтарів ${bellNight.NIGHT_LIGHTS.legend}, якщо острів для світу Легенда, ${bellNight.NIGHT_LIGHTS.rumours}, якщо про нього ходять Чутки, інакше ${bellNight.NIGHT_LIGHTS.known}. Спроба одна, а хто пройшов рифи, з тим буде бій.`,
+    },
+    {
+      label: 'Бій у гавані з союзниками',
+      text: `Завжди виходять Томе й Ніно. Крук прийде, якщо гавань і його, Кривий Пітер, якщо йому допомогли з боргом, і ще до ${bellNight.CROWN_ALLIES_MOST} кораблів від країн, де добре ім’я від ${freeCity.SEAL_STANDING}. На воді одночасно ${live.ALLIES_AFLOAT} союзники, решта виходить на заміну. Місто встоїть, якщо флагман втратить чверть корпусу або команди, його потоплять чи візьмуть.`,
+    },
+    {
+      label: 'Якщо ніч програно',
+      text: `Згорять ратуша й монетний двір, половина їхніх матеріалів збережеться. Пропаде половина хліба, у місті лишиться щонайбільше ${formatAmount(bellNight.FALL_PEOPLE)} людей. Ніхто не гине. Коли все відбудовано, у дзвін можна вдарити знову, і ескадра прийде на один корабель менша.`,
     },
   ],
   relics: [

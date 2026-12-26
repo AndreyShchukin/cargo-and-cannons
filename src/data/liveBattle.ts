@@ -87,6 +87,16 @@ export const PARTING_DISTANCE = 850
 export const APART_DISTANCE = 480
 export const APART_SECONDS = 20
 
+/** Ships fighting on our side at once; the rest wait in the harbour to take the place of one that leaves. */
+export const ALLIES_AFLOAT = 3
+/** An ally with less than this share of her hull or men left leaves the fight: nobody on the island's side is lost. */
+export const ALLY_LEAVES_AT = 0.3
+/** Seconds she is still seen drawing off before another comes out. */
+export const ALLY_LEAVING_SECONDS = 8
+/** Yards between allies in line abreast of us, and how far astern a fresh one comes from. */
+export const ALLY_SPACING = 130
+export const ALLY_ASTERN = 380
+
 /** A battle that drags on this long ends with both sides drawing off. */
 export const BATTLE_SECONDS = 300
 

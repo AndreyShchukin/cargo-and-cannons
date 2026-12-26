@@ -6,6 +6,12 @@ import {
 import { FORT_RAID_SHARE, FREE_PORT_GRAIN_ROOM, FREE_PORT_GRAIN_SHARE } from '../data/freePort.ts'
 import type { GoodId } from '../data/goods.ts'
 import {
+  FALL_GOODS_SHARE,
+  FALL_GRAIN_SHARE,
+  FALL_PEOPLE,
+  type NightWay,
+} from '../data/bellNight.ts'
+import {
   BUILDING_IDS,
   BUILDINGS,
   CAMP_DAILY_GRAIN,
@@ -333,6 +339,38 @@ export const sackIsland = (island: Island, day: number): Island => {
   }
 }
 
+/** A burnt house: the walls stand and half of what it took to build can be used again. */
+const burntSite = (id: CityBuildingId, site: Site): Site => {
+  if (site.builtOn === undefined) return site
+  const { needs }: BuildingSpec = BUILDINGS[id]
+  return {
+    given: Object.fromEntries(
+      needs.map(({ goodId, units }) => [goodId, Math.floor(units * FALL_GOODS_SHARE)]),
+    ),
+  }
+}
+
+/** The night is lost: the hall and the mint burn, half the bread is gone, some people leave. Nobody dies. */
+export const burnCity = (island: Island, day: number): Island => {
+  const { village } = island
+  const city = village && cityOf(village)
+  if (!village || !city) return island
+  const { night: _over, ...rest } = city
+  const { hall, mint } = city.sites
+  return {
+    ...island,
+    grain: island.grain * FALL_GRAIN_SHARE,
+    village: withCity(
+      { ...village, people: Math.min(village.people, FALL_PEOPLE) },
+      {
+        ...rest,
+        sites: { ...city.sites, hall: burntSite('hall', hall), mint: burntSite('mint', mint) },
+        lostOn: [...(city.lostOn ?? []), day],
+      },
+    ),
+  }
+}
+
 /** A day in the camp: the people eat, the fed ones build, and one day winter is over. */
 export const advanceIsland = (
   island: Island,
@@ -384,6 +422,10 @@ export type IslandEvent = { day: number } & (
   | { kind: 'city'; name: string }
   /** A crown put its seal under the council's letter. */
   | { kind: 'seal'; crown: CrownId }
+  /** The bell called the crowns, the squadron broke in, or the city saw the dawn. */
+  | { kind: 'bell' }
+  | { kind: 'fallen' }
+  | { kind: 'dawn'; way: NightWay }
   | { kind: 'request'; index: number }
   | { kind: 'boat'; choice: BoatChoice }
   /** Settlers put ashore just now; told once, not kept in the journal. */
@@ -457,7 +499,14 @@ const cityJournal = (village: Village): IslandEvent[] => {
     ([crown, { sealedOn }]): IslandEvent[] =>
       sealedOn === undefined ? [] : [{ kind: 'seal', day: sealedOn, crown }],
   )
-  return [{ kind: 'city', day: city.foundedOn, name: village.name }, ...seals]
+  const { night, lostOn = [], held } = city
+  return [
+    { kind: 'city', day: city.foundedOn, name: village.name },
+    ...seals,
+    ...lostOn.map((day): IslandEvent => ({ kind: 'fallen', day })),
+    ...(night ? [{ kind: 'bell', day: night.struckOn } as const] : []),
+    ...(held ? [{ kind: 'dawn', ...held } as const] : []),
+  ]
 }
 
 const villageJournal = (village: Village): IslandEvent[] => {

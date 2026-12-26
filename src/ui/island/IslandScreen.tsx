@@ -48,6 +48,7 @@ import type { GameState } from '../../state/game.ts'
 import { goodsToGive, grainToGive } from '../../state/island.ts'
 import { NO_RAIDERS, type KrukAnswer } from '../../engine/raiders.ts'
 import { merchantsOf, type Berth, type Lamp } from '../../engine/secrecy.ts'
+import { canStrikeBell, nightNow } from '../../state/bellNight.ts'
 import { cityNow, isCityAhead } from '../../state/freeCity.ts'
 import { isPieterAsking, raidersNow } from '../../state/raiders.ts'
 import { hasPage, pagesToRead, quarterNow } from '../../state/oldQuarter.ts'
@@ -91,6 +92,11 @@ import {
   GuardshipView,
   MintView,
 } from './CityViews.tsx'
+import { BellTower } from './night/BellTower.tsx'
+import { FalseLights } from './night/FalseLights.tsx'
+import { KingsTable } from './night/KingsTable.tsx'
+import { NightHarbour } from './night/NightHarbour.tsx'
+import { SealsDawn } from './night/SealsDawn.tsx'
 import { TownHall } from './TownHall.tsx'
 import { LanternRoom } from './LanternRoom.tsx'
 import { QuarterView } from './OldQuarter.tsx'
@@ -123,6 +129,8 @@ type PlaceId =
   | 'kruk'
   | 'merchants'
   | 'quarter'
+  | 'bell'
+  | 'night'
   | QuayBuildingId
 
 type View =
@@ -142,6 +150,10 @@ type View =
   | 'map'
   | 'letters'
   | 'quarter'
+  | 'bell'
+  | 'night'
+  | 'lights'
+  | 'seals'
   | QuayBuildingId
 
 type IslandScreenProps = {
@@ -163,6 +175,11 @@ export type VillageActions = {
   openPort: () => void
   freeCity: () => void
   writeToCrown: (crown: CrownId) => void
+  strikeBell: () => void
+  burnLetter: () => void
+  raiseSeals: () => void
+  lightLights: (lights: readonly number[]) => void
+  meetSquadron: () => void
   moveSavings: (amount: number) => void
   buyChests: () => void
   repair: () => void
@@ -404,6 +421,31 @@ const BELL_PLACE: Place = {
   box: { x: 412, y: 262, w: 60, h: 164 },
 }
 
+/** The bell in the tower, once it can be struck; by night it leads back to the squadron. */
+const TOWER_BOX: Pick<Place, 'at' | 'box'> = {
+  at: { x: 512, y: 128 },
+  box: { x: 450, y: 60, w: 124, h: 100 },
+}
+const STRIKE_PLACE: Place = {
+  id: 'bell',
+  label: 'Вдарити в дзвін',
+  note: 'Усе готове',
+  isCalling: true,
+  ...TOWER_BOX,
+}
+const NIGHT_PLACE: Place = {
+  id: 'night',
+  label: 'Ніч дзвону',
+  note: 'Ескадра чекає',
+  isCalling: true,
+  ...TOWER_BOX,
+}
+
+const bellPlaces = (game: GameState): readonly Place[] => {
+  if (nightNow(game)) return [NIGHT_PLACE]
+  return canStrikeBell(game) ? [STRIKE_PLACE] : []
+}
+
 const MINT_PLACE: Place = {
   id: 'mint',
   label: 'Монетний двір',
@@ -528,13 +570,15 @@ const portPlaces = (game: GameState, island: Island): readonly Place[] => {
     ...(cityNow(game) ? cityPlaces(island) : PORT_PLACES),
     ...(hasMerchants ? [MERCHANTS_PLACE] : []),
     ...krukPlace(island, game.day),
+    ...bellPlaces(game),
     PORT_SHIP_PLACE,
   ].map((place) => ({
     ...place,
     note: noteOf(island, place),
     // Under the hall's roof somebody can wait only once there is a roof.
     isCalling:
-      calling.includes(place.id) && (!isQuayBuilding(place.id) || isBuilt(island, place.id)),
+      place.isCalling === true ||
+      (calling.includes(place.id) && (!isQuayBuilding(place.id) || isBuilt(island, place.id))),
   }))
 }
 
@@ -632,7 +676,8 @@ export const IslandScreen = ({
   village: actions,
   onLeave,
 }: IslandScreenProps) => {
-  const [view, setView] = useState<View>('harbour')
+  // Ashore in the middle of the night of the bell, the captain finds the night first.
+  const [view, setView] = useState<View>(() => (nightNow(game) ? 'night' : 'harbour'))
   const [readNews, setReadNews] = useState<readonly IslandEvent[]>()
   /** The house of the first town the captain is in, and the one looked at last. */
   const [room, setRoom] = useState<QuarterPlaceId>()
@@ -642,6 +687,8 @@ export const IslandScreen = ({
   const [isRetelling, setRetelling] = useState(false)
   const endRetelling = useCallback(() => setRetelling(false), [])
   const dialog = useRef<HTMLDivElement>(null)
+  const isNight = nightNow(game) !== undefined
+  const isInNight = view === 'lights' || view === 'seals'
   useEffect(() => dialog.current?.focus(), [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -649,11 +696,11 @@ export const IslandScreen = ({
       event.preventDefault()
       if (view === 'harbour') onLeave()
       else if (room) setRoom(undefined)
-      else setView('harbour')
+      else setView(isInNight && isNight ? 'night' : 'harbour')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, room, onLeave, isRetelling])
+  }, [view, room, onLeave, isRetelling, isInNight, isNight])
 
   const { village } = island
   const secrecy = secrecyNow(game)
@@ -661,8 +708,17 @@ export const IslandScreen = ({
   const saldana = saldanaNow(game)
   const quarter = quarterNow(game)
   const isInside = view === 'quarter' && room !== undefined
-  const goBack = () => (isInside ? setRoom(undefined) : setView('harbour'))
-  const backLabel = isInside ? 'До кварталу' : 'До гавані'
+  const goBack = () => {
+    if (isInside) setRoom(undefined)
+    else setView(isInNight && isNight ? 'night' : 'harbour')
+  }
+  const backLabel = isInside
+    ? 'До кварталу'
+    : isInNight && isNight
+      ? 'Інший шлях'
+      : view === 'night'
+        ? 'Справи міста'
+        : 'До гавані'
   const canFound = canFoundVillage(game)
   const canGrow = canFoundTown(game)
   const canOpen = canFoundPort(game)
@@ -670,7 +726,19 @@ export const IslandScreen = ({
   const city = cityNow(game)
   const isPort = village?.town?.port !== undefined
   const places = isPort ? portPlaces(game, island) : placesOf(island, game.day)
-  const next = canFound ? 'naming' : canGrow ? 'growing' : canOpen ? 'opening' : canFree ? 'freeing' : 'build'
+  const next = canFound
+    ? 'naming'
+    : canGrow
+      ? 'growing'
+      : canOpen
+        ? 'opening'
+        : canFree
+          ? 'freeing'
+          : isNight
+            ? 'night'
+            : canStrikeBell(game)
+              ? 'bell'
+              : 'build'
   const pick = (place: PlaceId) => {
     if (place === 'ship') onLeave()
     else if (isQuayBuilding(place) && !isBuilt(island, place)) {
@@ -871,6 +939,35 @@ export const IslandScreen = ({
               onCouncil={() => setView('council')}
             />
           )}
+          {city && view === 'bell' && (
+            <BellTower game={game} onStrike={actions.strikeBell} onRung={() => setView('night')} />
+          )}
+          {city?.night && view === 'night' && !city.night.isRefused && (
+            <KingsTable game={game} onBurn={actions.burnLetter} />
+          )}
+          {city?.night?.isRefused && view === 'night' && (
+            <NightHarbour
+              game={game}
+              island={island}
+              onWay={(way) => (way === 'battle' ? actions.meetSquadron() : setView(way))}
+            />
+          )}
+          {city && view === 'lights' && (
+            <FalseLights
+              game={game}
+              onLight={actions.lightLights}
+              onDone={() => setView(nightNow(game) ? 'night' : 'harbour')}
+            />
+          )}
+          {city?.night && view === 'seals' && (
+            <SealsDawn
+              game={game}
+              onRaised={() => {
+                actions.raiseSeals()
+                setView('harbour')
+              }}
+            />
+          )}
           {view === 'mint' && <MintView />}
           {view === 'guardship' && <GuardshipView />}
           {saldana && secrecy && view === 'map' && (
@@ -1018,6 +1115,8 @@ const NEXT_LABEL = {
   growing: 'Стати містечком',
   opening: 'Стати портом',
   freeing: 'Стати вільним',
+  bell: 'Вдарити в дзвін',
+  night: 'Ніч дзвону',
   build: 'Будувати',
 } as const
 

@@ -140,6 +140,13 @@ import { newsOf } from '../engine/island.ts'
 import type { FalseTrailId, SaldanaAnswer } from '../data/saldana.ts'
 import type { CrownId } from '../data/freeCity.ts'
 import { getSeal, writeToCrown } from '../state/freeCity.ts'
+import {
+  burnKingsLetter,
+  lightFalseLights,
+  meetSquadron,
+  raiseSeals,
+  strikeBell,
+} from '../state/bellNight.ts'
 import { giveQuarterWood, readPage, takeFind, takePage } from '../state/oldQuarter.ts'
 import type { JournalPageId, QuarterPlaceId } from '../data/oldQuarter.ts'
 import { answerSaldana, expelSpy, layFalseTrail } from '../state/saldana.ts'
@@ -721,7 +728,12 @@ const COURSE_ERROR_TEXT = {
 
 /** What the town tells of a battle in its harbour. */
 const isBattleNews = ({ kind }: IslandEvent): boolean =>
-  kind === 'held' || kind === 'raid' || kind === 'answer' || kind === 'pieter'
+  kind === 'held' ||
+  kind === 'raid' ||
+  kind === 'answer' ||
+  kind === 'pieter' ||
+  kind === 'fallen' ||
+  kind === 'dawn'
 
 /** Word from the island at sea: pirates have come, a raid is on its way, or it is over. */
 const raidNews = (before: GameState, after: GameState): Notice | undefined => {
@@ -2098,6 +2110,22 @@ export const useGame = (initial: GameState) => {
         setIslandNews([{ kind: 'city', day: game.day, name: village.name }])
       },
       writeToCrown: (crown: CrownId) => setGame(writeToCrown(game, crown)),
+      strikeBell: () => setGame(strikeBell(game)),
+      burnLetter: () => setGame(burnKingsLetter(game)),
+      raiseSeals: () => {
+        setGame(raiseSeals(game))
+        setIslandNews([{ kind: 'dawn', day: game.day, way: 'seals' }])
+      },
+      lightLights: (lights: readonly number[]) => {
+        const next = lightFalseLights(game, lights)
+        setGame(next)
+        const held = next.island?.village?.town?.port?.city?.held
+        setIslandNews(held ? [{ kind: 'dawn', ...held }] : [])
+      },
+      meetSquadron: () => {
+        setGame(meetSquadron(game))
+        setIslandNews([])
+      },
       moveSavings: (amount: number) => setGame(moveSavings(game, amount), 'Банк на острові'),
       buyChests: () => setGame(buyHospitalChests(game), 'Ліки'),
       repair: () => setGame(repairInTown(game), 'Ремонт'),

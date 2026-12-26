@@ -1,0 +1,31 @@
+/* The night of the bell: the bell's swing, the flags going up, the ships running in on the lights. */
+@keyframes bell-swing {
+  0%, 100% { transform: rotate(0); }
+  12%, 44%, 76% { transform: rotate(17deg); }
+  28%, 60%, 90% { transform: rotate(-15deg); }
+}
+
+.bell-swing {
+  animation: bell-swing 3.3s ease-in-out;
+}
+
+.night-flag {
+  transition: transform 1.1s cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+
+.night-sails {
+  transition:
+    transform 3s ease-in,
+    opacity 3s ease-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell-swing {
+    animation: none;
+  }
+
+  .night-flag,
+  .night-sails {
+    transition: none;
+  }
+}

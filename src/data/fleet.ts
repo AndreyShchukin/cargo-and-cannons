@@ -185,7 +185,16 @@ export const NPC_IDS = [
 /** Kruk's two ships from the story of the island: met only near it, never part of the world's fleet. */
 export const RAIDER_IDS = ['widows-lot', 'wet-nail'] as const
 
-export type NpcId = (typeof NPC_IDS)[number] | (typeof RAIDER_IDS)[number]
+/** The king's squadron sent to the free city; it too sails only in the story. */
+export const SQUADRON_IDS = ['kings-flagship', 'kings-second', 'kings-third'] as const
+
+export type SquadronId = (typeof SQUADRON_IDS)[number]
+
+/** Whether this is one of the king's ships from the night of the bell. */
+export const isSquadronShip = (id: NpcId): id is SquadronId =>
+  SQUADRON_IDS.some((each) => each === id)
+
+export type NpcId = (typeof NPC_IDS)[number] | (typeof RAIDER_IDS)[number] | SquadronId
 
 /**
  * The world's other ships. Stations are real haunts around 1600: the Salé
@@ -717,6 +726,33 @@ export const NPCS = {
     crew: 'люди Мартена Крука',
     speed: 105,
     station: { centre: { lat: 31, lon: -20.5 }, radius: 150 },
+  },
+  'kings-flagship': {
+    kind: 'navy',
+    type: 'galleon',
+    name: 'галеон «Сан-Мартін»',
+    crew: 'королівські моряки',
+    speed: 85,
+    station: { centre: { lat: 31, lon: -20.5 }, radius: 150 },
+    captain: { name: 'дон Алонсо де Леон', level: 28 },
+  },
+  'kings-second': {
+    kind: 'navy',
+    type: 'galleon',
+    name: 'галеон «Сан-Матео»',
+    crew: 'королівські моряки',
+    speed: 85,
+    station: { centre: { lat: 31, lon: -20.5 }, radius: 150 },
+    captain: { name: 'дон Дієго Тельєс', level: 22 },
+  },
+  'kings-third': {
+    kind: 'navy',
+    type: 'frigate',
+    name: 'фрегат «Санта-Ана»',
+    crew: 'королівські моряки',
+    speed: 100,
+    station: { centre: { lat: 31, lon: -20.5 }, radius: 150 },
+    captain: { name: 'дон Луїс Вальдес', level: 20 },
   },
 } as const satisfies Record<NpcId, NpcSpec>
 

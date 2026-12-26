@@ -13,14 +13,16 @@ import {
 } from 'three'
 import {
   foeShips,
+  isAllySeen,
   outAtOf,
   outOf,
+  type AllyShip,
   type Ball,
   type Flash,
   type LiveBattle,
   type Vessel,
 } from '../../../engine/liveBattle.ts'
-import type { ShipLook } from '../../ships/shipLooks.ts'
+import { ALLY_LOOKS, type ShipLook } from '../../ships/shipLooks.ts'
 import {
   SINK_SECONDS,
   drawBallCourses,
@@ -86,6 +88,17 @@ const hash = (n: number): number => {
   return h - Math.floor(h)
 }
 
+/** Every ship on the sea in the order of the models: ours, the foe's, then our friends. */
+const shipsOf = (battle: LiveBattle): Vessel[] => [
+  battle.us,
+  ...foeShips(battle),
+  ...(battle.allies ?? []).map(({ ship }) => ship),
+]
+
+/** The friend whose model stands at this place, if it is one. */
+const friendAt = (battle: LiveBattle, index: number): AllyShip | undefined =>
+  battle.allies?.[index - 1 - foeShips(battle).length]
+
 /** Starts the 3D view on these canvases; throws when the device has no WebGL. */
 export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasElement): Battle3D => {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -136,8 +149,12 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
       scene.remove(model.shadow)
       model.dispose()
     }
-    const ships: Vessel[] = [battle.us, ...foeShips(battle)]
-    models = ships.map((ship, index) => buildShip(ship, index === 0 ? looks.ours : looks.theirs))
+    const ships = shipsOf(battle)
+    const foes = foeShips(battle).length
+    models = ships.map((ship, index) => {
+      const friend = battle.allies?.[index - 1 - foes]
+      return buildShip(ship, index === 0 ? looks.ours : friend ? ALLY_LOOKS[friend.colours] : looks.theirs)
+    })
     for (const model of models) {
       scene.add(model.shadow)
       scene.add(model.root)
@@ -159,7 +176,8 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
   }
 
   const render = ({ battle, camera: view, width, height, ratio, looks, fade, deckView }: Frame) => {
-    if (!builtFor || builtFor !== battle.foe || battle.time < lastTime) build(battle, looks)
+    if (!builtFor || builtFor !== battle.foe || battle.time < lastTime || models.length !== shipsOf(battle).length)
+      build(battle, looks)
     lastTime = battle.time
     const scale = view.scale * ZOOM
 
@@ -200,11 +218,12 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     water.update(view.x, view.y, battle.time, battle.wind)
 
     // Ships, their shadows and fates.
-    const ships: Vessel[] = [battle.us, ...foeShips(battle)]
+    const ships = shipsOf(battle)
     ships.forEach((ship, index) => {
       const model = models[index]
       if (!model) return
-      const foe = index - 1
+      const friend = friendAt(battle, index)
+      const foe = friend ? -1 : index - 1
       const out = foe >= 0 ? outOf(battle, foe) : undefined
       const sinkingFoe = foe >= 0 && (out === 'sunk' || (foe === 0 && battle.end === 'sunk'))
       let sunk = 0
@@ -215,8 +234,9 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
       }
       const lashed = battle.grapple !== undefined && (index === 0 || battle.grapple.with === foe)
       poseShip(model, ship, battle.wind, battle.time, { sunk, struck: out === 'captured', lashed })
-      model.root.visible = sunk < 1
-      model.shadow.visible = sunk < 0.6
+      const isGone = friend !== undefined && !isAllySeen(battle, friend)
+      model.root.visible = sunk < 1 && !isGone
+      model.shadow.visible = sunk < 0.6 && !isGone
       model.shadow.position.set(ship.x + 3.5, 0, ship.y + 4.5)
       model.shadow.rotation.y = -ship.heading
     })
@@ -226,7 +246,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
     ships.forEach((ship, index) => {
       // Lashed together the ships lie still: no wake, no bow wave over the decks.
       if (battle.grapple) return
-      trailWake(ship, wakes[index], battle.time)
+      if (models[index]?.root.visible) trailWake(ship, wakes[index], battle.time)
       if (models[index]?.root.visible) bowWave(ship, battle.time)
     })
     if (!battle.grapple) for (const wake of wakes) drawWake(wake, battle.time)
@@ -457,14 +477,16 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
       drawDeckMarks(ctx, crews, deckView)
       return
     }
-    const ships: Vessel[] = [battle.us, ...foeShips(battle)]
+    const ships = shipsOf(battle)
     ships.forEach((ship, index) => {
       const model = models[index]
       if (!model || !model.root.visible) return
-      const out = index > 0 ? outOf(battle, index - 1) : undefined
+      const friend = friendAt(battle, index)
+      if (friend && friend.leftAt !== undefined) return
+      const out = index > 0 && !friend ? outOf(battle, index - 1) : undefined
       if (out === 'sunk' || out === 'fled') return
       const at = project(ship.x, model.top + 6, ship.y, width, height)
-      drawBars(ctx, at.x, at.y, ship, index === 0)
+      drawBars(ctx, at.x, at.y, ship, index === 0 || friend !== undefined)
     })
     drawFoeMarkers(ctx, battle, (x, y) => project(x, 0, y, width, height), width, height)
   }
