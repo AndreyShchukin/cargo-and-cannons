@@ -1,5 +1,6 @@
 import { convoysOf } from '../engine/convoys.ts'
-import { HarbourFleet, type ConvoyActions } from './ConvoyPanel.tsx'
+import type { ConvoyActions } from './fleet/fleetActions.ts'
+import { HarbourFleet } from './fleet/HarbourFleet.tsx'
 import { repairFactorOf, upkeepFactorOf } from '../engine/career.ts'
 import { OFFICER_ROLES, OFFICERS } from '../data/crew.ts'
 import { PORTS, type PortId } from '../data/ports.ts'

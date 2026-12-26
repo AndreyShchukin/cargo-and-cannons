@@ -5,6 +5,7 @@ import {
   noteBought,
   noteIslandDay,
   noteSold,
+  seriousDeposits,
   tallied,
   type Deeds,
 } from '../engine/deeds.ts'
@@ -841,10 +842,8 @@ export const passDay = (state: GameState): DayOutcome => {
     island?.landedOn === undefined
       ? state.deeds
       : noteIslandDay(state.deeds, island.hungryDays === state.island?.hungryDays)
-  const deeds =
-    banked.matured.length > 0
-      ? tallied(onIsland, 'deposits', banked.matured.length)
-      : onIsland
+  const ripe = seriousDeposits(banked.matured)
+  const deeds = ripe > 0 ? tallied(onIsland, 'deposits', ripe) : onIsland
   const next = {
     ...state,
     day,

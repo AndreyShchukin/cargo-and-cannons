@@ -2,7 +2,8 @@ import { isWreckPoint, wreckAt } from '../../engine/galleon.ts'
 import { isOffGalleon } from '../../state/galleon.ts'
 import { WreckFoundCard } from '../galleon/DivingCards.tsx'
 import './chart.css'
-import { ConvoysCard, type ConvoyActions } from '../ConvoyPanel.tsx'
+import type { ConvoyActions } from '../fleet/fleetActions.ts'
+import { FleetCard } from '../fleet/FleetCard.tsx'
 import { convoySightings } from './fleetView.ts'
 import type { SkillId } from '../../data/skills.ts'
 import { useEffect, useMemo, useState } from 'react'
@@ -24,7 +25,7 @@ import { afloatWrecks, isPassedBy } from '../../engine/wrecks.ts'
 import { stretchOf } from '../../engine/voyage.ts'
 import type { GeoPoint } from '../../data/map.ts'
 import { VoyagePanel } from './VoyagePanel.tsx'
-import { HoldCard } from './HoldCard.tsx'
+import { ShipHold } from '../hold/ShipHold.tsx'
 import { SkillTreeDialog } from './SkillTreeDialog.tsx'
 import { LedgerCard } from './LedgerCard.tsx'
 import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
@@ -330,8 +331,8 @@ export const MapScreen = ({
         </div>
       )}
       {isConvoysOpen && (
-        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
-          <ConvoysCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-[min(46rem,calc(100%-1.5rem))]">
+          <FleetCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
         </div>
       )}
       {isErrandsOpen && (
@@ -340,8 +341,8 @@ export const MapScreen = ({
         </div>
       )}
       {isHoldOpen && (
-        <div className="chart-popup chart-popup-left absolute top-[calc(var(--hud-left-bottom,4.5rem)+0.5rem)] left-2 z-10 w-64 max-w-[calc(100%-1rem)] sm:left-3">
-          <HoldCard player={game.player} onClose={() => setHoldOpen(false)} />
+        <div className="chart-popup chart-popup-left absolute top-[calc(var(--hud-left-bottom,4.5rem)+0.5rem)] left-2 z-10 w-[27rem] short:w-[36rem] max-w-[calc(100%-1rem)] sm:left-3">
+          <ShipHold player={game.player} daysAtSea={game.daysAtSea} onClose={() => setHoldOpen(false)} />
         </div>
       )}
       <aside className="chart-voyage pointer-events-none absolute bottom-3 left-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-3">
