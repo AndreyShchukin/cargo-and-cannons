@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SHIP_TYPE_IDS, SHIP_TYPES } from '../src/data/ships.ts'
 import { createGame, repairHere, type GameState } from '../src/state/game.ts'
+import { createRace, raceStep } from '../src/state/regatta.ts'
 import { DryDock } from '../src/ui/dock/DryDock.tsx'
 import {
   FIRST_BREAKS,
@@ -79,6 +80,21 @@ describe('the dry dock', () => {
     const shown = dock(inDock(210, 0, 0))
     expect(count(shown, 'disabled=""')).toBe(2 + 1 + SHIP_TYPES.galleon.gunPorts)
     expect(shown).toContain('грошей не бачу')
+  })
+
+  it('mends in a race, but leaves her guns alone', () => {
+    const race = createRace(2973)
+    const holed = { ...race, ship: { ...race.ship, hull: 1 }, player: { ...race.player, gold: 9000 } }
+    const shown = dock(holed)
+    expect(shown).toContain('strake is-holed')
+    expect(shown).not.toContain('gunport')
+    const points = strakePoints(holed.ship.type)
+    const after = raceStep(holed, { kind: 'repair', points })
+    expect(after?.ship.hull).toBe(1 + points)
+    expect(after?.regatta?.journal).toEqual([{ kind: 'repair', points }])
+    // A list of commands comes from outside: no part of a point, and none taken back.
+    for (const wrong of [-5, 0, 0.5, NaN])
+      expect(raceStep(holed, { kind: 'repair', points: wrong })).toBeUndefined()
   })
 
   it('has no repair to sell for a sound hull', () => {

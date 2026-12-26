@@ -274,8 +274,8 @@ export const repairShip = (
   const missing = SHIP_TYPES[ship.type].hull - ship.hull
   if (missing <= 0) return { ok: false, error: 'hull-sound' }
   const perPoint = repairCostPerPoint(ship.type, factor)
-  const points = Math.min(missing, most, Math.floor(player.gold / perPoint))
-  if (points <= 0) return { ok: false, error: 'not-enough-gold' }
+  const points = Math.min(missing, Math.floor(most), Math.floor(player.gold / perPoint))
+  if (!(points > 0)) return { ok: false, error: 'not-enough-gold' }
   const cost = points === missing ? repairCost(ship, factor) : Math.ceil(points * perPoint)
   return {
     ok: true,

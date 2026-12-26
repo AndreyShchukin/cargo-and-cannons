@@ -13,6 +13,7 @@ export const STAGE: Record<CabinLayout, { width: number; height: number }> = {
 const POSITIONS: Record<CabinLayout, Record<string, CSSProperties>> = {
   landscape: {
     plank: { left: 34, top: 72 },
+    window: { left: 420, top: 52 },
     chart: { left: 560, top: 400 },
     book: { left: 280, top: 432 },
     tome: { left: 1080, top: 462 },
@@ -22,6 +23,7 @@ const POSITIONS: Record<CabinLayout, Record<string, CSSProperties>> = {
   },
   portrait: {
     plank: { left: 180, top: 70 },
+    window: { left: 140, top: 302 },
     chart: { left: 100, top: 740 },
     book: { left: 262, top: 930 },
     tome: { left: 40, top: 1010 },

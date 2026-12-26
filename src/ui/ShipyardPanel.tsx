@@ -53,6 +53,14 @@ export const ShipyardPanel = (props: ShipyardPanelProps) => {
   const { game, portId } = props
   // The yard's book of ships, open at one kind or at its first page.
   const [book, setBook] = useState<{ at?: ShipTypeId } | undefined>(undefined)
+  // A race is sailed in the ship it began in: the yard only mends her.
+  if (game.regatta)
+    return (
+      <section className="flex flex-col gap-4 font-sans">
+        <SupplyCounter game={game} portId={portId} supplies={props.supplies} />
+        <DryDock {...props} />
+      </section>
+    )
   return (
     <section className="flex flex-col gap-4 font-sans">
       <SupplyCounter game={game} portId={portId} supplies={props.supplies} />

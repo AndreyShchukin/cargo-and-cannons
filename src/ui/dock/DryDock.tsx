@@ -63,7 +63,10 @@ export const DryDock = ({ game, portId, onRepair, onBuyCannons, onSellCannons }:
             onMend={mend}
             onMendAll={() => onRepair()}
           />
-          <Guns game={game} onBuy={() => onBuyCannons(1)} onSell={() => onSellCannons(1)} />
+          {/* A race is sailed with the guns it began with. */}
+          {!game.regatta && (
+            <Guns game={game} onBuy={() => onBuyCannons(1)} onSell={() => onSellCannons(1)} />
+          )}
           <Figures game={game} />
         </div>
       </div>
@@ -75,6 +78,9 @@ export const DryDock = ({ game, portId, onRepair, onBuyCannons, onSellCannons }:
 const Master = ({ game, holes }: { game: GameState; holes: number }) => {
   const [isAppraising, setAppraising] = useState(false)
   const { ship, player, career } = game
+  const offer = game.regatta
+    ? 'Поки триває регата, корабель не міняють.'
+    : `Візьмеш у нас новий, то цей зарахую за ${formatAmount(tradeInValue(ship))} дукатів.`
   const perPoint = repairCostPerPoint(ship.type, repairFactorOf(career))
   const state =
     holes === 0
@@ -94,9 +100,7 @@ const Master = ({ game, holes }: { game: GameState; holes: number }) => {
       <Shipwright className="drydock-figure" />
       <span className="shipside-speech" aria-live="polite">
         «
-        {isAppraising
-          ? `Візьмеш у нас новий, то цей зарахую за ${formatAmount(tradeInValue(ship))} дукатів.`
-          : state}
+        {isAppraising ? offer : state}
         »
       </span>
     </button>

@@ -215,11 +215,12 @@ const dealerAt = (game: GameState): BarGuest[] => {
 
 /** Everyone at this port's bar today: its keeper first, then those on the near side. */
 export const barGuestsAt = (game: GameState, portId: PortId): BarGuest[] => {
-  const rare = [...pilotAt(game), ...diverAt(game)]
+  const rare = game.regatta ? [] : [...pilotAt(game), ...diverAt(game)]
   const others = [
     ...sailorsIn(portId, game.day).map((from) => sailorAt(game, portId, from)),
     // The counter has room for three: a rare guest takes the dealer's place.
-    ...(rare.length > 0 ? rare : dealerAt(game)),
+    // A race leaves his kind out: what he offers is luck.
+    ...(rare.length > 0 ? rare : game.regatta ? [] : dealerAt(game)),
   ]
   return [keeperAt(game, portId, others), ...others]
 }
