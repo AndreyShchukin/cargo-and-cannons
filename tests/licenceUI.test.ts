@@ -10,7 +10,7 @@ import {
 import { formatDucats } from '../src/ui/format.ts'
 import { HaggleTable } from '../src/ui/market/HaggleTable.tsx'
 import { LicenceDialog, MapTradeNote, SmugglingDialog, TradeBadge } from '../src/ui/Licence.tsx'
-import { HoldCard } from '../src/ui/map/HoldCard.tsx'
+import { ShipHold } from '../src/ui/hold/ShipHold.tsx'
 import { shipVitals } from '../src/ui/map/hudModel.ts'
 import { PortTooltip } from '../src/ui/map/PortTooltip.tsx'
 import { VoyagePanel } from '../src/ui/map/VoyagePanel.tsx'
@@ -187,7 +187,7 @@ describe('colonial market', () => {
   it('keeps only the smuggled part of a mixed lot marked after licensing', () => {
     const licensed = step(buyLicenceHere(step(buyGoods(game, 'sugar', 5))))
     const mixed = step(buyGoods(licensed, 'sugar', 3))
-    const hold = renderToStaticMarkup(createElement(HoldCard, { player: mixed.player, onClose: noop }))
+    const hold = renderToStaticMarkup(createElement(ShipHold, { player: mixed.player, onClose: noop }))
     expect(hold).toContain('8 од.')
     expect(hold).toContain('Контрабанда · 5 од.')
     expect(card(mixed)).toContain('Контрабанда · 5 од.')
