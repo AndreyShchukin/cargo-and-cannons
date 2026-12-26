@@ -350,13 +350,16 @@ export const MapScreen = ({
         </div>
       )}
       {holdingsTab && (
-        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
+        <div className={`chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto ${holdingsTab === 'people' ? 'sm:w-[min(46rem,calc(100%-1.5rem))]' : 'sm:w-96'}`}>
           <HoldingsCard
             game={game}
             tab={holdingsTab}
             onTab={setHoldingsTab}
-            isDocked={currentPortId !== undefined}
             onDismissOfficer={onDismissOfficer}
+            onOpenFleet={() => {
+              setHoldingsTab(undefined)
+              setConvoysOpen(true)
+            }}
             onClose={() => setHoldingsTab(undefined)}
           />
         </div>

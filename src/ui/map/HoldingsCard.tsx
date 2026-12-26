@@ -33,7 +33,7 @@ import { Stars } from '../StewardSection.tsx'
 import { GAIN_TEXT, LOSS_TEXT, PARCHMENT_CARD } from '../theme.ts'
 import { WorkshopIcon } from '../WorkshopIcon.tsx'
 import { CaskIcon, ChestIcon, CoinIcon, SailorIcon } from './HudIcons.tsx'
-import { PeopleTab } from './PeopleTab.tsx'
+import { CrewDeck } from '../deck/CrewDeck.tsx'
 
 const HOLDINGS_TABS = ['ports', 'people', 'money'] as const
 
@@ -49,8 +49,8 @@ type HoldingsCardProps = {
   game: GameState
   tab: HoldingsTab
   onTab: (tab: HoldingsTab) => void
-  isDocked: boolean
   onDismissOfficer: (role: OfficerRole) => void
+  onOpenFleet: () => void
   onClose: () => void
 }
 
@@ -62,8 +62,8 @@ export const HoldingsCard = ({
   game,
   tab,
   onTab,
-  isDocked,
   onDismissOfficer,
+  onOpenFleet,
   onClose,
 }: HoldingsCardProps) => (
   <div
@@ -103,13 +103,16 @@ export const HoldingsCard = ({
         )
       })}
     </div>
-    <div role="tabpanel" className="-mx-1 flex flex-col gap-3 overflow-y-auto px-1 pb-1">
-      {tab === 'ports' && <PortsTab game={game} />}
-      {tab === 'people' && (
-        <PeopleTab game={game} isDocked={isDocked} onDismissOfficer={onDismissOfficer} />
-      )}
-      {tab === 'money' && <MoneyTab game={game} />}
-    </div>
+    {tab === 'people' ? (
+      <div role="tabpanel" className="flex min-h-0 flex-col">
+        <CrewDeck game={game} onDismissOfficer={onDismissOfficer} onOpenFleet={onOpenFleet} />
+      </div>
+    ) : (
+      <div role="tabpanel" className="-mx-1 flex flex-col gap-3 overflow-y-auto px-1 pb-1">
+        {tab === 'ports' && <PortsTab game={game} />}
+        {tab === 'money' && <MoneyTab game={game} />}
+      </div>
+    )}
   </div>
 )
 
