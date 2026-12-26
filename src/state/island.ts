@@ -23,6 +23,7 @@ import {
 } from '../engine/island.ts'
 import { settlerCount } from '../engine/settlers.ts'
 import { addToLot, freeHoldSpace, removeFromLot } from '../engine/trade.ts'
+import { isSaldanaLetterDue, withLetterRead } from './saldana.ts'
 import { canFoundPort, canFoundTown, canFoundVillage } from './village.ts'
 import { dockedPort, shipPosition, skilledSpeed, type GameState } from './game.ts'
 
@@ -66,6 +67,8 @@ const xpOf = (event: IslandEvent): number => {
     case 'held':
     case 'raid':
     case 'pieter':
+    case 'trace':
+    case 'deal':
       return 0
   }
 }
@@ -206,7 +209,7 @@ export const takeWreckWood = (state: GameState): GameState => {
   return { ...state, player: { ...player, cargo }, island: { ...island, wreckTaken: true } }
 }
 
-export type IslandLetter = 'summons' | 'winter' | 'name' | 'town' | 'port'
+export type IslandLetter = 'summons' | 'winter' | 'name' | 'town' | 'port' | 'saldana'
 
 /** A letter waiting in this port: from people the captain has never heard of, or from the camp in winter. */
 export const letterHere = (state: GameState): IslandLetter | undefined => {
@@ -216,13 +219,15 @@ export const letterHere = (state: GameState): IslandLetter | undefined => {
   if (isWinterLetterDue(state.island, state.day)) return 'winter'
   if (canFoundVillage(state) && !state.island.nameLetterRead) return 'name'
   if (canFoundTown(state) && !state.island.townLetterRead) return 'town'
-  return canFoundPort(state) && !state.island.portLetterRead ? 'port' : undefined
+  if (canFoundPort(state) && !state.island.portLetterRead) return 'port'
+  return isSaldanaLetterDue(state) ? 'saldana' : undefined
 }
 
 /** The letter is read: the first one puts the island on the captain's chart. */
 export const readLetter = (state: GameState): GameState => {
   const letter = letterHere(state)
   if (!letter) return state
+  if (letter === 'saldana') return withLetterRead(state)
   const island = state.island ?? createIsland()
   return {
     ...state,

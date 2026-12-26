@@ -11,6 +11,8 @@ import * as freePort from '../../data/freePort.ts'
 import * as island from '../../data/island.ts'
 import * as regatta from '../../data/regatta.ts'
 import * as raiders from '../../data/raiders.ts'
+import * as saldana from '../../data/saldana.ts'
+import { TRAIL_NAME } from '../island/saldanaText.ts'
 import * as secrecy from '../../data/secrecy.ts'
 import { LOW_BREAD_DAYS } from '../../state/islandTask.ts'
 import * as town from '../../data/town.ts'
@@ -973,7 +975,26 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Школа на острові',
-      text: 'Дах для дітей і стіл для журналу міста, яке стояло на острові раніше.',
+      text: 'Дах для дітей і стіл для журналу міста, яке стояло на острові раніше. Тут читають шосту сторінку, коли вона буде.',
+    },
+    {
+      label: 'Дон Енріке й сліди',
+      text: `Королівський картограф шукає острів, щойно той стане портом. Слід лишає велика закупівля дерева (від ${saldana.NOTICED_WOOD}), корабель флоту з припасами, переселенці на борту, чужий купець, світло маяка або той, хто бачив тебе біля острова. Нова шпилька з’являється раз на ${formatDays(saldana.TRACE_DAYS.legend)}, поки острів легенда, ${formatDays(saldana.TRACE_DAYS.rumours)} за чуток, ${formatDays(saldana.TRACE_DAYS.sought)}, коли його шукають, і ${formatDays(saldana.TRACE_DAYS.known)} у відомій гавані. Після ${saldana.TRACES_IN_ALL}-ї він більше не шукає й чекає.`,
+    },
+    {
+      label: 'Хибний слід',
+      text: `На острові відкрий «Мапа» і перетягни зелену шпильку або торкнися пунктирного кола. ${saldana.FALSE_TRAIL_IDS.map(
+        (id) =>
+          `${TRAIL_NAME[id]}: ${formatDays(saldana.FALSE_TRAILS[id].days)} за ${formatAmount(saldana.FALSE_TRAILS[id].price)} дукатів`,
+      ).join('. ')}. Поки він там, нових слідів немає. Кожне місце спрацює один раз.`,
+    },
+    {
+      label: 'Бриг і шпигун',
+      text: `Після ${saldana.BRIG_TRACE}-го сліду за ${saldana.BRIG_DISTANCE} миль від острова ходить королівський бриг. Він не нападає, але якщо побачить тебе ближче ніж за ${saldana.BRIG_SIGHT} миль, таємниця впаде на ${secrecy.SIGHTED_LOSS}, як від чужого корабля. Після ${saldana.SPY_TRACE}-го сліду один чужий купець працює на дона Енріке. Вишли його, поки не відплив, бо інакше таємниця втратить ${saldana.SPY_LOSS}.`,
+    },
+    {
+      label: 'Зустріч у Севільї',
+      text: `Після ${saldana.MEETING_TRACE}-го сліду дон Енріке чекає в таверні з шостою сторінкою журналу. За справжній курс дадуть сторінку й +${saldana.TRUE_COURSE_STANDING} до доброго імені в Іспанії, але на мапі одразу з’явиться новий слід. За хибний дадуть сторінку й ${formatDays(saldana.FALSE_COURSE_DAYS)} спокою, а потім ${saldana.FALSE_COURSE_STANDING} в Іспанії. Без угоди Беатріс складе сторінку сама за ${formatDays(saldana.PAGE_PUZZLE_DAYS)}. Відповідь дають один раз.`,
     },
   ],
   relics: [

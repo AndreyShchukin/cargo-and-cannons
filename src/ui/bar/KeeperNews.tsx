@@ -1,13 +1,17 @@
 import { GOODS } from '../../data/goods.ts'
 import { PORTS } from '../../data/ports.ts'
+import { ASKING_TRACE, MEETING_PORT } from '../../data/saldana.ts'
 import { RUMOUR_GAIN, RUMOUR_PRICE } from '../../data/secrecy.ts'
 import { daysToRumour } from '../../engine/secrecy.ts'
 import { SHORTAGE_NAMES, eventEffect, isGlut } from '../../engine/towns.ts'
 import { newsHere, usualRun, wagerWonHere, type News } from '../../state/bar.ts'
 import type { GameState } from '../../state/game.ts'
+import { isSaldanaWaiting, saldanaNow } from '../../state/saldana.ts'
 import { secrecyNow, taleBar } from '../../state/secrecy.ts'
 import { formatAmount, formatDays } from '../format.ts'
 import { Coin, GoodIcon } from '../GoodIcon.tsx'
+import { TAVERN_WORD } from '../island/saldanaText.ts'
+import { TAVERN_LOOKS } from '../tavernLooks.ts'
 import { TALES } from '../island/secrecyText.ts'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
 import { LoadLines } from './LoadLines.tsx'
@@ -122,6 +126,22 @@ export const WagerPrize = ({ game, onCollect }: { game: GameState; onCollect: ()
         Забрати <Coin className="h-5 w-5" /> {formatAmount(wager.win)}
       </button>
     </article>
+  )
+}
+
+/** From the second trace on don Enrique asks about the captain in every tavern. */
+export const EnriqueWord = ({ game }: { game: GameState }) => {
+  const saldana = saldanaNow(game)
+  if (!saldana || saldana.traces.length < ASKING_TRACE) return null
+  return (
+    <p className="rounded-md border border-amber-900/30 bg-[#e8d9b4] px-3 py-2 font-serif text-stone-800 italic">
+      {TAVERN_WORD}
+      {isSaldanaWaiting(game) && (
+        <span className="mt-1 block font-sans text-sm text-stone-700 not-italic">
+          Тепер він чекає на тебе: {TAVERN_LOOKS[MEETING_PORT].name}, {PORTS[MEETING_PORT].name}.
+        </span>
+      )}
+    </p>
   )
 }
 

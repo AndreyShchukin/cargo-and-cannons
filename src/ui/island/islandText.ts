@@ -23,8 +23,10 @@ import {
   type ResidentId,
 } from '../../data/village.ts'
 import type { KrukAnswer } from '../../engine/raiders.ts'
+import { saldanaLetter } from './saldanaText.ts'
 import type { IslandLetter } from '../../state/island.ts'
-import { areGoalsMet, type Village } from '../../engine/village.ts'
+import type { SaldanaAnswer } from '../../data/saldana.ts'
+import { areGoalsMet, saldanaOf, type Village } from '../../engine/village.ts'
 import { formatDays } from '../format.ts'
 
 /** Everything the island says. No text tells who the captain is, nor whether a man or a woman. */
@@ -33,7 +35,7 @@ export const ISLAND_NAME = 'Острів Святого Брендана'
 
 export type Line = { text: string; who: string }
 
-const ILSE = 'Ілзе, повитуха'
+export const ILSE = 'Ілзе, повитуха'
 const TOME = 'Томе, корабельний тесля'
 const BEATRIS = 'Беатріс, колишня черниця'
 const YUSUF = 'Юсуф, лоцман з Александрії'
@@ -222,6 +224,9 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
       return 'Набіг'
     case 'pieter':
       return 'Кривий Пітер'
+    case 'trace':
+    case 'deal':
+      return 'Дон Енріке'
   }
 }
 
@@ -252,8 +257,26 @@ const raidLoot = ({ grain, goods }: { grain: number; goods: number }): string =>
     ' і ',
   ) || 'самі порожні мішки'
 
+const TRACE_NEWS: readonly string[] = [
+  'Якийсь дон Енріке Салдана вколов у мапу першу шпильку. Він шукає нас, і дуже ввічливо.',
+  'На мапі дона Енріке друга шпилька. Він уже розпитує в тавернах і за все платить.',
+  'Третя шпилька. Біля острова ходить королівський бриг, а сам дон Енріке чекає в Севільї.',
+  'Четверта шпилька. Юсуф каже придивлятися до чужих купців: один із них працює на нього.',
+  'П’ята шпилька. Дон Енріке знає досить і більше не шукає. Він чекає.',
+]
+
+const DEAL_NEWS: Record<SaldanaAnswer, string> = {
+  true: 'Дон Енріке дістав справжній курс, а ми шосту сторінку. Обоє сказали дякую.',
+  false: 'Дон Енріке дістав хибний курс, а ми шосту сторінку. Юсуф сміявся аж до вечора.',
+  none: 'Дон Енріке нічого не дістав, і ми теж. Беатріс узялася за уривки сама.',
+}
+
 export const eventNews = (event: IslandEvent): string => {
   switch (event.kind) {
+    case 'trace':
+      return TRACE_NEWS[event.index] ?? ''
+    case 'deal':
+      return DEAL_NEWS[event.answer]
     case 'landing':
       return 'Вітрило першим помітив Ніно й задзвонив у дзвін. На берег збіглися всі сорок.'
     case 'built':
@@ -410,7 +433,13 @@ const needsWood = (island: Island): boolean =>
       lacking(island, id).some(({ goodId }) => goodId === 'wood'),
   )
 
-export type Letter = { title: string; lines: readonly string[]; button: string }
+export type Letter = {
+  title: string
+  lines: readonly string[]
+  button: string
+  /** Who signed it, when it was not Ilse. */
+  from?: string
+}
 
 export const letterText = (letter: IslandLetter, island: Island | undefined): Letter => {
   if (letter === 'summons' || !island)
@@ -453,6 +482,11 @@ export const letterText = (letter: IslandLetter, island: Island | undefined): Le
       ],
       button: 'Сховати листа',
     }
+  if (letter === 'saldana') {
+    const saldana = island.village && saldanaOf(island.village)
+    const trace = saldana?.traces[saldana.lettersRead]
+    if (saldana && trace) return saldanaLetter(saldana.lettersRead, trace)
+  }
   const days = grainDays(island)
   return {
     title: 'Лист з острова',

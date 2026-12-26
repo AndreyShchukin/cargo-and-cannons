@@ -40,9 +40,15 @@ export const SECRECY_REASONS = [
   'light',
   'watch',
   'rumour',
+  /** Don Enrique's brig off the island, and the merchant who serves him. */
+  'brig',
+  'spy',
 ] as const
 
 export type SecrecyReason = (typeof SECRECY_REASONS)[number]
+
+/** Who saw the captain near the island: a passing ship, or the king's brig that waits there. */
+export type Witness = 'sighted' | 'brig'
 
 export type SecrecyChange = {
   day: number
@@ -119,10 +125,10 @@ const lampDay = (secrecy: Secrecy, day: number): Secrecy => {
     : secrecy
 }
 
-const sightedDay = (secrecy: Secrecy, day: number): Secrecy =>
+const sightedDay = (secrecy: Secrecy, day: number, reason: Witness): Secrecy =>
   secrecy.sightedOn === undefined || isDue(secrecy.sightedOn, day, SIGHTED_PAUSE_DAYS)
     ? {
-        ...withChange(secrecy, { day, reason: 'sighted', change: -SIGHTED_LOSS }),
+        ...withChange(secrecy, { day, reason, change: -SIGHTED_LOSS }),
         sightedOn: day,
       }
     : secrecy
@@ -172,21 +178,21 @@ export type SecrecyDay = {
 type Today = {
   day: number
   foundedOn: number
-  /** A foreign ship saw the captain near the island today. */
-  isSighted: boolean
+  /** Set when someone saw the captain near the island today. */
+  witness?: Witness | undefined
   /** The town is a port: two berths, and more people on the way. */
   isPort?: boolean
 }
 
 /** A day of keeping the secret: the lamp, the ships that pass, the merchants and people who come. */
 export const advanceSecrecy = (secrecy: Secrecy, today: Today): SecrecyDay => {
-  const { day, foundedOn, isSighted, isPort } = today
+  const { day, foundedOn, witness, isPort } = today
   const kept = {
     ...secrecy,
     log: secrecy.log.filter((entry) => entry.day > day - SECRECY_LOG_DAYS),
   }
   const lamp = lampDay(kept, day)
-  const seen = isSighted ? sightedDay(lamp, day) : lamp
+  const seen = witness ? sightedDay(lamp, day, witness) : lamp
   const traded = merchantDay(seen, today)
   const newcomers = (NEWCOMERS[zoneOf(traded)] ?? 0) * (isPort ? FREE_PORT_NEWCOMERS_FACTOR : 1)
   if (newcomers === 0 || !isDue(traded.crowdOn ?? foundedOn, day, NEWCOMERS_DAYS))

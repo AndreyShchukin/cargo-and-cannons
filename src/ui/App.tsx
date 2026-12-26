@@ -327,6 +327,7 @@ const GameView = ({ initial, onLeaveRace, onRaceAgain }: GameViewProps) => {
             onBarDeal={takeBarDeal}
             onCollectWager={takeWagerPrize}
             onTellTale={island.tellTale}
+            onAnswerSaldana={island.answerSaldana}
             onSellAmbergris={whale.sellAmbergris}
             onSellRelic={treasure.sellRelic}
             crewActions={crew}

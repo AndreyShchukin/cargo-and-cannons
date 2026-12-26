@@ -1,4 +1,6 @@
 import type { BuildingId } from '../../data/island.ts'
+import { PORTS } from '../../data/ports.ts'
+import { MEETING_PORT } from '../../data/saldana.ts'
 import { REQUESTS, type ResidentId } from '../../data/village.ts'
 import { TOWN_REQUESTS } from '../../data/town.ts'
 import { isAboard, isComing, type IslandTask, type Load } from '../../state/islandTask.ts'
@@ -67,6 +69,10 @@ export const taskTitle = (task: IslandTask): string => {
       return 'Захистити гавань'
     case 'pieter':
       return 'Віддати борг Пітера'
+    case 'meeting':
+      return 'Зустріти дона Енріке'
+    case 'spy':
+      return 'Вислати шпигуна'
     case 'build':
       return BUILD_TITLE[task.building]
     case 'work':
@@ -120,6 +126,10 @@ export const taskNote = (task: IslandTask): string => {
     case 'town':
     case 'port':
       return 'На тебе чекають на острові'
+    case 'spy':
+      return 'Він у гавані на острові'
+    case 'meeting':
+      return `Чекає в таверні, ${PORTS[MEETING_PORT].name}`
     case 'kruk':
       return `Чекає ще ${formatDays(task.days)}`
     case 'raid':
@@ -158,6 +168,10 @@ export const taskReason = (task: IslandTask): string => {
       return 'Встигни на острів і вийди в бій або відкупися. Інакше заберуть зерно й товар зі складів.'
     case 'pieter':
       return 'Він чекає в таверні містечка. Без боргу Пітер допоможе проти Крука, а з боргом піде до нього.'
+    case 'meeting':
+      return 'Королівський картограф привіз сторінку з журналу першого міста й має одне питання. Поспішати нікуди: він чекатиме.'
+    case 'spy':
+      return 'Один із чужих купців міряє гавань для дона Енріке. Вишли його, поки не відплив: інакше таємниця втратить 3.'
     case 'build':
       return 'Матеріали можна возити частинами.'
     case 'work':

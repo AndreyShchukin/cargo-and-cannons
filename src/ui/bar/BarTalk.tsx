@@ -10,7 +10,7 @@ import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import { BarFigure } from './BarFigure.tsx'
 import type { BarGuest } from './barGuests.ts'
 import { DealerNews } from './DealerNews.tsx'
-import { KeeperAdvice, TaleCard, WagerPrize } from './KeeperNews.tsx'
+import { EnriqueWord, KeeperAdvice, TaleCard, WagerPrize } from './KeeperNews.tsx'
 import { SailorNews } from './SailorNews.tsx'
 
 type BarTalkProps = {
@@ -80,6 +80,7 @@ export const BarTalk = ({ game, portId, guest, onLeave, ...actions }: BarTalkPro
           <>
             <WagerPrize game={game} onCollect={actions.onCollectWager} />
             <KeeperAdvice game={game} />
+            <EnriqueWord game={game} />
             <TaleCard game={game} onTell={actions.onTellTale} />
           </>
         )}

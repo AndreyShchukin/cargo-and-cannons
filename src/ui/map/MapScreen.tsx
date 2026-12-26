@@ -9,6 +9,7 @@ import type { SkillId } from '../../data/skills.ts'
 import { useEffect, useMemo, useState } from 'react'
 import type { PortId } from '../../data/ports.ts'
 import {
+  brigNow,
   dockedPort,
   planVoyage,
   toPort,
@@ -189,6 +190,9 @@ export const MapScreen = ({
   const hour = hourOf(sea.dayFraction)
   const sightRadius = sightRadiusFor(game.career, ship.at)
   const npcs = useGlide(sightedShips(game.fleet, ship.at, sea.dayFraction, sightRadius))
+  const brigAt = brigNow(game, sea.dayFraction)
+  const brig =
+    brigAt && isInSight(project(brigAt), ship.at, sightRadius) ? project(brigAt) : undefined
   const lastSeen = lastSeenMarks(game, npcs)
   const wrecks = afloatWrecks(game.wrecks, game.day).filter(
     (wreck) => isInSight(project(wreck.at), ship.at, sightRadius) && !isPassedBy(wreck, trackSoFar),
@@ -282,6 +286,7 @@ export const MapScreen = ({
         onShipClick={() => setHoldOpen((open) => !open)}
         workshopPortIds={workshopPorts(game)}
         townClasses={townClasses}
+        brig={brig}
         convoys={convoyShips}
         npcs={npcs}
         npcLabel={npcLabel}

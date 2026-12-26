@@ -9,6 +9,8 @@ import {
   rumourPriceFor,
   sailorPriceFor,
 } from '../state/game.ts'
+import type { SaldanaAnswer } from '../data/saldana.ts'
+import { isMeetingHere, saldanaNow } from '../state/saldana.ts'
 import { settlersHere } from '../state/village.ts'
 import type { GameState } from '../state/game.ts'
 import { formatPrice } from './format.ts'
@@ -23,6 +25,7 @@ import { BoardCorner } from './board/BoardCorner.tsx'
 import type { BoardSpot } from './board/boardSpots.ts'
 import { BarScene } from './bar/BarScene.tsx'
 import { BarTalk } from './bar/BarTalk.tsx'
+import { SaldanaTable } from './island/SaldanaTable.tsx'
 import { TavernScene } from './TavernScene.tsx'
 import { GameCorner, type TavernGameActions } from './tavernGame/GameCorner.tsx'
 import { cornerLabels, cornersIn, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
@@ -56,6 +59,7 @@ type TavernPanelProps = {
   onBarDeal: () => void
   onCollectWager: () => void
   onTellTale: () => void
+  onAnswerSaldana: (answer: SaldanaAnswer) => void
   onBoardPassengers: (id: string) => void
   onBoardSettlers: () => void
   onTakeErrand: (id: string) => void
@@ -95,6 +99,12 @@ export const TavernPanel = (props: TavernPanelProps) => {
       )}
       {corner === 'game' && <GameCorner game={game} actions={props.gameActions} />}
       {corner === 'hire' && <HiringCorner {...props} />}
+      {corner === 'enrique' && (
+        <SaldanaTable
+          settled={saldanaNow(game)?.deal?.answer}
+          onAnswer={props.onAnswerSaldana}
+        />
+      )}
     </section>
   )
 }
@@ -192,16 +202,18 @@ const hintFor = (corner: CornerId, portId: PortId, sailorPrice: string): string 
       return `Біля ${look.bar === 'Шинквас' ? 'шинквасу' : 'очагу'} говорять, де чого бракує. Пригости моряків з інших портів ${look.treat}, і вони розкажуть ціни.`
     case 'hire':
       return 'Помічники капітана, управителі й капітани для конвою шукають роботу.'
+    case 'enrique':
+      return 'Сивий іспанець із чорнилом на пальцях дивиться на двері. Він чекає на тебе.'
     case 'game':
       return 'За цим столом грають на гроші. Сідай навпроти моряка: перша партія безплатна.'
   }
 }
 
-/** A race has no errands, passengers or games. */
+/** A race has no errands, passengers, games or story. */
 const openCorners = (game: GameState, portId: PortId): readonly CornerId[] =>
   game.regatta
     ? cornersIn(portId).filter((corner) => corner !== 'board' && corner !== 'game')
-    : cornersIn(portId)
+    : cornersIn(portId, isMeetingHere(game))
 
 type HallProps = {
   game: GameState

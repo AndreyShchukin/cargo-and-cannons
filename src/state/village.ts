@@ -51,6 +51,7 @@ import {
   tidyName,
   villagePrice,
   villageSailors,
+  withClueLeft,
   withSecrecy,
   woodForHull,
   type Village,
@@ -142,7 +143,11 @@ export const boardSettlers = (state: GameState): GameState => {
     ...state.player,
     settlers: [...(state.player.settlers ?? []), group],
   }
-  return withVillage({ ...state, player }, { ...village, met: [...village.met, group.id] })
+  const portId = dockedPort(state)
+  const told = portId
+    ? withClueLeft(village, { day: state.day, kind: 'settlers', portId })
+    : village
+  return withVillage({ ...state, player }, { ...told, met: [...village.met, group.id] })
 }
 
 /** What the people ask for, while the captain can hand it over. */

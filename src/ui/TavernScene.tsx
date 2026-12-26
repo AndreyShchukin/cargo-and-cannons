@@ -5,10 +5,11 @@ import { useSceneArt } from './sceneArt.ts'
 import { SceneLoader } from './SceneLoader.tsx'
 import { useRevealed } from './useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
+import { EnriqueFigure } from './island/EnriqueFigure.tsx'
 import { cornerSpot, TAVERN_HEIGHT, TAVERN_WIDTH, type CornerId } from './tavernLooks.ts'
 
 /** Later corners lie over earlier ones, as on the Claude Design boards. */
-const SPOT_ORDER = ['tables', 'board', 'bar', 'hire', 'game'] as const satisfies readonly CornerId[]
+const SPOT_ORDER = ['tables', 'board', 'bar', 'hire', 'game', 'enrique'] as const satisfies readonly CornerId[]
 
 type TavernSceneProps = {
   portId: PortId
@@ -69,10 +70,12 @@ export const TavernScene = ({ portId, corners, labels, onPick, onPoint }: Tavern
                 height: spot.h,
               }}
             >
+              {corner === 'enrique' && <EnriqueFigure />}
               {ribbonZoom !== undefined && (
                 <Ribbon
                   label={labels[corner]}
                   note={undefined}
+                  isCalling={corner === 'enrique'}
                   style={{
                     left: `${spot.tagX * 100}%`,
                     top: 0,

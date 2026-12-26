@@ -136,6 +136,8 @@ import {
 import { answerKruk, buyPlunder, payPieter, raidersNow } from '../state/raiders.ts'
 import type { KrukAnswer } from '../engine/raiders.ts'
 import { newsOf } from '../engine/island.ts'
+import type { FalseTrailId, SaldanaAnswer } from '../data/saldana.ts'
+import { answerSaldana, expelSpy, layFalseTrail } from '../state/saldana.ts'
 import { buyFromMerchant, decideLamp, tellTale } from '../state/secrecy.ts'
 import type { Berth, Lamp } from '../engine/secrecy.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
@@ -2106,6 +2108,8 @@ export const useGame = (initial: GameState) => {
         // A refusal is told of after the battle.
         setIslandNews(choice === 'refused' ? [] : [{ kind: 'answer', day: game.day, choice }])
       },
+      layFalseTrail: (id: FalseTrailId) => setGame(layFalseTrail(game, id), 'Хибний слід'),
+      expelSpy: () => setGame(expelSpy(game)),
       decideLamp: (lamp: Lamp) => {
         setGame(decideLamp(game, lamp))
         setIslandNews([{ kind: 'lamp', day: game.day, state: lamp }])
@@ -2117,6 +2121,7 @@ export const useGame = (initial: GameState) => {
     },
     boardSettlers: () => setGame(boardSettlers(game)),
     tellTale: () => setGame(tellTale(game), 'Чутка в таверні'),
+    answerSaldana: (answer: SaldanaAnswer) => setGame(answerSaldana(game, answer)),
   }
 
   /** Out of gaol: buys the old hoy at the gate. */

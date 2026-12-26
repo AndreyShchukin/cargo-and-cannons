@@ -35,12 +35,12 @@ describe('tavern halls', () => {
 
   it.each(PORT_IDS)('%s has its own name and distinct corners', (portId) => {
     expect(TAVERN_LOOKS[portId].name.length).toBeGreaterThan(3)
-    expect(new Set(Object.values(cornerLabels(portId))).size).toBe(5)
+    expect(new Set(Object.values(cornerLabels(portId))).size).toBe(6)
   })
 
   it('keeps every corner inside the picture', () => {
     const spots = PORT_IDS.flatMap((portId) =>
-      cornersIn(portId).map((corner) => cornerSpot(portId, corner)),
+      cornersIn(portId, true).map((corner) => cornerSpot(portId, corner)),
     )
     for (const spot of spots) {
       expect(spot.x).toBeGreaterThanOrEqual(0)

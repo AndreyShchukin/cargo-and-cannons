@@ -64,6 +64,7 @@ import { NPCS, type NpcId } from '../data/fleet.ts'
 import { isGone, type Fleet, type NpcShip } from './fleet.ts'
 import { pirateWeight } from './patrol.ts'
 import { distanceBetween } from './travel.ts'
+import { withClueLeft } from './village.ts'
 import type { ShipOrder } from './shipyard.ts'
 import {
   TRADE_SPREAD,
@@ -1085,7 +1086,16 @@ const unloadOnIsland = (
   world: Omit<Day, 'convoy'> & { island: Island },
   day: number,
 ): Day => {
-  const { island, cargo, given } = deliver(world.island, convoy.cargo, day)
+  const delivered = deliver(world.island, convoy.cargo, day)
+  const { cargo, given } = delivered
+  const { village } = delivered.island
+  const island =
+    village && given.length > 0
+      ? {
+          ...delivered.island,
+          village: withClueLeft(village, { day, kind: 'fleet', portId: supply.port }),
+        }
+      : delivered.island
   const cost = given.reduce((sum, { ducats }) => sum + ducats, 0)
   const next: Convoy = {
     ...convoy,

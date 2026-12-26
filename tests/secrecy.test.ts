@@ -62,7 +62,7 @@ const hidden = (change: Partial<Secrecy> = {}): Secrecy => ({
 const run = (secrecy: Secrecy, days: number, from = FOUNDED): Secrecy => {
   let now = secrecy
   for (let day = from + 1; day <= from + days; day++)
-    now = advanceSecrecy(now, { day, foundedOn: FOUNDED, isSighted: false }).secrecy
+    now = advanceSecrecy(now, { day, foundedOn: FOUNDED }).secrecy
   return now
 }
 

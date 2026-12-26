@@ -25,6 +25,7 @@ import {
   type Island,
 } from '../src/engine/island.ts'
 import { startLive, stepLive, type LiveSetup } from '../src/engine/liveBattle.ts'
+import { createSaldana } from '../src/engine/saldana.ts'
 import { advanceSecrecy, createSecrecy, merchantsOf, type Secrecy } from '../src/engine/secrecy.ts'
 import {
   createFreePort,
@@ -187,7 +188,7 @@ describe('foreign merchants in the port', () => {
     let came = 0
     for (let day = TODAY + 1; day <= TODAY + 200; day++) {
       secrecy = {
-        ...advanceSecrecy(secrecy, { day, foundedOn: 300, isSighted: false, isPort }).secrecy,
+        ...advanceSecrecy(secrecy, { day, foundedOn: 300, isPort }).secrecy,
         level: 40,
       }
       const now = merchantsOf(secrecy)
@@ -214,7 +215,6 @@ describe('foreign merchants in the port', () => {
       secrecy = advanceSecrecy(secrecy, {
         day,
         foundedOn: 300,
-        isSighted: false,
         isPort: true,
       }).secrecy
       most = Math.max(most, merchantsOf(secrecy).length)
@@ -338,5 +338,6 @@ it('gives every new port empty sites', () => {
   expect(createFreePort(7)).toEqual({
     foundedOn: 7,
     sites: { school: { given: {} }, bank: { given: {} }, fort: { given: {} } },
+    saldana: createSaldana(7),
   })
 })
