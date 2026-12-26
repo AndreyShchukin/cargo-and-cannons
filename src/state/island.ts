@@ -192,7 +192,8 @@ export type IslandLetter = 'summons' | 'winter' | 'name' | 'town'
 
 /** A letter waiting in this port: from people the captain has never heard of, or from the camp in winter. */
 export const letterHere = (state: GameState): IslandLetter | undefined => {
-  if (!dockedPort(state)) return undefined
+  // The island's story belongs to the captain's own voyage, not to a race.
+  if (!dockedPort(state) || state.regatta) return undefined
   if (!state.island) return 'summons'
   if (isWinterLetterDue(state.island, state.day)) return 'winter'
   if (canFoundVillage(state) && !state.island.nameLetterRead) return 'name'

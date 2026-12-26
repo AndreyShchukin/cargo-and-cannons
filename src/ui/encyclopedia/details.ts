@@ -8,6 +8,7 @@ import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
 import * as island from '../../data/island.ts'
+import * as regatta from '../../data/regatta.ts'
 import * as raiders from '../../data/raiders.ts'
 import * as secrecy from '../../data/secrecy.ts'
 import { LOW_BREAD_DAYS } from '../../state/islandTask.ts'
@@ -1168,6 +1169,28 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Супровід і ескадри',
       text: `За гармату потопленого супровідника ${prizes.ESCORT_GOLD_PER_GUN.sunk} дукатів, захопленого ${prizes.ESCORT_GOLD_PER_GUN.captured}. За всю ескадру ще ${range(prizes.SQUADRON_CHEST)}.`,
+    },
+  ],
+  regatta: [
+    {
+      label: 'Коли починається',
+      text: 'Тиждень регати триває з понеділка до неділі й змінюється опівночі за Гринвічем. Незакінчений заїзд минулого тижня згоряє, а найкращий результат лишається в гавані.',
+    },
+    {
+      label: 'Чого немає',
+      text: 'Піратів, уламків, морських див, верфі з новими кораблями, гармат, банку, доручень і майстерень. Навички, рівень і реліквії теж не діють.',
+    },
+    {
+      label: 'Шторм',
+      text: 'Штормує той самий день у тому самому морі. З ним упорається команда, без штурвала.',
+    },
+    {
+      label: 'Твоє плавання',
+      text: 'Регата нічого не змінює в основній грі: ні грошей, ні днів, ні досвіду. Вийти можна будь-коли, заїзд чекатиме до кінця тижня.',
+    },
+    {
+      label: 'Табличка на карті',
+      text: `Показує, скільки днів лишилося, твої статки й скільки мала цього дня твоя найкраща спроба. Після ${regatta.RACE_DAYS}-го дня заїзд закінчується сам, де б не був корабель.`,
     },
   ],
   'great-fleets': [

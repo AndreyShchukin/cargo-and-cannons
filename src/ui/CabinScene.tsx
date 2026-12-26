@@ -83,6 +83,26 @@ const Vignette = ({ id, cx, cy }: { id: string; cx: number; cy: number }) => (
   </radialGradient>
 )
 
+/** One of the regatta's sails out in the roads. */
+const RaceSail = ({
+  x,
+  y,
+  scale,
+  pennant,
+}: {
+  x: number
+  y: number
+  scale: number
+  pennant: string
+}) => (
+  <g transform={`translate(${x} ${y}) scale(${scale})`}>
+    <path d="M-20 0H20L14 10H-14Z" fill="#1e1a26" />
+    <path d="M0 0V-46" stroke="#1e1a26" strokeWidth="2" />
+    <path d="M-2 -40 L-17 -4 H-2Z M3 -38 L20 -5 H3Z" fill="#e9c79a" />
+    <path d="M0 -46l15 4-15 4z" fill={pennant} />
+  </g>
+)
+
 /** The stern window: sunset, a far shore with towers, and a ship riding at anchor. */
 const SternWindow = ({ id }: { id: string }) => (
   <>
@@ -102,17 +122,9 @@ const SternWindow = ({ id }: { id: string }) => (
         opacity=".5"
       />
       <g className="cabin-ship">
-        <path d="M604 354 L704 354 L692 371 L616 371 Z" fill="#1e1a26" />
-        <path
-          d="M628 354V292M654 354V278M680 354V298M704 356 L728 340"
-          stroke="#1e1a26"
-          strokeWidth="2.5"
-        />
-        <path
-          d="M617 300h22l-2 18h-18zM617 322h22l-2 16h-18zM642 286h24l-2 20h-20zM642 310h24l-2 20h-20zM670 304h20l-2 16h-16zM670 324h20l-2 14h-16z"
-          fill="#2b2533"
-        />
-        <path d="M654 278l11 3-11 3z" fill="#9a3412" />
+        <RaceSail x={490} y={392} scale={1.05} pennant="#d9a441" />
+        <RaceSail x={590} y={414} scale={1.35} pennant="#c0563a" />
+        <RaceSail x={800} y={396} scale={1.15} pennant="#8fb0b8" />
       </g>
       <path
         d="M530 40V440M640 40V440M750 40V440M420 250H860M420 350H860"

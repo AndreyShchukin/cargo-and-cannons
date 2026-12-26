@@ -5,13 +5,15 @@ import { useSceneArt } from './sceneArt.ts'
 import { SceneLoader } from './SceneLoader.tsx'
 import { useRevealed } from './useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
-import { cornersIn, cornerSpot, TAVERN_HEIGHT, TAVERN_WIDTH, type CornerId } from './tavernLooks.ts'
+import { cornerSpot, TAVERN_HEIGHT, TAVERN_WIDTH, type CornerId } from './tavernLooks.ts'
 
 /** Later corners lie over earlier ones, as on the Claude Design boards. */
 const SPOT_ORDER = ['tables', 'board', 'bar', 'hire', 'game'] as const satisfies readonly CornerId[]
 
 type TavernSceneProps = {
   portId: PortId
+  /** The corners that are open today. */
+  corners: readonly CornerId[]
   labels: Record<CornerId, string>
   onPick: (corner: CornerId) => void
   /** The corner under the pointer or keyboard focus, for the hint under the picture. */
@@ -19,7 +21,7 @@ type TavernSceneProps = {
 }
 
 /** The tavern hall as one painted view: the player walks up to a corner by clicking it. */
-export const TavernScene = ({ portId, labels, onPick, onPoint }: TavernSceneProps) => {
+export const TavernScene = ({ portId, corners, labels, onPick, onPoint }: TavernSceneProps) => {
   const art = useSceneArt('tavern', portId)
   const isShown = useRevealed(art)
   const { frame, scale } = useStageScale(TAVERN_WIDTH)
@@ -46,7 +48,7 @@ export const TavernScene = ({ portId, labels, onPick, onPoint }: TavernSceneProp
           // The picture is our own file from the repository, drawn without scripts or links.
           <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: art }} />
         )}
-        {SPOT_ORDER.filter((corner) => cornersIn(portId).includes(corner)).map((corner) => {
+        {SPOT_ORDER.filter((corner) => corners.includes(corner)).map((corner) => {
           const spot = cornerSpot(portId, corner)
           return (
             <button

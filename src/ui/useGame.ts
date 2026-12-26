@@ -23,6 +23,9 @@ import { TOWN_CLASS_NAMES, type TownChange } from '../engine/towns.ts'
 import { music } from '../audio/music.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { browserStorage, saveGame } from '../state/save.ts'
+import { noteRaceAction, raceMidDay } from '../state/regatta.ts'
+import { saveRace } from '../state/regattaBook.ts'
+import { useRaceCommands } from './regatta/useRaceCommands.ts'
 import { errandReport, type ErrandReport } from './errandReport.ts'
 import {
   finishKraken,
@@ -776,22 +779,35 @@ export const placeName = (location: Location): string => {
   return isWreckPoint(location.at) ? 'Затонулий галеон' : 'відкрите море'
 }
 
+/** A race is written in the regatta's own book, so the captain's voyage at home stays as it was. */
+const keep = (game: GameState): boolean =>
+  game.regatta ? saveRace(browserStorage(), game) : saveGame(browserStorage(), game)
+
 /** Plays one game from `initial`, a new one or one loaded from the save, and saves every change. */
 export const useGame = (initial: GameState) => {
   // What an older save already has to show is credited at once, without a card for each.
-  const [game, setGameRaw] = useState<GameState>(() => noteAchievements(initial).state)
+  const [game, setGameRaw] = useState<GameState>(() =>
+    initial.regatta ? initial : noteAchievements(initial).state,
+  )
   /** Achievements just earned, each waiting to show its card. */
   const [achievementsEarned, setAchievementsEarned] = useState<readonly AchievementId[]>([])
   /** The window of achievements is open over the map or the port; time waits. */
   const [isAchievementsShown, setAchievementsShown] = useState(false)
   // A visit lasts until departure, including trips back to the map while still docked.
   const [smugglingConfirmed, setSmugglingConfirmed] = useState(false)
+  const { asRaceAction, current: raceAction } = useRaceCommands()
   /**
    * Every change of state goes through here, so the account book never misses
    * a ducat: known parts get their own lines, the rest goes under `label`.
    */
-  const setGame = (reached: GameState, label = 'Інше', parts: readonly Part[] = []) => {
-    const { state: next, earned } = noteAchievements(reached)
+  const setGame = (outcome: GameState, label = 'Інше', parts: readonly Part[] = []) => {
+    // In a race only its own commands count, each written down; anything else changes nothing.
+    const command = raceAction()
+    if (game.regatta && !command) return
+    const reached = game.regatta && command ? noteRaceAction(game, outcome, command) : outcome
+    const { state: next, earned } = game.regatta
+      ? { state: reached, earned: [] }
+      : noteAchievements(reached)
     if (earned.length > 0) setAchievementsEarned((waiting) => [...waiting, ...earned])
     if (dockedPort(game) !== dockedPort(next)) setSmugglingConfirmed(false)
     let ledger = next.ledger ?? []
@@ -829,7 +845,7 @@ export const useGame = (initial: GameState) => {
   const [isPaused, setPaused] = useState(initial.voyage !== undefined)
   const [saveFailed, setSaveFailed] = useState(false)
   const retrySave = useCallback(() => {
-    setSaveFailed(!saveGame(browserStorage(), game))
+    setSaveFailed(!keep(game))
   }, [game])
   useEffect(() => {
     // Only persist the latest committed state if React replaces it in the same turn.
@@ -1213,10 +1229,22 @@ export const useGame = (initial: GameState) => {
     outcome.ok ? setGame(outcome.state, 'Припаси') : applyStores(outcome)
 
   const supplies = {
-    buyProvisions: (barrels: number) => takeFromCounter(buyProvisionsHere(game, barrels)),
-    buyMedicine: (chests: number) => takeFromCounter(buyMedicineHere(game, chests)),
-    buyCharges: (charges: number) => takeFromCounter(buyChargesHere(game, charges)),
-    fill: () => applyStores(fillStoresHere(game)),
+    buyProvisions: asRaceAction(
+      (quantity: number) => ({ kind: 'provisions', quantity }),
+      (barrels) => takeFromCounter(buyProvisionsHere(game, barrels)),
+    ),
+    buyMedicine: asRaceAction(
+      (quantity: number) => ({ kind: 'medicine', quantity }),
+      (chests) => takeFromCounter(buyMedicineHere(game, chests)),
+    ),
+    buyCharges: asRaceAction(
+      (quantity: number) => ({ kind: 'charges', quantity }),
+      (charges) => takeFromCounter(buyChargesHere(game, charges)),
+    ),
+    fill: asRaceAction(
+      () => ({ kind: 'fill-stores' }),
+      () => applyStores(fillStoresHere(game)),
+    ),
   }
 
   const shipyard = {
@@ -1231,15 +1259,18 @@ export const useGame = (initial: GameState) => {
         (state) => `Гармати продано. На борту: ${state.ship.cannons}.`,
         'Верф: продаж гармат',
       ),
-    repair: () =>
-      applyRefit(
-        repairHere(game),
-        (state) =>
-          state.ship.hull === SHIP_TYPES[state.ship.type].hull
-            ? 'Корпус як новий.'
-            : 'Залатали скільки вистачило грошей.',
-        'Верф: ремонт',
-      ),
+    repair: asRaceAction(
+      () => ({ kind: 'repair' }),
+      () =>
+        applyRefit(
+          repairHere(game),
+          (state) =>
+            state.ship.hull === SHIP_TYPES[state.ship.type].hull
+              ? 'Корпус як новий.'
+              : 'Залатали скільки вистачило грошей.',
+          'Верф: ремонт',
+        ),
+    ),
     buy: (type: ShipTypeId) =>
       applyShipyard(
         buyShipHere(game, type),
@@ -1271,25 +1302,37 @@ export const useGame = (initial: GameState) => {
   }
 
   const crew = {
-    hireSailors: (quantity: number) =>
-      applyCrew(
-        hireSailorsHere(game, quantity),
-        (state) => `Найнято ${formatAmount(quantity)}. Матросів на борту: ${state.crew.sailors}.`,
-      ),
-    dismissSailors: (quantity: number) =>
-      applyCrew(
-        dismissSailorsHere(game, quantity),
-        (state) => `Списано на берег. Матросів на борту: ${state.crew.sailors}.`,
-      ),
-    hireOfficer: (role: OfficerRole) =>
-      applyCrew(hireOfficerHere(game, role), ({ crew }) => {
-        const joined = `${OFFICERS[role].title} ${crew[role]?.name ?? ''} тепер у твоїй команді.`
-        return isFullTeam(crew)
-          ? `${joined} Команда повна: користь від кожного помічника зросла на ${TEAM_BONUS}%.`
-          : joined
-      }),
-    dismissOfficer: (role: OfficerRole) =>
-      applyCrew(dismissOfficerHere(game, role), () => `${OFFICERS[role].title} зійшов на берег.`),
+    hireSailors: asRaceAction(
+      (quantity: number) => ({ kind: 'hire-sailors', quantity }),
+      (quantity) =>
+        applyCrew(
+          hireSailorsHere(game, quantity),
+          (state) => `Найнято ${formatAmount(quantity)}. Матросів на борту: ${state.crew.sailors}.`,
+        ),
+    ),
+    dismissSailors: asRaceAction(
+      (quantity: number) => ({ kind: 'dismiss-sailors', quantity }),
+      (quantity) =>
+        applyCrew(
+          dismissSailorsHere(game, quantity),
+          (state) => `Списано на берег. Матросів на борту: ${state.crew.sailors}.`,
+        ),
+    ),
+    hireOfficer: asRaceAction(
+      (role: OfficerRole) => ({ kind: 'hire', role }),
+      (role) =>
+        applyCrew(hireOfficerHere(game, role), ({ crew }) => {
+          const joined = `${OFFICERS[role].title} ${crew[role]?.name ?? ''} тепер у твоїй команді.`
+          return isFullTeam(crew)
+            ? `${joined} Команда повна: користь від кожного помічника зросла на ${TEAM_BONUS}%.`
+            : joined
+        }),
+    ),
+    dismissOfficer: asRaceAction(
+      (role: OfficerRole) => ({ kind: 'dismiss', role }),
+      (role) =>
+        applyCrew(dismissOfficerHere(game, role), () => `${OFFICERS[role].title} зійшов на берег.`),
+    ),
   }
 
   const nextDay = () => {
@@ -1562,7 +1605,7 @@ export const useGame = (initial: GameState) => {
   const isPortShown = game.location.kind === 'port' && (isPortOpen || justArrived)
 
   /** One day for the world, called by the clock; under way the ship sails it too. */
-  const sailOneDay = () => {
+  const passUnderWay = () => {
     if (!game.voyage) {
       const day = passDay(game)
       setGame(day.state, DAY_COSTS, dayParts(day))
@@ -1592,7 +1635,7 @@ export const useGame = (initial: GameState) => {
       dues,
       spoiled,
       banking,
-    } = sailDay(game, { stormWaits: true })
+    } = sailDay(game, { stormWaits: !game.regatta })
     const banked = banking && bankingNotice(banking)
     if (banked) setNotice(banked)
     if (lapsed && !arrived) setNotice({ tone: 'loss', text: describeLapsed(lapsed).trim() })
@@ -1649,9 +1692,10 @@ export const useGame = (initial: GameState) => {
     })
     passage.current = NO_PASSAGE
   }
+  const sailOneDay = () => asRaceAction(() => ({ kind: 'sail' }), passUnderWay)()
 
   /** Time passes only under way: in port and at anchor the world waits for the player. */
-  const isUnderWay = game.voyage !== undefined
+  const isUnderWay = game.voyage !== undefined && !game.regatta?.isOver
   const isFarOut = game.location.kind === 'sea' && isOpenOcean(game.location.at)
   /** Back near a coast the ocean speed drops to the coastal top, and returns once out again. */
   const pace: SailSpeed = speed === OCEAN_SPEED && !isFarOut ? COASTAL_TOP_SPEED : speed
@@ -1698,9 +1742,10 @@ export const useGame = (initial: GameState) => {
   }, [chaseStep])
 
   /** Heads for a port or a point at sea; from a port this is setting sail. */
-  const steer = (destination: Location, midDay?: MidDay) => {
+  const sailFor = (destination: Location, midDay?: MidDay) => {
     const departure = { at: shipPosition(game), milesToday: dayFraction * milesToday(game) }
-    const outcome = setCourse(game, destination, midDay ?? departure)
+    const from = game.regatta ? raceMidDay(game, dayFraction) : (midDay ?? departure)
+    const outcome = setCourse(game, destination, from)
     if (!outcome.ok) {
       setNotice({ tone: 'error', text: COURSE_ERROR_TEXT[outcome.error] })
       return
@@ -1711,6 +1756,12 @@ export const useGame = (initial: GameState) => {
     setJustArrived(false)
     setPaused(false)
   }
+
+  const steer = (destination: Location, midDay?: MidDay) =>
+    asRaceAction(
+      () => ({ kind: 'steer', destination, hour: dayFraction }),
+      () => sailFor(destination, midDay),
+    )()
 
   /** Gives chase to another ship, to fight her when she is run down. */
   const attack = (target: NpcId, midDay?: MidDay) => {
@@ -1728,11 +1779,14 @@ export const useGame = (initial: GameState) => {
   }
 
   /** Stops where the ship is and lies at anchor. */
-  const anchor = (midDay?: MidDay) => {
-    if (!game.voyage || game.voyage.drifting) return
-    setGame(dropAnchor(game, midDay))
-    setNotice({ tone: 'info', text: 'Кинули якір у відкритому морі.' })
-  }
+  const anchor = asRaceAction(
+    (_midDay?: MidDay) => ({ kind: 'anchor', hour: dayFraction }),
+    (midDay?: MidDay) => {
+      if (!game.voyage || game.voyage.drifting) return
+      setGame(dropAnchor(game, game.regatta ? raceMidDay(game, dayFraction) : midDay))
+      setNotice({ tone: 'info', text: 'Кинули якір у відкритому морі.' })
+    },
+  )
 
   /** Sails the rest of the way at once. */
   const skip = () => {
@@ -2084,6 +2138,12 @@ export const useGame = (initial: GameState) => {
     setNotice({ tone: 'info', text: 'Ти знову капітан, хоч і старого хоя.' })
   }
 
+  /** Ends a race before its last day, with what the captain has now. */
+  const finishRace = asRaceAction(
+    () => ({ kind: 'finish' }),
+    () => setGame(game),
+  )
+
   const openPort = () => {
     setPortOpen(true)
     setJustArrived(false)
@@ -2100,8 +2160,12 @@ export const useGame = (initial: GameState) => {
     saveFailed,
     retrySave,
     leavePrison,
-    buy,
-    sell,
+    finishRace,
+    buy: asRaceAction((goodId: GoodId, quantity: number) => ({ kind: 'buy', goodId, quantity }), buy),
+    sell: asRaceAction(
+      (goodId: GoodId, quantity: number) => ({ kind: 'sell', goodId, quantity }),
+      sell,
+    ),
     buyToStore,
     sellFromStore,
     smugglingConfirmed,
@@ -2115,7 +2179,7 @@ export const useGame = (initial: GameState) => {
     buyLicence,
     makeAmends,
     buyPardon,
-    hearRumour: hearRumourAbout,
+    hearRumour: asRaceAction((about: PortId) => ({ kind: 'rumour', about }), hearRumourAbout),
     takeBarDeal,
     takeWagerPrize,
     tavernGame,
@@ -2124,7 +2188,7 @@ export const useGame = (initial: GameState) => {
     supplyErrand,
     store,
     take,
-    nextDay,
+    nextDay: asRaceAction(() => ({ kind: 'wait' }), nextDay),
     shipyard,
     supplies,
     crew,

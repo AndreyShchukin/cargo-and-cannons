@@ -176,12 +176,14 @@ export const TavernStats = ({ game }: { game: GameState }) => {
           {officersAboard(crew).length} / {OFFICER_ROLES.length}
         </b>
       </span>
-      <span>
-        Доручення{' '}
-        <b className="text-stone-900">
-          {(game.player.errands ?? []).length} / {MAX_ERRANDS}
-        </b>
-      </span>
+      {!game.regatta && (
+        <span>
+          Доручення{' '}
+          <b className="text-stone-900">
+            {(game.player.errands ?? []).length} / {MAX_ERRANDS}
+          </b>
+        </span>
+      )}
     </p>
   )
 }
@@ -202,6 +204,12 @@ const hintFor = (corner: CornerId, portId: PortId, sailorPrice: string): string 
   }
 }
 
+/** A race has no errands, passengers or games. */
+const openCorners = (game: GameState, portId: PortId): readonly CornerId[] =>
+  game.regatta
+    ? cornersIn(portId).filter((corner) => corner !== 'board' && corner !== 'game')
+    : cornersIn(portId)
+
 type HallProps = {
   game: GameState
   portId: PortId
@@ -212,6 +220,7 @@ type HallProps = {
 const Hall = ({ game, portId, onPick }: HallProps) => {
   const [pointed, setPointed] = useState<CornerId | undefined>(undefined)
   const labels = cornerLabels(portId)
+  const corners = openCorners(game, portId)
   const advice = bestAdvice(game)
   const sailorPrice = formatPrice(sailorPriceFor(game))
   return (
@@ -219,9 +228,9 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
       {/* On a phone held sideways the whole hall stays in view, with its corners listed beside it. */}
       <div className="flex flex-col gap-2 short:flex-row short:items-start">
         <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner short:mx-0 short:max-w-[calc((100dvh-13rem)*2)]">
-          <TavernScene portId={portId} labels={labels} onPick={onPick} onPoint={setPointed} />
+          <TavernScene portId={portId} corners={corners} labels={labels} onPick={onPick} onPoint={setPointed} />
         </div>
-        <CornerList corners={cornersIn(portId)} labels={labels} onPick={onPick} />
+        <CornerList corners={corners} labels={labels} onPick={onPick} />
       </div>
       <div className="hidden items-baseline justify-between gap-4 sm:flex short:hidden!">
         <p className="min-h-5 text-sm text-stone-700 italic">
@@ -235,7 +244,7 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
       </div>
       <p className="rounded border border-amber-900/25 bg-[#e8d9b4] px-3 py-2 text-[15px] leading-snug text-stone-700 italic">
         У задимленій залі гамір, пахне {TAVERN_LOOKS[portId].smell}. За столами моряки з інших
-        портів, біля дошки чекає посланець магістрату.
+        портів{game.regatta ? '' : ', біля дошки чекає посланець магістрату'}.
         {settlersHere(game) && ' Там само сидять люди з клунками: вони шукають новий дім.'}
         {advice && <b className="block font-semibold not-italic">Біля шинквасу. {advice}</b>}
       </p>

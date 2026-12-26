@@ -9,6 +9,7 @@ import {
 } from '../../data/licences.ts'
 import { AMENDS_PRICE_PER_POINT, PARDON_PRICE } from '../../data/pardon.ts'
 import { PORTS } from '../../data/ports.ts'
+import { RACE_DAYS, RACE_TRIES } from '../../data/regatta.ts'
 import { PORT_DUES } from '../../data/ships.ts'
 import {
   CONTRACT_MIN_HOLD,
@@ -443,6 +444,56 @@ const DRAFTS: readonly Draft[] = [
         text: 'Коли на острові є село, корабель може сам возити туди хліб і матеріали.',
       },
       { icon: 'cannon', title: 'Озброй його', text: 'Пірати нападають і на твої кораблі.' },
+    ],
+  },
+  {
+    id: 'regatta',
+    name: 'Регата тижня',
+    note: `заїзд на ${formatDays(RACE_DAYS)}`,
+    group: 'Змагання',
+    picture: { kind: 'art', art: 'hoy' },
+    about:
+      'Щотижня новий порт, корабель і гаманець, однакові для кожного заїзду. Хто наторгує більше, той і виграв. Твоє плавання тим часом чекає.',
+    stats: [
+      { icon: 'hourglass', label: 'Заїзд', value: formatDays(RACE_DAYS) },
+      { icon: 'pennant', label: 'Спроб на тиждень', value: String(RACE_TRIES) },
+      { icon: 'coin', label: 'Рахунок', value: 'гроші й товар' },
+    ],
+    links: [
+      {
+        label: 'Читай також',
+        links: [
+          { name: 'Ринок і ціни', to: { chapter: 'trade', article: 'prices' } },
+          { name: 'Шинквас і чутки', to: { chapter: 'trade', article: 'rumours' } },
+        ],
+      },
+    ],
+    tips: [
+      {
+        icon: 'sail',
+        title: 'Вхід через вікно каюти',
+        text: 'На головному екрані торкни вітрила за вікном.',
+      },
+      {
+        icon: 'scales',
+        title: 'Удача ні до чого',
+        text: 'Ціни й погода того самого дня однакові в кожній спробі. Запам’ятай, де було дорого.',
+      },
+      {
+        icon: 'scroll',
+        title: 'Новина тижня',
+        text: 'Одному порту бракує товару, і перші тижні він платить більше.',
+      },
+      {
+        icon: 'chest',
+        title: 'Товар теж рахується',
+        text: 'Вантаж у трюмі входить у статки за ціною, яку ти за нього дав. Прибуток буде, лише якщо встигнеш продати.',
+      },
+      {
+        icon: 'star',
+        title: 'Рахується найкраща спроба',
+        text: 'Невдалий заїзд нічого не псує.',
+      },
     ],
   },
 ]
