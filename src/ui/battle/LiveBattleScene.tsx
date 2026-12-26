@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { onAwayChange } from '../../platform/app.ts'
 import { isBackPress } from '../../platform/back.ts'
-import { NPCS } from '../../data/fleet.ts'
+import { isSquadronShip, NPCS } from '../../data/fleet.ts'
 import { REPAIR_SECONDS, SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
 import type { Side } from '../../engine/battle.ts'
 import type { DeckBattle, Square } from '../../engine/deckBattle.ts'
 import {
   BROADSIDES,
   gunsOn,
+  alliesFighting,
   anyInArc,
   apartNeeded,
   asSeenBy,
@@ -118,6 +119,9 @@ type Hud = {
   focus: number
   /** Every foe ship, when she sails with escorts: for the strip under the panel. */
   flotilla: readonly FlotillaShip[]
+  /** Friends fighting beside us, and how many more wait in the harbour. */
+  friends: readonly { name: string; hullShare: number }[]
+  reserves: number
   shot: ShotKind
   /** What the nearest foe has loaded, when we know it (the lead's gunners only). */
   theirShot?: ShotKind | undefined
@@ -179,6 +183,11 @@ const hudOf = (battle: LiveBattle): Hud => {
             hullShare: Math.max(0, ship.hull / ship.maxHull),
             out: outOf(battle, index),
           })),
+    friends: alliesFighting(battle).map(({ name, ship }) => ({
+      name,
+      hullShare: Math.max(0, ship.hull / ship.maxHull),
+    })),
+    reserves: battle.reserves?.length ?? 0,
     shot: battle.shot,
     theirShot: focus === 0 ? battle.theirShot : undefined,
     sails: us.sails,
@@ -559,18 +568,29 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
         </>
       )}
 
+      {isSquadronShip(setup.foe) && (
+        <div className="pointer-events-none absolute inset-0 bg-[#26365a] opacity-45 mix-blend-multiply" />
+      )}
+
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 safe-p-2 pb-2! ${deck ? 'invisible' : ''}`}
       >
-        <ShipPanel
-          title="Твій корабель"
-          hull={hud.hull}
-          maxHull={hud.maxHull}
-          sailors={hud.sailors}
-          rigging={hud.rigging}
-          reload={hud.ourSeconds}
-          extra={Number.isFinite(hud.charges) ? `Заряди ${formatAmount(hud.charges)}` : undefined}
-        />
+        <div className="flex flex-col items-start gap-1">
+          <ShipPanel
+            title="Твій корабель"
+            hull={hud.hull}
+            maxHull={hud.maxHull}
+            sailors={hud.sailors}
+            rigging={hud.rigging}
+            reload={hud.ourSeconds}
+            extra={
+              Number.isFinite(hud.charges) ? `Заряди ${formatAmount(hud.charges)}` : undefined
+            }
+          />
+          {(hud.friends.length > 0 || hud.reserves > 0) && (
+            <FriendsStrip friends={hud.friends} reserves={hud.reserves} />
+          )}
+        </div>
         <div className="pointer-events-auto flex flex-col items-center gap-2">
           {/* Lashed together, the wind and the view switch matter little: the fight on deck has the room. */}
           {!deck && <WindRose windFrom={hud.windFrom} name={hud.pointName} />}
@@ -692,7 +712,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
 
       {/* On a narrow screen the squadron's list hangs below the foe panel: the banner goes under it. */}
       <div
-        className={`pointer-events-none absolute inset-x-0 flex justify-center px-2 ${hud.flotilla.length > 0 ? 'top-[calc(max(0.5rem,env(safe-area-inset-top))+12.75rem)] sm:top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)]' : 'top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)]'}`}
+        className={`pointer-events-none absolute inset-x-0 flex justify-center px-2 ${hud.flotilla.length > 0 || hud.friends.length > 0 ? 'top-[calc(max(0.5rem,env(safe-area-inset-top))+12.75rem)] sm:top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)]' : 'top-[calc(max(0.5rem,env(safe-area-inset-top))+8.5rem)]'}`}
       >
         <Banner hud={hud} />
       </div>
@@ -732,6 +752,12 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
                 <b>Латати</b>: теслярі кілька секунд латають корпус і вітрила, гармати тим часом
                 мовчать. Лише кілька разів за бій.
               </li>
+              {setup.allies && (
+                <li>
+                  <b>Союзники</b> правлять самі й б’ють найближчого ворога. Хто втратить дві третини
+                  корпусу, відходить, а з гавані виходить наступний.
+                </li>
+              )}
               <li>
                 Потопи ворога, візьми його на абордаж або відірвися: протримайся поза пострілом,
                 поки не скінчиться відлік.
@@ -798,6 +824,27 @@ const FlotillaStrip = ({
         )}
       </li>
     ))}
+  </ul>
+)
+
+/** Our friends under our own panel, with how many more can still come out. */
+const FriendsStrip = ({ friends, reserves }: Pick<Hud, 'friends' | 'reserves'>) => (
+  <ul
+    className={`${PARCHMENT_CARD} flex w-[min(11rem,36vw)] flex-col gap-0.5 px-2 py-1 font-sans text-[11px] text-stone-700`}
+    aria-label="Союзники"
+  >
+    {friends.map(({ name, hullShare }) => (
+      <li key={name} className="flex items-center gap-1">
+        <span className="min-w-0 flex-1 truncate">{shortName(name)}</span>
+        <span className="h-1.5 w-10 shrink-0 overflow-hidden rounded-full bg-stone-300/80">
+          <span
+            className="block h-full rounded-full bg-[#b58a34]"
+            style={{ width: `${Math.round(hullShare * 100)}%` }}
+          />
+        </span>
+      </li>
+    ))}
+    {reserves > 0 && <li>Ще в гавані: {reserves}</li>}
   </ul>
 )
 

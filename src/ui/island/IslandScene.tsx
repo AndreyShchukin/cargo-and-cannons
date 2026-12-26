@@ -39,6 +39,8 @@ type IslandSceneProps<Id extends string> = {
   merchants?: number
   /** Kruk's frigate lies in the bay. */
   hasPirates?: boolean
+  /** It is the night of the bell, and so many of the king's ships lie off the harbour. */
+  squadron?: number
   spots: readonly IslandSpot<Id>[]
   picked?: Id | undefined
   onPick: (id: Id) => void
@@ -125,6 +127,7 @@ const Stage = <Id extends string>({
   hasStranger = false,
   merchants = 0,
   hasPirates = false,
+  squadron,
   spots,
   picked,
   onPick,
@@ -174,12 +177,82 @@ const Stage = <Id extends string>({
             ))}
           </svg>
         )}
+        {art && squadron !== undefined && <NightFall ships={squadron} />}
         <SceneSpots spots={spots} picked={picked} scale={scale} onPick={onPick} />
       </div>
       <SceneLoader kind="port" isGone={isShown} />
     </>
   )
 }
+
+/** Where the king's ships show their lanterns, the flagship in the middle. */
+const SQUADRON_AT = [
+  { x: 640, y: 530, scale: 3.6, type: 'galleon' },
+  { x: 440, y: 520, scale: 3, type: 'galleon' },
+  { x: 860, y: 524, scale: 3, type: 'frigate' },
+] as const satisfies readonly { x: number; y: number; scale: number; type: ShipTypeId }[]
+
+/** Lit windows and quay lamps of the city by night. */
+const LAMPS = [
+  [92, 118, 26], [28, 330, 20], [118, 300, 20], [204, 290, 20], [284, 340, 20], [366, 300, 20],
+  [512, 190, 26], [470, 330, 22], [556, 330, 22], [672, 300, 20], [776, 320, 18], [836, 340, 16],
+  [1000, 204, 22], [990, 360, 18],
+] as const
+
+const STARS = Array.from({ length: 70 }, (_, i) => ({
+  x: (i * 397) % SCENE_WIDTH,
+  y: (i * 61) % 150,
+  r: 0.6 + ((i * 7) % 10) / 11,
+}))
+
+/** Dark over the painted harbour, lamps in the windows and the squadron's lanterns on the water. */
+const NightFall = ({ ships }: { ships: number }) => (
+  <svg
+    viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
+    className="pointer-events-none absolute inset-0 h-full w-full"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="night-fall" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#24324e" />
+        <stop offset=".6" stopColor="#46546e" />
+        <stop offset="1" stopColor="#33435c" />
+      </linearGradient>
+      <radialGradient id="night-lamp">
+        <stop offset="0" stopColor="#ffd98a" stopOpacity=".85" />
+        <stop offset=".35" stopColor="#d08a34" stopOpacity=".38" />
+        <stop offset="1" stopColor="#b87228" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+    <rect
+      width={SCENE_WIDTH}
+      height={SCENE_HEIGHT}
+      fill="url(#night-fall)"
+      style={{ mixBlendMode: 'multiply' }}
+    />
+    {STARS.map((star) => (
+      <circle key={`${star.x}-${star.y}`} cx={star.x} cy={star.y} r={star.r} fill="#f2ecd8" opacity=".7" />
+    ))}
+    <g style={{ mixBlendMode: 'screen' }}>
+      {LAMPS.map(([x, y, r]) => (
+        <circle key={x} cx={x} cy={y} r={r * 1.8} fill="url(#night-lamp)" />
+      ))}
+    </g>
+    {SQUADRON_AT.slice(0, ships).map(({ x, y, scale, type }) => (
+      <g key={x}>
+        <g transform={`translate(${x} ${y}) scale(${scale})`} style={{ filter: 'brightness(.36) saturate(.6)' }}>
+          <ShipFigure type={type} look={NPC_LOOKS.navy} />
+        </g>
+        {[-14, 13].map((aside) => (
+          <g key={aside}>
+            <circle cx={x + aside * scale} cy={y - 9 * scale} r={26} fill="url(#night-lamp)" />
+            <circle cx={x + aside * scale} cy={y - 9 * scale} r={2.8} fill="#fff0c4" />
+          </g>
+        ))}
+      </g>
+    ))}
+  </svg>
+)
 
 type SceneSpotsProps<Id extends string> = {
   spots: readonly IslandSpot<Id>[]

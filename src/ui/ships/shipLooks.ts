@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { ShipTypeId } from '../../data/ships.ts'
+import type { AllyColours } from '../../data/bellNight.ts'
 import type { NpcKind } from '../../data/fleet.ts'
 
 /** Inks for one ship: her hull, her sails and the pennants at her mastheads. */
@@ -64,3 +65,10 @@ export const NPC_LOOKS = {
   },
   pirate: { hull: '#2f2a26', hullDark: '#171412', sail: '#7d6a52', pennant: '#1d1a17' },
 } as const satisfies Record<NpcKind, ShipLook>
+
+/** Who fights beside the captain: the city's ships, Kruk's tarred ones, and friends from other countries. */
+export const ALLY_LOOKS = {
+  city: CITY_LOOK,
+  kruk: NPC_LOOKS.pirate,
+  crown: { ...NPC_LOOKS.trader, pennant: '#dcb45c', trim: '#c99a3b' },
+} as const satisfies Record<AllyColours, ShipLook>

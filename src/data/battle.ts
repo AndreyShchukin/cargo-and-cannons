@@ -92,6 +92,9 @@ export const SHIP_ARMS = {
   'manila-squadron': { cannons: 28, crew: 180, purse: { min: 1000, max: 2000 } },
   'widows-lot': { cannons: 16, crew: 85, purse: { min: 900, max: 1800 } },
   'wet-nail': { cannons: 8, crew: 50, purse: { min: 400, max: 900 } },
+  'kings-flagship': { cannons: 30, crew: 190, purse: { min: 1500, max: 3000 } },
+  'kings-second': { cannons: 24, crew: 150, purse: { min: 1000, max: 2000 } },
+  'kings-third': { cannons: 16, crew: 90, purse: { min: 700, max: 1400 } },
 } as const satisfies Record<NpcId, ShipArms>
 
 export const PIRATE_IDS = [

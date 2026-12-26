@@ -13,31 +13,15 @@ import {
   ENRIQUE,
   TABLE_LINE,
 } from './saldanaText.ts'
-import { WideStage } from './WideStage.tsx'
-
-type Thing = {
-  /** The box around what is touched, in the painting's own pixels. */
-  box: { x: number; y: number; w: number; h: number }
-  /** Where its name stands, by its own left, middle or right. */
-  name: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }
-}
-
-type Painting = {
-  art: string
-  width: number
-  height: number
-  className: string
-  things: Record<SaldanaAnswer, Thing>
-}
+import { TALL_TABLE, TablePainting, WIDE_TABLE, type TableArt } from './TablePainting.tsx'
 
 /** The same table twice: wide for a screen, tall for a phone held upright. */
-const PAINTINGS: readonly Painting[] = [
+const PAINTINGS: readonly TableArt<SaldanaAnswer>[] = [
   {
     art: tableUrl,
     width: 1400,
     height: 610,
-    className:
-      'hidden w-full sm:block sm:aspect-[1400/610] sm:max-h-[calc(100dvh-22rem)] short:aspect-auto! short:h-full! short:max-h-none! short:w-[60%]!',
+    className: WIDE_TABLE,
     things: {
       false: {
         box: { x: 350, y: 455, w: 140, h: 120 },
@@ -57,7 +41,7 @@ const PAINTINGS: readonly Painting[] = [
     art: tallTableUrl,
     width: 810,
     height: 1000,
-    className: 'h-[calc(100dvh-30.5rem)] max-h-[27rem] min-h-80 w-full sm:hidden',
+    className: TALL_TABLE,
     things: {
       false: { box: { x: 0, y: 860, w: 130, h: 135 }, name: { x: 12, y: 828, anchor: 'start' } },
       true: { box: { x: 160, y: 850, w: 385, h: 145 }, name: { x: 350, y: 748, anchor: 'middle' } },
@@ -65,8 +49,6 @@ const PAINTINGS: readonly Painting[] = [
     },
   },
 ]
-
-const SHIFT = { start: '', middle: '-translate-x-1/2', end: '-translate-x-full' } as const
 
 type SaldanaTableProps = {
   /** What was agreed, once it is. */
@@ -79,59 +61,13 @@ export const SaldanaTable = ({ settled, onAnswer }: SaldanaTableProps) => {
   const [picked, setPicked] = useState<SaldanaAnswer>()
   return (
     <article className="-mx-3 -my-3 flex min-h-0 flex-1 shrink-0 flex-col sm:-mx-5 sm:-my-4 short:-my-1.5! short:h-[calc(100dvh-5.5rem)] short:min-h-60 short:flex-none! short:flex-row!">
-      {PAINTINGS.map(({ art, width, height, className, things }) => (
-        <WideStage
-          key={art}
-          width={width}
-          height={height}
-          start={width / 2 + (width > height ? 70 : 0)}
-          className={`bg-[#2a1a0e] ${className}`}
-        >
-          {(scale) => (
-            <>
-              <img src={art} alt="" draggable={false} className="absolute inset-0 h-full w-full" />
-              {!settled &&
-                SALDANA_ANSWERS.map((answer) => {
-                  const { box, name } = things[answer]
-                  const isPicked = picked === answer
-                  return (
-                    <button
-                      key={answer}
-                      type="button"
-                      aria-pressed={isPicked}
-                      onClick={() => setPicked(answer)}
-                      className={`absolute cursor-pointer rounded-2xl border-[3px] outline-none transition-colors ${
-                        isPicked
-                          ? 'z-1 border-[#ffd98a] bg-[#ffd98a]/15 shadow-[0_0_22px_rgba(255,217,138,.55)]'
-                          : 'border-transparent hover:border-[#ffd98a]/60 focus-visible:border-[#ffd98a]'
-                      }`}
-                      style={{
-                        left: box.x * scale,
-                        top: box.y * scale,
-                        width: box.w * scale,
-                        height: box.h * scale,
-                      }}
-                    >
-                      <span
-                        className={`absolute flex min-h-11 -translate-y-1/2 items-center border px-3 font-serif text-base font-bold whitespace-nowrap shadow-md sm:text-lg short:min-h-9 short:px-2 short:text-sm! ${SHIFT[name.anchor]} ${
-                          isPicked
-                            ? 'border-[#e2bd62] bg-[#5a3a20] text-[#f6ecd6]'
-                            : 'border-[#b89a6a] bg-[#f6ecd6] text-[#3f2c1a]'
-                        }`}
-                        style={{
-                          left: (name.x - box.x) * scale - 3,
-                          top: (name.y - box.y) * scale - 3,
-                        }}
-                      >
-                        {ANSWER_LABEL[answer]}
-                      </span>
-                    </button>
-                  )
-                })}
-            </>
-          )}
-        </WideStage>
-      ))}
+      <TablePainting
+        paintings={PAINTINGS}
+        things={settled ? [] : SALDANA_ANSWERS}
+        labels={ANSWER_LABEL}
+        picked={picked}
+        onPick={setPicked}
+      />
       <div
         aria-live="polite"
         className="flex min-h-[13rem] shrink-0 flex-col gap-2.5 border-t-2 border-[#8a6440] px-3 py-3 font-sans sm:min-h-36 sm:px-5 short:min-h-0! short:flex-1 short:overflow-y-auto short:border-t-0 short:border-l-2 short:py-2"

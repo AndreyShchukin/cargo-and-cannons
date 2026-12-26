@@ -15,7 +15,7 @@ import { PATOLLI_HOME, PATOLLI_WAITING } from '../engine/games/patolli.ts'
 import { RIVALS, TAVERN_GAMES } from '../data/tavernGames.ts'
 import { BANKS } from '../data/bank.ts'
 import { BENT_NAMES as CAPTAIN_BENT_NAMES } from '../data/convoys.ts'
-import { NPCS } from '../data/fleet.ts'
+import { NPCS, SQUADRON_IDS } from '../data/fleet.ts'
 import { SKILLS } from '../data/skills.ts'
 import { WORKSHOPS } from '../data/workshops.ts'
 import { GOOD_IDS, GOODS } from '../data/goods.ts'
@@ -27,6 +27,7 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
+import { NIGHT_WAYS } from '../data/bellNight.ts'
 import { CROWN_IDS } from '../data/freeCity.ts'
 import { BUILDING_IDS, CITY_BUILDING_IDS, FREE_PORT_BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
@@ -1090,10 +1091,23 @@ const isOldQuarter = (quarter: unknown): boolean => {
   )
 }
 
+const isBellNight = (night: unknown): boolean =>
+  isRecord(night) &&
+  Number.isInteger(night.struckOn) &&
+  Array.isArray(night.squadron) &&
+  night.squadron.length > 0 &&
+  night.squadron.every((ship) => SQUADRON_IDS.some((id) => id === ship))
+
+const isNightHeld = (held: unknown): boolean =>
+  isRecord(held) && Number.isInteger(held.day) && NIGHT_WAYS.some((way) => way === held.way)
+
 const isFreeCity = (city: unknown): boolean => {
   if (!isRecord(city) || !Number.isInteger(city.foundedOn)) return false
-  const { sites, letters } = city
+  const { sites, letters, night, lostOn, held } = city
   return (
+    (night === undefined || isBellNight(night)) &&
+    (lostOn === undefined || (Array.isArray(lostOn) && lostOn.every(Number.isInteger))) &&
+    (held === undefined || isNightHeld(held)) &&
     isRecord(sites) &&
     CITY_BUILDING_IDS.every((id) => isSite(sites[id])) &&
     isRecord(letters) &&

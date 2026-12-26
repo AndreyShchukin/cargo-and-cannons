@@ -25,6 +25,7 @@ import {
   type ResidentId,
 } from '../../data/village.ts'
 import type { KrukAnswer } from '../../engine/raiders.ts'
+import { BELL_NEWS, DAWN_NEWS, FALLEN_NEWS } from './night/nightText.ts'
 import { CROWN_NAME } from './crownText.ts'
 import { CLEARED_NEWS, FIND_NEWS, PAGE_TEXT, pageNumber, PLACE_TEXT } from './oldQuarterText.ts'
 import { saldanaLetter } from './saldanaText.ts'
@@ -235,6 +236,10 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
       return 'Вільне місто'
     case 'seal':
       return `Печатка ${CROWN_NAME[event.crown]}`
+    case 'bell':
+    case 'fallen':
+    case 'dawn':
+      return 'Ніч дзвону'
     case 'dues':
       return 'Плата за причал'
     case 'request':
@@ -342,6 +347,12 @@ export const eventNews = (event: IslandEvent): string => {
       return `«${event.name}» тепер вільне місто. Ілзе обрали головою ради, і першим ділом вона попросила тиші.`
     case 'seal':
       return `Під нашим листом стоїть печатка ${CROWN_NAME[event.crown]}. Беатріс поклала його між дві дошки, щоб не зім’явся.`
+    case 'bell':
+      return BELL_NEWS
+    case 'fallen':
+      return FALLEN_NEWS
+    case 'dawn':
+      return DAWN_NEWS[event.way]
     case 'dues':
       return `Чужі купці заплатили за причал: ${event.gold} дукатів. Ілзе перерахувала й віддала тобі.`
     case 'request':

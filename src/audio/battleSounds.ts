@@ -79,7 +79,16 @@ const gunCues = (before: LiveBattle, after: LiveBattle): Cue[] => {
       ripple(gunsOn(ship.cannons, side), foeShot(asSeenBy(before, index)), volume, pan),
     )
   })
-  return [...ours, ...theirs]
+  const friendsWere = before.allies ?? []
+  const friends = (after.allies ?? []).flatMap(({ ship }, index) => {
+    const then = friendsWere[index]?.ship
+    if (!then) return []
+    const { volume, pan } = heardFrom(after, ship)
+    return firedSides(then, ship).flatMap((side) =>
+      ripple(gunsOn(ship.cannons, side), 'round', volume * 0.8, pan),
+    )
+  })
+  return [...ours, ...theirs, ...friends]
 }
 
 const blowCues = (before: LiveBattle, after: LiveBattle): Cue[] => {

@@ -40,6 +40,7 @@ import {
   type MarketGoodId,
   type Request,
 } from '../data/village.ts'
+import type { BellNight, NightHeld } from './bellNight.ts'
 import { workDay, type Site } from './island.ts'
 import { createOldQuarter, workQuarter, type OldQuarter } from './oldQuarter.ts'
 import {
@@ -70,6 +71,12 @@ export type FreeCity = {
   foundedOn: number
   sites: Record<CityBuildingId, Site>
   letters: Partial<Record<CrownId, CrownLetter>>
+  /** The bell was struck and the squadron lies off the harbour. */
+  night?: BellNight
+  /** Days on which the squadron broke in and the council's houses burnt. */
+  lostOn?: readonly number[]
+  /** The city met the squadron and saw the dawn. */
+  held?: NightHeld
 }
 
 /** What the small town gains when it becomes a port. */
@@ -166,6 +173,14 @@ export const withCity = (village: Village, city: FreeCity): Village =>
   village.town?.port
     ? { ...village, town: { ...village.town, port: { ...village.town.port, city } } }
     : village
+
+/** The night is over and the city stands. */
+export const withDawn = (village: Village, held: NightHeld): Village => {
+  const city = cityOf(village)
+  if (!city) return village
+  const { night: _over, ...rest } = city
+  return withCity(village, { ...rest, held })
+}
 
 /** Whether the city's flag flies over the town hall, and at the captain's masthead. */
 export const hasCityFlag = (village: Village): boolean =>

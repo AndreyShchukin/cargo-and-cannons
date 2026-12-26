@@ -32,6 +32,7 @@ import {
   type Village,
 } from '../engine/village.ts'
 import { cityNow, crownViews, sealsOf } from './freeCity.ts'
+import { canStrikeBell, nightNow } from './bellNight.ts'
 import { shipPosition, type GameState } from './game.ts'
 import { pagesToRead, quarterNow } from './oldQuarter.ts'
 import { isPieterAsking, raidersNow } from './raiders.ts'
@@ -79,6 +80,10 @@ export type IslandTask =
   /** Letters to the crowns: some still to be written, and those aboard, each with its gift. */
   | { kind: 'letters'; have: number; need: number }
   | { kind: 'seal'; crown: CrownId; isWelcome: boolean; loads: Load[] }
+  /** The bell waits for the captain's hand; then the king's letter, then the squadron itself. */
+  | { kind: 'bell' }
+  | { kind: 'answer' }
+  | { kind: 'squadron'; ships: number }
   /** All that can be done on the island today is done. */
   | { kind: 'done' }
 
@@ -138,7 +143,10 @@ const isWord = ({ kind }: IslandTask): boolean =>
   kind === 'spy' ||
   kind === 'town' ||
   kind === 'port' ||
-  kind === 'city'
+  kind === 'city' ||
+  kind === 'bell' ||
+  kind === 'answer' ||
+  kind === 'squadron'
 
 const buildTasks = (state: GameState, island: Island): IslandTask[] => {
   const tasks = buildingsNow(island)
@@ -241,7 +249,7 @@ const crownTasks = (state: GameState): IslandTask[] => {
   const city = cityNow(state)
   if (!city || !hasBuilding(state, 'hall')) return []
   const have = sealsOf(city).length
-  if (have >= SEALS_NEEDED) return []
+  if (have >= SEALS_NEEDED || city.held) return []
   const aboard = crownViews(state).filter((view) => view.state === 'written')
   return [
     ...aboard.map(
@@ -258,6 +266,16 @@ const crownTasks = (state: GameState): IslandTask[] => {
   ]
 }
 
+/** The night of the bell, whichever part of it waits. */
+const nightTasks = (state: GameState): IslandTask[] => {
+  const night = nightNow(state)
+  if (night)
+    return [
+      night.isRefused ? { kind: 'squadron', ships: night.squadron.length } : { kind: 'answer' },
+    ]
+  return canStrikeBell(state) ? [{ kind: 'bell' }] : []
+}
+
 const villageTasks = (state: GameState, village: Village): IslandTask[] => {
   const requests = requestTasks(state, village)
   const isExtra = requests.some((task) => task.kind === 'request' && task.isExtra)
@@ -269,6 +287,7 @@ const villageTasks = (state: GameState, village: Village): IslandTask[] => {
     ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
     ...(canFoundPort(state) ? [{ kind: 'port' } as const] : []),
     ...(canFoundCity(state) ? [{ kind: 'city' } as const] : []),
+    ...nightTasks(state),
     ...(isSaldanaWaiting(state) ? [{ kind: 'meeting' } as const] : []),
     ...finderTasks(state),
     ...(isExtra ? [] : requests),
