@@ -13,6 +13,7 @@ import {
   dailyUpkeep,
   payUpkeep,
   repairCost,
+  repairCostPerPoint,
   repairShip,
   sellCannons,
   buyReadyShip,
@@ -237,6 +238,17 @@ describe('cannons, repairs and upkeep', () => {
     expect(partial.ship.hull).toBeLessThan(SHIP_TYPES.galleon.hull)
     expect(partial.player.gold).toBeGreaterThanOrEqual(0)
     expect(repairShip(rich(), createShip())).toEqual({ ok: false, error: 'hull-sound' })
+  })
+
+  it('mends a part of the hull at the same price per point', () => {
+    const holed = { type: 'galleon' as const, hull: 200, cannons: 0 }
+    const part = repairShip(rich(), holed, 1, 26)
+    if (!part.ok) throw new Error(part.error)
+    expect(part.ship.hull).toBe(226)
+    expect(rich().gold - part.player.gold).toBe(Math.ceil(26 * repairCostPerPoint('galleon')))
+    const rest = repairShip(rich(), { ...holed, hull: 250 }, 1, 26)
+    if (!rest.ok) throw new Error(rest.error)
+    expect(rest.ship.hull).toBe(SHIP_TYPES.galleon.hull)
   })
 
   it('charges upkeep every day and wears the hull when the purse is empty', () => {

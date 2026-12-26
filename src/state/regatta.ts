@@ -51,7 +51,9 @@ export type RaceAction =
   | { kind: 'hire-sailors' | 'dismiss-sailors'; quantity: number }
   | { kind: 'hire' | 'dismiss'; role: OfficerRole }
   | { kind: 'provisions' | 'medicine' | 'charges'; quantity: number }
-  | { kind: 'fill-stores' | 'repair' }
+  | { kind: 'fill-stores' }
+  /** The whole hull, or up to so many points of it. */
+  | { kind: 'repair'; points?: number }
   /** A new course, `hour` (0–1) of the way through the day. */
   | { kind: 'steer'; destination: Location; hour: number }
   | { kind: 'anchor'; hour: number }
@@ -256,7 +258,7 @@ const carriedOut = (state: GameState, action: RaceAction): GameState | undefined
     case 'fill-stores':
       return taken(fillStoresHere(state))
     case 'repair':
-      return taken(repairHere(state))
+      return taken(repairHere(state, action.points))
     case 'steer':
       return taken(setCourse(state, action.destination, raceMidDay(state, action.hour)))
     case 'anchor':

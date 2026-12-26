@@ -100,7 +100,7 @@ type PortScreenProps = {
   onCollectShipForFleet: () => void
   onBuyCannons: (quantity: number) => void
   onSellCannons: (quantity: number) => void
-  onRepair: () => void
+  onRepair: (points?: number) => void
   supplies: SuppliesActions
   onWaitDay: () => void
   /** The encyclopedia lies open over the port: the workshop's clock waits. */

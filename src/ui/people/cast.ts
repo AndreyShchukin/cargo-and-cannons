@@ -36,6 +36,7 @@ import {
   flaskAndChest,
   foldedArms,
   ladle,
+  malletAndPlank,
   quillAndLedger,
   scalesAndPurse,
   spyglass,
@@ -472,6 +473,28 @@ export const CHANDLER: FigureLook = {
     line('M132 330L150 288M268 330L250 288', '#5a3a1c', 7) +
     line('M132 330H268', '#5a3a1c', 4),
   props: () => foldedArms('#4a5a62', CHANDLER_SKIN),
+}
+
+const SHIPWRIGHT_SKIN = '#c98f66'
+
+/** The master shipwright of the dry dock. */
+export const SHIPWRIGHT: FigureLook = {
+  skin: SHIPWRIGHT_SKIN,
+  hair: '#6e5a40',
+  coat: '#6a5a42',
+  iris: '#52654e',
+  wide: 18,
+  neck: 12,
+  hasStubble: true,
+  smirk: 3,
+  top: knitCap('#5c6233', '#747a44'),
+  collar: openShirt('#d8caa6', SHIPWRIGHT_SKIN),
+  beard: () => moustache('#6e5a40', 4),
+  front: () =>
+    shape('M132 340H268L290 570H110Z', '#7a4a26') +
+    line('M132 340L150 288M268 340L250 288', '#4a2a14', 7) +
+    line('M132 340H268', '#4a2a14', 4),
+  props: () => malletAndPlank('#6a5a42', SHIPWRIGHT_SKIN),
 }
 
 const KEEPER_COATS = ['#6e4a2c', '#4a5a46', '#5a4636', '#4a5a62', '#6a3a2a'] as const

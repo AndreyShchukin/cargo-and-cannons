@@ -264,13 +264,18 @@ export type RepairResult =
   | { ok: true; player: Player; ship: OwnedShip; points: number; cost: number }
   | { ok: false; error: RepairError }
 
-/** Mends the hull, all of it or as much as the player can pay for. */
-export const repairShip = (player: Player, ship: OwnedShip, factor = 1): RepairResult => {
+/** Mends the hull, all of it, up to `most` points, or as much as the player can pay for. */
+export const repairShip = (
+  player: Player,
+  ship: OwnedShip,
+  factor = 1,
+  most = Infinity,
+): RepairResult => {
   const missing = SHIP_TYPES[ship.type].hull - ship.hull
   if (missing <= 0) return { ok: false, error: 'hull-sound' }
   const perPoint = repairCostPerPoint(ship.type, factor)
-  const points = Math.min(missing, Math.floor(player.gold / perPoint))
-  if (points <= 0) return { ok: false, error: 'not-enough-gold' }
+  const points = Math.min(missing, Math.floor(most), Math.floor(player.gold / perPoint))
+  if (!(points > 0)) return { ok: false, error: 'not-enough-gold' }
   const cost = points === missing ? repairCost(ship, factor) : Math.ceil(points * perPoint)
   return {
     ok: true,
