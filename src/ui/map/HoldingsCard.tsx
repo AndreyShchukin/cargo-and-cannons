@@ -4,7 +4,7 @@ import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
 import { MANORS, manorYield } from '../../data/realEstate.ts'
 import type { OfficerRole } from '../../data/crew.ts'
 import { WORKSHOPS } from '../../data/workshops.ts'
-import { daysToDue, drawable, loanDue } from '../../engine/bank.ts'
+import { daysToDue, drawable, homeSavings, loanDue } from '../../engine/bank.ts'
 import {
   dailyBudget,
   portsWithHoldings,
@@ -300,6 +300,7 @@ const MoneyTab = ({ game }: { game: GameState }) => {
         <h4 className="text-xs tracking-wide text-stone-500 uppercase">Гроші зараз</h4>
         <Sum label="Гаманець" amount={game.player.gold} />
         <Sum label="Вклад у банку" amount={drawable(bank)} />
+        {homeSavings(bank) > 0 && <Sum label="Скриня на острові" amount={homeSavings(bank)} />}
         {tills > 0 && <Sum label="Рента в міських касах" amount={tills} />}
         {owed > 0 && (
           <Sum

@@ -34,6 +34,7 @@ import type { Square } from '../../../engine/deckBattle.ts'
 import type { Role } from '../../../data/deckBattle.ts'
 import type { DeckFloat, DeckView } from '../deckView.ts'
 import { createDeckCrews, type DeckCrews, type ManMark } from './deckCrews.ts'
+import { buildFort, type FortModel } from './fortModel.ts'
 import { createPuffs, type Rgb } from './puffs.ts'
 import { buildShip, poseShip, type ShipModel } from './shipModel.ts'
 import { createWater } from './water.ts'
@@ -116,6 +117,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 
   /** Models by ship: ours first, then the foe's ships in order. Rebuilt if a battle starts afresh. */
   let models: ShipModel[] = []
+  let fort: FortModel | undefined
   let builtFor: LiveBattle['foe'] | undefined
   /** Stern positions a ship has passed, for her wake; keyed like the models. */
   let wakes: { x: number; y: number; t: number }[][] = []
@@ -140,6 +142,12 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
       scene.add(model.shadow)
       scene.add(model.root)
     }
+    if (fort) {
+      scene.remove(fort.root)
+      fort.dispose()
+    }
+    fort = battle.fort && buildFort(battle.fort)
+    if (fort) scene.add(fort.root)
     wakes = ships.map(() => [])
     builtFor = battle.foe
   }
@@ -463,6 +471,7 @@ export const createBattle3D = (canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 
   const dispose = () => {
     for (const model of models) model.dispose()
+    fort?.dispose()
     water.dispose()
     smoke.dispose()
     glow.dispose()

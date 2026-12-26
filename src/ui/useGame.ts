@@ -119,7 +119,9 @@ import {
   buyCatch,
   decideBoat,
   buyHospitalChests,
+  foundPort,
   foundTown,
+  moveSavings,
   foundVillage,
   repairInTown,
   loadBarrels,
@@ -132,7 +134,7 @@ import { answerKruk, buyPlunder, payPieter, raidersNow } from '../state/raiders.
 import type { KrukAnswer } from '../engine/raiders.ts'
 import { newsOf } from '../engine/island.ts'
 import { buyFromMerchant, decideLamp, tellTale } from '../state/secrecy.ts'
-import type { Lamp } from '../engine/secrecy.ts'
+import type { Berth, Lamp } from '../engine/secrecy.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -2040,6 +2042,13 @@ export const useGame = (initial: GameState) => {
         setGame(foundTown(game))
         setIslandNews([{ kind: 'town', day: game.day, name: village.name }])
       },
+      openPort: () => {
+        const { village } = game.island ?? {}
+        if (!village) return
+        setGame(foundPort(game))
+        setIslandNews([{ kind: 'port', day: game.day, name: village.name }])
+      },
+      moveSavings: (amount: number) => setGame(moveSavings(game, amount), 'Банк на острові'),
       buyChests: () => setGame(buyHospitalChests(game), 'Ліки'),
       repair: () => setGame(repairInTown(game), 'Ремонт'),
       meetRequest: () => {
@@ -2052,7 +2061,7 @@ export const useGame = (initial: GameState) => {
       signSailors: () => setGame(signSailors(game), 'Найм матросів'),
       loadBarrels: () => setGame(loadBarrels(game), 'Провізія'),
       mendHull: () => setGame(mendHull(game)),
-      buyRare: () => setGame(buyFromMerchant(game), 'Чужий купець'),
+      buyRare: (berth: Berth) => setGame(buyFromMerchant(game, berth), 'Чужий купець'),
       buyPlunder: () => setGame(buyPlunder(game), 'Здобич Крука'),
       payPieter: () => {
         setGame(payPieter(game))

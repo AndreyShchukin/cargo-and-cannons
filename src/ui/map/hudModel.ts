@@ -18,7 +18,7 @@ import {
   PATIENTS_PER_CHEST,
 } from '../../data/supplies.ts'
 import { dailyBudget } from '../../engine/budget.ts'
-import { loanDue, lockedIn } from '../../engine/bank.ts'
+import { homeSavings, loanDue, lockedIn } from '../../engine/bank.ts'
 import { freePoints, levelOf, rationFactorOf, xpForLevel } from '../../engine/career.ts'
 import { convoysOf } from '../../engine/convoys.ts'
 import { isFullTeam, sickCount } from '../../engine/crew.ts'
@@ -334,6 +334,9 @@ export const purseOf = (game: GameState): Purse => {
             : []),
           ...(lockedIn(bank) > 0
             ? [{ label: 'За договорами', value: formatDucats(lockedIn(bank)) }]
+            : []),
+          ...(homeSavings(bank) > 0
+            ? [{ label: 'Скриня на острові', value: formatDucats(homeSavings(bank)) }]
             : []),
           ...(loanDue(bank) > 0
             ? [{ label: 'Борг', value: formatDucats(loanDue(bank)), tone: 'loss' as const }]

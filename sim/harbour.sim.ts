@@ -7,8 +7,10 @@ import { NO_PROWESS, type Prowess } from '../src/engine/battle.ts'
 import { autoBattle } from '../src/engine/deckBattle.ts'
 import {
   asSeenBy,
+  bearingTo,
   boardTarget,
   canRepair,
+  clamp,
   distance,
   foeHelm,
   foeShip,
@@ -16,6 +18,7 @@ import {
   onDeck,
   startLive,
   stepLive,
+  turnBetween,
   type Helm,
   type LiveBattle,
 } from '../src/engine/liveBattle.ts'
@@ -24,9 +27,10 @@ import { createGame, foeOf } from '../src/state/game.ts'
 
 // Whether a captain of the twentieth level can hold the harbour against Kruk.
 // npx vitest run --config sim/vitest.config.ts sim/harbour.sim.ts --silent=false
-// N=battles for each row; SHIPS=caravel,fluyt picks the rows.
+// N=battles for each row; SHIPS=caravel,fluyt picks the rows; FORT=1 lets the island's fort fire.
 const N = Number(process.env.N ?? 60)
 const SHIPS = process.env.SHIPS?.split(',')
+const HAS_FORT = process.env.FORT === '1'
 const STEP = 1 / 30
 /** Boarders cross within 80; a wary captain turns away well before. */
 const WARY_OF = 260
@@ -36,7 +40,10 @@ const WARY_OF = 260
  * nearest foe, and boards only where the foe's crew is clearly the smaller. A wary one also
  * bears away, firing as she goes, whenever a stronger crew comes near enough to board.
  */
-const steer = (battle: LiveBattle, isWary: boolean): Helm => {
+/** How a captain who trusts the fort keeps by it: ships sail round its rock this far off. */
+const BY_THE_FORT = 110
+
+const steer = (battle: LiveBattle, isWary: boolean, isByFort: boolean): Helm => {
   const nearest = nearestFoe(battle)
   if (nearest === undefined) return { rudder: 0 }
   const them = foeShip(battle, nearest)
@@ -51,6 +58,13 @@ const steer = (battle: LiveBattle, isWary: boolean): Helm => {
     theirProwess: battle.prowess,
   }
   const helm = foeHelm(mirrored)
+  const { fort, us } = battle
+  if (isByFort && fort) {
+    const away = distance(us, fort)
+    const round = bearingTo(us, fort) + (away > BY_THE_FORT ? Math.PI / 6 : Math.PI / 2)
+    const rudder = clamp(turnBetween(us.heading, round) * 3, -1, 1)
+    return { ...helm, rudder, sails: 2 }
+  }
   const isHurt = battle.us.hull < battle.us.maxHull * 0.5
   return {
     ...helm,
@@ -60,12 +74,12 @@ const steer = (battle: LiveBattle, isWary: boolean): Helm => {
   }
 }
 
-const fight = (start: LiveBattle, isWary: boolean): LiveBattle => {
+const fight = (start: LiveBattle, isWary: boolean, isByFort: boolean): LiveBattle => {
   let battle = start
   for (let i = 0; i < 400 / STEP && !battle.end; i++)
     battle = battle.grapple
       ? onDeck(battle, autoBattle)
-      : stepLive(battle, steer(battle, isWary), STEP)
+      : stepLive(battle, steer(battle, isWary, isByFort), STEP)
   return battle
 }
 
@@ -84,17 +98,18 @@ const ROWS: [ShipTypeId, 'trader' | 'armed'][] = [
 
 it('the battle in the harbour', () => {
   const kruk = npcProwess(foeOf(createGame(1), 'widows-lot'))
-  const captains: [string, Prowess, boolean][] = [
-    ['no skills', NO_PROWESS, false],
-    ['skilled', kruk, false],
-    ['skilled, wary', kruk, true],
+  const captains: [string, Prowess, boolean, boolean][] = [
+    ['no skills', NO_PROWESS, false, false],
+    ['skilled', kruk, false, false],
+    ['skilled, wary', kruk, true, false],
+    ...(HAS_FORT ? ([['skilled, by the fort', kruk, true, true]] satisfies [string, Prowess, boolean, boolean][]) : []),
   ]
   for (const [type, kind] of ROWS) {
     if (SHIPS && !SHIPS.includes(type)) continue
     const { gunPorts, crew, hull, speed } = SHIP_TYPES[type]
     const cannons = kind === 'armed' ? gunPorts : 0
     const sailors = kind === 'armed' ? crew.max : crew.min + 2
-    const cells = captains.flatMap(([name, prowess, isWary]) =>
+    const cells = captains.flatMap(([name, prowess, isWary, isByFort]) =>
       [true, false].map((hasXebec) => {
         const ends: Record<string, number> = {}
         let hurt = 0
@@ -106,6 +121,7 @@ it('the battle in the harbour', () => {
             startLive({
               foe: 'widows-lot',
               isHarbour: true,
+              hasFort: HAS_FORT,
               ship: { type, hull, cannons },
               sailors,
               speed,
@@ -115,6 +131,7 @@ it('the battle in the harbour', () => {
               seed: seed * 7919,
             }),
             isWary,
+            isByFort,
           )
           // At the end of the clock a mauled frigate sails off, though nobody was beaten.
           const isTimeUp = battle.end === 'withdrew' && battle.time >= BATTLE_SECONDS

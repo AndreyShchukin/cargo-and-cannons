@@ -1,4 +1,10 @@
-import { BROADSIDE_ARC, RANGE_SPREAD, type ShotKind } from '../../data/liveBattle.ts'
+import {
+  BROADSIDE_ARC,
+  FORT_RADIUS,
+  FORT_RANGE,
+  RANGE_SPREAD,
+  type ShotKind,
+} from '../../data/liveBattle.ts'
 import {
   BROADSIDES,
   aimOf,
@@ -19,6 +25,7 @@ import {
   turnBetween,
   type Ball,
   type Broadside,
+  type Fort,
   type LiveBattle,
   type Vessel,
 } from '../../engine/liveBattle.ts'
@@ -129,6 +136,7 @@ export const drawBattle = (
   const px = 1 / camera.scale
   const guides = gunneryGuides(battle)
   drawGunneryUnder(ctx, battle, guides, px)
+  if (battle.fort) drawFort(ctx, battle.fort)
   ships.forEach((ship, index) => {
     const out = outOf(battle, index)
     // A ship sunk before the end goes down over the same moments as the last one at the end.
@@ -199,6 +207,7 @@ export const drawGunneryUnder = (
   guides: readonly AimGuide[],
   px: number,
 ): void => {
+  if (battle.fort && !battle.end) drawFortReach(ctx, battle.fort, px)
   const ships = foeShips(battle)
   // The lead's gunners load what the battle says; her escorts are drawn with round shot's reach.
   for (const index of firingFoes(battle))
@@ -206,6 +215,47 @@ export const drawGunneryUnder = (
   if (gunsManned(battle.grapple))
     drawArcs(ctx, battle.us, (side: Broadside) => targetOf(battle, side), true, reachOf(battle.shot))
   for (const guide of guides) drawAimFan(ctx, guide, px)
+}
+
+/** The ring of water the fort's guns cover: a foe drawn inside it is under fire. */
+const drawFortReach = (ctx: CanvasRenderingContext2D, { x, y }: Fort, px: number): void => {
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(x, y, FORT_RANGE, 0, Math.PI * 2)
+  ctx.fillStyle = `rgba(${GILT}, 0.07)`
+  ctx.fill()
+  ctx.setLineDash([10 * px, 8 * px])
+  ctx.lineWidth = 1.6 * px
+  ctx.strokeStyle = `rgba(${GILT}, 0.7)`
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** The fort from above: its rock, the round wall with guns, the tower. */
+const drawFort = (ctx: CanvasRenderingContext2D, { x, y }: Fort): void => {
+  const disc = (radius: number, fill: string, stroke: string) => {
+    ctx.beginPath()
+    ctx.arc(0, 0, radius, 0, Math.PI * 2)
+    ctx.fillStyle = fill
+    ctx.fill()
+    ctx.lineWidth = 1.6
+    ctx.strokeStyle = stroke
+    ctx.stroke()
+  }
+  ctx.save()
+  ctx.translate(x, y)
+  disc(FORT_RADIUS, '#6b675b', FOAM)
+  for (let i = 0; i < 10; i++) {
+    ctx.save()
+    ctx.rotate((i / 10) * Math.PI * 2)
+    ctx.fillStyle = IRON
+    ctx.fillRect(FORT_RADIUS * 0.55, -1.4, FORT_RADIUS * 0.3, 2.8)
+    ctx.restore()
+  }
+  disc(FORT_RADIUS * 0.68, '#a89d86', '#4a4234')
+  disc(FORT_RADIUS * 0.5, '#8d8370', '#4a4234')
+  disc(FORT_RADIUS * 0.22, '#8a4a34', '#4a4234')
+  ctx.restore()
 }
 
 /** Drawn over the ships: the lines the guns are trained on. */
@@ -1001,8 +1051,11 @@ export const drawFoeMarkers = (
 ): void => {
   for (const index of foesAfloat(battle)) {
     const ship = foeShip(battle, index)
-    drawMarkerAt(ctx, project(ship.x, ship.y), width, height)
+    drawMarkerAt(ctx, project(ship.x, ship.y), width, height, BRICK)
   }
+  // The way back under our own guns.
+  const { fort } = battle
+  if (fort && !battle.end) drawMarkerAt(ctx, project(fort.x, fort.y), width, height, GILT)
 }
 
 const drawMarkerAt = (
@@ -1010,6 +1063,7 @@ const drawMarkerAt = (
   at: { x: number; y: number },
   width: number,
   height: number,
+  ink: string,
 ): void => {
   const margin = 28
   if (at.x > margin && at.x < width - margin && at.y > margin + 60 && at.y < height - margin - 90)
@@ -1031,8 +1085,8 @@ const drawMarkerAt = (
   ctx.lineTo(-4, 0)
   ctx.lineTo(-8, 9)
   ctx.closePath()
-  ctx.fillStyle = 'rgba(138, 58, 30, 0.9)'
-  ctx.strokeStyle = '#f4e9cc'
+  ctx.fillStyle = `rgba(${ink}, 0.9)`
+  ctx.strokeStyle = ink === GILT ? IRON : '#f4e9cc'
   ctx.lineWidth = 1.5
   ctx.fill()
   ctx.stroke()

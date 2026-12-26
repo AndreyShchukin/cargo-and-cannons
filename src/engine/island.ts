@@ -1,3 +1,4 @@
+import { FORT_RAID_SHARE, FREE_PORT_GRAIN_ROOM, FREE_PORT_GRAIN_SHARE } from '../data/freePort.ts'
 import type { GoodId } from '../data/goods.ts'
 import {
   BUILDING_IDS,
@@ -7,6 +8,7 @@ import {
   CAMP_GRAIN_ROOM,
   CAMP_PEOPLE,
   FIRST_WINTER_DAYS,
+  FREE_PORT_BUILDING_IDS,
   GARDEN_GRAIN_SHARE,
   GOOD_WINTER_HUNGRY_DAYS,
   ISLAND_LANDING_RANGE,
@@ -18,14 +20,17 @@ import {
   type BuildingId,
   type BuildingSpec,
   type CampBuildingId,
+  type FreePortBuildingId,
   type Need,
+  type TownBuildingId,
   type VillageBuildingId,
 } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
 import { TOWN_GRAIN_ROOM, TOWN_GRAIN_SHARE } from '../data/town.ts'
 import { MARKET_GRAIN_ROOM, VILLAGE_GRAIN_SHARE, type BoatChoice } from '../data/village.ts'
+import { RAID_SHARE } from '../data/raiders.ts'
 import { isRaidDay, sacked, withRaid, type KrukAnswer } from './raiders.ts'
-import type { Lamp } from './secrecy.ts'
+import { merchantsOf, type Lamp } from './secrecy.ts'
 import { distanceBetween } from './travel.ts'
 import { advanceVillage, raidersOf, withRaiders, type Village } from './village.ts'
 
@@ -62,6 +67,8 @@ export type Island = {
   nameLetterRead?: true
   /** The letter that says the village has grown too small has been read. */
   townLetterRead?: true
+  /** The letter that asks for a port has been read. */
+  portLetterRead?: true
   /** The camp has a name and is a village now. */
   village?: Village
 }
@@ -86,14 +93,22 @@ const isCampBuilding = (id: BuildingId): id is CampBuildingId =>
 const isVillageSite = (id: BuildingId): id is VillageBuildingId =>
   (VILLAGE_BUILDING_IDS as readonly BuildingId[]).includes(id)
 
+const isTownSite = (id: BuildingId): id is TownBuildingId =>
+  (TOWN_BUILDING_IDS as readonly BuildingId[]).includes(id)
+
 const EMPTY_SITE: Site = { given: {} }
+
+const laterSiteOf = (
+  { village }: Island,
+  id: VillageBuildingId | TownBuildingId | FreePortBuildingId,
+): Site | undefined => {
+  if (isVillageSite(id)) return village?.sites[id]
+  return isTownSite(id) ? village?.town?.sites[id] : village?.town?.port?.sites[id]
+}
 
 /** A building's site, in whichever age it belongs to; bare ground until that age comes. */
 export const siteOf = (island: Island, id: BuildingId): Site =>
-  isCampBuilding(id)
-    ? island.sites[id]
-    : ((isVillageSite(id) ? island.village?.sites[id] : island.village?.town?.sites[id]) ??
-      EMPTY_SITE)
+  isCampBuilding(id) ? island.sites[id] : (laterSiteOf(island, id) ?? EMPTY_SITE)
 
 const withSite = (island: Island, id: BuildingId, site: Site): Island => {
   if (isCampBuilding(id)) return { ...island, sites: { ...island.sites, [id]: site } }
@@ -102,20 +117,32 @@ const withSite = (island: Island, id: BuildingId, site: Site): Island => {
   if (isVillageSite(id))
     return { ...island, village: { ...village, sites: { ...village.sites, [id]: site } } }
   const { town } = village
-  return town
-    ? {
-        ...island,
-        village: { ...village, town: { ...town, sites: { ...town.sites, [id]: site } } },
-      }
-    : island
+  if (!town) return island
+  if (isTownSite(id)) {
+    const sites = { ...town.sites, [id]: site }
+    return { ...island, village: { ...village, town: { ...town, sites } } }
+  }
+  if (!town.port) return island
+  const port = { ...town.port, sites: { ...town.port.sites, [id]: site } }
+  return { ...island, village: { ...village, town: { ...town, port } } }
 }
+
+const BUILDINGS_OF_AGE: readonly (readonly BuildingId[])[] = [
+  BUILDING_IDS,
+  VILLAGE_BUILDING_IDS,
+  TOWN_BUILDING_IDS,
+  FREE_PORT_BUILDING_IDS,
+]
 
 /** What can be built in the island's present age. */
 export const buildingsNow = (island: Island): readonly BuildingId[] =>
-  island.village?.town ? TOWN_BUILDING_IDS : island.village ? VILLAGE_BUILDING_IDS : BUILDING_IDS
+  BUILDINGS_OF_AGE[ageOf(island)] ?? FREE_PORT_BUILDING_IDS
 
 /** The island's present age, from 0: its place in `EPOCHS`. */
-export const ageOf = ({ village }: Island): number => (village?.town ? 2 : village ? 1 : 0)
+export const ageOf = ({ village }: Island): number => {
+  if (village?.town?.port) return 3
+  return village?.town ? 2 : village ? 1 : 0
+}
 
 export const peopleOf = (island: Island): number => island.village?.people ?? CAMP_PEOPLE
 
@@ -130,14 +157,16 @@ export const isCampComplete = (island: Island): boolean =>
 
 /** Most grain the camp can keep. */
 export const grainRoom = (island: Island): number => {
-  if (island.village?.town) return TOWN_GRAIN_ROOM
+  if (island.village?.town) return island.village.town.port ? FREE_PORT_GRAIN_ROOM : TOWN_GRAIN_ROOM
   if (isBuilt(island, 'market')) return MARKET_GRAIN_ROOM
   return isBuilt(island, 'store') ? STOREHOUSE_GRAIN_ROOM : CAMP_GRAIN_ROOM
 }
 
 /** The share of its bread the place cannot grow itself. */
 const grainShare = (island: Island): number => {
-  if (island.village) return island.village.town ? TOWN_GRAIN_SHARE : VILLAGE_GRAIN_SHARE
+  const { village } = island
+  if (village?.town) return village.town.port ? FREE_PORT_GRAIN_SHARE : TOWN_GRAIN_SHARE
+  if (village) return VILLAGE_GRAIN_SHARE
   return isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1
 }
 
@@ -188,36 +217,54 @@ export const winterEnd = (island: Island): number | undefined =>
   island.landedOn === undefined ? undefined : island.landedOn + FIRST_WINTER_DAYS
 
 /** What lies on a building's site can be carried off; what is being built or stands cannot. */
-const sackSite = (site: Site): { site: Site; taken: number } => {
+const sackSite = (site: Site, share: number): { site: Site; taken: number } => {
   if (site.daysLeft !== undefined || site.builtOn !== undefined) return { site, taken: 0 }
-  const lots = Object.entries(site.given).map(([goodId, units]) => ({ goodId, ...sacked(units) }))
+  const lots = Object.entries(site.given).map(([goodId, units]) => ({
+    goodId,
+    ...sacked(units, share),
+  }))
   return {
     site: { given: Object.fromEntries(lots.map(({ goodId, left }) => [goodId, left])) },
     taken: lots.reduce((sum, { taken }) => sum + taken, 0),
   }
 }
 
-/** A raid: a third of the grain, the fish and the building goods is gone. The people hide in the hills. */
+/** What the pirates find on a whole age's building sites. */
+const sackSites = <Id extends BuildingId>(
+  sites: Record<Id, Site>,
+  ids: readonly Id[],
+  share: number,
+): { sites: Record<Id, Site>; taken: number } => {
+  const left = { ...sites }
+  let taken = 0
+  for (const id of ids) {
+    const sack = sackSite(sites[id], share)
+    left[id] = sack.site
+    taken += sack.taken
+  }
+  return { sites: left, taken }
+}
+
+/** The share of everything a raid carries off: the fort's guns keep the pirates from the storehouses. */
+export const raidShare = (island: Island): number =>
+  isBuilt(island, 'fort') ? FORT_RAID_SHARE : RAID_SHARE
+
+/** A raid: a share of the grain, the fish and the building goods is gone. The people hide in the hills. */
 export const sackIsland = (island: Island, day: number): Island => {
   const { village } = island
   const raiders = village && raidersOf(village)
   if (!village?.town || !raiders) return island
-  const grain = sacked(island.grain)
-  const fish = sacked(village.catch)
-  const { hospital, shipyard, lighthouse } = village.town.sites
-  const sites = {
-    hospital: sackSite(hospital),
-    shipyard: sackSite(shipyard),
-    lighthouse: sackSite(lighthouse),
-  }
-  const goods = fish.taken + TOWN_BUILDING_IDS.reduce((sum, id) => sum + sites[id].taken, 0)
+  const share = raidShare(island)
+  const grain = sacked(island.grain, share)
+  const fish = sacked(village.catch, share)
+  const { port } = village.town
+  const yard = sackSites(village.town.sites, TOWN_BUILDING_IDS, share)
+  const quay = port && sackSites(port.sites, FREE_PORT_BUILDING_IDS, share)
+  const goods = fish.taken + yard.taken + (quay?.taken ?? 0)
   const town = {
     ...village.town,
-    sites: {
-      hospital: sites.hospital.site,
-      shipyard: sites.shipyard.site,
-      lighthouse: sites.lighthouse.site,
-    },
+    sites: yard.sites,
+    ...(port && quay && { port: { ...port, sites: quay.sites } }),
   }
   return {
     ...island,
@@ -276,6 +323,7 @@ export type IslandEvent = { day: number } & (
   | { kind: 'winter'; isGood: boolean }
   | { kind: 'founding'; name: string }
   | { kind: 'town'; name: string }
+  | { kind: 'port'; name: string }
   | { kind: 'request'; index: number }
   | { kind: 'boat'; choice: BoatChoice }
   /** Settlers put ashore just now; told once, not kept in the journal. */
@@ -283,6 +331,8 @@ export type IslandEvent = { day: number } & (
   /** A foreign merchant at the quay, and people who found the way themselves; not kept either. */
   | { kind: 'merchant'; goodId: GoodId }
   | { kind: 'newcomers'; count: number }
+  /** Mooring fees kept for the captain; not kept in the journal either. */
+  | { kind: 'dues'; gold: number }
   | { kind: 'lamp'; state: Lamp }
   /** Kruk's ships in the bay, what he was told, and what came of it. */
   | { kind: 'kruk' }
@@ -311,6 +361,7 @@ const villageJournal = (village: Village): IslandEvent[] => {
     { kind: 'founding', day: foundedOn, name },
     ...requests.map((day, index): IslandEvent => ({ kind: 'request', day, index })),
     ...(town ? [{ kind: 'town', day: town.foundedOn, name } as const] : []),
+    ...(town?.port ? [{ kind: 'port', day: town.port.foundedOn, name } as const] : []),
     ...(boat ? [{ kind: 'boat', day: boat.day, choice: boat.choice } as const] : []),
     ...raidersJournal(village),
   ]
@@ -320,6 +371,7 @@ const ALL_BUILDING_IDS: readonly BuildingId[] = [
   ...BUILDING_IDS,
   ...VILLAGE_BUILDING_IDS,
   ...TOWN_BUILDING_IDS,
+  ...FREE_PORT_BUILDING_IDS,
 ]
 
 /** Everything that has happened on the island since the first landing, oldest first. */
@@ -344,15 +396,22 @@ export const journalOf = (island: Island): IslandEvent[] => {
 export const newsOf = (island: Island): IslandEvent[] => {
   const { visitedOn, village } = island
   if (visitedOn === undefined) return []
-  const { merchant } = village?.town?.secrecy ?? {}
-  const { newcomers = 0 } = village?.town ?? {}
+  const { newcomers = 0, secrecy, port } = village?.town ?? {}
+  const merchants = secrecy ? merchantsOf(secrecy) : []
   const kept = journalOf(island).filter(({ day }) => day > visitedOn)
   return [
     ...kept,
     ...(newcomers > 0 ? [{ kind: 'newcomers', day: visitedOn, count: newcomers } as const] : []),
-    ...(merchant && merchant.cameOn > visitedOn
-      ? [{ kind: 'merchant', day: merchant.cameOn, goodId: merchant.goodId } as const]
-      : []),
+    ...merchants
+      .filter(({ merchant }) => merchant.cameOn > visitedOn)
+      .map(
+        ({ merchant: { cameOn, goodId } }): IslandEvent => ({
+          kind: 'merchant',
+          day: cameOn,
+          goodId,
+        }),
+      ),
+    ...(port?.dues ? [{ kind: 'dues', day: visitedOn, gold: port.dues } as const] : []),
   ]
 }
 
