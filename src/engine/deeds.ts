@@ -1,6 +1,7 @@
 import {
   FEW_HANDS,
   LOAN_KEPT_DAYS,
+  SERIOUS_SUM,
   SOUND_HULL,
   type AchievementId,
 } from '../data/achievements.ts'
@@ -9,7 +10,7 @@ import { NPCS, type NpcId } from '../data/fleet.ts'
 import type { GoodId } from '../data/goods.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import type { StateId } from '../data/states.ts'
-import type { Bank } from './bank.ts'
+import type { Bank, Matured } from './bank.ts'
 import { isPirate, kindOf, type Battle, type Encounter } from './battle.ts'
 import type { OwnedShip } from './shipyard.ts'
 
@@ -32,9 +33,9 @@ export type Deeds = {
   fairWinds: number
   /** Nautical miles under sail. */
   miles: number
-  /** Deposits that lay to the end of their term. */
+  /** Deposits of a serious sum that lay to the end of their term. */
   deposits: number
-  /** Loans repaid in full and in time. */
+  /** Loans of a serious sum repaid in full and in time. */
   loans: number
   /** Every type of ship the captain has commanded, the hoy he began with aside. */
   ships: readonly ShipTypeId[]
@@ -46,7 +47,7 @@ export type Deeds = {
   boardings: number
   /** Squadrons of three beaten in one battle. */
   squadrons: number
-  /** Battles won with the hull all but whole. */
+  /** Battles won against pirates and warships with the hull all but whole. */
   soundVictories: number
   /** Battles won with a handful of men. */
   daringVictories: number
@@ -143,11 +144,16 @@ export const noteSold = (deeds: Deeds = NO_DEEDS, goodId: GoodId, profit: number
   bestSale: Math.max(deeds.bestSale, profit),
 })
 
-/** Loans in `before` that are paid off in `after`, in time and not on the spot. */
+/** How many of these deposits were of a sum worth waiting for. */
+export const seriousDeposits = (matured: readonly Matured[]): number =>
+  matured.filter(({ contract }) => contract.principal >= SERIOUS_SUM).length
+
+/** Loans of a serious sum in `before` that are paid off in `after`, in time and not on the spot. */
 export const loansSettled = (before: Bank, after: Bank, day: number): number =>
   before.contracts.filter(
-    ({ kind, id, signed, ends }) =>
+    ({ kind, id, principal, signed, ends }) =>
       kind === 'loan' &&
+      principal >= SERIOUS_SUM &&
       day <= ends &&
       day - signed >= LOAN_KEPT_DAYS &&
       !after.contracts.some((contract) => contract.id === id),
@@ -187,7 +193,7 @@ export const noteBattle = (
     squadrons: deeds.squadrons + (isSquadronBeaten ? 1 : 0),
     soundVictories:
       deeds.soundVictories +
-      (isWon && ship.hull >= SHIP_TYPES[ship.type].hull * SOUND_HULL ? 1 : 0),
+      (isWon && kindOf(foe) !== 'trader' && ship.hull >= SHIP_TYPES[ship.type].hull * SOUND_HULL ? 1 : 0),
     daringVictories: deeds.daringVictories + (isWon && hands < FEW_HANDS ? 1 : 0),
     famousPirates: isWon && isFamous(foe) ? noted(deeds.famousPirates, foe) : deeds.famousPirates,
   }

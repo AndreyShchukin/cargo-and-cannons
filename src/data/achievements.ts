@@ -7,7 +7,7 @@ export const TIER_IDS = ['copper', 'bronze', 'silver', 'gold', 'legend'] as cons
 
 export type Tier = (typeof TIER_IDS)[number]
 
-/** What a deed of each tier is worth, in ducats or in experience. All figures are provisional. */
+/** What a deed of each tier is worth in ducats. */
 const PURSE = {
   copper: 150,
   bronze: 600,
@@ -16,12 +16,16 @@ const PURSE = {
   legend: 20000,
 } as const satisfies Record<Tier, number>
 
+/**
+ * The same in experience: kept low, so that the road to the great ships stays
+ * long (sim/achievements.sim.ts).
+ */
 const LESSON = {
-  copper: 200,
-  bronze: 800,
-  silver: 3000,
-  gold: 8000,
-  legend: 20000,
+  copper: 100,
+  bronze: 300,
+  silver: 1000,
+  gold: 4000,
+  legend: 12000,
 } as const satisfies Record<Tier, number>
 
 export type Reward =
@@ -81,6 +85,9 @@ export const GREAT_HOLD = 200
 /** A loan paid back sooner proves nothing about the borrower. */
 export const LOAN_KEPT_DAYS = 10
 
+/** Nor does a loan or a deposit of less than this many ducats. */
+export const SERIOUS_SUM = 1000
+
 /** Hull left, as a share of a sound one, for a victory to count as without a scratch. */
 export const SOUND_HULL = 0.9
 
@@ -97,6 +104,7 @@ const ducats = (tier: Tier): Reward => ({ kind: 'ducats', ducats: PURSE[tier] })
 const xp = (tier: Tier): Reward => ({ kind: 'xp', xp: LESSON[tier] })
 const goods = (goodId: GoodId, units: number): Reward => ({ kind: 'goods', goodId, units })
 
+// The ids are kept in saves, so they stay as they are when a goal and its name change.
 export const ACHIEVEMENTS = {
   firstProfit: {
     chapter: 'trade',
@@ -155,9 +163,9 @@ export const ACHIEVEMENTS = {
   hundredThousand: {
     chapter: 'trade',
     tier: 'gold',
-    name: 'Сто тисяч',
-    how: 'Заробити торгівлею 100\u00a0000 дукатів',
-    goal: 100_000,
+    name: 'Триста тисяч',
+    how: 'Заробити торгівлею 300\u00a0000 дукатів',
+    goal: 300_000,
     reward: xp('gold'),
     emblem: 'usurer',
   },
@@ -174,8 +182,8 @@ export const ACHIEVEMENTS = {
     chapter: 'trade',
     tier: 'legend',
     name: 'Торговий дім',
-    how: 'Заробити торгівлею 1\u00a0000\u00a0000 дукатів',
-    goal: 1_000_000,
+    how: 'Заробити торгівлею 3\u00a0000\u00a0000 дукатів',
+    goal: 3_000_000,
     reward: xp('legend'),
     emblem: 'tradingHouse',
   },
@@ -390,7 +398,7 @@ export const ACHIEVEMENTS = {
     chapter: 'battle',
     tier: 'silver',
     name: 'Жодної дошки',
-    how: 'Виграти бій, зберігши щонайменше 90% корпусу',
+    how: 'Перемогти піратів або військових, зберігши щонайменше 90% корпусу',
     goal: 1,
     reward: xp('silver'),
     emblem: 'insurer',
@@ -453,7 +461,7 @@ export const ACHIEVEMENTS = {
     chapter: 'estate',
     tier: 'bronze',
     name: 'Терплячий вкладник',
-    how: 'Дочекатися кінця строку банківського вкладу',
+    how: 'Дочекатися кінця строку вкладу від 1\u00a0000 дукатів',
     goal: 1,
     reward: xp('bronze'),
     emblem: 'creditworthy',
@@ -480,7 +488,7 @@ export const ACHIEVEMENTS = {
     chapter: 'estate',
     tier: 'silver',
     name: 'Чесний боржник',
-    how: `Вчасно повернути 5 позик, узятих щонайменше ${LOAN_KEPT_DAYS} днів тому`,
+    how: `Вчасно повернути 5 позик від 1\u00a0000 дукатів, узятих щонайменше ${LOAN_KEPT_DAYS} днів тому`,
     goal: 5,
     reward: ducats('silver'),
     emblem: 'insurer',
@@ -497,9 +505,9 @@ export const ACHIEVEMENTS = {
   halfMillion: {
     chapter: 'estate',
     tier: 'legend',
-    name: 'Пів мільйона',
-    how: 'Мати 500\u00a0000 дукатів у гаманці й банку без боргів',
-    goal: 500_000,
+    name: 'Мільйон у скрині',
+    how: 'Мати 1\u00a0000\u00a0000 дукатів у гаманці й банку без боргів',
+    goal: 1_000_000,
     reward: xp('legend'),
     emblem: 'usurer',
   },

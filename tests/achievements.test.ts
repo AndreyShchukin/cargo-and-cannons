@@ -10,7 +10,7 @@ import {
   type AchievementId,
 } from '../src/data/achievements.ts'
 import { PIRATE_IDS } from '../src/data/battle.ts'
-import { NPCS } from '../src/data/fleet.ts'
+import { NPCS, type NpcId } from '../src/data/fleet.ts'
 import { GOOD_IDS } from '../src/data/goods.ts'
 import { OPEN_PORT_IDS, PORTS } from '../src/data/ports.ts'
 import { SHIP_TYPES } from '../src/data/ships.ts'
@@ -22,7 +22,7 @@ import { MAX_WORKSHOP_LEVEL } from '../src/data/workshops.ts'
 import { startBattle, type Encounter, type EscortFate } from '../src/engine/battle.ts'
 import { freePoints } from '../src/engine/career.ts'
 import { loansSettled, NO_DEEDS, type Deeds } from '../src/engine/deeds.ts'
-import { createBank, type LoanContract } from '../src/engine/bank.ts'
+import { createBank, type DepositContract, type LoanContract } from '../src/engine/bank.ts'
 import { createIsland } from '../src/engine/island.ts'
 import { createRng } from '../src/engine/rng.ts'
 import { addToLot } from '../src/engine/trade.ts'
@@ -186,11 +186,11 @@ describe('earning', () => {
       kind: 'loan',
       id: 1,
       port: 'genoa',
-      principal: 500,
+      principal: 1000,
       rate: 0.1,
       signed: 10,
       ends: 100,
-      owed: 500,
+      owed: 1000,
     }
     const before = { ...createBank(), contracts: [loan] }
     const after = createBank()
@@ -198,6 +198,26 @@ describe('earning', () => {
     expect(loansSettled(before, before, 50)).toBe(0)
     expect(loansSettled(before, after, 12)).toBe(0)
     expect(loansSettled(before, after, 101)).toBe(0)
+    const small = { ...before, contracts: [{ ...loan, principal: 999, owed: 999 }] }
+    expect(loansSettled(small, after, 50)).toBe(0)
+  })
+
+  it('counts deposits that reach their term, small ones aside', () => {
+    const matured = (principal: number) => {
+      const deposit: DepositContract = {
+        kind: 'deposit',
+        id: 1,
+        port: 'genoa',
+        principal,
+        rate: 0.05,
+        signed: 1,
+        ends: 91,
+      }
+      const bank = { ...createBank(), contracts: [deposit] }
+      return passDay(game({ day: 90, bank })).state.deeds?.deposits ?? 0
+    }
+    expect(matured(1000)).toBe(1)
+    expect(matured(999)).toBe(0)
   })
 
   it('credits an older save with what it already shows', () => {
@@ -219,17 +239,17 @@ describe('earning', () => {
 
   it('keeps what was earned after the money is gone, and does not count borrowed money', () => {
     const { player } = game()
-    const rich = noteAchievements(game({ player: { ...player, gold: 500_000 } })).state
+    const rich = noteAchievements(game({ player: { ...player, gold: 1_000_000 } })).state
     expect(earnedOn(rich, 'halfMillion')).toBeDefined()
     const spent = noteAchievements({ ...rich, player: { ...player, gold: 0 } }).state
     expect(earnedOn(spent, 'halfMillion')).toBeDefined()
 
     const loan: LoanContract = { kind: 'loan', id: 1, port: 'genoa', principal: 1000, rate: 0.1, signed: 1, ends: 90, owed: 1000 }
     const borrower = game({
-      player: { ...player, gold: 500_000 },
+      player: { ...player, gold: 1_000_000 },
       bank: { ...createBank(), contracts: [loan] },
     })
-    expect(progressOf(borrower, 'halfMillion')).toBe(499_000)
+    expect(progressOf(borrower, 'halfMillion')).toBe(999_000)
   })
 
   it('remembers every type of ship commanded', () => {
@@ -246,7 +266,7 @@ describe('taking the reward', () => {
     const state = atSea(earner(['firstProfit', 'threePorts']))
     const paid = claimReward(claimReward(state, 'firstProfit'), 'threePorts')
     expect(paid.player.gold).toBe(state.player.gold + 150)
-    expect(paid.career.xp).toBe(state.career.xp + 200)
+    expect(paid.career.xp).toBe(state.career.xp + 100)
     expect(claimReward(paid, 'firstProfit')).toBe(paid)
     expect(waitingRewards(paid)).toEqual([])
   })
@@ -339,6 +359,12 @@ describe('battles', () => {
     const full = SHIP_TYPES.hoy.hull
     expect(fight({ hull: full * 0.9 }).deeds?.soundVictories).toBe(1)
     expect(fight({ hull: full * 0.9 - 1 }).deeds?.soundVictories).toBe(0)
+  })
+
+  it('makes little of a merchant beaten without a scratch', () => {
+    const won = (foe: NpcId) => fight({ encounter: { foe } }).deeds
+    expect(won('anna')).toMatchObject({ victories: 1, soundVictories: 0 })
+    expect(won('manila-squadron')?.soundVictories).toBe(1)
   })
 
   it('gives nothing for a battle lost or broken off', () => {
