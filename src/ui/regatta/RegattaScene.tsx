@@ -23,13 +23,18 @@ const BERTHS = [
   { x: 0.42, y: 0.68, size: 1 },
   { x: 0.74, y: 0.3, size: 0.72 },
   { x: 0.2, y: 0.24, size: 0.62 },
+  { x: 0.48, y: 0.14, size: 0.54 },
 ] as const
+
+/** Narrower water has no room for the last berth. */
+const ROOMY = 700
 
 /** Sails and pennants that tell the captain's earlier races apart. */
 const LOOKS: readonly ShipLook[] = [
   PLAYER_LOOK,
   { hull: '#6e4a2c', hullDark: '#3f2a17', sail: '#e6d9ba', pennant: '#3f5a66' },
   { hull: '#5e4630', hullDark: '#33261a', sail: '#f0e2c0', pennant: '#5f6b33' },
+  { hull: '#5a3b28', hullDark: '#322013', sail: '#efe0bb', pennant: '#d9a441' },
 ]
 
 /** The part of a port's picture above the water: its quay ends here, in the picture's pixels. */
@@ -92,7 +97,7 @@ export const RegattaScene = ({
       <Town portId={portId} width={width} height={shore + 1} />
       <Water width={width} height={depth} top={shore} />
       <Buoy x={open * 0.94} y={shore + depth * 0.42} scale={unit / 240} />
-      {boats.map((boat, index) => {
+      {boats.slice(0, open < ROOMY ? BERTHS.length - 1 : BERTHS.length).map((boat, index) => {
         const berth = BERTHS[index % BERTHS.length] ?? BERTHS[0]
         const span = unit * berth.size
         return (
@@ -228,7 +233,7 @@ const BoatAfloat = ({ boat, shipType, look, isChosen, onChoose, style }: BoatAfl
     >
       {boat.place !== undefined && <Medal place={boat.place} />}
       <span className="flex flex-col text-left leading-tight">
-        <b className="text-[14px]">{boat.name}</b>
+        <b className="max-w-36 truncate text-[14px]">{boat.name}</b>
         {boat.score !== undefined && (
           <small className="font-sans text-[13px] tabular-nums">{formatAmount(boat.score)}</small>
         )}

@@ -13,7 +13,9 @@ import { RegattaFrame, RegattaHead, WealthChart } from './RegattaParts.tsx'
 import { BestVoyage } from './RegattaHarbour.tsx'
 import { RegattaScene } from './RegattaScene.tsx'
 import { dealText, triesText } from './regattaText.ts'
+import { leaderOf, type Leader } from './leader.ts'
 import { useIsWide } from './useIsWide.ts'
+import { useSharedTable } from './useSharedTable.ts'
 
 type RegattaFinishProps = {
   game: GameState
@@ -21,7 +23,7 @@ type RegattaFinishProps = {
   /** The regatta's book with this race already in it. */
   book: RegattaBook
   onHarbour: () => void
-  onAgain: (race: GameState) => void
+  onAgain: (race: GameState, leader?: Leader) => void
 }
 
 const verdict = (place: number, races: number, gain: number): string => {
@@ -42,6 +44,8 @@ export const RegattaFinish = ({ game, race, book, onHarbour, onAgain }: RegattaF
   const [rival] = places.filter(({ attempt }) => attempt !== race.attempt)
   const next = nextAttempt(book)
   const days = race.wealth.length - 1
+  const shared = useSharedTable(race.week)
+  const mine = shared?.table?.rows.find(({ isMine }) => isMine)
   return (
     <RegattaFrame
       isWide={isWide}
@@ -82,7 +86,7 @@ export const RegattaFinish = ({ game, race, book, onHarbour, onAgain }: RegattaF
                 onAgain(createRace(race.week, next, game.captain && {
                   captainName: game.captain.name,
                   shipName: game.captain.shipName,
-                }))
+                }), leaderOf(shared?.table))
               }}
               className={`${SEAL_BUTTON} min-h-11 flex-1 px-2! text-lg`}
             >
@@ -111,6 +115,21 @@ export const RegattaFinish = ({ game, race, book, onHarbour, onAgain }: RegattaF
           </b>
         </p>
       </div>
+      {shared && (
+        <p role="status" className="text-[15px] leading-5">
+          {mine && shared.table ? (
+            <>
+              <b>Спільна таблиця:</b> твоє місце {mine.place} з {shared.table.total}.
+            </>
+          ) : shared.isBusy ? (
+            'Надсилаємо заїзд до спільної таблиці…'
+          ) : shared.error ? (
+            'Немає зв’язку зі спільною таблицею. Заїзд збережено, він надішлеться пізніше.'
+          ) : (
+            'Щоб стати до спільної таблиці, запишися в гавані.'
+          )}
+        </p>
+      )}
       <WealthChart
         wealth={race.wealth}
         label="ця"
