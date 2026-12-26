@@ -1,10 +1,21 @@
+import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
+import { PORT_IDS, type PortId } from '../data/ports.ts'
 import { PORT_STATE, type StateId } from '../data/states.ts'
 import { profitXp } from '../engine/career.ts'
 import type { Errand } from '../engine/errands.ts'
 import { isGone } from '../engine/fleet.ts'
 import { standingWith } from '../engine/reputation.ts'
+import { distanceBetween } from '../engine/travel.ts'
 import type { GameState } from '../state/game.ts'
 import { formatDays } from './format.ts'
+
+/** The port closest to a point at sea, to tell the player where a pirate cruises. */
+export const nearestPort = (at: GeoPoint): PortId =>
+  PORT_IDS.reduce((best, each) =>
+    distanceBetween(PORT_POSITIONS[each], at) < distanceBetween(PORT_POSITIONS[best], at)
+      ? each
+      : best,
+  )
 
 /** An errand this close to its last day is shown in brick. */
 export const URGENT_DAYS = 5

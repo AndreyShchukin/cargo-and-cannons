@@ -4,7 +4,8 @@ import { formatAmount } from '../format.ts'
 import { GoodDrawing } from '../GoodIcon.tsx'
 import { heapOf } from './stackRules.ts'
 
-const HeapArt = memo(({ goodId, quantity }: { goodId: GoodId; quantity: number }) => {
+/** The pile itself, without a button round it. */
+export const HeapArt = memo(({ goodId, quantity }: { goodId: GoodId; quantity: number }) => {
   const { width, height, pieces } = heapOf(quantity)
   return (
     <svg

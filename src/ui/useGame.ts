@@ -64,7 +64,7 @@ import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
 import { addSpoiled, hasSpoiled, type Spoiled } from '../engine/spoilage.ts'
-import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
+import { PORT_FROM, PORTS, portOf, portTo } from '../data/ports.ts'
 import { listGoods } from './island/islandText.ts'
 import { WAREHOUSE_LEVELS, WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type {
@@ -362,9 +362,9 @@ export const errandName = (errand: Errand): string => {
     case 'cargo':
       return `казенний вантаж ${portTo(errand.to)}`
     case 'supply':
-      return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
+      return `${GOODS[errand.goodId].name.toLowerCase()} для ${portOf(errand.from)}`
     case 'contract':
-      return `великий підряд: ${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
+      return `великий підряд: ${GOODS[errand.goodId].name.toLowerCase()} для ${portOf(errand.from)}`
     case 'hunt':
       return `пірат ${NPCS[errand.target].name.replace(/^[^«]*/, '')}`
   }
