@@ -3,10 +3,18 @@ import { SEAL_STANDING, SEALS_NEEDED, type CrownId } from '../../data/freeCity.t
 import { RELICS } from '../../data/relics.ts'
 import type { FreeCity } from '../../engine/village.ts'
 import type { GameState } from '../../state/game.ts'
-import { crownView, crownViews, isBellReady, sealsOf, type CrownView } from '../../state/freeCity.ts'
+import {
+  crownView,
+  crownViews,
+  isBellReady,
+  isCouncilWriting,
+  sealsOf,
+  type CrownView,
+} from '../../state/freeCity.ts'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import { RelicArt } from '../treasure/RelicArt.tsx'
+import { ENDING_REASON } from './ending/endingText.ts'
 import { CROWN_NAME, CROWN_REASON, CROWN_SHORT } from './crownText.ts'
 import { Quote, SupplyBar } from './IslandParts.tsx'
 import { goodAmount } from './islandText.ts'
@@ -29,10 +37,12 @@ type TownHallProps = {
   city: FreeCity
   onWrite: (crown: CrownId) => void
   onCouncil: () => void
+  /** Up the tower: to raise the flag, or to see who lives how under it. */
+  onTower: () => void
 }
 
 /** The council's chamber: the arms of the crowns on the wall, the captain's relics under them, a letter on the table. */
-export const TownHall = ({ game, city, onWrite, onCouncil }: TownHallProps) => {
+export const TownHall = ({ game, city, onWrite, onCouncil, onTower }: TownHallProps) => {
   const views = crownViews(game)
   const [picked, setPicked] = useState<CrownId>(() => firstCrown(views))
   const relics = game.career.relics ?? []
@@ -72,16 +82,38 @@ export const TownHall = ({ game, city, onWrite, onCouncil }: TownHallProps) => {
             Прохання людей
           </button>
         </p>
-        {isBellReady(game) && (
+        {(city.ending || city.held) && (
+          <div
+            className={`${TEXT} flex flex-col gap-2 rounded border border-amber-900/30 bg-[#f1e3bd] px-3 py-2`}
+          >
+            <p>
+              {city.ending
+                ? ENDING_REASON[city.ending.kind]
+                : 'Місто пережило ніч дзвону. Прапор на вежі чекає на твою руку.'}
+            </p>
+            <button
+              type="button"
+              onClick={onTower}
+              className={`${city.ending ? INK_BUTTON : SEAL_BUTTON} min-h-11 whitespace-nowrap`}
+            >
+              {city.ending ? 'Хто де тепер' : 'На вежу'}
+            </button>
+          </div>
+        )}
+        {isBellReady(game) && !city.held && !city.ending && (
           <p className={`${TEXT} rounded border border-amber-900/30 bg-[#f1e3bd] px-3 py-2`}>
-            {city.held
-              ? 'Місто пережило ніч дзвону. Який прапор підняти на вежі, рада вирішить разом із тобою.'
-              : city.night
-                ? 'Ескадра стоїть за туманом. Вона чекатиме, доки ти вирішиш, як її зустріти.'
-                : 'Три справи скінчено, місто повне. Дзвін на вежі чекає лише на твою руку.'}
+            {city.night
+              ? 'Ескадра стоїть за туманом. Вона чекатиме, доки ти вирішиш, як її зустріти.'
+              : 'Три справи скінчено, місто повне. Дзвін на вежі чекає лише на твою руку.'}
           </p>
         )}
-        <LetterOnTable key={picked} view={crownView(game, picked)} onWrite={() => onWrite(picked)} />
+        {isCouncilWriting(city) && (
+          <LetterOnTable
+            key={picked}
+            view={crownView(game, picked)}
+            onWrite={() => onWrite(picked)}
+          />
+        )}
       </div>
     </article>
   )

@@ -1,5 +1,7 @@
 import type { ResidentId } from '../../data/village.ts'
+import type { FolkId } from './ending/endingText.ts'
 import {
+  bandana,
   beret,
   broadHat,
   buttons,
@@ -8,6 +10,7 @@ import {
   fullBeard,
   goatee,
   knitCap,
+  locks,
   longHair,
   openShirt,
   ruff,
@@ -127,9 +130,32 @@ export const ENRIQUE_LOOK: FigureLook = {
   top: beret('#2b2728'),
 }
 
+/** Nino, ten years old when it all began, who rings the bell. */
+const NINO_LOOK: FigureLook = {
+  skin: '#d3a077',
+  hair: '#4d321e',
+  coat: '#7c6a45',
+  iris: '#3f2c1a',
+  wide: -30,
+  neck: -14,
+  browWidth: 4,
+  browTilt: -2,
+  smirk: 3,
+  behind: locks('#4d321e', -14),
+  collar: openShirt('#e0d3b4', '#d3a077'),
+  top: bandana('#8a5a44'),
+}
+
 export const RESIDENT_LOOKS: Record<ResidentId, FigureLook> = {
   ilse: ILSE_LOOK,
   tome: TOME_LOOK,
   beatris: BEATRIS_LOOK,
   yusuf: YUSUF_LOOK,
+}
+
+/** Everybody the city's epilogue tells of. */
+export const FOLK_LOOKS: Record<FolkId, FigureLook> = {
+  ...RESIDENT_LOOKS,
+  pieter: PIETER_LOOK,
+  nino: NINO_LOOK,
 }

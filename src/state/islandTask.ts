@@ -1,3 +1,4 @@
+import type { EndingId } from '../data/endings.ts'
 import type { GoodId } from '../data/goods.ts'
 import type { BuildingId } from '../data/island.ts'
 import { CLEARING_NEED, QUARTER_PLACE_IDS, type QuarterPlaceId } from '../data/oldQuarter.ts'
@@ -25,15 +26,16 @@ import { settlerCount } from '../engine/settlers.ts'
 import { distanceBetween } from '../engine/travel.ts'
 import {
   areGoalsMet,
+  endingOf,
   homesOf,
   isBoatWaiting,
   requestNow,
-  requestsOf,
   type Village,
 } from '../engine/village.ts'
 import { cityNow, crownViews, sealsOf } from './freeCity.ts'
 import { canStrikeBell, nightNow } from './bellNight.ts'
-import { shipPosition, type GameState } from './game.ts'
+import { canRaiseFlag } from './endings.ts'
+import { endingNow, shipPosition, type GameState } from './game.ts'
 import { pagesToRead, quarterNow } from './oldQuarter.ts'
 import { isPieterAsking, raidersNow } from './raiders.ts'
 import { isSaldanaWaiting, spyBerth } from './saldana.ts'
@@ -84,8 +86,10 @@ export type IslandTask =
   | { kind: 'bell' }
   | { kind: 'answer' }
   | { kind: 'squadron'; ships: number }
-  /** All that can be done on the island today is done. */
-  | { kind: 'done' }
+  /** The city saw the dawn, and no flag has been raised for good. */
+  | { kind: 'flag' }
+  /** All that can be done on the island today is done; after the end of the story, for good. */
+  | { kind: 'done'; ending?: EndingId }
 
 /** With less bread than this it comes before everything else. */
 export const LOW_BREAD_DAYS = 10
@@ -146,7 +150,8 @@ const isWord = ({ kind }: IslandTask): boolean =>
   kind === 'city' ||
   kind === 'bell' ||
   kind === 'answer' ||
-  kind === 'squadron'
+  kind === 'squadron' ||
+  kind === 'flag'
 
 const buildTasks = (state: GameState, island: Island): IslandTask[] => {
   const tasks = buildingsNow(island)
@@ -172,7 +177,8 @@ const workTasks = (island: Island): IslandTask[] =>
 
 const peopleTasks = ({ player }: GameState, village: Village): IslandTask[] => {
   const need = homesOf(village)
-  return village.people >= need
+  // Once its story has ended the city fills or empties by itself.
+  return village.people >= need || endingOf(village)
     ? []
     : [
         {
@@ -187,7 +193,7 @@ const peopleTasks = ({ player }: GameState, village: Village): IslandTask[] => {
 const requestTasks = (state: GameState, village: Village): IslandTask[] => {
   const request = requestNow(village, state.day)
   if (!request) return []
-  const index = requestsOf(village).indexOf(request)
+  const index = village.requests.length
   const isExtra = village.town !== undefined || village.requests.length >= REQUESTS_FOR_TOWN
   return [{ kind: 'request', index, isExtra, loads: loadsOf(state, [request]) }]
 }
@@ -249,7 +255,7 @@ const crownTasks = (state: GameState): IslandTask[] => {
   const city = cityNow(state)
   if (!city || !hasBuilding(state, 'hall')) return []
   const have = sealsOf(city).length
-  if (have >= SEALS_NEEDED || city.held) return []
+  if (have >= SEALS_NEEDED || city.held || city.ending) return []
   const aboard = crownViews(state).filter((view) => view.state === 'written')
   return [
     ...aboard.map(
@@ -273,6 +279,7 @@ const nightTasks = (state: GameState): IslandTask[] => {
     return [
       night.isRefused ? { kind: 'squadron', ships: night.squadron.length } : { kind: 'answer' },
     ]
+  if (canRaiseFlag(state)) return [{ kind: 'flag' }]
   return canStrikeBell(state) ? [{ kind: 'bell' }] : []
 }
 
@@ -357,7 +364,8 @@ export const islandTasks = (state: GameState): [IslandTask, ...IslandTask[]] => 
     ...workTasks(island),
     ...waiting.filter(({ kind }) => !isLevelLeft || kind !== 'level'),
   ]
-  return first ? [first, ...rest] : [{ kind: 'done' }]
+  const ending = endingNow(state)?.kind
+  return first ? [first, ...rest] : [{ kind: 'done', ...(ending && { ending }) }]
 }
 
 export type Seller = { portId: PortId; isCheap: boolean }

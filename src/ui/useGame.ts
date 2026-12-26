@@ -1,4 +1,6 @@
 import type { AchievementId } from '../data/achievements.ts'
+import type { TowerEndingId } from '../data/endings.ts'
+import { raiseFlag, sellToDealer, signKingsLetter, takeTomeShip } from '../state/endings.ts'
 import { claimAllRewards, claimReward, noteAchievements } from '../state/achievements.ts'
 import {
   leaveTableHere,
@@ -2112,6 +2114,19 @@ export const useGame = (initial: GameState) => {
       writeToCrown: (crown: CrownId) => setGame(writeToCrown(game, crown)),
       strikeBell: () => setGame(strikeBell(game)),
       burnLetter: () => setGame(burnKingsLetter(game)),
+      signLetter: () => {
+        setGame(signKingsLetter(game), 'Платня від короля')
+        setIslandNews([{ kind: 'ending', day: game.day, ending: 'governor' }])
+      },
+      raiseFlag: (kind: TowerEndingId) => {
+        setGame(raiseFlag(game, kind))
+        setIslandNews([{ kind: 'ending', day: game.day, ending: kind }])
+      },
+      takeTomeShip: () => {
+        setGame(takeTomeShip(game))
+        setIslandNews([])
+      },
+      sellToDealer: (goodId: GoodId) => setGame(sellToDealer(game, goodId), 'Скупник на острові'),
       raiseSeals: () => {
         setGame(raiseSeals(game))
         setIslandNews([{ kind: 'dawn', day: game.day, way: 'seals' }])

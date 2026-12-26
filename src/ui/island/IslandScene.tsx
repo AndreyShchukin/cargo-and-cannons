@@ -5,18 +5,20 @@ import {
   TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
 } from '../../data/island.ts'
+import type { EndingId } from '../../data/endings.ts'
 import type { NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { ageOf, isBuilt, type Island } from '../../engine/island.ts'
+import { endingOf, hasCityFlag } from '../../engine/village.ts'
 import { Ribbon } from '../PortScene.tsx'
 import { SCENE_HEIGHT, SCENE_WIDTH } from '../portSceneSpots.ts'
 import { SceneLoader } from '../SceneLoader.tsx'
 import { useRevealed } from '../useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
-import { CITY_LOOK, NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { CITY_LOOK, NPC_LOOKS, PLAYER_LOOK, type ShipLook } from '../ships/shipLooks.ts'
 import { WideStage } from './WideStage.tsx'
-import { useHarbourArt, type Harbour } from './islandArt.ts'
+import { END_ART, useHarbourArt, type Harbour } from './islandArt.ts'
 
 /** A place in the scene: its ribbon's middle, and the box around what it names, in stage pixels. */
 export type IslandSpot<Id extends string> = {
@@ -70,6 +72,8 @@ const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSPr
         ]),
     ),
     ...(island.village?.town?.secrecy?.lamp?.state === 'lit' && { '--isle-light': 'inline' }),
+    // The city's own flags come down when another one goes up, or none.
+    ...(island.village && !hasCityFlag(island.village) && { '--isle-flags': 'none' }),
     ...(isBuilt(island, 'well') && { '--isle-well': 'inline' }),
     ...(isBuilt(island, 'garden') && { '--isle-garden': 'inline' }),
     ...(isBuilt(island, 'store') && { '--isle-store': 'inline', '--isle-store-ruin': 'none' }),
@@ -94,6 +98,34 @@ const shipsAt = (isPort: boolean, merchants: number, hasPirates: boolean): Ancho
 
 /** Tomé's ship guards the mouth of the city's harbour. */
 const GUARDSHIP_AT = 'translate(88 490) scale(2.3)'
+
+const guardshipOf = (island: Island): ShipLook | undefined => {
+  if (!isBuilt(island, 'guardship')) return undefined
+  const ending = island.village && endingOf(island.village)
+  // The king keeps a galleon of his own there; in a free city the captain may have taken her.
+  if (ending?.kind === 'governor') return KING_SHIP_LOOK
+  return ending?.shipOn === undefined ? CITY_LOOK : undefined
+}
+
+const KING_SHIP_LOOK: ShipLook = { ...NPC_LOOKS.navy, pennant: '#eee4cc', stripe: '#8a3428' }
+
+/** Kruk's friends, who come to a harbour of their own. */
+const PIRATES_AT: readonly Anchored[] = [
+  { type: 'xebec', look: 'pirate', x: 610, y: 492, scale: 2.4 },
+  { type: 'frigate', look: 'pirate', x: 770, y: 498, scale: 2.4 },
+]
+
+type EndLayerProps = { kind: EndingId }
+
+/** Bunting and soldiers stand behind the ships, dusk and fog lie over everything. */
+const EndLayer = ({ kind }: EndLayerProps) => (
+  <>
+    {kind === 'pirate' && (
+      <div className="absolute inset-0 bg-[#c79a7a] mix-blend-multiply" aria-hidden="true" />
+    )}
+    <img src={END_ART[kind]} alt="" className="absolute inset-0 h-full w-full max-w-none" />
+  </>
+)
 
 /** The island's harbour as one painted view; ribbons on it lead further. */
 export const IslandScene = <Id extends string>({ wideClass, ...stage }: IslandSceneProps<Id>) => {
@@ -136,6 +168,13 @@ const Stage = <Id extends string>({
   const harbour = HARBOUR_OF_AGE[ageOf(island)] ?? 'port'
   const art = useHarbourArt(harbour)
   const isShown = useRevealed(art)
+  const ending = island.village && endingOf(island.village)?.kind
+  const isEndBehind = ending === 'free' || ending === 'governor'
+  const guardship = guardshipOf(island)
+  const anchored = [
+    ...shipsAt(harbour === 'port' || harbour === 'city', merchants, hasPirates),
+    ...(ending === 'pirate' ? PIRATES_AT : []),
+  ]
   return (
     <>
       <div
@@ -154,15 +193,16 @@ const Stage = <Id extends string>({
             dangerouslySetInnerHTML={{ __html: art }}
           />
         )}
+        {art && ending && isEndBehind && <EndLayer kind={ending} />}
         {art && (
           <svg
             viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
             className="absolute inset-0 h-full w-full"
             aria-hidden="true"
           >
-            {isBuilt(island, 'guardship') && (
+            {guardship && (
               <g transform={GUARDSHIP_AT}>
-                <ShipFigure type="galleon" look={CITY_LOOK} />
+                <ShipFigure type="galleon" look={guardship} />
               </g>
             )}
             {shipType !== 'hoy' && (
@@ -170,13 +210,14 @@ const Stage = <Id extends string>({
                 <ShipFigure type={shipType} look={PLAYER_LOOK} />
               </g>
             )}
-            {shipsAt(harbour === 'port' || harbour === 'city', merchants, hasPirates).map((ship) => (
+            {anchored.map((ship) => (
               <g key={ship.x} transform={`translate(${ship.x} ${ship.y}) scale(${ship.scale})`}>
                 <ShipFigure type={ship.type} look={NPC_LOOKS[ship.look]} />
               </g>
             ))}
           </svg>
         )}
+        {art && ending && !isEndBehind && <EndLayer kind={ending} />}
         {art && squadron !== undefined && <NightFall ships={squadron} />}
         <SceneSpots spots={spots} picked={picked} scale={scale} onPick={onPick} />
       </div>

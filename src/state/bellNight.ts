@@ -38,7 +38,7 @@ export const nightNow = (state: GameState): BellNight | undefined => cityNow(sta
 /** The bell can be struck: the works stand, the city is full, and no night has been won yet. */
 export const canStrikeBell = (state: GameState): boolean => {
   const city = cityNow(state)
-  return city !== undefined && !city.night && !city.held && isBellReady(state)
+  return city !== undefined && !city.night && !city.held && !city.ending && isBellReady(state)
 }
 
 const withNight = (state: GameState, change: Partial<FreeCity>): GameState => {
@@ -50,7 +50,12 @@ const withNight = (state: GameState, change: Partial<FreeCity>): GameState => {
 /** The ships that would answer the bell today. */
 export const squadronAhead = (state: GameState): readonly SquadronId[] => {
   const village = state.island?.village
-  return squadronOf(village && saldanaOf(village), cityNow(state)?.lostOn?.length ?? 0)
+  const secrecy = village && secrecyOf(village)
+  return squadronOf(
+    secrecy && zoneOf(secrecy),
+    village && saldanaOf(village),
+    cityNow(state)?.lostOn?.length ?? 0,
+  )
 }
 
 /** Don Enrique warned the captain who had told him the truth; anybody else learns the number at night. */

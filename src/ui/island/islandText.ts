@@ -31,8 +31,21 @@ import { CLEARED_NEWS, FIND_NEWS, PAGE_TEXT, pageNumber, PLACE_TEXT } from './ol
 import { saldanaLetter } from './saldanaText.ts'
 import type { IslandLetter } from '../../state/island.ts'
 import type { SaldanaAnswer } from '../../data/saldana.ts'
-import { areGoalsMet, hasCityFlag, saldanaOf, type Village } from '../../engine/village.ts'
-import { formatDays } from '../format.ts'
+import {
+  areGoalsMet,
+  endingOf,
+  hasCityFlag,
+  saldanaOf,
+  type Village,
+} from '../../engine/village.ts'
+import { formatDays, formatDucats } from '../format.ts'
+import {
+  COUNCIL_ASKS,
+  COUNCIL_THANKS,
+  ENDING_LINE,
+  ENDING_NAME,
+  ENDING_NEWS,
+} from './ending/endingText.ts'
 
 /** Everything the island says. No text tells who the captain is, nor whether a man or a woman. */
 
@@ -220,6 +233,10 @@ export const siteStatus = (site: Site, id: BuildingId): string => {
 
 export const EVENT_TITLE = (event: IslandEvent): string => {
   switch (event.kind) {
+    case 'ending':
+      return ENDING_NAME[event.ending]
+    case 'purse':
+      return 'Гроші від міста'
     case 'landing':
       return 'Повернення'
     case 'built':
@@ -319,6 +336,10 @@ const DEAL_NEWS: Record<SaldanaAnswer, string> = {
 
 export const eventNews = (event: IslandEvent): string => {
   switch (event.kind) {
+    case 'ending':
+      return ENDING_NEWS[event.ending]
+    case 'purse':
+      return `Місто відклало для тебе ${formatDucats(event.gold)}. Гроші вже в твоїй скрині.`
     case 'trace':
       return TRACE_NEWS[event.index] ?? ''
     case 'deal':
@@ -356,7 +377,7 @@ export const eventNews = (event: IslandEvent): string => {
     case 'dues':
       return `Чужі купці заплатили за причал: ${event.gold} дукатів. Ілзе перерахувала й віддала тобі.`
     case 'request':
-      return REQUEST_THANKS[event.index] ?? 'Люди дякують.'
+      return requestThanks(event.index)
     case 'boat':
       return BOAT_NEWS[event.choice]
     case 'settlers':
@@ -385,7 +406,7 @@ export const eventNews = (event: IslandEvent): string => {
 }
 
 /** What each request is for, in the asker's own words. */
-export const REQUEST_TEXT: readonly string[] = [
+const REQUEST_TEXT: readonly string[] = [
   'До весни далеко, а діти худі. Привези риби, і я перестану рахувати їм ребра.',
   'Я вчу дітей читати під парусиною. Коли дме, літери тікають. Треба сукна на стіни.',
   'Ночами я ставлю каганець на скелі. Маленький, щоб бачили лише свої. Олія скінчилася.',
@@ -410,6 +431,14 @@ const REQUEST_THANKS: readonly string[] = [
   'Варення зварили на цілу зиму. До вечора лишилося на пів зими.',
   'Мило роздали. Ніно миє руки двічі на день і вимагає, щоб це записали в журнал.',
 ]
+
+/** After the first ten the council of the free city asks in a circle, and thanks in one. */
+const inCircle = (first: readonly string[], round: readonly string[], index: number): string =>
+  first[index] ?? round[(index - first.length) % round.length] ?? ''
+
+export const requestText = (index: number): string => inCircle(REQUEST_TEXT, COUNCIL_ASKS, index)
+
+const requestThanks = (index: number): string => inCircle(REQUEST_THANKS, COUNCIL_THANKS, index)
 
 export const BOAT_TEXT = {
   title: 'Човен із туману',
@@ -464,6 +493,8 @@ const townLine = (village: Village): Line => {
 }
 
 const villageLine = (village: Village): Line => {
+  const ending = endingOf(village)?.kind
+  if (ending) return ENDING_LINE[ending]
   if (village.town) return townLine(village)
   if (village.people < 60) return { text: 'Нас мало, а хат уже більше. Привозь людей.', who: ILSE }
   if (areGoalsMet(village))
@@ -487,6 +518,8 @@ export const goodName = (goodId: GoodId): string =>
 /** What someone in the camp says today, by how things stand. */
 export const campLine = (island: Island): Line => {
   if (island.village && grainDays(island) > 0) return villageLine(island.village)
+  if (grainDays(island) === 0 && island.village && endingOf(island.village)?.kind === 'governor')
+    return { text: 'Сьогодні знову риба. Солдати ображені, а люди звикли.', who: TOME }
   if (grainDays(island) === 0)
     return { text: 'Сьогодні знову риба. Діти питають, коли буде хліб.', who: ILSE }
   if (isCampComplete(island))

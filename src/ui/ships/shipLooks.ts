@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { AllyColours } from '../../data/bellNight.ts'
 import type { NpcKind } from '../../data/fleet.ts'
+import type { CaptainFlag } from '../../state/freeCity.ts'
 
 /** Inks for one ship: her hull, her sails and the pennants at her mastheads. */
 export type ShipLook = {
@@ -26,11 +27,26 @@ export const PLAYER_LOOK: ShipLook = {
 /** The same ship once the free city has a flag: slate blue with the gold of its bell. */
 export const CITY_LOOK: ShipLook = { ...PLAYER_LOOK, pennant: '#3f5566', stripe: '#dcb45c' }
 
-/** Whether the captain sails under the free city's flag. */
-export const CityFlag = createContext(false)
+/** Under the king of Spain: the ragged red cross on white. */
+export const KING_LOOK: ShipLook = { ...PLAYER_LOOK, pennant: '#eee4cc', stripe: '#8a3428' }
+
+/** Under the pirates' black. */
+export const BLACK_LOOK: ShipLook = { ...PLAYER_LOOK, pennant: '#2b2526', stripe: '#d8ccb0' }
+
+const LOOK_OF_FLAG: Record<CaptainFlag, ShipLook> = {
+  city: CITY_LOOK,
+  king: KING_LOOK,
+  black: BLACK_LOOK,
+}
+
+/** The flag the captain sails under, once the island has one. */
+export const CaptainColours = createContext<CaptainFlag | undefined>(undefined)
 
 /** The captain's own colours today. */
-export const usePlayerLook = (): ShipLook => (useContext(CityFlag) ? CITY_LOOK : PLAYER_LOOK)
+export const usePlayerLook = (): ShipLook => {
+  const flag = useContext(CaptainColours)
+  return flag ? LOOK_OF_FLAG[flag] : PLAYER_LOOK
+}
 
 /** How big each type stands on the map, relative to a mid-sized ship. */
 export const SHIP_SCALE = {

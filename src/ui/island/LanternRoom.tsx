@@ -4,6 +4,7 @@ import type { OldQuarter } from '../../engine/oldQuarter.ts'
 import { Figure } from '../people/Person.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
 import { ROOM_ART } from './islandArt.ts'
+import { useIsGone } from './whoIsLeft.ts'
 import { RESIDENT_LOOKS } from './islandLooks.ts'
 import { RESIDENTS } from './islandText.ts'
 import {
@@ -331,31 +332,36 @@ const TakeButton = ({ onPress, children }: { onPress: () => void; children: stri
 
 type SaidBarProps = { remark?: Remark; note?: string; children?: ReactNode }
 
-const SaidBar = ({ remark, note, children }: SaidBarProps) => (
-  <div
-    aria-live="polite"
-    className="flex min-h-[11.5rem] shrink-0 flex-wrap content-between items-center gap-x-4 gap-y-2.5 border-t-2 border-[#8a6440] bg-[#fbf5e4] px-3.5 py-3 font-sans sm:min-h-28 sm:flex-nowrap sm:px-5 short:min-h-[4.75rem]! short:flex-nowrap! short:px-4! short:py-1.5!"
-  >
-    {remark && (
-      <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-full border-2 border-[#8a6440] bg-[#d9c494] sm:h-16 sm:w-16 short:h-11! short:w-11!">
-        <Figure
-          look={RESIDENT_LOOKS[remark.who]}
-          isSmall
-          className="absolute top-[-25%] left-[-50%] w-[200%] max-w-none"
-        />
-      </span>
-    )}
-    <div className="min-w-0 flex-1 max-sm:basis-52">
+const SaidBar = ({ remark: given, note, children }: SaidBarProps) => {
+  const isGone = useIsGone(given?.who ?? 'tome')
+  // Tome holds the lantern for the captain once the others have left.
+  const remark = given && isGone ? { ...given, who: 'tome' as const } : given
+  return (
+    <div
+      aria-live="polite"
+      className="flex min-h-[11.5rem] shrink-0 flex-wrap content-between items-center gap-x-4 gap-y-2.5 border-t-2 border-[#8a6440] bg-[#fbf5e4] px-3.5 py-3 font-sans sm:min-h-28 sm:flex-nowrap sm:px-5 short:min-h-[4.75rem]! short:flex-nowrap! short:px-4! short:py-1.5!"
+    >
       {remark && (
-        <p className="font-serif text-base leading-snug text-[#4a3420] italic sm:text-lg short:text-sm!">
-          «{remark.text}»{' '}
-          <span className="font-sans text-sm text-stone-600 not-italic short:text-xs">
-            {RESIDENTS[remark.who]}
-          </span>
-        </p>
+        <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-full border-2 border-[#8a6440] bg-[#d9c494] sm:h-16 sm:w-16 short:h-11! short:w-11!">
+          <Figure
+            look={RESIDENT_LOOKS[remark.who]}
+            isSmall
+            className="absolute top-[-25%] left-[-50%] w-[200%] max-w-none"
+          />
+        </span>
       )}
-      {note && <p className="text-[15px] leading-snug sm:text-base short:text-sm!">{note}</p>}
+      <div className="min-w-0 flex-1 max-sm:basis-52">
+        {remark && (
+          <p className="font-serif text-base leading-snug text-[#4a3420] italic sm:text-lg short:text-sm!">
+            «{remark.text}»{' '}
+            <span className="font-sans text-sm text-stone-600 not-italic short:text-xs">
+              {RESIDENTS[remark.who]}
+            </span>
+          </p>
+        )}
+        {note && <p className="text-[15px] leading-snug sm:text-base short:text-sm!">{note}</p>}
+      </div>
+      {children}
     </div>
-    {children}
-  </div>
-)
+  )
+}

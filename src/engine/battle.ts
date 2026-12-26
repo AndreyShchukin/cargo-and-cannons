@@ -235,6 +235,8 @@ export type Quarry = {
   dread?: number
   /** Crowns whose squadrons are sent to detain her: she stands in bad odour with them. */
   hostileTo?: readonly StateId[]
+  /** The pirates have a harbour from her captain: none of them hunts her any more. */
+  isPirateFriend?: boolean
 }
 
 export type PursuitOutcome = {
@@ -254,7 +256,7 @@ const isChasingPlayer = (ship: NpcShip): boolean => ship.chase?.target === 'play
 const huntsPlayer = (ship: NpcShip, quarry: Quarry): boolean => {
   if (isGone(ship) || isInPort(ship)) return false
   const spec: NpcSpec = NPCS[ship.id]
-  if (spec.kind === 'pirate') return quarry.canBeSpotted
+  if (spec.kind === 'pirate') return quarry.canBeSpotted && !quarry.isPirateFriend
   if (spec.kind !== 'navy') return false
   return quarry.isWanted || (quarry.hasContraband === true && spec.inspects === true)
 }
@@ -281,7 +283,9 @@ const hunterDusk = (ship: NpcShip, quarry: Quarry, rng: Rng): NpcShip => {
     const lostAt = arrest ? ARREST_SIGHT + LOST_SIGHT : LOST_SIGHT
     // A squadron sent to detain her stops once she is no longer wanted there.
     const called = arrest && !comesToArrest(ship, quarry)
-    if (!next || called || days >= giveUpAfter || miles > lostAt) return giveUpChase(ship, rng)
+    const isForgiven = quarry.isPirateFriend === true && kindOf(ship.id) === 'pirate'
+    if (!next || called || isForgiven || days >= giveUpAfter || miles > lostAt)
+      return giveUpChase(ship, rng)
     return headFor({ ...ship, chase: { ...ship.chase, days } }, next)
   }
   if (!ship.chase && next && comesToArrest(ship, quarry) && miles <= ARREST_SIGHT) {
@@ -302,7 +306,7 @@ const hunterDusk = (ship: NpcShip, quarry: Quarry, rng: Rng): NpcShip => {
 export const pursuePlayer = (fleet: Fleet, quarry: Quarry, rng: Rng): PursuitOutcome => {
   const caught = fleet
     .flatMap((ship) =>
-      isChasingPlayer(ship)
+      isChasingPlayer(ship) && !(quarry.isPirateFriend && kindOf(ship.id) === 'pirate')
         ? [{ id: ship.id, miles: distanceBetween(ship.at, quarry.at), arrest: ship.chase?.arrest }]
         : [],
     )

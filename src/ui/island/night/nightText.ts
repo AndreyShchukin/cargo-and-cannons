@@ -1,3 +1,4 @@
+import { SIGN_TEXT } from '../ending/endingText.ts'
 import type { NightWay } from '../../../data/bellNight.ts'
 import type { ResidentId } from '../../../data/village.ts'
 import type { NightWind } from '../../../engine/bellNight.ts'
@@ -41,7 +42,7 @@ export const LETTER_LABEL: Record<LetterThing, string> = {
 export const LETTER_TEXT: Record<LetterThing, string> = {
   treaty:
     'Ті самі слова, що й у листі короля, лише папір старший на сто років. Захист, титул, третина мита. Внизу підпис засновника, і чорнило під ним розпливлося.',
-  pen: 'Ілзе накрила чорнильницю долонею: рада за підпис не голосувала. Поки ескадра стоїть за туманом, підписувати рано.',
+  pen: `Підпис зробить тебе губернатором, і бою не буде. ${SIGN_TEXT.gives} Ілзе дивиться не на лист, а на тебе.`,
   candle:
     'Лист згорить, і король матиме відповідь: ні. До світанку ескадра зайде в гавань, а як її зустріти, вирішиш ти. Час є: без твого слова ніч не скінчиться.',
 }

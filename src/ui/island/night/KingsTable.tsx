@@ -4,6 +4,7 @@ import { nightView } from '../../../state/bellNight.ts'
 import { INK_BUTTON, SEAL_BUTTON } from '../../theme.ts'
 import letterUrl from '../art/letter.svg?url'
 import tallLetterUrl from '../art/letter-tall.svg?url'
+import { SIGN_TEXT } from '../ending/endingText.ts'
 import { Quote } from '../IslandParts.tsx'
 import { TALL_TABLE, TablePainting, WIDE_TABLE, type TableArt } from '../TablePainting.tsx'
 import {
@@ -42,17 +43,20 @@ const PAINTINGS: readonly TableArt<LetterThing>[] = [
   },
 ]
 
-type KingsTableProps = { game: GameState; onBurn: () => void }
+type KingsTableProps = { game: GameState; onBurn: () => void; onSign: () => void }
 
-/** The king's letter in the town hall: the old treaty to read, a dry pen, and a candle. */
-export const KingsTable = ({ game, onBurn }: KingsTableProps) => {
+/** The king's letter in the town hall: the old treaty to read, a pen to sign with, and a candle. */
+export const KingsTable = ({ game, onBurn, onSign }: KingsTableProps) => {
   const [picked, setPicked] = useState<LetterThing>()
   const [isAsking, setAsking] = useState(false)
+  /** The pen is in the ink: one more touch, and the city has a governor. */
+  const [isSigning, setSigning] = useState(false)
   const view = nightView(game)
   if (!view) return null
   const pick = (thing: LetterThing) => {
     setPicked(thing)
     setAsking(false)
+    setSigning(false)
   }
   return (
     <article className="-mx-3 -my-3 flex min-h-0 flex-1 shrink-0 flex-col sm:-mx-5 sm:-my-4 short:-my-1.5! short:h-[calc(100dvh-5.5rem)] short:min-h-60 short:flex-none! short:flex-row!">
@@ -79,9 +83,11 @@ export const KingsTable = ({ game, onBurn }: KingsTableProps) => {
           </ul>
         ) : (
           <p className="text-[15px] leading-snug text-stone-800 sm:text-base short:text-sm!">
-            {picked
-              ? LETTER_TEXT[picked]
-              : 'Лист короля лежить посередині столу. Торкнися старої угоди, пера або свічки.'}
+            {isSigning
+              ? `${SIGN_TEXT.takes} Підпис назавжди.`
+              : picked
+                ? LETTER_TEXT[picked]
+                : 'Лист короля лежить посередині столу. Торкнися старої угоди, пера або свічки.'}
           </p>
         )}
         <div className="mt-auto flex gap-2 sm:justify-end short:flex-col!">
@@ -90,12 +96,22 @@ export const KingsTable = ({ game, onBurn }: KingsTableProps) => {
             aria-pressed={isAsking}
             onClick={() => {
               setPicked(undefined)
+              setSigning(false)
               setAsking(!isAsking)
             }}
             className={`${INK_BUTTON} min-h-11 flex-1 whitespace-nowrap sm:flex-none`}
           >
             {isAsking ? 'До листа' : 'Спитати раду'}
           </button>
+          {picked === 'pen' && (
+            <button
+              type="button"
+              onClick={() => (isSigning ? onSign() : setSigning(true))}
+              className={`${isSigning ? SEAL_BUTTON : INK_BUTTON} min-h-11 flex-1 whitespace-nowrap sm:flex-none`}
+            >
+              {isSigning ? 'Підписати назавжди' : 'Умочити перо'}
+            </button>
+          )}
           {picked === 'candle' && (
             <button
               type="button"

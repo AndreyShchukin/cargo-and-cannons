@@ -63,7 +63,9 @@ const keeperAt = (game: GameState, portId: PortId, others: readonly BarGuest[]):
     plate: { title: 'Господар', note: 'поради й новини' },
     offer:
       advice ??
-      (secrecyNow(game) ? 'Порада, новини, чутка про острів' : 'Порада, новини, історія міста'),
+      (secrecyNow(game) && !secrecyNow(game)?.isOver
+        ? 'Порада, новини, чутка про острів'
+        : 'Порада, новини, історія міста'),
     greeting: keeperGreeting(game, portId),
     questions: [
       { ask: 'Розкажи про це місто', answer: PORT_TALES[portId] },

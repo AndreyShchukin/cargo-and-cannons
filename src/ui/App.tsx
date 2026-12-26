@@ -2,7 +2,7 @@ import { AchievementsDialog } from './achievements/AchievementsDialog.tsx'
 import { AchievementToast } from './achievements/AchievementToast.tsx'
 import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import { useSoundscape } from '../audio/soundscape.ts'
-import { createGame, dockedPort, type GameSetup, type GameState } from '../state/game.ts'
+import { createGame, dockedPort, endingNow, type GameSetup, type GameState } from '../state/game.ts'
 import { browserStorage, readSave } from '../state/save.ts'
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { ErrandReportCard } from './ErrandReportCard.tsx'
@@ -18,6 +18,7 @@ import { LevelUpDialog } from './map/LevelUpDialog.tsx'
 import { SkillTreeDialog } from './map/SkillTreeDialog.tsx'
 import { FindsDialog, FoundMapCard } from './treasure/FindsDialog.tsx'
 import { DigCard } from './treasure/TreasureHunt.tsx'
+import { HaveLeft } from './island/whoIsLeft.ts'
 import { IslandScreen } from './island/IslandScreen.tsx'
 import { LetterCard } from './island/LetterCard.tsx'
 import { Arrival } from './story/Arrival.tsx'
@@ -31,8 +32,8 @@ import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PrisonCard } from './PrisonCard.tsx'
 import { PortScreen } from './PortScreen.tsx'
-import { CityFlag } from './ships/shipLooks.ts'
-import { isUnderCityFlag } from '../state/freeCity.ts'
+import { CaptainColours } from './ships/shipLooks.ts'
+import { flagOf } from '../state/freeCity.ts'
 import { randomSeed, useGame } from './useGame.ts'
 import type { SkillId } from '../data/skills.ts'
 
@@ -363,16 +364,18 @@ const GameView = ({ initial, onLeaveRace, onRaceAgain, raceLeader }: GameViewPro
           />
         )}
         {island.isShown && game.island && (
-          <IslandScreen
-            game={game}
-            island={game.island}
-            news={island.news}
-            onGiveGrain={island.giveGrain}
-            onBuild={island.build}
-            onTakeWood={island.takeWood}
-            village={island.village}
-            onLeave={island.leave}
-          />
+          <HaveLeft value={endingNow(game)?.kind === 'governor'}>
+            <IslandScreen
+              game={game}
+              island={game.island}
+              news={island.news}
+              onGiveGrain={island.giveGrain}
+              onBuild={island.build}
+              onTakeWood={island.takeWood}
+              village={island.village}
+              onLeave={island.leave}
+            />
+          </HaveLeft>
         )}
         {letter && (
           <LetterCard letter={letter} island={game.island} onRead={island.readLetter} />
@@ -451,5 +454,5 @@ const GameView = ({ initial, onLeaveRace, onRaceAgain, raceLeader }: GameViewPro
       )}
     </main>
   )
-  return <CityFlag value={isUnderCityFlag(game)}>{screens}</CityFlag>
+  return <CaptainColours value={flagOf(game)}>{screens}</CaptainColours>
 }

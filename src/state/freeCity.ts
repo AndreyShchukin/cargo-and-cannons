@@ -11,7 +11,14 @@ import type { Need } from '../data/island.ts'
 import { PORT_STATE } from '../data/states.ts'
 import { gainXp, levelOf } from '../engine/career.ts'
 import { standingWith } from '../engine/reputation.ts'
-import { areGoalsMet, cityOf, hasCityFlag, withCity, type FreeCity } from '../engine/village.ts'
+import {
+  areGoalsMet,
+  cityOf,
+  endingOf,
+  hasCityFlag,
+  withCity,
+  type FreeCity,
+} from '../engine/village.ts'
 import { dockedPort, type GameState } from './game.ts'
 import { withoutGoods } from './island.ts'
 import { hasBuilding, villageHere, withVillage } from './village.ts'
@@ -21,9 +28,17 @@ import { hasBuilding, villageHere, withVillage } from './village.ts'
 export const cityNow = ({ island }: GameState): FreeCity | undefined =>
   island?.village && cityOf(island.village)
 
-/** Whether the captain sails under the city's own flag. */
-export const isUnderCityFlag = ({ island }: GameState): boolean =>
-  island?.village !== undefined && hasCityFlag(island.village)
+/** A flag the captain can fly for the island. */
+export type CaptainFlag = 'city' | 'king' | 'black'
+
+/** The flag at the captain's masthead: the city's, or whichever was raised over it in the end. */
+export const flagOf = ({ island }: GameState): CaptainFlag | undefined => {
+  if (!island?.village) return undefined
+  const ending = endingOf(island.village)?.kind
+  if (ending === 'governor') return 'king'
+  if (ending === 'pirate') return 'black'
+  return hasCityFlag(island.village) ? 'city' : undefined
+}
 
 /** The council's letter to one crown, and what still stands between it and the seal. */
 export type CrownView = {
@@ -61,11 +76,16 @@ export const sealsOf = ({ letters }: FreeCity): CrownId[] =>
 
 export const hasAllSeals = (city: FreeCity): boolean => sealsOf(city).length >= SEALS_NEEDED
 
+/** Only a city that answers for itself writes to the crowns. */
+export const isCouncilWriting = ({ ending }: FreeCity): boolean =>
+  ending === undefined || ending.kind === 'free'
+
 /** The council writes to a crown and hands the letter to the captain. */
 export const writeToCrown = (state: GameState, crown: CrownId): GameState => {
   const village = villageHere(state)
   const city = cityNow(state)
   if (!village || !city || !hasBuilding(state, 'hall') || city.letters[crown]) return state
+  if (!isCouncilWriting(city)) return state
   const letters = { ...city.letters, [crown]: { writtenOn: state.day } }
   return withVillage(state, withCity(village, { ...city, letters }))
 }
@@ -74,6 +94,8 @@ export const writeToCrown = (state: GameState, crown: CrownId): GameState => {
 export const letterForPort = (state: GameState): CrownView | undefined => {
   const portId = dockedPort(state)
   if (!portId || state.regatta) return undefined
+  const city = cityNow(state)
+  if (!city || !isCouncilWriting(city)) return undefined
   const crown = CROWN_IDS.find((id) => id === PORT_STATE[portId])
   const view = crown && crownView(state, crown)
   return view?.state === 'written' ? view : undefined

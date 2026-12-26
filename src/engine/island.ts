@@ -1,8 +1,5 @@
-import {
-  FREE_CITY_GRAIN_ROOM,
-  FREE_CITY_GRAIN_SHARE,
-  type CrownId,
-} from '../data/freeCity.ts'
+import type { EndingId } from '../data/endings.ts'
+import { FREE_CITY_GRAIN_ROOM, FREE_CITY_GRAIN_SHARE, type CrownId } from '../data/freeCity.ts'
 import { FORT_RAID_SHARE, FREE_PORT_GRAIN_ROOM, FREE_PORT_GRAIN_SHARE } from '../data/freePort.ts'
 import type { GoodId } from '../data/goods.ts'
 import {
@@ -426,6 +423,9 @@ export type IslandEvent = { day: number } & (
   | { kind: 'bell' }
   | { kind: 'fallen' }
   | { kind: 'dawn'; way: NightWay }
+  /** The flag that was raised for good, and the gold the city sends under it; the gold is told once. */
+  | { kind: 'ending'; ending: EndingId }
+  | { kind: 'purse'; gold: number }
   | { kind: 'request'; index: number }
   | { kind: 'boat'; choice: BoatChoice }
   /** Settlers put ashore just now; told once, not kept in the journal. */
@@ -499,13 +499,14 @@ const cityJournal = (village: Village): IslandEvent[] => {
     ([crown, { sealedOn }]): IslandEvent[] =>
       sealedOn === undefined ? [] : [{ kind: 'seal', day: sealedOn, crown }],
   )
-  const { night, lostOn = [], held } = city
+  const { night, lostOn = [], held, ending } = city
   return [
     { kind: 'city', day: city.foundedOn, name: village.name },
     ...seals,
     ...lostOn.map((day): IslandEvent => ({ kind: 'fallen', day })),
     ...(night ? [{ kind: 'bell', day: night.struckOn } as const] : []),
     ...(held ? [{ kind: 'dawn', ...held } as const] : []),
+    ...(ending ? [{ kind: 'ending', day: ending.day, ending: ending.kind } as const] : []),
   ]
 }
 
@@ -555,6 +556,7 @@ export const newsOf = (island: Island): IslandEvent[] => {
   const { visitedOn, village } = island
   if (visitedOn === undefined) return []
   const { newcomers = 0, secrecy, port } = village?.town ?? {}
+  const purse = port?.city?.ending?.purse
   const merchants = secrecy ? merchantsOf(secrecy) : []
   const kept = journalOf(island).filter(({ day }) => day > visitedOn)
   return [
@@ -570,6 +572,7 @@ export const newsOf = (island: Island): IslandEvent[] => {
         }),
       ),
     ...(port?.dues ? [{ kind: 'dues', day: visitedOn, gold: port.dues } as const] : []),
+    ...(purse ? [{ kind: 'purse', day: visitedOn, gold: purse } as const] : []),
   ]
 }
 

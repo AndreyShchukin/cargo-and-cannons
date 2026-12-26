@@ -5,6 +5,7 @@ import { EPOCHS } from '../../data/island.ts'
 import { formatAmount } from '../format.ts'
 import { GoodIcon } from '../GoodIcon.tsx'
 import type { Line } from './islandText.ts'
+import { useIsGone } from './whoIsLeft.ts'
 
 /** The camp's mark: a tent. */
 export const TentMark = ({ className }: { className: string }) => (
@@ -117,14 +118,24 @@ export const SupplyBar = ({ goodId, name, have, total, aboard, note }: SupplyBar
   )
 }
 
-export const Quote = ({ line, className = '' }: { line: Line; className?: string }) => (
-  <figure className={`font-serif ${className}`}>
-    <blockquote className="text-base text-[#4a3420] italic sm:text-lg short:text-base!">
-      «{line.text}»
-    </blockquote>
-    <figcaption className="font-sans text-sm text-stone-600">{line.who}</figcaption>
-  </figure>
-)
+export const Quote = ({ line, className = '' }: { line: Line; className?: string }) => {
+  const isIlseGone = useIsGone('ilse')
+  const isBeatrisGone = useIsGone('beatris')
+  // Whoever has left the island says nothing on it any more.
+  if (
+    (isIlseGone && line.who.startsWith('Ілзе')) ||
+    (isBeatrisGone && line.who.startsWith('Беатріс'))
+  )
+    return null
+  return (
+    <figure className={`font-serif ${className}`}>
+      <blockquote className="text-base text-[#4a3420] italic sm:text-lg short:text-base!">
+        «{line.text}»
+      </blockquote>
+      <figcaption className="font-sans text-sm text-stone-600">{line.who}</figcaption>
+    </figure>
+  )
+}
 
 type PanelProps = {
   picture: ReactNode

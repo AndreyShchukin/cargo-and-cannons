@@ -64,7 +64,7 @@ import { NPCS, type NpcId } from '../data/fleet.ts'
 import { isGone, type Fleet, type NpcShip } from './fleet.ts'
 import { pirateWeight } from './patrol.ts'
 import { distanceBetween } from './travel.ts'
-import { withClueLeft } from './village.ts'
+import { endingOf, withClueLeft } from './village.ts'
 import type { ShipOrder } from './shipyard.ts'
 import {
   TRADE_SPREAD,
@@ -286,6 +286,26 @@ const newConvoy = (
   earned: 0,
   since: day,
 })
+
+/** Takes a ship that was given to the captain into the fleet; she waits in port for a captain of her own. */
+export const withGivenShip = (
+  convoys: Convoys | undefined,
+  {
+    type,
+    cannons,
+    name,
+    portId,
+    day,
+  }: Omit<OwnedShip, 'hull'> & {
+    name: string
+    portId: PortId
+    day: number
+  },
+): Convoys => {
+  const fleet = convoysOf(convoys)
+  const convoy = newConvoy(fleet, type, portId, name, day)
+  return [...fleet, { ...convoy, ship: { ...convoy.ship, cannons } }]
+}
 
 /** Buys a second ship off the yard at full price; she waits in port for a captain. */
 export const buyConvoyShip = (order: BuyConvoyShipOrder): BuyConvoyShipResult => {
@@ -1196,6 +1216,8 @@ export const runConvoys = (
   island?: Island,
 ): ConvoysDay => {
   let world: Omit<Day, 'convoy'> = { market, player, estate, island }
+  // Pirates leave alone the ships of whoever keeps a harbour for them.
+  const hunters = island?.village && endingOf(island.village)?.kind === 'pirate' ? [] : fleet
   let sailing = convoysOf(convoys)
   const deliveries: ConvoyDelivery[] = []
   const quit: string[] = []
@@ -1219,7 +1241,7 @@ export const runConvoys = (
       return []
     }
     if (paid.convoy.captain && !done.captain) dismissed.push(convoy.id)
-    const raided = raid(done, fleet, day, index)
+    const raided = raid(done, hunters, day, index)
     if (raided.raid) raids.push(raided.raid)
     const taught = schooled(raided.convoy, convoy, day, raided.raid)
     if (taught.promotion) promoted.push(taught.promotion)

@@ -8,7 +8,7 @@ import {
 import { gainXp } from '../engine/career.ts'
 import { giveWoodTo, isCleared, woodLacking, type OldQuarter } from '../engine/oldQuarter.ts'
 import { daysToPage } from '../engine/saldana.ts'
-import { quarterOf, saldanaOf, withQuarter } from '../engine/village.ts'
+import { endingOf, quarterOf, saldanaOf, withQuarter } from '../engine/village.ts'
 import type { GameState } from './game.ts'
 import { withoutGoods } from './island.ts'
 import { hasBuilding, villageHere, withVillage } from './village.ts'
@@ -60,7 +60,10 @@ export const takeFind = (state: GameState, place: QuarterPlaceId): GameState => 
 /** Whether a page is in the captain's hands: found among the stones, or got from don Enrique's table. */
 export const hasPage = (state: GameState, page: JournalPageId): boolean => {
   if (page !== 'deal') return quarterNow(state)?.pages[page] !== undefined
-  const saldana = state.island?.village && saldanaOf(state.island.village)
+  const { village } = state.island ?? {}
+  // When the story is over he keeps nothing back: the page comes with the first merchant.
+  if (village && endingOf(village)) return true
+  const saldana = village && saldanaOf(village)
   return saldana !== undefined && daysToPage(saldana, state.day) === 0
 }
 

@@ -10,6 +10,7 @@ import { xpForLevel } from '../src/engine/career.ts'
 import { advanceIsland, createIsland, type Island } from '../src/engine/island.ts'
 import { addToLot } from '../src/engine/trade.ts'
 import { createTown, createVillage, withDawn, type Village } from '../src/engine/village.ts'
+import { raiseFlag } from '../src/state/endings.ts'
 import { createGame, type GameState } from '../src/state/game.ts'
 import { islandTasks, isAboard, sellersOf } from '../src/state/islandTask.ts'
 
@@ -166,7 +167,10 @@ describe('the first task', () => {
     const free = village({ sites, people: FREE_CITY_PEOPLE, requests: [59], town: city })
     expect(kinds(game({ ...free, grain: 450 }, FREE_CITY_LEVEL))).toEqual(['bell'])
     const dawn = withDawn(free.village ?? createVillage('Дзвін', 1, 1), { day: 60, way: 'seals' })
-    expect(kinds(game({ ...free, village: dawn, grain: 450 }, FREE_CITY_LEVEL))).toEqual(['done'])
+    const ashore = game({ ...free, village: dawn, grain: 450 }, FREE_CITY_LEVEL)
+    expect(kinds(ashore)).toEqual(['flag'])
+    const there: GameState = { ...ashore, location: { kind: 'sea', at: ISLAND_POSITION } }
+    expect(kinds(raiseFlag(there, 'free'))).not.toContain('flag')
   })
 
   it('is always there, on every day of an island left alone', () => {

@@ -168,16 +168,16 @@ describe('the bell', () => {
 })
 
 describe('the squadron', () => {
-  it('is as strong as the map is good', () => {
-    expect(squadronOf(undefined, 0)).toHaveLength(2)
-    expect(squadronOf(saldana(2), 0)).toHaveLength(2)
-    expect(squadronOf(saldana(3), 0)).toHaveLength(3)
+  it('comes in full only to an island known to all, whatever the map says', () => {
+    expect(squadronOf(undefined, undefined, 0)).toHaveLength(2)
+    expect(squadronOf('sought', saldana(5), 0)).toHaveLength(2)
+    expect(squadronOf('known', saldana(0), 0)).toHaveLength(3)
   })
 
   it('is smaller for a false course and for each lost night, but always comes', () => {
-    expect(squadronOf(saldana(5, { answer: 'false', day: 600 }), 0)).toHaveLength(2)
-    expect(squadronOf(saldana(5, { answer: 'true', day: 600 }), 1)).toHaveLength(2)
-    expect(squadronOf(saldana(5, { answer: 'false', day: 600 }), 7)).toEqual(['kings-flagship'])
+    expect(squadronOf('known', saldana(5, { answer: 'false', day: 600 }), 0)).toHaveLength(2)
+    expect(squadronOf('known', saldana(5, { answer: 'true', day: 600 }), 1)).toHaveLength(2)
+    expect(squadronOf('known', saldana(5, { answer: 'false', day: 600 }), 7)).toEqual(['kings-flagship'])
   })
 })
 
