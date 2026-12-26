@@ -312,7 +312,7 @@ const ReloadLine = ({ reload }: { reload: Record<Broadside, number | undefined> 
   }
   return (
     <span className="whitespace-nowrap" title="Перезарядка лівого і правого борту">
-      ◀ {mark('port')} · {mark('starboard')} ▶
+      {'◀\uFE0E'} {mark('port')} · {mark('starboard')} {'▶\uFE0E'}
     </span>
   )
 }

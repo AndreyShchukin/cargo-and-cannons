@@ -468,7 +468,8 @@ const TimeControls = ({ clock, hintFor }: { clock: Clock; hintFor: HintFor }) =>
       aria-pressed={clock.isPaused}
       className={`${TIME_BUTTON} ${clock.isPaused ? 'bg-amber-900/15' : ''}`}
     >
-      {clock.isPaused ? '▶' : '❚❚'}
+      {/* The mark after the sign keeps phones from drawing it as an emoji. */}
+      {clock.isPaused ? '▶\uFE0E' : '❚❚'}
     </button>
     <button
       type="button"

@@ -279,7 +279,8 @@ const DayRunning = ({ day, clock }: { day: number; clock: WorkClock }) => (
       title={clock.isPaused ? 'Пустити час' : 'Зупинити час'}
       className={`${INK_BUTTON} w-9 shrink-0 px-0! text-center`}
     >
-      {clock.isPaused ? '▶' : '❚❚'}
+      {/* The mark after the sign keeps phones from drawing it as an emoji. */}
+      {clock.isPaused ? '▶\uFE0E' : '❚❚'}
     </button>
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <p className="text-sm text-stone-700">

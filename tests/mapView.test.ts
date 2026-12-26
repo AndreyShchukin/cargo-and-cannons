@@ -275,4 +275,27 @@ describe('turning the phone', () => {
     expect(keepInView(upright, sideways, { x: 1100, y: 700 })).toBe(sideways)
     expect(keepInView(upright, sideways, { x: 100, y: 100 })).toBe(sideways)
   })
+
+  it('keeps her when the phone tells its new width and height one after the other', () => {
+    const phone = { width: 402, height: 874 }
+    const turned = { width: 874, height: 402 }
+    const steps = [
+      [turned],
+      [{ width: 874, height: 874 }, turned],
+      [{ width: 402, height: 402 }, turned],
+    ]
+    const ship = { x: 2400, y: 700 }
+    const start = openingView(phone.width / phone.height, ship, phone.width)
+    for (const boxes of steps) {
+      let camera = { view: start, sheet: start }
+      let width = phone.width
+      for (const box of boxes) {
+        camera = resizeCamera(camera, camera.view, width, box, ship)
+        width = box.width
+      }
+      const { x, y } = screenFraction(camera.view, ship)
+      expect(Math.min(x, y, 1 - x, 1 - y)).toBeGreaterThan(0.19)
+      expect(camera.view.width / camera.view.height).toBeCloseTo(turned.width / turned.height)
+    }
+  })
 })

@@ -97,6 +97,18 @@ const showsWell = (view: MapView, { x, y }: MapPoint): boolean => {
   )
 }
 
+/** A height change beyond this share of the old height is no browser toolbar. */
+const TURN_SHARE = 0.25
+
+/** The phone is being turned. An iPhone may tell its new width and height one after the other. */
+const isTurning = (view: MapView, previousWidth: number, box: Box): boolean => {
+  const previousHeight = previousWidth / aspectOf(view)
+  return (
+    box.width !== previousWidth ||
+    Math.abs(box.height - previousHeight) > previousHeight * TURN_SHARE
+  )
+}
+
 /** Turning the phone must not lose the ship: a view that showed her before still shows her after. */
 export const keepInView = (before: MapView, after: MapView, ship: MapPoint): MapView =>
   covers(before, { ...ship, width: 0, height: 0 }) && !showsWell(after, ship)
@@ -209,8 +221,9 @@ export const resizeCamera = (
   box: Box,
   ship?: MapPoint,
 ) => {
-  const fitted = resizeView(view, previousWidth, box)
-  const next = ship && box.width !== previousWidth ? keepInView(view, fitted, ship) : fitted
+  const isTurn = isTurning(view, previousWidth, box)
+  const fitted = isTurn ? fitView(view, box.width / box.height) : resizeView(view, previousWidth, box)
+  const next = ship && isTurn ? keepInView(view, fitted, ship) : fitted
   if (box.width === previousWidth && camera.view.width === next.width && covers(camera.sheet, next)) {
     return { view: next, sheet: camera.sheet }
   }
