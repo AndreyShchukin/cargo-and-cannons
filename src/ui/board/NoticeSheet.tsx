@@ -1,9 +1,7 @@
 import { useMemo } from 'react'
-import { NPCS } from '../../data/fleet.ts'
-import { PORT_POSITIONS } from '../../data/map.ts'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { PORT_STATE } from '../../data/states.ts'
-import { ERRAND_CREDIT, ERRAND_FAILURE_PENALTY, type Errand } from '../../engine/errands.ts'
+import { ERRAND_CREDIT, ERRAND_FAILURE_PENALTY } from '../../engine/errands.ts'
 import type { GameState } from '../../state/game.ts'
 import { daysLeftText, URGENT_DAYS } from '../errandReport.ts'
 import { formatAmount } from '../format.ts'
@@ -11,28 +9,12 @@ import { Coin } from '../GoodIcon.tsx'
 import { HireStage, TableTop } from '../hiring/HireStage.tsx'
 import { HeapArt } from '../hold/Stack.tsx'
 import { CoatOfArms } from '../map/CoatOfArms.tsx'
-import { SeaChart, type Stop } from '../SeaChart.tsx'
+import { SeaChart } from '../SeaChart.tsx'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import { boardAt, isHandedInAt, type Notice } from './boardSpots.ts'
 import { handInObstacle, headingOf, takeObstacle, wordingOf } from './boardText.ts'
+import { courseOf } from './errandCourse.ts'
 import { NoticeArt } from './NoticeArt.tsx'
-
-const stopAt = (port: PortId): Stop => ({ name: PORTS[port].name, at: PORT_POSITIONS[port] })
-
-/** The course to draw: a letter's way, or the waters a pirate keeps to. */
-const courseOf = (errand: Errand): readonly Stop[] | undefined => {
-  switch (errand.kind) {
-    case 'dispatch':
-    case 'cargo':
-      return [stopAt(errand.from), stopAt(errand.to)]
-    case 'hunt': {
-      const { name, station } = NPCS[errand.target]
-      return [stopAt(errand.from), { name: name.replace(/^[^«]*/, ''), at: station.centre }]
-    }
-    default:
-      return undefined
-  }
-}
 
 type NoticeSheetProps = {
   game: GameState
