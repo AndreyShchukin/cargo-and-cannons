@@ -4,10 +4,7 @@ import type { SecrecyZone } from './secrecy.ts'
 
 /** The night of the bell: the king's squadron comes to the free city, and three ways to meet it. */
 
-/** From this many pins in don Enrique's map the king sends all three ships; before that, two. */
-export const FULL_SQUADRON_TRACES = 3
-
-/** Ships in the squadron while the map is still poor, and once it is good. */
+/** Ships in the squadron while the island still keeps something of its secret, and once it is known to all. */
 export const SQUADRON_SIZE = { few: 2, many: 3 } as const
 
 /** Experience for a city that saw the dawn. */

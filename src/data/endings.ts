@@ -14,7 +14,7 @@ export type TowerEndingId = (typeof TOWER_ENDING_IDS)[number]
 
 /** Days between the payments to the captain, and how much each city sends. */
 export const PURSE_DAYS = 30
-export const PURSE: Record<EndingId, number> = { free: 1500, governor: 3000, pirate: 0, ghost: 0 }
+export const PURSE: Record<EndingId, number> = { free: 3000, governor: 3000, pirate: 0, ghost: 0 }
 
 /** The king pays his new governor for the signature. */
 export const GOVERNOR_GOLD = 50_000

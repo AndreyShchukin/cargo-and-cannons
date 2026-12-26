@@ -37,6 +37,7 @@ import {
   withRaiders,
   type Village,
 } from '../src/engine/village.ts'
+import { squadronAhead } from '../src/state/bellNight.ts'
 import { dealerLots, dealerPrice, dealerPurse, sellToDealer } from '../src/state/endings.ts'
 import { dockedPort, endingNow, toPort, type GameState } from '../src/state/game.ts'
 import { giveGrain, giveToBuilding, landOnIsland } from '../src/state/island.ts'
@@ -331,6 +332,8 @@ it('what the free city costs, and what the endings are worth', () => {
       hungry: state.island?.hungryDays,
       daily: dailyGrain(state.island as Island).toFixed(2),
       secret,
+      secrecy: secrecyOf(village)?.level,
+      squadron: squadronAhead(state).length,
       crowd,
       traces: saldanaNow(state)?.traces.map(
         ({ day }) => day - (village.town?.port?.city?.foundedOn ?? day),

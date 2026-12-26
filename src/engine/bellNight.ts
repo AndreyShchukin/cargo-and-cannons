@@ -4,7 +4,6 @@ import {
   COAST,
   CROWN_ALLIES,
   CROWN_ALLIES_MOST,
-  FULL_SQUADRON_TRACES,
   KRUK_ALLY,
   PIETER_ALLY,
   REEFS,
@@ -14,6 +13,7 @@ import {
 } from '../data/bellNight.ts'
 import { NPCS, SQUADRON_IDS, type Escort, type SquadronId } from '../data/fleet.ts'
 import { CROWN_IDS, SEAL_STANDING, type CrownId } from '../data/freeCity.ts'
+import type { SecrecyZone } from '../data/secrecy.ts'
 import { isHarbourGiven, type Raiders } from './raiders.ts'
 import { createRng } from './rng.ts'
 import type { Saldana } from './saldana.ts'
@@ -34,13 +34,13 @@ export type BellNight = {
 /** The night the city lived through, and how. */
 export type NightHeld = { day: number; way: NightWay }
 
-/** The ships the king sends: by how good don Enrique's map is, what he was told, and the nights already lost. */
+/** The ships the king sends: by how well the island is hidden, what don Enrique was told, and the nights already lost. */
 export const squadronOf = (
-  saldana: Pick<Saldana, 'traces' | 'deal'> | undefined,
+  zone: SecrecyZone | undefined,
+  saldana: Pick<Saldana, 'deal'> | undefined,
   nightsLost: number,
 ): readonly SquadronId[] => {
-  const isFull = (saldana?.traces.length ?? 0) >= FULL_SQUADRON_TRACES
-  const sent = isFull ? SQUADRON_SIZE.many : SQUADRON_SIZE.few
+  const sent = zone === 'known' ? SQUADRON_SIZE.many : SQUADRON_SIZE.few
   const lured = saldana?.deal?.answer === 'false' ? 1 : 0
   return SQUADRON_IDS.slice(0, Math.max(1, sent - lured - nightsLost))
 }

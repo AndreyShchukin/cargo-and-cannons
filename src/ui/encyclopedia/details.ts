@@ -1053,7 +1053,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Ніч дзвону',
-      text: `Коли скінчено три справи ради й у місті ${formatAmount(freeCity.FREE_CITY_PEOPLE)} людей, у дзвін на вежі можна вдарити. Строку немає ні до дзвону, ні після нього. На дзвін приходить королівська ескадра: ${bellNight.SQUADRON_SIZE.few} кораблі, а якщо на мапі дона Енріке вже ${bellNight.FULL_SQUADRON_TRACES} сліди чи більше, то ${bellNight.SQUADRON_SIZE.many}. Хибний курс у Севільї прибирає один корабель. За ніч, яку місто пережило, дають ${formatAmount(bellNight.NIGHT_XP)} досвіду.`,
+      text: `Коли скінчено три справи ради й у місті ${formatAmount(freeCity.FREE_CITY_PEOPLE)} людей, у дзвін на вежі можна вдарити. Строку немає ні до дзвону, ні після нього. На дзвін приходить королівська ескадра: ${bellNight.SQUADRON_SIZE.few} кораблі, а якщо острів для світу вже Відомий, то ${bellNight.SQUADRON_SIZE.many}. Хибний курс у Севільї прибирає один корабель. За ніч, яку місто пережило, дають ${formatAmount(bellNight.NIGHT_XP)} досвіду.`,
     },
     {
       label: 'Три печатки',
