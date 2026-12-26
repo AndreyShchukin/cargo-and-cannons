@@ -33,7 +33,7 @@ import './deck.css'
 const HOME = 'lisbon'
 
 /** At most this many sailors stand on the quarterdeck; the plate tells how many there are. */
-const MOST_SAILORS = 7
+const MOST_SAILORS = 6
 
 type CrewDeckProps = {
   game: GameState
