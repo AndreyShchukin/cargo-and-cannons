@@ -30,6 +30,7 @@ import {
 } from '../engine/village.ts'
 import { shipPosition, type GameState } from './game.ts'
 import { isPieterAsking, raidersNow } from './raiders.ts'
+import { isSaldanaWaiting, spyBerth } from './saldana.ts'
 import { isLampUndecided } from './secrecy.ts'
 import { canFoundPort, canFoundTown, canFoundVillage } from './village.ts'
 
@@ -51,6 +52,9 @@ export type IslandTask =
   | { kind: 'kruk'; days: number }
   | { kind: 'raid'; days: number }
   | { kind: 'pieter'; loads: Load[] }
+  /** Don Enrique waits at a table; his merchant measures the harbour. */
+  | { kind: 'meeting' }
+  | { kind: 'spy' }
   | { kind: 'build'; building: BuildingId; loads: Load[] }
   | { kind: 'work'; building: BuildingId; days: number }
   | { kind: 'people'; have: number; need: number; aboard: number }
@@ -114,7 +118,12 @@ const withComing = (state: GameState, tasks: readonly IslandTask[]): IslandTask[
 
 /** What takes only the captain's word, said on the island. */
 const isWord = ({ kind }: IslandTask): boolean =>
-  kind === 'boat' || kind === 'lamp' || kind === 'kruk' || kind === 'town' || kind === 'port'
+  kind === 'boat' ||
+  kind === 'lamp' ||
+  kind === 'kruk' ||
+  kind === 'spy' ||
+  kind === 'town' ||
+  kind === 'port'
 
 const buildTasks = (state: GameState, island: Island): IslandTask[] => {
   const tasks = buildingsNow(island)
@@ -192,8 +201,10 @@ const villageTasks = (state: GameState, village: Village): IslandTask[] => {
     ...(isBoatWaiting(village, state.day) ? [{ kind: 'boat' } as const] : []),
     ...(isLampUndecided(state) ? [{ kind: 'lamp' } as const] : []),
     ...krukTasks(state),
+    ...(spyBerth(state) ? [{ kind: 'spy' } as const] : []),
     ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
     ...(canFoundPort(state) ? [{ kind: 'port' } as const] : []),
+    ...(isSaldanaWaiting(state) ? [{ kind: 'meeting' } as const] : []),
     ...(isExtra ? [] : requests),
     ...peopleTasks(state, village),
     ...(isPieterAsking(state)

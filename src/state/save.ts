@@ -31,6 +31,8 @@ import { BUILDING_IDS, FREE_PORT_BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDI
 import { BOAT_CHOICES } from '../data/village.ts'
 import { FULL_SECRECY } from '../data/secrecy.ts'
 import { KRUK_ANSWERS } from '../engine/raiders.ts'
+import { FALSE_TRAIL_IDS, SALDANA_ANSWERS, TRACES_IN_ALL } from '../data/saldana.ts'
+import { TRACE_KINDS } from '../engine/saldana.ts'
 import { SECRECY_REASONS } from '../engine/secrecy.ts'
 import { RELICS } from '../data/relics.ts'
 import { ACHIEVEMENTS } from '../data/achievements.ts'
@@ -1038,8 +1040,41 @@ const isRaiders = (raiders: unknown): boolean => {
   )
 }
 
+const isTrace = (trace: unknown): boolean =>
+  isRecord(trace) &&
+  Number.isInteger(trace.day) &&
+  TRACE_KINDS.some((kind) => kind === trace.kind) &&
+  PORT_IDS.some((portId) => portId === trace.portId)
+
+const isFalseTrail = (id: unknown): boolean => FALSE_TRAIL_IDS.some((trail) => trail === id)
+
+const isSaldana = (saldana: unknown): boolean => {
+  if (!isRecord(saldana)) return false
+  const { traces, clue, away, spent, deal } = saldana
+  return (
+    Array.isArray(traces) &&
+    traces.length <= TRACES_IN_ALL &&
+    traces.every(isTrace) &&
+    Number.isInteger(saldana.since) &&
+    Number.isInteger(saldana.lettersRead) &&
+    isOptionalDay(saldana.spyOn) &&
+    Array.isArray(spent) &&
+    spent.every(isFalseTrail) &&
+    (clue === undefined || isTrace(clue)) &&
+    (away === undefined ||
+      (isRecord(away) &&
+        Number.isInteger(away.until) &&
+        (away.to === 'course' || isFalseTrail(away.to)))) &&
+    (deal === undefined ||
+      (isRecord(deal) &&
+        Number.isInteger(deal.day) &&
+        SALDANA_ANSWERS.some((answer) => answer === deal.answer)))
+  )
+}
+
 const isFreePort = (port: unknown): boolean => {
   if (!isRecord(port) || !Number.isInteger(port.foundedOn) || !isOptionalDay(port.dues)) return false
+  if (port.saldana !== undefined && !isSaldana(port.saldana)) return false
   const { sites } = port
   return isRecord(sites) && FREE_PORT_BUILDING_IDS.every((id) => isSite(sites[id]))
 }

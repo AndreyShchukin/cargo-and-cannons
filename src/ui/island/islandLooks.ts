@@ -1,12 +1,16 @@
 import type { ResidentId } from '../../data/village.ts'
 import {
+  beret,
   broadHat,
+  buttons,
   coif,
   flatCollar,
   fullBeard,
+  goatee,
   knitCap,
   longHair,
   openShirt,
+  ruff,
   scarf,
   turban,
   type FigureLook,
@@ -103,6 +107,24 @@ export const KRUK_LOOK: FigureLook = {
   collar: flatCollar('#b9a988'),
   beard: fullBeard('#1f1815', -14, -6),
   top: broadHat('#2b2526', '#7a3f30'),
+}
+
+/** Don Enrique Saldana, the king's cartographer. */
+export const ENRIQUE_LOOK: FigureLook = {
+  skin: '#d3a27c',
+  hair: '#8d8880',
+  browColor: '#6d6860',
+  coat: '#33302f',
+  iris: '#4a4a3a',
+  wide: -6,
+  isOld: true,
+  lid: 2,
+  browTilt: -1,
+  browWidth: 5,
+  collar: ruff(),
+  beard: goatee('#9a958c'),
+  front: () => buttons('#b8975a', 6),
+  top: beret('#2b2728'),
 }
 
 export const RESIDENT_LOOKS: Record<ResidentId, FigureLook> = {

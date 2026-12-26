@@ -30,9 +30,10 @@ import { TOWN_GRAIN_ROOM, TOWN_GRAIN_SHARE } from '../data/town.ts'
 import { MARKET_GRAIN_ROOM, VILLAGE_GRAIN_SHARE, type BoatChoice } from '../data/village.ts'
 import { RAID_SHARE } from '../data/raiders.ts'
 import { isRaidDay, sacked, withRaid, type KrukAnswer } from './raiders.ts'
-import { merchantsOf, type Lamp } from './secrecy.ts'
+import { merchantsOf, type Lamp, type Witness } from './secrecy.ts'
+import type { SaldanaAnswer } from '../data/saldana.ts'
 import { distanceBetween } from './travel.ts'
-import { advanceVillage, raidersOf, withRaiders, type Village } from './village.ts'
+import { advanceVillage, raidersOf, saldanaOf, withRaiders, type Village } from './village.ts'
 
 /** One building's site: goods brought so far, then the days of work left, then the day it was done. */
 export type Site = {
@@ -280,8 +281,8 @@ export const sackIsland = (island: Island, day: number): Island => {
 export const advanceIsland = (
   island: Island,
   day: number,
-  /** A foreign ship saw the captain close to the island today. */
-  isSighted = false,
+  /** Set when someone saw the captain close to the island today. */
+  witness?: Witness,
 ): Island => {
   const end = winterEnd(island)
   if (end === undefined) return island
@@ -297,14 +298,14 @@ export const advanceIsland = (
           garden: workDay(garden, day),
         },
         ...(island.village && {
-          village: advanceVillage(island.village, day, true, isSighted),
+          village: advanceVillage(island.village, day, true, witness),
         }),
       }
     : {
         ...island,
         hungryDays: island.hungryDays + 1,
         ...(island.village && {
-          village: advanceVillage(island.village, day, false, isSighted),
+          village: advanceVillage(island.village, day, false, witness),
         }),
       }
   const raiders = fed.village && raidersOf(fed.village)
@@ -340,6 +341,9 @@ export type IslandEvent = { day: number } & (
   | { kind: 'held' }
   | { kind: 'raid'; grain: number; goods: number }
   | { kind: 'pieter'; state: 'repaid' | 'left' }
+  /** A new pin in don Enrique's map, counted from 0, and what he was told at the table. */
+  | { kind: 'trace'; index: number }
+  | { kind: 'deal'; answer: SaldanaAnswer }
 )
 
 const raidersJournal = (village: Village): IslandEvent[] => {
@@ -355,6 +359,14 @@ const raidersJournal = (village: Village): IslandEvent[] => {
   ]
 }
 
+const saldanaJournal = (village: Village): IslandEvent[] => {
+  const { traces = [], deal } = saldanaOf(village) ?? {}
+  return [
+    ...traces.map(({ day }, index): IslandEvent => ({ kind: 'trace', day, index })),
+    ...(deal ? [{ kind: 'deal', ...deal } as const] : []),
+  ]
+}
+
 const villageJournal = (village: Village): IslandEvent[] => {
   const { foundedOn, name, requests, boat, town } = village
   return [
@@ -364,6 +376,7 @@ const villageJournal = (village: Village): IslandEvent[] => {
     ...(town?.port ? [{ kind: 'port', day: town.port.foundedOn, name } as const] : []),
     ...(boat ? [{ kind: 'boat', day: boat.day, choice: boat.choice } as const] : []),
     ...raidersJournal(village),
+    ...saldanaJournal(village),
   ]
 }
 

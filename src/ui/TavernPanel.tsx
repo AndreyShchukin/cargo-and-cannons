@@ -19,6 +19,8 @@ import {
 import { ErrandRow, PassageRow } from './ContractRows.tsx'
 import { settlerCount } from '../engine/settlers.ts'
 import { SETTLER_KINDS } from '../data/village.ts'
+import type { SaldanaAnswer } from '../data/saldana.ts'
+import { isMeetingHere, saldanaNow } from '../state/saldana.ts'
 import { settlersHere } from '../state/village.ts'
 import { freeHoldSpace } from '../engine/trade.ts'
 import type { GameState } from '../state/game.ts'
@@ -32,6 +34,7 @@ import type { Post } from './people/cast.ts'
 import { barGuestsAt, bestAdvice, type BarGuestId } from './bar/barGuests.ts'
 import { BarScene } from './bar/BarScene.tsx'
 import { BarTalk } from './bar/BarTalk.tsx'
+import { SaldanaTable } from './island/SaldanaTable.tsx'
 import { TavernScene } from './TavernScene.tsx'
 import { GameCorner, type TavernGameActions } from './tavernGame/GameCorner.tsx'
 import { cornerLabels, cornersIn, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
@@ -63,6 +66,7 @@ type TavernPanelProps = {
   onBarDeal: () => void
   onCollectWager: () => void
   onTellTale: () => void
+  onAnswerSaldana: (answer: SaldanaAnswer) => void
   onBoardPassengers: (id: string) => void
   onBoardSettlers: () => void
   onTakeErrand: (id: string) => void
@@ -102,6 +106,12 @@ export const TavernPanel = (props: TavernPanelProps) => {
       )}
       {corner === 'game' && <GameCorner game={game} actions={props.gameActions} />}
       {corner === 'hire' && <HiringCorner {...props} />}
+      {corner === 'enrique' && (
+        <SaldanaTable
+          settled={saldanaNow(game)?.deal?.answer}
+          onAnswer={props.onAnswerSaldana}
+        />
+      )}
     </section>
   )
 }
@@ -197,6 +207,8 @@ const hintFor = (corner: CornerId, portId: PortId, sailorPrice: string): string 
       return `Біля ${look.bar === 'Шинквас' ? 'шинквасу' : 'очагу'} говорять, де чого бракує. Пригости моряків з інших портів ${look.treat}, і вони розкажуть ціни.`
     case 'hire':
       return 'Помічники капітана, управителі й капітани для конвою шукають роботу.'
+    case 'enrique':
+      return 'Сивий іспанець із чорнилом на пальцях дивиться на двері. Він чекає на тебе.'
     case 'game':
       return 'За цим столом грають на гроші. Сідай навпроти моряка: перша партія безплатна.'
   }
@@ -212,6 +224,7 @@ type HallProps = {
 const Hall = ({ game, portId, onPick }: HallProps) => {
   const [pointed, setPointed] = useState<CornerId | undefined>(undefined)
   const labels = cornerLabels(portId)
+  const corners = cornersIn(portId, isMeetingHere(game))
   const advice = bestAdvice(game)
   const sailorPrice = formatPrice(sailorPriceFor(game))
   return (
@@ -219,9 +232,15 @@ const Hall = ({ game, portId, onPick }: HallProps) => {
       {/* On a phone held sideways the whole hall stays in view, with its corners listed beside it. */}
       <div className="flex flex-col gap-2 short:flex-row short:items-start">
         <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner short:mx-0 short:max-w-[calc((100dvh-13rem)*2)]">
-          <TavernScene portId={portId} labels={labels} onPick={onPick} onPoint={setPointed} />
+          <TavernScene
+            portId={portId}
+            corners={corners}
+            labels={labels}
+            onPick={onPick}
+            onPoint={setPointed}
+          />
         </div>
-        <CornerList corners={cornersIn(portId)} labels={labels} onPick={onPick} />
+        <CornerList corners={corners} labels={labels} onPick={onPick} />
       </div>
       <div className="hidden items-baseline justify-between gap-4 sm:flex short:hidden!">
         <p className="min-h-5 text-sm text-stone-700 italic">

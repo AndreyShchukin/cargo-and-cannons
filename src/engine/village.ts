@@ -30,7 +30,22 @@ import {
   type Request,
 } from '../data/village.ts'
 import { workDay, type Site } from './island.ts'
-import { advanceSecrecy, createSecrecy, merchantsOf, type Secrecy } from './secrecy.ts'
+import {
+  advanceSaldana,
+  createSaldana,
+  withClue,
+  withSpy,
+  withSpyGone,
+  type Saldana,
+  type Trace,
+} from './saldana.ts'
+import {
+  advanceSecrecy,
+  createSecrecy,
+  merchantsOf,
+  type Secrecy,
+  type Witness,
+} from './secrecy.ts'
 import { advanceRaiders, isWorkHalted, NO_RAIDERS, type Raiders } from './raiders.ts'
 import type { OwnedShip } from './shipyard.ts'
 
@@ -40,6 +55,8 @@ export type FreePort = {
   sites: Record<FreePortBuildingId, Site>
   /** Mooring fees the foreign merchants paid since the captain was last ashore. */
   dues?: number
+  /** Don Enrique's search; missing in ports from before it, until their next day. */
+  saldana?: Saldana
 }
 
 /** What the village gains when it becomes a small town. */
@@ -106,6 +123,7 @@ export const createTown = (day: number, boat?: BoatChoice): Town => ({
 export const createFreePort = (day: number): FreePort => ({
   foundedOn: day,
   sites: { school: { given: {} }, bank: { given: {} }, fort: { given: {} } },
+  saldana: createSaldana(day),
 })
 
 /** How well the town is hidden today; undefined before there is one. */
@@ -120,6 +138,21 @@ export const raidersOf = ({ town }: Village): Raiders | undefined =>
 
 export const withRaiders = (village: Village, raiders: Raiders): Village =>
   village.town ? { ...village, town: { ...village.town, raiders } } : village
+
+/** Don Enrique's search; undefined before there is a port to look for. */
+export const saldanaOf = ({ town }: Village): Saldana | undefined =>
+  town?.port && (town.port.saldana ?? createSaldana(town.port.foundedOn))
+
+export const withSaldana = (village: Village, saldana: Saldana): Village =>
+  village.town?.port
+    ? { ...village, town: { ...village.town, port: { ...village.town.port, saldana } } }
+    : village
+
+/** Something the captain did in a port, for don Enrique's men to hear of. */
+export const withClueLeft = (village: Village, clue: Trace): Village => {
+  const saldana = saldanaOf(village)
+  return saldana ? withSaldana(village, withClue(saldana, clue)) : village
+}
 
 const buildPort = (port: FreePort, day: number): FreePort => {
   const { school, bank, fort } = port.sites
@@ -151,7 +184,12 @@ const buildTown = (town: Town, day: number): Town => {
 const MERCHANT_BUYS = 0.5
 
 /** The secret's day: who saw the island, who came to trade and who came to stay. */
-const hideTown = (village: Village, day: number, isFed: boolean, isSighted: boolean): Village => {
+const hideTown = (
+  village: Village,
+  day: number,
+  isFed: boolean,
+  witness: Witness | undefined,
+): Village => {
   const { town } = village
   const secrecy = secrecyOf(village)
   if (!town || !secrecy) return village
@@ -159,7 +197,7 @@ const hideTown = (village: Village, day: number, isFed: boolean, isSighted: bool
   const today = advanceSecrecy(secrecy, {
     day,
     foundedOn: town.foundedOn,
-    isSighted,
+    witness,
     isPort: port !== undefined,
   })
   // Nobody stays where there is no bread.
@@ -188,8 +226,22 @@ export const advanceVillage = (
   village: Village,
   day: number,
   isFed: boolean,
-  isSighted = false,
-): Village => meetRaiders(hideTown(workVillage(village, day, isFed), day, isFed, isSighted), day)
+  witness?: Witness,
+): Village =>
+  searchDay(
+    meetRaiders(hideTown(workVillage(village, day, isFed), day, isFed, witness), day),
+    secrecyOf(village),
+    day,
+  )
+
+/** Don Enrique's day: his spy comes or goes, and the map gains a pin if there is one to put in. */
+const searchDay = (village: Village, before: Secrecy | undefined, day: number): Village => {
+  const now = secrecyOf(village)
+  if (!village.town?.port || !before || !now) return village
+  const saldana = withSpy(village.town.port.saldana ?? createSaldana(day), now, day)
+  const secrecy = withSpyGone(saldana, before, now, day)
+  return withSaldana(withSecrecy(village, secrecy), advanceSaldana(saldana, secrecy, day))
+}
 
 const meetRaiders = (village: Village, day: number): Village => {
   const { town } = village

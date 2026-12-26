@@ -263,6 +263,7 @@ const GameView = ({ initial }: { initial: GameState }) => {
             onBarDeal={takeBarDeal}
             onCollectWager={takeWagerPrize}
             onTellTale={island.tellTale}
+            onAnswerSaldana={island.answerSaldana}
             onSellAmbergris={whale.sellAmbergris}
             onSellRelic={treasure.sellRelic}
             crewActions={crew}

@@ -35,6 +35,7 @@ import { INK_BUTTON, SEAL_BUTTON } from './theme.ts'
 import { MS_PER_DAY, type Notice } from './useGame.ts'
 import { useSeaClock } from './useSeaClock.ts'
 import { TavernPanel, TavernStats } from './TavernPanel.tsx'
+import type { SaldanaAnswer } from '../data/saldana.ts'
 import { cornerLabels, TAVERN_LOOKS, type CornerId } from './tavernLooks.ts'
 import { QuayStores, type SuppliesActions } from './SuppliesPanel.tsx'
 import { ShipyardPanel } from './ShipyardPanel.tsx'
@@ -85,6 +86,7 @@ type PortScreenProps = {
   onBarDeal: () => void
   onCollectWager: () => void
   onTellTale: () => void
+  onAnswerSaldana: (answer: SaldanaAnswer) => void
   onSellAmbergris: () => void
   onSellRelic: (relic: RelicId) => void
   crewActions: CrewActions
@@ -235,7 +237,7 @@ export const PortScreen = (props: PortScreenProps) => {
     (view === 'workshops' && yardSpot !== undefined) ||
     isAtStall
   // People fill these views, so a small phone gives them the room of the header and the footer.
-  const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar')
+  const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar' || corner === 'enrique')
   const isRoomy = isHiring || view === 'market' || view === 'fleet' || (isAtStore && yardSpot === 'warehouse')
   const leaveCorner = () => {
     endTalk()

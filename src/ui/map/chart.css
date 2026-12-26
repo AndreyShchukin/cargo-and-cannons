@@ -622,3 +622,43 @@
     transform: scale(.94);
   }
 }
+
+/* Don Enrique's map: the loose pin asks to be picked up, and his ship rocks where there is no island. */
+.island-loose-pin svg {
+  animation: island-pin-nudge 2.6s ease-in-out infinite;
+}
+
+.island-lost-ship {
+  animation: island-ship-rock 3.4s ease-in-out infinite;
+}
+
+@keyframes island-pin-nudge {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: translateY(-7px);
+  }
+  90% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes island-ship-rock {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island-loose-pin svg,
+  .island-lost-ship {
+    animation: none;
+  }
+}

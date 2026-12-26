@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import { FREE_PORT_LEVEL, HOME_BANK_RATE, MOORING_FEE } from '../../data/freePort.ts'
+import { SPY_LOSS } from '../../data/saldana.ts'
 import { FORT_GUNS } from '../../data/liveBattle.ts'
 import { homeSavings } from '../../engine/bank.ts'
 import { levelOf } from '../../engine/career.ts'
 import { createFreePort, createTown, homesOf, type Village } from '../../engine/village.ts'
+import { daysToPage, type Saldana } from '../../engine/saldana.ts'
 import type { Berth } from '../../engine/secrecy.ts'
 import type { GameState } from '../../state/game.ts'
+import { spyBerth } from '../../state/saldana.ts'
 import { merchantOffers } from '../../state/secrecy.ts'
-import { formatAmount, formatDucats } from '../format.ts'
+import { formatAmount, formatDays, formatDucats } from '../format.ts'
 import { Figure } from '../people/Person.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
 import { BELL_ART, BUILDING_ART } from './islandArt.ts'
@@ -15,6 +18,7 @@ import { RESIDENT_LOOKS } from './islandLooks.ts'
 import { IslandScene } from './IslandScene.tsx'
 import { Panel, Quote } from './IslandParts.tsx'
 import { BUILDING_TEXT, RESIDENTS } from './islandText.ts'
+import { SIXTH_PAGE, SPY_LINE } from './saldanaText.ts'
 import { ForeignMerchant } from './SecrecyViews.tsx'
 
 const TEXT = 'text-[15px] leading-snug sm:text-base short:text-sm!'
@@ -79,15 +83,42 @@ const RoomPicture = ({ art, who }: { art: string; who: keyof typeof RESIDENT_LOO
   </div>
 )
 
-export const SchoolView = () => (
-  <Panel isWide title="Школа" picture={<RoomPicture art={BUILDING_ART.school} who="beatris" />}>
-    <Quote line={BUILDING_TEXT.school.line} />
+type SchoolViewProps = { saldana: Saldana | undefined; day: number }
+
+/** The sixth page of the old town's journal, once the captain has it or Beatris has pieced it together. */
+const SixthPage = ({ days }: { days: number }) =>
+  days > 0 ? (
     <p className={TEXT}>
-      Тут читатимуть журнал міста, яке стояло на острові до вас. Його сторінки лишилися в старому
-      кварталі на схилі, під камінням.
+      Шосту сторінку Беатріс складає з уривків. Ще {formatDays(days)}, якщо чайки не вкрадуть
+      котрийсь.
     </p>
-  </Panel>
-)
+  ) : (
+    <section
+      aria-label="Шоста сторінка"
+      className="flex flex-col gap-1.5 rounded border border-[#8a6a3c] bg-[#e6d3a2] px-3.5 py-2.5 font-serif text-[#33241a] shadow-inner"
+    >
+      <h3 className="font-bold">Шоста сторінка</h3>
+      {SIXTH_PAGE.map((line) => (
+        <p key={line} className={`${TEXT} italic`}>
+          {line}
+        </p>
+      ))}
+    </section>
+  )
+
+export const SchoolView = ({ saldana, day }: SchoolViewProps) => {
+  const days = saldana && daysToPage(saldana, day)
+  return (
+    <Panel isWide title="Школа" picture={<RoomPicture art={BUILDING_ART.school} who="beatris" />}>
+      <Quote line={BUILDING_TEXT.school.line} />
+      <p className={TEXT}>
+        Тут читатимуть журнал міста, яке стояло на острові до вас. Його сторінки лишилися в старому
+        кварталі на схилі, під камінням.
+      </p>
+      {days !== undefined && <SixthPage days={days} />}
+    </Panel>
+  )
+}
 
 export const FortView = () => (
   <Panel
@@ -106,10 +137,10 @@ export const FortView = () => (
   </Panel>
 )
 
-type MerchantsViewProps = { game: GameState; onBuy: (berth: Berth) => void }
+type MerchantsViewProps = { game: GameState; onBuy: (berth: Berth) => void; onExpel: () => void }
 
 /** The two berths for strangers. */
-export const MerchantsView = ({ game, onBuy }: MerchantsViewProps) => (
+export const MerchantsView = ({ game, onBuy, onExpel }: MerchantsViewProps) => (
   <Panel
     isWide
     title="Чужі купці"
@@ -130,8 +161,26 @@ export const MerchantsView = ({ game, onBuy }: MerchantsViewProps) => (
     }
   >
     <Quote
-      line={{ text: 'Платять, не торгуючись. Саме це мене й турбує.', who: RESIDENTS.yusuf }}
+      line={{
+        text: spyBerth(game) ? SPY_LINE : 'Платять, не торгуючись. Саме це мене й турбує.',
+        who: RESIDENTS.yusuf,
+      }}
     />
+    {spyBerth(game) && (
+      <div className="flex flex-col gap-2 rounded border border-[#8a3a28]/60 bg-[#efe0c0] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <p className={TEXT}>
+          Це людина дона Енріке. Якщо відпливе сама, таємниця втратить {SPY_LOSS}. Якщо вислати, то
+          разом із товаром.
+        </p>
+        <button
+          type="button"
+          onClick={onExpel}
+          className={`${SEAL_BUTTON} min-h-11 shrink-0 whitespace-nowrap`}
+        >
+          Вислати шпигуна
+        </button>
+      </div>
+    )}
     <p className={TEXT}>
       Кожен лишає {MOORING_FEE} дукатів за причал. Гроші чекають на тебе, коли сходиш на берег.
     </p>

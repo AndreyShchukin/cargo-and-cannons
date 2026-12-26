@@ -6,7 +6,7 @@ export const TAVERN_WIDTH = 1112
 export const TAVERN_HEIGHT = 552
 
 /** The corners of the tavern hall a captain can walk up to. */
-export type CornerId = 'tables' | 'board' | 'bar' | 'hire' | 'game'
+export type CornerId = 'tables' | 'board' | 'bar' | 'hire' | 'game' | 'enrique'
 
 /** Where a corner can be clicked, in stage pixels; `tagX` puts its ribbon as a share of the box width. */
 export type CornerSpot = {
@@ -27,6 +27,7 @@ export const CORNER_SPOTS = {
   bar: { x: 500, y: 0, w: 452, h: 300, tagX: 0.5 },
   hire: { x: 730, y: 236, w: 382, h: 316, tagX: 0.66 },
   game: { x: 40, y: 260, w: 236, h: 292, tagX: 0.4 },
+  enrique: { x: 486, y: 262, w: 236, h: 290, tagX: 0.5 },
 } as const satisfies Record<CornerId, CornerSpot>
 
 /** Where a game is played, the front table is its own corner and the crew sits at the back one. */
@@ -35,9 +36,11 @@ const BACK_TABLE: CornerSpot = { x: 276, y: 246, w: 144, h: 220, tagX: 0.54 }
 /** The corners every tavern has. */
 export const CORNER_IDS = ['tables', 'bar', 'board', 'hire'] as const satisfies readonly CornerId[]
 
-/** The corners of this port's tavern, in reading order. */
-export const cornersIn = (portId: PortId): readonly CornerId[] =>
-  PORT_GAME[portId] ? ['tables', 'game', 'bar', 'board', 'hire'] : CORNER_IDS
+/** The corners of this port's tavern, in reading order; don Enrique's table comes first while he waits. */
+export const cornersIn = (portId: PortId, isEnriqueHere = false): readonly CornerId[] => [
+  ...(isEnriqueHere ? (['enrique'] as const) : []),
+  ...(PORT_GAME[portId] ? (['tables', 'game', 'bar', 'board', 'hire'] as const) : CORNER_IDS),
+]
 
 export const cornerSpot = (portId: PortId, corner: CornerId): CornerSpot =>
   corner === 'tables' && PORT_GAME[portId] ? BACK_TABLE : CORNER_SPOTS[corner]
@@ -285,4 +288,5 @@ export const cornerLabels = (portId: PortId): Record<CornerId, string> => ({
   bar: TAVERN_LOOKS[portId].bar,
   hire: 'Наймання',
   game: 'Гра',
+  enrique: 'Дон Енріке',
 })

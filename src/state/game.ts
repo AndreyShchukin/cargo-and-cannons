@@ -11,6 +11,7 @@ import {
 } from '../engine/deeds.ts'
 import { GREAT_HOLD } from '../data/achievements.ts'
 import { ISLAND_POSITION } from '../data/island.ts'
+import { BRIG_SIGHT, FALSE_COURSE_STANDING, NOTICED_WOOD } from '../data/saldana.ts'
 import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
 import { DEFENCE_XP, PROWL_RANGE } from '../data/raiders.ts'
 import {
@@ -21,7 +22,9 @@ import {
   type Island,
 } from '../engine/island.ts'
 import { isBlameDay, prowlChance, withBattle, withXebecBeaten } from '../engine/raiders.ts'
-import { raidersOf, secrecyOf, withRaiders } from '../engine/village.ts'
+import { brigAt, isLieFoundOut } from '../engine/saldana.ts'
+import type { Witness } from '../engine/secrecy.ts'
+import { raidersOf, saldanaOf, secrecyOf, withClueLeft, withRaiders } from '../engine/village.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
@@ -729,8 +732,27 @@ const trade =
     }
   }
 
+/** A great deal of wood bought at once is talked of in the port, and don Enrique's men listen. */
+const withWoodNoticed = (
+  state: GameState,
+  portId: PortId,
+  goodId: GoodId,
+  quantity: number,
+): GameState => {
+  const { island, day } = state
+  if (!island?.village || goodId !== 'wood' || quantity < NOTICED_WOOD) return state
+  const village = withClueLeft(island.village, { day, kind: 'wood', portId })
+  return { ...state, island: { ...island, village } }
+}
+
 /** Buy in the port the player is in now. */
-export const buyGoods = trade(buy)
+export const buyGoods: ReturnType<typeof trade> = (state, goodId, quantity) => {
+  const portId = dockedPort(state)
+  const result = trade(buy)(state, goodId, quantity)
+  return result.ok && portId
+    ? { ...result, state: withWoodNoticed(result.state, portId, goodId, quantity) }
+    : result
+}
 
 /** Goods bought from smugglers that are still aboard. */
 export const contrabandAboard = (state: GameState): GoodId[] =>
@@ -785,7 +807,13 @@ const depotTrade =
   }
 
 /** Buy in this port and have the porters carry it straight into the player's warehouse. */
-export const buyGoodsToStore = depotTrade(buyToDepot)
+export const buyGoodsToStore: ReturnType<typeof depotTrade> = (state, goodId, quantity) => {
+  const portId = dockedPort(state)
+  const result = depotTrade(buyToDepot)(state, goodId, quantity)
+  return result.ok && portId
+    ? { ...result, state: withWoodNoticed(result.state, portId, goodId, quantity) }
+    : result
+}
 
 /** Sell from the player's warehouse in this port without loading it aboard. */
 export const sellGoodsFromStore = depotTrade(sellFromDepot)
@@ -799,6 +827,19 @@ const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattl
 const isBlamedToday = ({ island }: GameState, day: number): boolean => {
   const raiders = island?.village && raidersOf(island.village)
   return raiders !== undefined && isBlameDay(raiders, day)
+}
+
+/** Spain learns today that the course its cartographer was told leads nowhere. */
+const afterLie = (
+  reputation: Reputation,
+  before: Island | undefined,
+  after: Island | undefined,
+): Reputation => {
+  const was = before?.village && saldanaOf(before.village)
+  const is = after?.village && saldanaOf(after.village)
+  return was && is && isLieFoundOut(was, is)
+    ? changeStanding(reputation, 'spain', FALSE_COURSE_STANDING)
+    : reputation
 }
 
 export const passDay = (state: GameState): DayOutcome => {
@@ -837,7 +878,7 @@ export const passDay = (state: GameState): DayOutcome => {
   const { market, player, convoys, estate } = sent
   const banked = advanceBank(managed.bank, day)
   const island =
-    sent.island && advanceIsland(sent.island, day, isSightedNearIsland(state))
+    sent.island && advanceIsland(sent.island, day, witnessNearIsland(state))
   const onIsland =
     island?.landedOn === undefined
       ? state.deeds
@@ -864,7 +905,11 @@ export const passDay = (state: GameState): DayOutcome => {
   }
   const lapse = lapseErrands(
     voidHunts(player, (id) => isGoneFrom(fleet, id)),
-    isBlamedToday(state, day) ? fadedGoodName(state.reputation) : state.reputation,
+    afterLie(
+      isBlamedToday(state, day) ? fadedGoodName(state.reputation) : state.reputation,
+      state.island,
+      island,
+    ),
     day,
   )
   const settled = collectIfDue({
@@ -1666,16 +1711,24 @@ const lightFactor = (state: GameState, destination: Location | undefined): numbe
     ? LIGHT_SPEED
     : 1
 
-/** Whether a foreign ship sees the captain close enough to the island to talk of it. */
-const isSightedNearIsland = (state: GameState): boolean => {
-  if (state.location.kind !== 'sea') return false
+/** Don Enrique's brig near the island today, if she is there. */
+export const brigNow = ({ island, day }: GameState, dayFraction = 0): GeoPoint | undefined => {
+  const saldana = island?.village && saldanaOf(island.village)
+  return saldana && brigAt(saldana, day + dayFraction)
+}
+
+/** Whether anyone sees the captain close enough to the island to talk of it. */
+const witnessNearIsland = (state: GameState): Witness | undefined => {
+  if (state.location.kind !== 'sea') return undefined
   const { at } = state.location
-  return (
-    distanceBetween(at, ISLAND_POSITION) <= SIGHTED_NEAR &&
-    state.fleet.some(
-      (ship) => !isOutOfSight(ship) && distanceBetween(ship.at, at) <= SIGHTED_RANGE,
-    )
+  if (distanceBetween(at, ISLAND_POSITION) > SIGHTED_NEAR) return undefined
+  const brig = brigNow(state)
+  if (brig && distanceBetween(brig, at) <= BRIG_SIGHT) return 'brig'
+  return state.fleet.some(
+    (ship) => !isOutOfSight(ship) && distanceBetween(ship.at, at) <= SIGHTED_RANGE,
   )
+    ? 'sighted'
+    : undefined
 }
 
 /** How likely Kruk's xebec is to come upon the ship here today; 0 almost everywhere. */

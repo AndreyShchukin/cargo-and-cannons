@@ -59,6 +59,7 @@ import type { NpcSighting } from './fleetView.ts'
 import { NpcShipMarker } from './NpcShipMarker.tsx'
 import type { GeoPoint } from '../../data/map.ts'
 import { GalleonMarker } from '../galleon/GalleonMarker.tsx'
+import { BrigMarker } from './BrigMarker.tsx'
 import { IslandMarker } from './IslandMarker.tsx'
 import { WreckMarker } from './WreckMarker.tsx'
 import { LastSeenMark, type LastSeen } from './LastSeenMark.tsx'
@@ -98,6 +99,8 @@ type SeaMapProps = {
   npcs?: readonly NpcSighting[]
   /** The player's own convoy ships at sea, always shown wherever they are. */
   convoys?: readonly ConvoySighting[]
+  /** Don Enrique's brig, when she is in sight. */
+  brig?: MapPoint | undefined
   npcLabel?: (id: NpcId) => string
   renderNpcTooltip?: (id: NpcId) => ReactNode
   /** Clicking another ship: offer to give chase. */
@@ -149,6 +152,7 @@ export const SeaMap = ({
   townClasses = {},
   npcs = [],
   convoys = [],
+  brig,
   npcLabel = (id) => id,
   renderNpcTooltip,
   onPickNpc,
@@ -338,6 +342,7 @@ export const SeaMap = ({
                 onSelect={onPickIsland}
               />
             )}
+            {brig && <BrigMarker at={brig} hitRadius={hitRadius} />}
             {galleon && onPickGalleon && (
               <GalleonMarker
                 at={galleon}

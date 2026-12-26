@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { ISLAND_POSITION } from '../../data/island.ts'
+import { MEETING_PORT } from '../../data/saldana.ts'
 import { PORTS } from '../../data/ports.ts'
 import { ageOf } from '../../engine/island.ts'
 import {
@@ -140,6 +141,14 @@ const MainTask = ({ task, game, onSailTo, onEnterPort }: MainTaskProps) => {
           <p className="font-semibold text-stone-900">{taskNote(task)}</p>
         )}
       </div>
+      {task.kind === 'meeting' && (
+        <SellerButton
+          seller={{ portId: MEETING_PORT, isCheap: false }}
+          game={game}
+          onSailTo={onSailTo}
+          onEnterPort={onEnterPort}
+        />
+      )}
       {loads.map((load) => (
         <LoadRow
           key={load.goodId}

@@ -13,6 +13,7 @@ import {
   type TownBuildingId,
   type VillageBuildingId,
 } from '../../data/island.ts'
+import type { FalseTrailId } from '../../data/saldana.ts'
 import { type BoatChoice, type MarketGoodId } from '../../data/village.ts'
 import {
   ageOf,
@@ -38,6 +39,7 @@ import { goodsToGive, grainToGive } from '../../state/island.ts'
 import { NO_RAIDERS, type KrukAnswer } from '../../engine/raiders.ts'
 import { merchantsOf, type Berth, type Lamp } from '../../engine/secrecy.ts'
 import { isPieterAsking, raidersNow } from '../../state/raiders.ts'
+import { saldanaNow, spyBerth } from '../../state/saldana.ts'
 import { isLampUndecided, secrecyNow } from '../../state/secrecy.ts'
 import {
   canFoundPort,
@@ -77,6 +79,8 @@ import {
   PortFoundingView,
   SchoolView,
 } from './PortViews.tsx'
+import { SaldanaLetters } from './SaldanaLetters.tsx'
+import { SaldanaMap } from './SaldanaMap.tsx'
 import { KrukView } from './RaiderViews.tsx'
 import { KRUK_NOTE, moodOf } from './raiderText.ts'
 import { LighthouseView, SecrecyChip, SecrecyView } from './SecrecyViews.tsx'
@@ -117,6 +121,8 @@ type View =
   | 'secrecy'
   | 'kruk'
   | 'merchants'
+  | 'map'
+  | 'letters'
   | QuayBuildingId
 
 type IslandScreenProps = {
@@ -151,6 +157,8 @@ export type VillageActions = {
   buyPlunder: () => void
   payPieter: () => void
   answerKruk: (choice: KrukAnswer) => void
+  layFalseTrail: (id: FalseTrailId) => void
+  expelSpy: () => void
 }
 
 type Place = IslandSpot<PlaceId> & { note: string }
@@ -395,6 +403,7 @@ const callingPlaces = (game: GameState): readonly PlaceId[] => [
   ...(isLampUndecided(game) ? (['lighthouse'] as const) : []),
   ...(isPieterAsking(game) ? (['tavern'] as const) : []),
   ...(raidersNow(game)?.isWaiting ? (['kruk'] as const) : []),
+  ...(spyBerth(game) ? (['merchants'] as const) : []),
 ]
 
 const portPlaces = (game: GameState, island: Island): readonly Place[] => {
@@ -521,6 +530,7 @@ export const IslandScreen = ({
   const { village } = island
   const secrecy = secrecyNow(game)
   const raiders = raidersNow(game) ?? NO_RAIDERS
+  const saldana = saldanaNow(game)
   const canFound = canFoundVillage(game)
   const canGrow = canFoundTown(game)
   const canOpen = canFoundPort(game)
@@ -540,14 +550,23 @@ export const IslandScreen = ({
       <button
         type="button"
         onClick={() => setView('journal')}
-        className={`${INK_BUTTON} min-h-11 flex-1 px-5! sm:flex-none short:flex-1`}
+        className={`${INK_BUTTON} min-h-11 flex-1 px-5! short:px-3! sm:flex-none short:flex-1`}
       >
         Журнал
       </button>
+      {saldana && (
+        <button
+          type="button"
+          onClick={() => setView('map')}
+          className={`${INK_BUTTON} min-h-11 flex-1 px-5! short:px-3! whitespace-nowrap sm:flex-none short:flex-1`}
+        >
+          Мапа<span className="max-sm:sr-only short:sr-only"> дона Енріке</span>
+        </button>
+      )}
       <button
         type="button"
         onClick={() => setView(next)}
-        className={`${SEAL_BUTTON} min-h-11 flex-1 px-5! whitespace-nowrap sm:flex-none short:flex-1`}
+        className={`${SEAL_BUTTON} min-h-11 flex-1 px-5! short:px-3! whitespace-nowrap sm:flex-none short:flex-1`}
       >
         {NEXT_LABEL[next]}
       </button>
@@ -583,7 +602,12 @@ export const IslandScreen = ({
                 : ISLAND_NAME}
             </p>
           </div>
-          <ul className="flex w-full gap-1.5 font-sans text-sm sm:w-auto sm:gap-2 sm:text-base short:w-auto short:text-sm!">
+          {/* On a phone lying on its side the harbour's buttons need the room of the head count. */}
+          <ul
+            className={`flex w-full gap-1.5 font-sans text-sm sm:w-auto sm:gap-2 sm:text-base short:w-auto short:text-sm! ${
+              view === 'harbour' && isPort ? 'short:[&>li:first-child]:hidden' : ''
+            }`}
+          >
             <Chip>
               <b>{peopleOf(island)}</b> {humanName(peopleOf(island))}
             </Chip>
@@ -686,10 +710,25 @@ export const IslandScreen = ({
               }}
             />
           )}
-          {view === 'school' && <SchoolView />}
+          {saldana && secrecy && view === 'map' && (
+            <SaldanaMap
+              saldana={saldana}
+              secrecy={secrecy}
+              day={game.day}
+              gold={game.player.gold}
+              onLay={actions.layFalseTrail}
+              onLetters={() => setView('letters')}
+            />
+          )}
+          {saldana && view === 'letters' && (
+            <SaldanaLetters saldana={saldana} onBack={() => setView('map')} />
+          )}
+          {view === 'school' && <SchoolView saldana={saldana} day={game.day} />}
           {view === 'bank' && <BankView game={game} onMove={actions.moveSavings} />}
           {view === 'fort' && <FortView />}
-          {view === 'merchants' && <MerchantsView game={game} onBuy={actions.buyRare} />}
+          {view === 'merchants' && (
+            <MerchantsView game={game} onBuy={actions.buyRare} onExpel={actions.expelSpy} />
+          )}
           {view === 'hospital' && <HospitalView game={game} onBuy={actions.buyChests} />}
           {view === 'shipyard' && <ShipyardView game={game} onRepair={actions.repair} />}
           {secrecy && view === 'lighthouse' && (
