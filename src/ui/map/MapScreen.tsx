@@ -33,6 +33,7 @@ import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
 import type { OfficerRole } from '../../data/crew.ts'
 import { PortTooltip } from './PortTooltip.tsx'
 import { TaskCard, TasksDialog } from '../island/IslandTasks.tsx'
+import { RaceDialog, RacePlaque, type RaceView } from '../regatta/RacePlaque.tsx'
 import { SeaPanel } from './SeaPanel.tsx'
 import { chartShift, project, unproject, type MapPoint } from './projection.ts'
 import { workshopPorts } from './workshopPorts.ts'
@@ -74,6 +75,8 @@ type MapScreenProps = {
   onOpenRelics: () => void
   onOpenAchievements: () => void
   onGoAshore: (midDay?: MidDay) => void
+  /** Set in a race: its plaque stands where the story's task does. */
+  raceView?: RaceView | undefined
 }
 
 const ISLAND: Location = { kind: 'sea', at: ISLAND_POSITION }
@@ -111,7 +114,9 @@ export const MapScreen = ({
   onOpenRelics,
   onOpenAchievements,
   onGoAshore,
+  raceView,
 }: MapScreenProps) => {
+  const race = raceView && game.regatta && { view: raceView, race: game.regatta }
   const [selected, setSelected] = useState<Location | undefined>(undefined)
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
   const [isHoldOpen, setHoldOpen] = useState(false)
@@ -265,7 +270,8 @@ export const MapScreen = ({
         convoys={convoyShips}
         npcs={npcs}
         npcLabel={npcLabel}
-        onPickNpc={setAttackTarget}
+        // Nobody fights in a race.
+        {...(!game.regatta && { onPickNpc: setAttackTarget })}
         battles={game.seaBattles
           .map(({ at }) => project(at))
           .filter((at) => isInSight(at, ship.at, sightRadius))}
@@ -294,7 +300,7 @@ export const MapScreen = ({
         isHoldOpen={isHoldOpen}
         onToggleHold={() => setHoldOpen((open) => !open)}
         isCaptainOpen={isCaptainOpen}
-        onToggleCaptain={() => setCaptainOpen((open) => !open)}
+        onToggleCaptain={() => setCaptainOpen((open) => !open && !game.regatta)}
         isLedgerOpen={isLedgerOpen}
         onToggleLedger={() => setLedgerOpen((open) => !open)}
         isCrewOpen={holdingsTab === 'people'}
@@ -359,9 +365,12 @@ export const MapScreen = ({
             </button>
           </div>
         )}
-        {!(currentPortId && selected) && (
-          <TaskCard game={game} onOpen={() => setTasksOpen(true)} />
-        )}
+        {!(currentPortId && selected) &&
+          (race ? (
+            <RacePlaque game={game} {...race} onOpen={() => setTasksOpen(true)} />
+          ) : (
+            <TaskCard game={game} onOpen={() => setTasksOpen(true)} />
+          ))}
         <div
           className={`chart-paper ${PARCHMENT_CARD} ${currentPortId && !selected ? 'chart-guide' : 'pointer-events-auto'} overflow-y-auto px-4 py-3`}
         >
@@ -392,7 +401,10 @@ export const MapScreen = ({
           )}
         </div>
       </aside>
-      {isTasksOpen && !sea.isInTrouble && !game.encounter && (
+      {isTasksOpen && race && !sea.isInTrouble && (
+        <RaceDialog game={game} {...race} onClose={() => setTasksOpen(false)} />
+      )}
+      {isTasksOpen && !race && !sea.isInTrouble && !game.encounter && (
         <TasksDialog
           game={game}
           onSailTo={(place) => {

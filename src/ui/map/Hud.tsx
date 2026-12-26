@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PORTS, type PortId } from '../../data/ports.ts'
 import { officersAboard } from '../../engine/crew.ts'
 import type { GameState } from '../../state/game.ts'
+import { shownDay } from '../../state/regatta.ts'
 import { OCEAN_SPEED, type SailSpeed } from '../useGame.ts'
 import { SEAL_BUTTON } from '../theme.ts'
 import { AchievementSeal } from '../achievements/AchievementSeal.tsx'
@@ -254,13 +255,15 @@ const Identity = ({ parts, isFull = false }: { parts: Parts; isFull?: boolean })
         >
           «{captain.shipName}»
         </span>
-        <LevelBadge captain={captain} />
+        {!parts.game.regatta && <LevelBadge captain={captain} />}
         <RewardsMark count={captain.rewardsWaiting} />
       </span>
       {isFull && (
         <>
           <span className="truncate font-sans text-xs chart-caption">{captain.subtitle}</span>
-          <Bar share={captain.xpShare} className="mt-1" tone="gold" />
+          {!parts.game.regatta && (
+            <Bar share={captain.xpShare} className="mt-1" tone="gold" />
+          )}
         </>
       )}
     </button>
@@ -380,6 +383,7 @@ const OfficerMarks = ({ game }: { game: GameState }) => {
 /** The day, the hour, and while under way the pause and the speed of days. */
 const TimeGroup = ({ parts, isCompact = false }: { parts: Parts; isCompact?: boolean }) => {
   const { game, hintFor, clock, hour } = parts
+  const day = shownDay(game, game.day)
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       <span
@@ -388,7 +392,7 @@ const TimeGroup = ({ parts, isCompact = false }: { parts: Parts; isCompact?: boo
         className="hud-day-turn rounded font-sans text-sm font-bold whitespace-nowrap text-inherit tabular-nums"
         {...hintFor(
           {
-            title: `День ${game.day}`,
+            title: `День ${day}`,
             rows: [],
             note: game.voyage
               ? 'Дні минають, поки корабель у плаванні'
@@ -399,7 +403,7 @@ const TimeGroup = ({ parts, isCompact = false }: { parts: Parts; isCompact?: boo
       >
         {!isCompact && <span className="font-serif text-xs font-normal chart-muted">День </span>}
         {isCompact && <span className="font-serif text-xs font-normal chart-muted">Д. </span>}
-        {game.day}
+        {day}
       </span>
       <DayClock hour={hour} />
       {game.voyage ? (
@@ -558,7 +562,7 @@ const PurseFull = ({ parts }: { parts: Parts }) => {
           </span>
         </PurseButton>
       </div>
-      <div className="flex flex-wrap items-center gap-1">
+      <div className={`flex flex-wrap items-center gap-1 ${parts.game.regatta ? 'hidden' : ''}`}>
         <AffairChip
           icon={<Illustration name="errands" />}
           label="Доручення"
@@ -611,7 +615,7 @@ const PurseCompact = ({ parts }: { parts: Parts }) => {
         isOpen: parts.isHoldingsOpen && !parts.isCrewOpen,
       },
     },
-    {
+    ...(parts.game.regatta ? [] : [{
       key: 'errands',
       icon: <Illustration name="errands" />,
       figure: purse.errands,
@@ -622,7 +626,7 @@ const PurseCompact = ({ parts }: { parts: Parts }) => {
       icon: <Illustration name="hoy" />,
       figure: purse.fleet,
       toggle: { onClick: parts.onToggleConvoys, isOpen: parts.isConvoysOpen },
-    },
+    }]),
     ...(purse.wanted
       ? [
           {

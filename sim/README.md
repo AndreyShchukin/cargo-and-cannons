@@ -21,6 +21,7 @@ npx vitest run --config sim/vitest.config.ts sim/town.sim.ts --silent=false     
 npx vitest run --config sim/vitest.config.ts sim/harbour.sim.ts --silent=false   # the battle with Kruk in the harbour, by ship and captain (N, SHIPS)
 npx vitest run --config sim/vitest.config.ts sim/achievements.sim.ts --silent=false # what rewards for achievements do to the pace (SEEDS, DAYS, ARMS=none,own,all, PLAYER=slow, OUT), ~2 min a game
 npx vitest run --config sim/vitest.config.ts sim/deeds.sim.ts --silent=false     # odds of the battles two achievements ask for (N, FOES)
+npx vitest run --config sim/vitest.config.ts sim/regatta.sim.ts --silent=false   # what traders make of each week's regatta, and whether luck matters (WEEKS=first,count LUCKS)
 ```
 
 `run.sim.ts` takes `SEEDS`, `DAYS` and `POL` (a JSON list of policies, see `Policy` in `bot.ts`) from the environment.

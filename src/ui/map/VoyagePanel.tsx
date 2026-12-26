@@ -16,6 +16,7 @@ import {
   type MarketSighting,
   type VoyagePlan,
 } from '../../state/game.ts'
+import { shownDay } from '../../state/regatta.ts'
 import { formatAmount, formatDays, formatPrice } from '../format.ts'
 import { TradeBadge } from '../Licence.tsx'
 import { grainDays, ageOf, isIslandPoint, type Island } from '../../engine/island.ts'
@@ -170,7 +171,7 @@ const SightingTable = ({ game, portId, sighting }: SightingTableProps) => {
     <div className="flex flex-col gap-2">
       <p className="text-sm text-stone-500">
         Відомості про ціни отримано {daysAgo === 0 ? 'сьогодні' : `${formatDays(daysAgo)} тому`} (день{' '}
-        {sighting.day}).
+        {shownDay(game, sighting.day)}).
       </p>
       <table className="w-full text-sm">
         <thead>

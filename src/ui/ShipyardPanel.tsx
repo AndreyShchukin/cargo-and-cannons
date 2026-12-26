@@ -72,6 +72,14 @@ const CARD = 'flex flex-col gap-3 rounded-md border border-amber-900/30 bg-[#fbf
 export const ShipyardPanel = (props: ShipyardPanelProps) => {
   const { game, portId } = props
   const [isCatalogOpen, setCatalogOpen] = useState(false)
+  // A race is sailed in the ship it began in: the yard only mends her.
+  if (game.regatta)
+    return (
+      <section className="flex flex-col gap-4 font-sans">
+        <SupplyCounter game={game} portId={portId} supplies={props.supplies} />
+        <OwnShip {...props} />
+      </section>
+    )
   return (
     <section className="flex flex-col gap-4 font-sans">
       <SupplyCounter game={game} portId={portId} supplies={props.supplies} />
@@ -264,7 +272,9 @@ const OwnShip = ({ game, onBuyCannons, onSellCannons, onRepair }: ShipyardPanelP
       <ShipFigures game={game} />
       <div className="flex flex-col gap-4 px-3 py-3">
         <HullRow game={game} onRepair={onRepair} />
-        <CannonRow game={game} onBuyCannons={onBuyCannons} onSellCannons={onSellCannons} />
+        {!game.regatta && (
+          <CannonRow game={game} onBuyCannons={onBuyCannons} onSellCannons={onSellCannons} />
+        )}
       </div>
       <Officers game={game} />
     </article>

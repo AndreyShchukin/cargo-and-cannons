@@ -123,14 +123,21 @@ const VIEW_TITLES = {
   fleet: 'Флот',
 } as const satisfies Record<Exclude<View, 'quay'>, string>
 
-const placesIn = (isBankHere: boolean): Places => ({
+/** What a race leaves out stands shut, with the reason on its ribbon. */
+const SHUT_IN_RACE = { isOpen: false, note: 'не в регаті' } as const
+
+const placesIn = (isBankHere: boolean, isRace: boolean): Places => ({
   tavern: { label: 'Таверна', isOpen: true },
   market: { label: 'Ринок', isOpen: true },
-  bank: isBankHere
+  bank: isRace
+    ? { label: 'Банк', ...SHUT_IN_RACE }
+    : isBankHere
     ? { label: 'Банк', isOpen: true }
     : { label: 'Банк', isOpen: false, note: 'тут немає' },
   // Every port sells a warehouse and houses; some have workshops besides.
-  workshops: { label: 'Господарство', isOpen: true },
+  workshops: isRace
+    ? { label: 'Господарство', ...SHUT_IN_RACE }
+    : { label: 'Господарство', isOpen: true },
   shipyard: { label: 'Верф', isOpen: true },
   harbour: { label: 'Вийти в море', isOpen: true },
 })
@@ -259,7 +266,7 @@ export const PortScreen = (props: PortScreenProps) => {
   const back = () =>
     isTalking ? endTalk() : isAtCorner ? leaveCorner() : goTo('quay')
   const { isWaiting, waitDay } = useDayWait(onWaitDay)
-  const places = placesIn(hasBank(portId))
+  const places = placesIn(hasBank(portId), game.regatta !== undefined)
   const [isWorkPaused, setWorkPaused] = useState(false)
   const ownsWorkshopHere = workshopsIn(portId).some(({ id }) => ownsWorkshop(game.estate, id))
   // Watching your own workshop, the day runs on in real time as it does at sea.
@@ -564,7 +571,7 @@ const PortHeader = ({
   const stateId = PORT_STATE[portId]
   const [isChanceryOpen, setChanceryOpen] = useState(false)
   // The chancery has something to sell: amends for a bad standing, or a pardon.
-  const hasBusiness = amendsPrice(game.reputation, stateId) > 0 || isWanted(game)
+  const hasBusiness = !game.regatta && (amendsPrice(game.reputation, stateId) > 0 || isWanted(game))
   return (
     <header className="relative shrink-0 overflow-hidden border-b border-amber-900/40">
       {hasVignette && (
@@ -627,7 +634,7 @@ const PortHeader = ({
               {formatAmount(cargoLoad(player))}/{formatAmount(player.holdCapacity)}
             </dd>
           </div>
-          <div>
+          {!game.regatta && <div>
             <dt className="sr-only">Флот</dt>
             <dd>
               <button
@@ -642,7 +649,7 @@ const PortHeader = ({
                 <span className="font-bold tabular-nums">{convoysOf(game.convoys).length}</span>
               </button>
             </dd>
-          </div>
+          </div>}
         </dl>
       </div>
       <button

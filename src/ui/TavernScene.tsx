@@ -13,6 +13,7 @@ const SPOT_ORDER = ['tables', 'board', 'bar', 'hire', 'game', 'enrique'] as cons
 
 type TavernSceneProps = {
   portId: PortId
+  /** The corners that are open today. */
   corners: readonly CornerId[]
   labels: Record<CornerId, string>
   onPick: (corner: CornerId) => void

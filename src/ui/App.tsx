@@ -23,6 +23,9 @@ import { LetterCard } from './island/LetterCard.tsx'
 import { Arrival } from './story/Arrival.tsx'
 import { letterHere } from '../state/island.ts'
 import { StartScreen } from './StartScreen.tsx'
+import { enterRace, ranked, readBook } from '../state/regattaBook.ts'
+import { RegattaFinish } from './regatta/RegattaFinish.tsx'
+import { RegattaHarbour } from './regatta/RegattaHarbour.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PrisonCard } from './PrisonCard.tsx'
@@ -41,6 +44,10 @@ export const App = () => {
   const [{ game: saved, warning }] = useState(() => readSave(browserStorage()))
   const [game, setGame] = useState<GameState | undefined>(undefined)
   /** A game just begun: the captain is told where the first voyage ended. */
+  /** The weekly regatta: its harbour, or a race under way; the captain's own voyage waits. */
+  const [isAtRegatta, setAtRegatta] = useState(false)
+  const [race, setRace] = useState<GameState | undefined>(undefined)
+  const toHarbour = useCallback(() => setRace(undefined), [])
   const [begun, setBegun] = useState<GameState | undefined>(undefined)
   const setOut = useCallback(() => setGame(begun), [begun])
   const landfall = begun && dockedPort(begun)
@@ -51,6 +58,26 @@ export const App = () => {
         <Arrival game={begun} portId={landfall} onDone={setOut} />
       </>
     )
+  if (isAtRegatta && race)
+    return (
+      <GameView
+        key={`${race.regatta?.week}/${race.regatta?.attempt}`}
+        initial={race}
+        onLeaveRace={toHarbour}
+        onRaceAgain={setRace}
+      />
+    )
+  if (isAtRegatta)
+    return (
+      <>
+        <CabinSound />
+        <RegattaHarbour
+          names={saved ? { captainName: saved.captain.name, shipName: saved.captain.shipName } : {}}
+          onSail={setRace}
+          onBack={() => setAtRegatta(false)}
+        />
+      </>
+    )
   if (!game)
     return (
       <>
@@ -58,6 +85,7 @@ export const App = () => {
         <StartScreen
           saved={saved}
           onContinue={() => setGame(saved)}
+          onRegatta={() => setAtRegatta(true)}
           onStart={(setup: GameSetup) => setBegun(createGame(randomSeed(), setup))}
         />
         {warning && <SaveWarning text={LOAD_WARNING[warning]} />}
@@ -104,8 +132,15 @@ const SaveWarning = ({ text, retry }: { text: string; retry?: () => void }) => {
   )
 }
 
+type GameViewProps = {
+  initial: GameState
+  /** Set in a race: back to the regatta's harbour, and straight into another race. */
+  onLeaveRace?: () => void
+  onRaceAgain?: (race: GameState) => void
+}
+
 /** The whole game on one sea map; the port opens over it. */
-const GameView = ({ initial }: { initial: GameState }) => {
+const GameView = ({ initial, onLeaveRace, onRaceAgain }: GameViewProps) => {
   const {
     game,
     saveFailed,
@@ -159,7 +194,13 @@ const GameView = ({ initial }: { initial: GameState }) => {
     storm,
     dutchman,
     island,
+    finishRace,
   } = useGame(initial)
+  const { regatta } = game
+  /** The week's other races, as they stood when this one began. */
+  const [raceBook] = useState(
+    () => initial.regatta && readBook(browserStorage(), initial.regatta.week),
+  )
   /** The skill window opened from the new-level card, on the skill tapped there if any. */
   const [skillsFromLevelUp, setSkillsFromLevelUp] = useState<{ skill: SkillId | undefined }>()
   const [bookPlace, setBookPlace] = useState<Place | undefined>(undefined)
@@ -210,6 +251,21 @@ const GameView = ({ initial }: { initial: GameState }) => {
   const closeAchievements = useCallback(() => setAchievementsShown(false), [setAchievementsShown])
   useSoundscape('ground', portId ? 'quay' : 'sea')
 
+  // The last day's news is read first, then the race is summed up.
+  if (regatta?.isOver && raceBook && onLeaveRace && onRaceAgain && !sea.event)
+    return (
+      <div style={CURSORS}>
+        <RegattaFinish
+          game={game}
+          race={regatta}
+          book={enterRace(raceBook, game)}
+          onHarbour={onLeaveRace}
+          onAgain={onRaceAgain}
+        />
+        {saveFailed && <SaveWarning text="Заїзд не збережено. Не закривай гру." retry={retrySave} />}
+      </div>
+    )
+
   return (
     <main className="themed-cursors fixed inset-0 overflow-hidden bg-stone-900" style={CURSORS}>
       {saveFailed && <SaveWarning text="Прогрес не збережено. Не закривай гру." retry={retrySave} />}
@@ -229,6 +285,14 @@ const GameView = ({ initial }: { initial: GameState }) => {
           onOpenRelics={() => treasure.setFindsShown('relics')}
           onOpenAchievements={() => achievements.setShown(true)}
           onGoAshore={island.land}
+          raceView={
+            raceBook &&
+            onLeaveRace && {
+              best: ranked(raceBook.attempts)[0],
+              onLeave: onLeaveRace,
+              onFinish: finishRace,
+            }
+          }
         />
         {sea.isPortShown && portId && (
           <PortScreen

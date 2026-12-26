@@ -102,7 +102,8 @@ export const SeaPanel = ({ game, sea, notice, onAnchor, onLand, onDive, onGoAsho
               Кинути якір
             </button>
           )}
-          {!quarry && (
+          {/* A race counts its days: they are sailed one by one. */}
+          {!quarry && !game.regatta && (
             <button type="button" onClick={sea.skip} className={INK_BUTTON}>
               Пропустити дорогу
             </button>
