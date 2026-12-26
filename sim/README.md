@@ -20,6 +20,7 @@ npx vitest run --config sim/vitest.config.ts sim/wonders.sim.ts --silent=false  
 npx vitest run --config sim/vitest.config.ts sim/town.sim.ts --silent=false      # what the island's small town costs a level 20 captain (SEEDS, SHIP, LAMP, KRUK, TALES=1, GOLD, STAY=1, CACHE=dir), ~1 min a game after the first
 npx vitest run --config sim/vitest.config.ts sim/harbour.sim.ts --silent=false   # the battle with Kruk in the harbour, by ship and captain (N, SHIPS)
 npx vitest run --config sim/vitest.config.ts sim/bellNight.sim.ts --silent=false # the battle on the night of the bell, by ships, captain and allies (N, SHIPS)
+npx vitest run --config sim/vitest.config.ts sim/city.sim.ts --silent=false      # what the free city costs a level 40 captain, and what each ending brings after it (SEEDS, SHIP, LAMP, FLEET=1, PIRATES=1, KINDS, AFTER, CACHE=dir), ~1 min a game
 npx vitest run --config sim/vitest.config.ts sim/achievements.sim.ts --silent=false # what rewards for achievements do to the pace (SEEDS, DAYS, ARMS=none,own,all, PLAYER=slow, OUT), ~2 min a game
 npx vitest run --config sim/vitest.config.ts sim/deeds.sim.ts --silent=false     # odds of the battles two achievements ask for (N, FOES)
 npx vitest run --config sim/vitest.config.ts sim/regatta.sim.ts --silent=false   # what traders make of each week's regatta, and whether luck matters (WEEKS=first,count LUCKS)

@@ -14,6 +14,7 @@ import { FREE_CITY_PEOPLE } from '../src/data/freeCity.ts'
 import { ISLAND_POSITION } from '../src/data/island.ts'
 import { convoysOf } from '../src/engine/convoys.ts'
 import { createIsland, type Island } from '../src/engine/island.ts'
+import { isHostile } from '../src/engine/reputation.ts'
 import { withAnswer } from '../src/engine/raiders.ts'
 import {
   cityOf,
@@ -183,6 +184,16 @@ describe('after any end', () => {
     })
     const state = reloaded(broken)
     expect(state && endingNow(state)).toBeUndefined()
+  })
+})
+
+describe('the countries', () => {
+  it('think worse of the captain, but arrest nobody for a flag', () => {
+    const dawn = atDawn(true)
+    const known = { ...dawn, reputation: { england: 60, france: 10, poland: -70 } }
+    const { reputation } = raiseFlag(known, 'pirate')
+    expect(reputation).toMatchObject({ england: 20, france: -25, poland: -70, venice: -25 })
+    expect(isHostile(reputation, 'france')).toBe(false)
   })
 })
 
