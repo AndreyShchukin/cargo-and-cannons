@@ -23,7 +23,7 @@ import { buyGoods, createGame, hearRumour, type GameState } from '../src/state/g
 import { loadGame, saveGame } from '../src/state/save.ts'
 import { barGuestsAt } from '../src/ui/bar/barGuests.ts'
 import { BarTalk } from '../src/ui/bar/BarTalk.tsx'
-import { ErrandsCard } from '../src/ui/map/ErrandsCard.tsx'
+import { CaptainDesk } from '../src/ui/desk/CaptainDesk.tsx'
 
 const START = createGame(7, {})
 
@@ -182,7 +182,7 @@ describe('the guest with business', () => {
     const { state } = taken(withOffer('tip'))
     const [tip] = openTips(state)
     if (!tip) throw new Error('No tip')
-    const card = renderToStaticMarkup(createElement(ErrandsCard, { game: state, onClose: () => {} }))
+    const card = renderToStaticMarkup(createElement(CaptainDesk, { game: state, initialSpot: { kind: 'bar' }, onGoTo: () => {} }))
     expect(card).toContain('Із шинквасу')
     expect(openTips({ ...state, day: tip.until })).toEqual([])
   })

@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react'
-import { PORT_IDS, type PortId } from '../../data/ports.ts'
+import type { PortId } from '../../data/ports.ts'
 import type { OfficerRole } from '../../data/crew.ts'
-import { daysToDue, drawable, homeSavings, loanDue } from '../../engine/bank.ts'
-import { dailyBudget, type BudgetLine } from '../../engine/budget.ts'
-import { holdingIn } from '../../engine/realEstate.ts'
 import type { GameState } from '../../state/game.ts'
 import { CrewDeck } from '../deck/CrewDeck.tsx'
-import { formatDays, formatDucats, formatSignedDucats } from '../format.ts'
+import { CaptainDesk } from '../desk/CaptainDesk.tsx'
 import { PortsView } from '../holdings/PortsView.tsx'
-import { GAIN_TEXT, LOSS_TEXT, PARCHMENT_CARD } from '../theme.ts'
+import { PARCHMENT_CARD } from '../theme.ts'
 import { ChestIcon, CoinIcon, SailorIcon } from './HudIcons.tsx'
 
 const HOLDINGS_TABS = ['ports', 'people', 'money'] as const
@@ -27,7 +24,7 @@ type HoldingsCardProps = {
   onTab: (tab: HoldingsTab) => void
   onDismissOfficer: (role: OfficerRole) => void
   onOpenFleet: () => void
-  /** Goes to a port with the player's property. */
+  /** Goes to a port: into it when the ship lies there, else a course to it. */
   onGoTo: (portId: PortId) => void
   onClose: () => void
 }
@@ -88,104 +85,8 @@ export const HoldingsCard = ({
         <CrewDeck game={game} onDismissOfficer={onDismissOfficer} onOpenFleet={onOpenFleet} />
       )}
       {tab === 'money' && (
-        <div className="-mx-1 overflow-y-auto px-1 pb-1">
-          <MoneyTab game={game} />
-        </div>
+        <CaptainDesk game={game} initialSpot={{ kind: 'scales' }} onGoTo={onGoTo} />
       )}
     </div>
   </div>
-)
-
-const MoneyTab = ({ game }: { game: GameState }) => {
-  const { costs, income, net } = dailyBudget(game)
-  const { bank } = game
-  const tills = PORT_IDS.reduce((sum, portId) => sum + holdingIn(game.estate, portId).till, 0)
-  const owed = loanDue(bank)
-  const left = daysToDue(bank, game.day)
-  return (
-    <div className="flex flex-col gap-3 font-sans text-sm">
-      <BudgetList title="Щодня йде" lines={costs} tone={LOSS_TEXT} sign="−" empty="Нічого." />
-      <BudgetList
-        title="Щодня приходить (приблизно)"
-        lines={income}
-        tone={GAIN_TEXT}
-        sign="+"
-        empty="Поки нічого: заробляє тільки твоя торгівля."
-      />
-      <p className="flex items-baseline justify-between border-t border-amber-900/25 pt-2">
-        <span className="font-semibold text-stone-800">За день</span>
-        <span className={`font-semibold tabular-nums ${net >= 0 ? GAIN_TEXT : LOSS_TEXT}`}>
-          {formatSignedDucats(net)}
-        </span>
-      </p>
-      <p className="-mt-2 text-xs text-stone-500">
-        Без твоєї власної торгівлі. Майстерні складають товар у склад, а гроші за нього приходять,
-        коли його продаси ти чи управитель.
-      </p>
-
-      <section className="flex flex-col gap-1 border-t border-amber-900/25 pt-2">
-        <h4 className="text-xs tracking-wide text-stone-500 uppercase">Гроші зараз</h4>
-        <Sum label="Гаманець" amount={game.player.gold} />
-        <Sum label="Вклад у банку" amount={drawable(bank)} />
-        {homeSavings(bank) > 0 && <Sum label="Скриня на острові" amount={homeSavings(bank)} />}
-        {tills > 0 && <Sum label="Рента в міських касах" amount={tills} />}
-        {owed > 0 && (
-          <Sum
-            label={
-              left !== undefined && left >= 0
-                ? `Борг банку, повернути за ${formatDays(left)}`
-                : 'Борг банку, прострочено'
-            }
-            amount={owed}
-            isDebt
-          />
-        )}
-      </section>
-    </div>
-  )
-}
-
-const BudgetList = ({
-  title,
-  lines,
-  tone,
-  sign,
-  empty,
-}: {
-  title: string
-  lines: readonly BudgetLine[]
-  tone: string
-  sign: string
-  empty: string
-}) => (
-  <section className="flex flex-col gap-1">
-    <h4 className="text-xs tracking-wide text-stone-500 uppercase">{title}</h4>
-    {lines.length === 0 ? (
-      <p className="text-xs text-stone-500">{empty}</p>
-    ) : (
-      <ul className="flex flex-col gap-1">
-        {lines.map((line) => (
-          <li key={line.label} className="flex items-baseline justify-between gap-2">
-            <span className="min-w-0 text-stone-800">
-              {line.label}
-              {line.note && <span className="text-xs text-stone-500"> · {line.note}</span>}
-            </span>
-            <span className={`shrink-0 tabular-nums ${line.amount < 0 ? LOSS_TEXT : tone}`}>
-              {line.amount < 0 ? '−' : sign}
-              {formatDucats(Math.abs(line.amount))}
-            </span>
-          </li>
-        ))}
-      </ul>
-    )}
-  </section>
-)
-
-const Sum = ({ label, amount, isDebt = false }: { label: string; amount: number; isDebt?: boolean }) => (
-  <p className="flex items-baseline justify-between gap-2">
-    <span className="text-stone-700">{label}</span>
-    <span className={`shrink-0 tabular-nums ${isDebt ? LOSS_TEXT : 'text-stone-900'}`}>
-      {formatDucats(amount)}
-    </span>
-  </p>
 )

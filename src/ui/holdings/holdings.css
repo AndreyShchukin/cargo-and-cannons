@@ -13,8 +13,10 @@
   min-height: 0;
   flex-direction: column;
 }
+/* On a low screen the picture gives way first, down to a strip, and only then the words scroll. */
 .estates-view {
-  min-height: 0;
+  min-height: 116px;
+  flex-shrink: 50;
   overflow-y: auto;
   background: #5b3a1a;
 }
@@ -125,7 +127,8 @@
 
 .estates-told {
   display: flex;
-  flex-shrink: 0;
+  min-height: 0;
+  overflow-y: auto;
   flex-direction: column;
   gap: 8px;
   border-top: 5px solid #5b3a1a;
@@ -133,6 +136,9 @@
   font-family: var(--font-sans, sans-serif);
   font-size: 14px;
   line-height: 1.4;
+}
+.estates-told > * {
+  flex-shrink: 0;
 }
 .estates-told h4 {
   font-family: var(--font-serif, serif);
@@ -149,11 +155,6 @@
 .estates-stacks > * {
   flex-shrink: 0;
 }
-.estates-go {
-  flex-shrink: 0;
-  min-height: 44px;
-  white-space: nowrap;
-}
 .estates-stacks {
   display: flex;
   flex-shrink: 0;
@@ -167,6 +168,9 @@
 }
 
 @container (min-width: 560px) {
+  .estates-view {
+    min-height: 0;
+  }
   .estates-inner {
     display: grid;
     flex: 1 1 auto;

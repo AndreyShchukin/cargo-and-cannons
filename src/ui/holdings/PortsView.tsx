@@ -8,7 +8,7 @@ import { warehouseCapacityIn, warehouseIn, warehouseLevelIn } from '../../engine
 import { holdingIn, rentIn } from '../../engine/realEstate.ts'
 import { stewardIn } from '../../engine/stewards.ts'
 import { totalUnits } from '../../engine/trade.ts'
-import { dockedPort, type GameState } from '../../state/game.ts'
+import type { GameState } from '../../state/game.ts'
 import { stewardReport } from '../deck/deckTalk.ts'
 import { Said } from '../deck/Said.tsx'
 import { formatAmount, formatDays, formatDucats, formatPrice } from '../format.ts'
@@ -17,11 +17,11 @@ import { Stack } from '../hold/Stack.tsx'
 import { Person } from '../people/Person.tsx'
 import { useSceneArt } from '../sceneArt.ts'
 import { Stars } from '../StewardSection.tsx'
-import { SEAL_BUTTON } from '../theme.ts'
 import type { YardState } from '../yard/art/town.ts'
 import { LandPicture, WorkshopPicture, YardCrop, YardLayers } from '../yard/YardArt.tsx'
 import { YARD_HEIGHT, YARD_WIDTH, yardSpots, type YardSpotId } from '../yard/yardLayout.ts'
 import { yardLabel, yardNote, yardStateOf } from '../yard/yardNotes.ts'
+import { CourseButton } from './CourseButton.tsx'
 import {
   firstPort,
   flagOf,
@@ -58,7 +58,6 @@ export const PortsView = ({ game, onGoTo, initialSpot }: PortsViewProps) => {
         наймають у таверні.
       </p>
     )
-  const isHere = dockedPort(game) === portId
   return (
     <div className="estates">
       <div className="estates-inner">
@@ -94,13 +93,7 @@ export const PortsView = ({ game, onGoTo, initialSpot }: PortsViewProps) => {
         </div>
         <div className="estates-told">
           <Told key={`${portId}/${spot}`} game={game} portId={portId} spot={spot} />
-          <button
-            type="button"
-            className={`estates-go ${SEAL_BUTTON}`}
-            onClick={() => onGoTo(portId)}
-          >
-            {isHere ? 'Зайти в порт' : game.voyage ? 'Плисти сюди' : 'Прокласти курс'}
-          </button>
+          <CourseButton game={game} portId={portId} onGoTo={onGoTo} className="estates-go" />
         </div>
       </div>
     </div>

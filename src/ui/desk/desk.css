@@ -1,0 +1,332 @@
+/* The captain's table, opened from the purse, the errands or the holdings. */
+
+.desk {
+  container-type: inline-size;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  margin: 0 -16px -12px;
+}
+.desk-inner {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+/* On a low screen the picture gives way first, down to a strip, and only then the words scroll. */
+.desk-view {
+  min-height: 116px;
+  flex-shrink: 50;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgb(255 226 160 / 0.28), transparent 70%),
+    repeating-linear-gradient(0deg, #7a4a26 0 46px, #5c3a20 46px 48px);
+}
+.desk-top {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px 4px;
+  padding: 12px 6px;
+}
+.desk-thing {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  border-radius: 6px;
+}
+.desk-art {
+  width: 100%;
+  max-width: 112px;
+}
+.desk-art,
+.desk-paper,
+.desk-medal {
+  filter: drop-shadow(0 4px 4px rgb(20 8 0 / 0.55));
+  transition: transform 0.15s ease-out;
+}
+.desk-thing[aria-pressed='true'] :is(.desk-art, .desk-paper, .desk-medal) {
+  filter: brightness(1.1) drop-shadow(0 0 7px #ffdf94);
+  transform: translateY(-4px);
+}
+@media (hover: hover) {
+  .desk-thing:hover :is(.desk-art, .desk-paper, .desk-medal) {
+    transform: translateY(-4px);
+  }
+}
+.desk-thing:focus-visible,
+.desk-pile:focus-visible,
+.book-marks button:focus-visible,
+.book-turn button:focus-visible {
+  outline: 3px solid #c99a3b;
+  outline-offset: 1px;
+}
+.desk-paper {
+  display: grid;
+  width: 74px;
+  max-width: 100%;
+  place-items: center;
+  border-radius: 1px 1px 3px 2px;
+  background: linear-gradient(165deg, #fbf3dc, #ead9ae);
+  padding: 5px;
+  rotate: -3deg;
+}
+.desk-paper > .notice-art {
+  width: 100%;
+}
+.desk-medal {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  border: 3px solid #c99a3b;
+  border-radius: 50%;
+  background: #cdb98c;
+}
+.desk-medal .hire-guest-figure {
+  position: absolute;
+  bottom: auto;
+  top: 2px;
+  left: 50%;
+  width: 76px;
+  max-width: none;
+  transform: translateX(-50%);
+}
+.desk-plate {
+  display: flex;
+  max-width: 100%;
+  min-height: 34px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #a5834f;
+  border-radius: 3px;
+  background: #fbf5e4;
+  padding: 1px 5px 2px;
+  color: #2a180c;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+.desk-plate .is-bad {
+  color: #8a3a1e;
+  font-weight: 700;
+}
+.desk-plate .is-good {
+  color: #4f6b2a;
+  font-weight: 700;
+}
+.desk-thing[aria-pressed='true'] .desk-plate {
+  border-color: #33291f;
+  background: #33291f;
+  color: #f7ecd0;
+}
+.desk-thing[aria-pressed='true'] .desk-plate .is-bad {
+  color: #f0b79c;
+}
+.desk-thing[aria-pressed='true'] .desk-plate .is-good {
+  color: #cfe0a0;
+}
+
+/* ---- What was picked up ---- */
+
+.desk-told {
+  display: flex;
+  min-height: 0;
+  overflow-y: auto;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 5px solid #3a2010;
+  padding: 10px 14px 12px;
+  color: #3c291a;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.desk-told > * {
+  flex-shrink: 0;
+}
+.desk-told h4 {
+  color: #2a180c;
+  font-family: var(--font-serif, serif);
+  font-size: 17px;
+  font-weight: 600;
+}
+.desk-told h4 small {
+  color: #57483a;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 13px;
+  font-weight: 400;
+}
+.desk-told h5 {
+  color: #57483a;
+  font-size: 13px;
+}
+.desk-note {
+  color: #57483a;
+  font-size: 13px;
+}
+.desk-piles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 4px;
+}
+.desk-pile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 2px 3px 3px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.desk-pile b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.desk-pile[aria-pressed='true'] {
+  border-color: #a5834f;
+  background: #fbf5e4;
+}
+.coin-heap {
+  width: 48px;
+}
+.desk-chart {
+  overflow: hidden;
+  height: 110px;
+  border: 1px solid #a5834f;
+  border-radius: 3px;
+}
+.desk-chart > .chartlet {
+  height: 100%;
+}
+.desk-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.desk-terms dt {
+  color: #57483a;
+  font-size: 13px;
+}
+.desk-terms dd {
+  font-size: 15px;
+  font-weight: 700;
+}
+.desk-speaker {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* ---- The account book ---- */
+
+.book-marks {
+  display: flex;
+  gap: 6px;
+}
+.book-marks button {
+  min-height: 40px;
+  flex: 1;
+  border: 1px solid #a5834f;
+  border-radius: 3px;
+  background: #fbf5e4;
+  padding: 0 6px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.book-marks button[aria-pressed='true'] {
+  border: 2px solid #33291f;
+  background: #ead9ae;
+}
+.book-page {
+  background: repeating-linear-gradient(#fbf3dc 0 27px, #d9c491 27px 28px);
+  box-shadow: inset 14px 0 14px -12px rgb(60 30 5 / 0.5);
+  animation: book-turn 0.22s ease-out;
+}
+@keyframes book-turn {
+  from {
+    opacity: 0.2;
+    transform: rotateY(-35deg);
+  }
+}
+.book-page > li {
+  display: flex;
+  height: 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+}
+.book-day {
+  width: 62px;
+  flex-shrink: 0;
+  color: #57483a;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.book-label {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-page b {
+  font-variant-numeric: tabular-nums;
+}
+.book-turn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.book-turn button {
+  width: 56px;
+  height: 40px;
+  border: 1px solid #a5834f;
+  border-radius: 3px;
+  background: #fbf5e4;
+  font-size: 22px;
+  line-height: 1;
+}
+.book-turn button:disabled {
+  opacity: 0.35;
+}
+
+@container (min-width: 560px) {
+  .desk-view {
+    min-height: 0;
+  }
+  .desk-inner {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+  .desk-told {
+    overflow-y: auto;
+    border-top: 0;
+    border-left: 5px solid #3a2010;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .desk-chart {
+    height: 76px;
+  }
+  .desk-told {
+    gap: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-page {
+    animation: none;
+  }
+}
