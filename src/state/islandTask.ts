@@ -1,5 +1,6 @@
 import type { GoodId } from '../data/goods.ts'
 import type { BuildingId } from '../data/island.ts'
+import { CLEARING_NEED, QUARTER_PLACE_IDS, type QuarterPlaceId } from '../data/oldQuarter.ts'
 import { PORT_POSITIONS } from '../data/map.ts'
 import { goodRole, OPEN_PORT_IDS, tradedGoods, type PortId } from '../data/ports.ts'
 import { PIETER_BRANDY } from '../data/raiders.ts'
@@ -18,6 +19,7 @@ import {
   winterEnd,
   type Island,
 } from '../engine/island.ts'
+import { clearingNow, isUnexplored, woodLacking } from '../engine/oldQuarter.ts'
 import { settlerCount } from '../engine/settlers.ts'
 import { distanceBetween } from '../engine/travel.ts'
 import {
@@ -29,10 +31,11 @@ import {
   type Village,
 } from '../engine/village.ts'
 import { shipPosition, type GameState } from './game.ts'
+import { pagesToRead, quarterNow } from './oldQuarter.ts'
 import { isPieterAsking, raidersNow } from './raiders.ts'
 import { isSaldanaWaiting, spyBerth } from './saldana.ts'
 import { isLampUndecided } from './secrecy.ts'
-import { canFoundPort, canFoundTown, canFoundVillage } from './village.ts'
+import { canFoundPort, canFoundTown, canFoundVillage, hasBuilding } from './village.ts'
 
 /** What the story asks of the captain today: worked out from the island, never kept in the save. */
 
@@ -57,6 +60,11 @@ export type IslandTask =
   | { kind: 'spy' }
   | { kind: 'build'; building: BuildingId; loads: Load[] }
   | { kind: 'work'; building: BuildingId; days: number }
+  /** The first town: wood for its houses, the work on one, what is left to find there, a page to read. */
+  | { kind: 'quarter'; loads: Load[] }
+  | { kind: 'clearing'; place: QuarterPlaceId; days: number }
+  | { kind: 'explore'; place: QuarterPlaceId }
+  | { kind: 'page' }
   | { kind: 'people'; have: number; need: number; aboard: number }
   /** `isExtra`: the next age can come without it. */
   | { kind: 'request'; index: number; isExtra: boolean; loads: Load[] }
@@ -174,6 +182,33 @@ const levelTasks = ({ career }: GameState, need: number): IslandTask[] => {
   return have >= need ? [] : [{ kind: 'level', have, need }]
 }
 
+/** What can be done in the first town at once: a cleared house to look through, a page to hear. */
+const finderTasks = (state: GameState): IslandTask[] => {
+  const quarter = quarterNow(state)
+  const place = quarter && QUARTER_PLACE_IDS.find((id) => isUnexplored(quarter, id))
+  return [
+    ...(place ? [{ kind: 'explore', place } as const] : []),
+    ...(hasBuilding(state, 'school') && pagesToRead(state).length > 0
+      ? [{ kind: 'page' } as const]
+      : []),
+  ]
+}
+
+/** The first town: wood still to bring for all its houses, and days left until the next one is cleared. */
+const clearingTasks = (state: GameState): IslandTask[] => {
+  const quarter = quarterNow(state)
+  if (!quarter) return []
+  const busy = clearingNow(quarter)
+  const units = QUARTER_PLACE_IDS.reduce((sum, place) => sum + woodLacking(quarter, place), 0)
+  const need = { goodId: CLEARING_NEED.goodId, units }
+  return [
+    ...(units > 0 ? [{ kind: 'quarter', loads: loadsOf(state, [need]) } as const] : []),
+    ...(busy
+      ? [{ kind: 'clearing', place: busy, days: quarter.sites[busy].daysLeft ?? 0 } as const]
+      : []),
+  ]
+}
+
 const breadTask = (state: GameState, island: Island): IslandTask => ({
   kind: 'bread',
   days: grainDays(island),
@@ -205,12 +240,14 @@ const villageTasks = (state: GameState, village: Village): IslandTask[] => {
     ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
     ...(canFoundPort(state) ? [{ kind: 'port' } as const] : []),
     ...(isSaldanaWaiting(state) ? [{ kind: 'meeting' } as const] : []),
+    ...finderTasks(state),
     ...(isExtra ? [] : requests),
     ...peopleTasks(state, village),
     ...(isPieterAsking(state)
       ? [{ kind: 'pieter', loads: loadsOf(state, [PIETER_NEED]) } as const]
       : []),
     ...(isExtra ? requests : []),
+    ...clearingTasks(state),
   ]
 }
 

@@ -9,6 +9,7 @@ import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
 import * as freePort from '../../data/freePort.ts'
 import * as island from '../../data/island.ts'
+import * as quarter from '../../data/oldQuarter.ts'
 import * as regatta from '../../data/regatta.ts'
 import { regattaClient } from '../../net/regattaClient.ts'
 import * as raiders from '../../data/raiders.ts'
@@ -924,7 +925,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Верф на острові',
-      text: `Лагодить корпус за дукати, ${share(town.TOWN_REPAIR_SHARE)} від ціни в портах. Дерево возити не треба.`,
+      text: `Лагодить корпус за дукати, ${share(town.TOWN_REPAIR_SHARE)} від ціни в портах, а з кресленнями зі старого доку ${share(quarter.DRAUGHT_REPAIR_SHARE)}. Дерево возити не треба.`,
     },
     {
       label: 'Маяк на острові',
@@ -956,7 +957,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Набіг на острів',
-      text: `Буває після програного бою в гавані, коли Крукові не відповіли або коли острів уже Відомий. Про нього знають за ${formatDays(raiders.RAID_WARNING_DAYS)}. Встигнеш на острів, зможеш вийти в бій або відкупитися. Інакше заберуть половину зерна, риби та матеріалів (з фортом чверть), а будівництво стане на ${formatDays(raiders.RAID_HALT_DAYS)}. Люди не гинуть. Між бідами минає щонайменше ${formatDays(raiders.RAID_PAUSE_DAYS)}.`,
+      text: `Буває після програного бою в гавані, коли Крукові не відповіли або коли острів уже Відомий. Про нього знають за ${formatDays(raiders.RAID_WARNING_DAYS)}, а з мотузкою на дзвоні першого міста за ${formatDays(quarter.BELL_WARNING_DAYS)}. Встигнеш на острів, зможеш вийти в бій або відкупитися. Інакше заберуть половину зерна, риби та матеріалів (з фортом чверть), а будівництво стане на ${formatDays(raiders.RAID_HALT_DAYS)}. Люди не гинуть. Між бідами минає щонайменше ${formatDays(raiders.RAID_PAUSE_DAYS)}.`,
     },
     {
       label: 'Кривий Пітер',
@@ -980,7 +981,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Купці в порту',
-      text: `Стати можуть двоє одразу, на ${formatDays(freePort.FREE_PORT_MERCHANT_STAY_DAYS)}. Заходять частіше, ніж у містечко, і кожен платить за причал ${freePort.MOORING_FEE} дукатів. Гроші чекають, доки зійдеш на берег.`,
+      text: `Стати можуть двоє одразу, на ${formatDays(freePort.FREE_PORT_MERCHANT_STAY_DAYS)}. Заходять частіше, ніж у містечко, але таємниці кожен забирає лише ${freePort.FREE_PORT_MERCHANT_LOSS}. За причал платять ${freePort.MOORING_FEE} дукатів. Гроші чекають, доки зійдеш на берег.`,
     },
     {
       label: 'Банк на острові',
@@ -992,7 +993,15 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Школа на острові',
-      text: 'Дах для дітей і стіл для журналу міста, яке стояло на острові раніше. Тут читають шосту сторінку, коли вона буде.',
+      text: `Тут Беатріс читає журнал міста, яке стояло на острові раніше. У ньому ${quarter.JOURNAL_PAGE_IDS.length} сторінок: п’ять лежать у старому кварталі, шоста в дона Енріке. Кожна прочитана дає ${quarter.PAGE_XP} досвіду.`,
+    },
+    {
+      label: 'Старий квартал',
+      text: `П’ять домів першого міста над гаванню порту. На кожен треба ${quarter.CLEARING_NEED.units} дерева й ${formatDays(quarter.CLEARING_DAYS)} роботи. Дерево можна привезти на всі доми одразу, розчищають по одному. Далі зайди з ліхтарем: веди його мишею або пальцем і торкайся того, що він освітить. У кожному домі є сторінка журналу й корисна знахідка.`,
+    },
+    {
+      label: 'Знахідки старого кварталу',
+      text: `Дзвіниця: про набіг знають за ${formatDays(quarter.BELL_WARNING_DAYS)}. Пекарня: зерна на хліб іде на ${share(quarter.OVEN_SAVING)} менше. Дім лоцмана: останні милі до острова корабель проходить швидше навіть без маяка. Старий док: ремонт на острові за ${share(quarter.DRAUGHT_REPAIR_SHARE)} ціни. Дім засновника: ${formatAmount(quarter.CASKET_GOLD)} дукатів.`,
     },
     {
       label: 'Дон Енріке й сліди',

@@ -1,4 +1,5 @@
 import {
+  FREE_PORT_MERCHANT_LOSS,
   FREE_PORT_MERCHANT_PAUSE_SHARE,
   FREE_PORT_MERCHANT_STAY_DAYS,
   FREE_PORT_NEWCOMERS_FACTOR,
@@ -162,8 +163,9 @@ const merchantDay = (secrecy: Secrecy, { day, foundedOn, isPort }: Today): Secre
   if (now !== secrecy || !berth || usual === undefined) return now
   const pause = Math.round(usual * (isPort ? FREE_PORT_MERCHANT_PAUSE_SHARE : 1))
   if (!isDue(now.merchantOn ?? foundedOn, day, pause)) return now
+  const loss = isPort ? FREE_PORT_MERCHANT_LOSS : MERCHANT_LOSS
   return {
-    ...withChange(now, { day, reason: 'merchant', change: -MERCHANT_LOSS }),
+    ...withChange(now, { day, reason: 'merchant', change: -loss }),
     [berth]: merchantOn(day),
     merchantOn: day,
   }

@@ -31,6 +31,7 @@ import { BUILDING_IDS, FREE_PORT_BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDI
 import { BOAT_CHOICES } from '../data/village.ts'
 import { FULL_SECRECY } from '../data/secrecy.ts'
 import { KRUK_ANSWERS } from '../engine/raiders.ts'
+import { JOURNAL_PAGE_IDS, QUARTER_PLACE_IDS } from '../data/oldQuarter.ts'
 import { FALSE_TRAIL_IDS, SALDANA_ANSWERS, TRACES_IN_ALL } from '../data/saldana.ts'
 import { TRACE_KINDS } from '../engine/saldana.ts'
 import { SECRECY_REASONS } from '../engine/secrecy.ts'
@@ -1072,9 +1073,26 @@ const isSaldana = (saldana: unknown): boolean => {
   )
 }
 
+const isDayBook = (book: unknown, ids: readonly string[]): boolean =>
+  isRecord(book) &&
+  Object.entries(book).every(([id, day]) => ids.includes(id) && Number.isInteger(day))
+
+const isOldQuarter = (quarter: unknown): boolean => {
+  if (!isRecord(quarter)) return false
+  const { sites, finds, pages, read } = quarter
+  return (
+    isRecord(sites) &&
+    QUARTER_PLACE_IDS.every((place) => isSite(sites[place])) &&
+    isDayBook(finds, QUARTER_PLACE_IDS) &&
+    isDayBook(pages, QUARTER_PLACE_IDS) &&
+    isDayBook(read, JOURNAL_PAGE_IDS)
+  )
+}
+
 const isFreePort = (port: unknown): boolean => {
   if (!isRecord(port) || !Number.isInteger(port.foundedOn) || !isOptionalDay(port.dues)) return false
   if (port.saldana !== undefined && !isSaldana(port.saldana)) return false
+  if (port.quarter !== undefined && !isOldQuarter(port.quarter)) return false
   const { sites } = port
   return isRecord(sites) && FREE_PORT_BUILDING_IDS.every((id) => isSite(sites[id]))
 }
@@ -1145,6 +1163,13 @@ const withSoundIsland = (state: GameState): GameState => {
     const { village } = state.island
     const { secrecy: _spilt, newcomers: _untold, raiders: _unmet, ...town } = state.island.village.town
     const kept = { ...state.island, village: { ...village, town } }
+    if (isIsland(kept)) return { ...state, island: kept }
+  }
+  // The first town gone wrong is buried again; the port stands.
+  const { village: grown } = state.island
+  if (isRecord(grown?.town) && isRecord(grown.town.port)) {
+    const { quarter: _buried, ...port } = grown.town.port
+    const kept = { ...state.island, village: { ...grown, town: { ...grown.town, port } } }
     if (isIsland(kept)) return { ...state, island: kept }
   }
   // A port gone wrong leaves the small town.

@@ -30,8 +30,9 @@ import {
   type GameState,
   type LiveOutcome,
 } from '../../state/game.ts'
-import { RAID_WARNING_DAYS } from '../../data/raiders.ts'
 import { FORT_GUNS } from '../../data/liveBattle.ts'
+import { RAID_WARNING_DAYS } from '../../data/raiders.ts'
+import { raidWarningOf } from '../../engine/village.ts'
 import { raidersNow } from '../../state/raiders.ts'
 import { hasBuilding } from '../../state/village.ts'
 import { formatAmount, formatDays, formatDucats } from '../format.ts'
@@ -319,10 +320,14 @@ const HarbourChallenge = ({ game, encounter, actions }: ChallengeProps) => {
 /** Keeping out of the way is not enough. */
 const HARBOUR_AIM = 'Щоб Крук відступив, фрегат має втратити чверть корпусу або команди.'
 
+/** How soon Kruk comes after a lost battle; the first town's bell gives more time. */
+const raidWarning = (game: GameState): number =>
+  game.island?.village ? raidWarningOf(game.island.village) : RAID_WARNING_DAYS
+
 /** What hangs on the battle. */
 const harbourStake = (game: GameState): string =>
   raidersNow(game)?.raidOn === undefined
-    ? `${HARBOUR_AIM} Інакше через ${formatDays(RAID_WARNING_DAYS)} буде набіг.`
+    ? `${HARBOUR_AIM} Інакше через ${formatDays(raidWarning(game))} буде набіг.`
     : `${HARBOUR_AIM} Інакше Крук пограбує склади одразу.`
 
 /** In the harbour running away is losing it, and driving the pirates off is winning. */

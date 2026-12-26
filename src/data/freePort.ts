@@ -26,6 +26,9 @@ export const FREE_PORT_MERCHANT_PAUSE_SHARE = 2 / 3
 export const FREE_PORT_MERCHANT_STAY_DAYS = 12
 export const MOORING_FEE = 60
 
+/** One more merchant tells little new of a port that so many call at: less than of a small town. */
+export const FREE_PORT_MERCHANT_LOSS = 1
+
 /** What the island's own bank pays a year: less than any abroad, but it never stops paying out. */
 export const HOME_BANK_RATE = 0.03
 

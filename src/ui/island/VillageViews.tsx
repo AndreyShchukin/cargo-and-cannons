@@ -43,6 +43,7 @@ import {
   requestHere,
   sailorsToSign,
   toSellInVillage,
+  yardShare,
   yardWork,
 } from '../../state/village.ts'
 import { formatAmount, formatDays, formatDucats } from '../format.ts'
@@ -503,13 +504,13 @@ export const ShipyardView = ({ game, onRepair }: { game: GameState; onRepair: ()
         line={{
           text: isSound
             ? 'Стукаю по дошках, а вони дзвенять. Нічого тут лагодити.'
-            : 'Витягнемо на берег і зробимо як слід. Беру пів ціни, бо свої.',
+            : 'Витягнемо на берег і зробимо як слід. Беру мало, бо свої.',
           who: RESIDENTS.tome,
         }}
       />
       <p className={TEXT}>
         Корпус цілий на {Math.round((game.ship.hull / full) * 100)}%. Дерево на верфі своє, платиш
-        лише половину звичайної ціни.
+        лише {Math.round(yardShare(game) * 100)}% звичайної ціни.
       </p>
       <button
         type="button"

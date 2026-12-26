@@ -5,20 +5,17 @@ import { FORT_GUNS } from '../../data/liveBattle.ts'
 import { homeSavings } from '../../engine/bank.ts'
 import { levelOf } from '../../engine/career.ts'
 import { createFreePort, createTown, homesOf, type Village } from '../../engine/village.ts'
-import { daysToPage, type Saldana } from '../../engine/saldana.ts'
 import type { Berth } from '../../engine/secrecy.ts'
 import type { GameState } from '../../state/game.ts'
 import { spyBerth } from '../../state/saldana.ts'
 import { merchantOffers } from '../../state/secrecy.ts'
-import { formatAmount, formatDays, formatDucats } from '../format.ts'
-import { Figure } from '../people/Person.tsx'
+import { formatAmount, formatDucats } from '../format.ts'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
 import { BELL_ART, BUILDING_ART } from './islandArt.ts'
-import { RESIDENT_LOOKS } from './islandLooks.ts'
 import { IslandScene } from './IslandScene.tsx'
 import { Panel, Quote } from './IslandParts.tsx'
 import { BUILDING_TEXT, RESIDENTS } from './islandText.ts'
-import { SIXTH_PAGE, SPY_LINE } from './saldanaText.ts'
+import { SPY_LINE } from './saldanaText.ts'
 import { ForeignMerchant } from './SecrecyViews.tsx'
 
 const TEXT = 'text-[15px] leading-snug sm:text-base short:text-sm!'
@@ -69,56 +66,6 @@ export const PortFoundingView = ({
     </button>
   </Panel>
 )
-
-/** A room with somebody in it, over the building's picture. */
-const RoomPicture = ({ art, who }: { art: string; who: keyof typeof RESIDENT_LOOKS }) => (
-  <div
-    className="relative h-full w-full overflow-hidden bg-cover bg-center"
-    style={{ backgroundImage: `url("${art}")` }}
-  >
-    <Figure
-      look={RESIDENT_LOOKS[who]}
-      className="absolute top-1 left-[24%] w-32 -translate-x-1/2 sm:w-56 lg:top-auto lg:-bottom-8 lg:w-72 short:top-auto! short:-bottom-6! short:w-48!"
-    />
-  </div>
-)
-
-type SchoolViewProps = { saldana: Saldana | undefined; day: number }
-
-/** The sixth page of the old town's journal, once the captain has it or Beatris has pieced it together. */
-const SixthPage = ({ days }: { days: number }) =>
-  days > 0 ? (
-    <p className={TEXT}>
-      Шосту сторінку Беатріс складає з уривків. Ще {formatDays(days)}, якщо чайки не вкрадуть
-      котрийсь.
-    </p>
-  ) : (
-    <section
-      aria-label="Шоста сторінка"
-      className="flex flex-col gap-1.5 rounded border border-[#8a6a3c] bg-[#e6d3a2] px-3.5 py-2.5 font-serif text-[#33241a] shadow-inner"
-    >
-      <h3 className="font-bold">Шоста сторінка</h3>
-      {SIXTH_PAGE.map((line) => (
-        <p key={line} className={`${TEXT} italic`}>
-          {line}
-        </p>
-      ))}
-    </section>
-  )
-
-export const SchoolView = ({ saldana, day }: SchoolViewProps) => {
-  const days = saldana && daysToPage(saldana, day)
-  return (
-    <Panel isWide title="Школа" picture={<RoomPicture art={BUILDING_ART.school} who="beatris" />}>
-      <Quote line={BUILDING_TEXT.school.line} />
-      <p className={TEXT}>
-        Тут читатимуть журнал міста, яке стояло на острові до вас. Його сторінки лишилися в старому
-        кварталі на схилі, під камінням.
-      </p>
-      {days !== undefined && <SixthPage days={days} />}
-    </Panel>
-  )
-}
 
 export const FortView = () => (
   <Panel

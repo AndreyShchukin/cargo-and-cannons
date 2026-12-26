@@ -129,7 +129,23 @@ describe('the first task', () => {
       port: { foundedOn: 58, sites: { school: built, bank: built, fort: built } },
     }
     const full = village({ sites, people: FREE_PORT_PEOPLE, requests: [59], town: port })
-    expect(kinds(game({ ...full, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['done'])
+    expect(kinds(game({ ...full, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['quarter'])
+    const everywhere = <T>(value: T) => ({
+      belfry: value,
+      bakery: value,
+      pilot: value,
+      dock: value,
+      founder: value,
+    })
+    const quarter = {
+      sites: everywhere(built),
+      finds: everywhere(58),
+      pages: everywhere(58),
+      read: everywhere(59),
+    }
+    const explored = { ...port, port: { ...port.port, quarter } }
+    const all = village({ sites, people: FREE_PORT_PEOPLE, requests: [59], town: explored })
+    expect(kinds(game({ ...all, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['done'])
   })
 
   it('is always there, on every day of an island left alone', () => {

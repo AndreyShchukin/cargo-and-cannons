@@ -9,6 +9,8 @@ import {
   type TownBuildingId,
   type VillageBuildingId,
 } from '../data/island.ts'
+import { BELL_WARNING_DAYS, type QuarterPlaceId } from '../data/oldQuarter.ts'
+import { RAID_WARNING_DAYS } from '../data/raiders.ts'
 import { TOWN_PEOPLE, TOWN_REQUESTS } from '../data/town.ts'
 import {
   BOAT_DAY,
@@ -30,6 +32,7 @@ import {
   type Request,
 } from '../data/village.ts'
 import { workDay, type Site } from './island.ts'
+import { createOldQuarter, workQuarter, type OldQuarter } from './oldQuarter.ts'
 import {
   advanceSaldana,
   createSaldana,
@@ -57,6 +60,8 @@ export type FreePort = {
   dues?: number
   /** Don Enrique's search; missing in ports from before it, until their next day. */
   saldana?: Saldana
+  /** The first town's houses; missing until the captain does something there. */
+  quarter?: OldQuarter
 }
 
 /** What the village gains when it becomes a small town. */
@@ -148,6 +153,23 @@ export const withSaldana = (village: Village, saldana: Saldana): Village =>
     ? { ...village, town: { ...village.town, port: { ...village.town.port, saldana } } }
     : village
 
+/** The first town on the slope; undefined before there is a port under it. */
+export const quarterOf = ({ town }: Village): OldQuarter | undefined =>
+  town?.port && (town.port.quarter ?? createOldQuarter())
+
+export const withQuarter = (village: Village, quarter: OldQuarter): Village =>
+  village.town?.port
+    ? { ...village, town: { ...village.town, port: { ...village.town.port, quarter } } }
+    : village
+
+/** Whether what lay in one of the first town's houses serves the people again. */
+export const hasFind = ({ town }: Village, place: QuarterPlaceId): boolean =>
+  town?.port?.quarter?.finds[place] !== undefined
+
+/** How long before a raid the town hears of it. */
+export const raidWarningOf = (village: Village): number =>
+  hasFind(village, 'belfry') ? BELL_WARNING_DAYS : RAID_WARNING_DAYS
+
 /** Something the captain did in a port, for don Enrique's men to hear of. */
 export const withClueLeft = (village: Village, clue: Trace): Village => {
   const saldana = saldanaOf(village)
@@ -158,6 +180,7 @@ const buildPort = (port: FreePort, day: number): FreePort => {
   const { school, bank, fort } = port.sites
   return {
     ...port,
+    ...(port.quarter && { quarter: workQuarter(port.quarter, day) }),
     sites: {
       school: workDay(school, day),
       bank: workDay(bank, day),
@@ -248,7 +271,12 @@ const meetRaiders = (village: Village, day: number): Village => {
   const secrecy = secrecyOf(village)
   if (!town || !secrecy) return village
   const raiders = raidersOf(village) ?? NO_RAIDERS
-  const next = advanceRaiders(raiders, { day, foundedOn: town.foundedOn, secrecy })
+  const next = advanceRaiders(raiders, {
+    day,
+    foundedOn: town.foundedOn,
+    secrecy,
+    warning: raidWarningOf(village),
+  })
   return next === raiders ? village : withRaiders(village, next)
 }
 

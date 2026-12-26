@@ -23,6 +23,7 @@ import {
   type ResidentId,
 } from '../../data/village.ts'
 import type { KrukAnswer } from '../../engine/raiders.ts'
+import { CLEARED_NEWS, FIND_NEWS, PAGE_TEXT, pageNumber, PLACE_TEXT } from './oldQuarterText.ts'
 import { saldanaLetter } from './saldanaText.ts'
 import type { IslandLetter } from '../../state/island.ts'
 import type { SaldanaAnswer } from '../../data/saldana.ts'
@@ -227,6 +228,11 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
     case 'trace':
     case 'deal':
       return 'Дон Енріке'
+    case 'cleared':
+    case 'find':
+      return PLACE_TEXT[event.place].name
+    case 'page':
+      return `Сторінка ${pageNumber(event.page)}: ${PAGE_TEXT[event.page].title}`
   }
 }
 
@@ -277,6 +283,12 @@ export const eventNews = (event: IslandEvent): string => {
       return TRACE_NEWS[event.index] ?? ''
     case 'deal':
       return DEAL_NEWS[event.answer]
+    case 'cleared':
+      return CLEARED_NEWS[event.place]
+    case 'find':
+      return FIND_NEWS[event.place]
+    case 'page':
+      return PAGE_TEXT[event.page].lines[0] ?? ''
     case 'landing':
       return 'Вітрило першим помітив Ніно й задзвонив у дзвін. На берег збіглися всі сорок.'
     case 'built':

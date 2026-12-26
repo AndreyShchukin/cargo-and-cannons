@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { QuarterPlaceId } from '../../data/oldQuarter.ts'
 import type { BuildingId } from '../../data/island.ts'
 import bell from './art/bell.svg?url'
 import bank from './art/bank.svg?url'
@@ -18,6 +19,11 @@ import tavern from './art/tavern.svg?url'
 import townUrl from './art/town.svg?url'
 import veil from './art/veil.svg?url'
 import kruk from './art/kruk.svg?url'
+import roomBakery from './art/room-bakery.svg?url'
+import roomBelfry from './art/room-belfry.svg?url'
+import roomDock from './art/room-dock.svg?url'
+import roomFounder from './art/room-founder.svg?url'
+import roomPilot from './art/room-pilot.svg?url'
 import well from './art/well.svg?url'
 import workshop from './art/workshop.svg?url'
 
@@ -34,6 +40,15 @@ export const BUILDING_ART: Record<BuildingId, string> = {
   school,
   bank,
   fort,
+}
+
+/** The first town's houses from the inside, as the lantern finds them. */
+export const ROOM_ART: Record<QuarterPlaceId, string> = {
+  belfry: roomBelfry,
+  bakery: roomBakery,
+  pilot: roomPilot,
+  dock: roomDock,
+  founder: roomFounder,
 }
 
 /** The bell the people gather at. */
@@ -57,12 +72,13 @@ export const TOWN_ART = townUrl
 /** The port's harbour, likewise. */
 export const PORT_ART = portUrl
 
-/** The harbour in each age the game has so far, as markup: finished buildings can be switched on in it. */
+/** The harbour in each age, and the old quarter over it, as markup: what is finished can be switched on in it. */
 const HARBOURS = {
   camp: () => import('./art/camp.svg?raw'),
   village: () => import('./art/village.svg?raw'),
   town: () => import('./art/town.svg?raw'),
   port: () => import('./art/port.svg?raw'),
+  quarter: () => import('./art/quarter.svg?raw'),
 } as const
 
 export type Harbour = keyof typeof HARBOURS

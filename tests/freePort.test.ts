@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   FREE_PORT_GRAIN_ROOM,
   FREE_PORT_LEVEL,
+  FREE_PORT_MERCHANT_LOSS,
   FREE_PORT_MERCHANT_STAY_DAYS,
   FREE_PORT_PEOPLE,
   FREE_PORT_SETTLERS_SIZE,
@@ -26,6 +27,7 @@ import {
 } from '../src/engine/island.ts'
 import { startLive, stepLive, type LiveSetup } from '../src/engine/liveBattle.ts'
 import { createSaldana } from '../src/engine/saldana.ts'
+import { MERCHANT_LOSS } from '../src/data/secrecy.ts'
 import { advanceSecrecy, createSecrecy, merchantsOf, type Secrecy } from '../src/engine/secrecy.ts'
 import {
   createFreePort,
@@ -206,6 +208,17 @@ describe('foreign merchants in the port', () => {
     expect(town.most).toBe(1)
     expect(port.most).toBeLessThanOrEqual(2)
     expect(port.came).toBeGreaterThan(town.came)
+  })
+
+  it('give away less of a port than of a small town', () => {
+    const lossOf = (isPort: boolean) => {
+      const day = TODAY + 30
+      const before = quiet({ level: 40, merchantOn: TODAY })
+      const { log } = advanceSecrecy(before, { day, foundedOn: 300, isPort }).secrecy
+      return log.find(({ reason }) => reason === 'merchant')?.change
+    }
+    expect(lossOf(false)).toBe(-MERCHANT_LOSS)
+    expect(lossOf(true)).toBe(-FREE_PORT_MERCHANT_LOSS)
   })
 
   it('lie two at a time once the harbour is known', () => {

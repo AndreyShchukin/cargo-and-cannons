@@ -137,6 +137,8 @@ import { answerKruk, buyPlunder, payPieter, raidersNow } from '../state/raiders.
 import type { KrukAnswer } from '../engine/raiders.ts'
 import { newsOf } from '../engine/island.ts'
 import type { FalseTrailId, SaldanaAnswer } from '../data/saldana.ts'
+import { giveQuarterWood, readPage, takeFind, takePage } from '../state/oldQuarter.ts'
+import type { JournalPageId, QuarterPlaceId } from '../data/oldQuarter.ts'
 import { answerSaldana, expelSpy, layFalseTrail } from '../state/saldana.ts'
 import { buyFromMerchant, decideLamp, tellTale } from '../state/secrecy.ts'
 import type { Berth, Lamp } from '../engine/secrecy.ts'
@@ -2110,6 +2112,10 @@ export const useGame = (initial: GameState) => {
       },
       layFalseTrail: (id: FalseTrailId) => setGame(layFalseTrail(game, id), 'Хибний слід'),
       expelSpy: () => setGame(expelSpy(game)),
+      clearHouse: (place: QuarterPlaceId) => setGame(giveQuarterWood(game, place)),
+      takePage: (place: QuarterPlaceId) => setGame(takePage(game, place)),
+      takeFind: (place: QuarterPlaceId) => setGame(takeFind(game, place), 'Скринька засновника'),
+      readPage: (page: JournalPageId) => setGame(readPage(game, page)),
       decideLamp: (lamp: Lamp) => {
         setGame(decideLamp(game, lamp))
         setIslandNews([{ kind: 'lamp', day: game.day, state: lamp }])

@@ -69,6 +69,9 @@ const xpOf = (event: IslandEvent): number => {
     case 'pieter':
     case 'trace':
     case 'deal':
+    case 'cleared':
+    case 'find':
+    case 'page':
       return 0
   }
 }
