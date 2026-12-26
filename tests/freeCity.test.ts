@@ -49,7 +49,7 @@ import {
   hasAllSeals,
   isBellReady,
   isCityAhead,
-  isUnderCityFlag,
+  flagOf,
   letterForPort,
   sealsOf,
   writeToCrown,
@@ -221,11 +221,11 @@ describe('the works of the council', () => {
   it('raise the flag and strike the coin at the price of the secret, once', () => {
     const last = { given: {}, daysLeft: 1 }
     const state = inCity({ sites: { hall: last, mint: last, guardship: { given: {} } } })
-    expect(isUnderCityFlag(state)).toBe(false)
+    expect(flagOf(state)).toBeUndefined()
     expect(mooringFee(villageOf(state))).toBe(MOORING_FEE)
     const next = advanceDay(state)
     expect(isBuilt(islandOf(next), 'hall')).toBe(true)
-    expect(isUnderCityFlag(next)).toBe(true)
+    expect(flagOf(next)).toBe('city')
     expect(mooringFee(villageOf(next))).toBe(MINT_MOORING_FEE)
     const changes = (game: GameState) =>
       secrecyOf(villageOf(game))?.log.filter(({ reason }) => reason === 'flag' || reason === 'coin')

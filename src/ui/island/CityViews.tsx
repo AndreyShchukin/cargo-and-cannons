@@ -8,7 +8,9 @@ import {
 import { MOORING_FEE } from '../../data/freePort.ts'
 import { levelOf } from '../../engine/career.ts'
 import type { Village } from '../../engine/village.ts'
-import type { GameState } from '../../state/game.ts'
+import { PORTS } from '../../data/ports.ts'
+import { hasFleetRoom, isTomeShipOffered, TOME_SHIP_PORT } from '../../state/endings.ts'
+import { endingNow, type GameState } from '../../state/game.ts'
 import { formatAmount } from '../format.ts'
 import { SEAL_BUTTON } from '../theme.ts'
 import { BUILDING_ART, CITY_ART } from './islandArt.ts'
@@ -64,21 +66,54 @@ export const CityFoundingView = ({
   </Panel>
 )
 
-export const GuardshipView = () => (
-  <Panel
-    isWide
-    isTall
-    title="Корабель Томе"
-    picture={<img src={BUILDING_ART.guardship} alt="" className="h-full w-full object-cover" />}
-  >
-    <Quote line={BUILDING_TEXT.guardship.line} />
-    <ul className={`${TEXT} grid list-disc gap-1 pl-5`}>
-      <li>Він стоїть на вході в гавань під прапором міста й нікуди не відпливає.</li>
-      <li>Коли місто покличе дзвоном, він битиметься поруч із тобою.</li>
-      <li>Стернового Томе поки не шукає. Каже, що ще не всі гідні.</li>
-    </ul>
-  </Panel>
-)
+type GuardshipViewProps = { game: GameState; onTake: () => void }
+
+export const GuardshipView = ({ game, onTake }: GuardshipViewProps) => {
+  const isOffered = isTomeShipOffered(game)
+  const isEnded = endingNow(game) !== undefined
+  return (
+    <Panel
+      isWide
+      isTall
+      title="Корабель Томе"
+      picture={<img src={BUILDING_ART.guardship} alt="" className="h-full w-full object-cover" />}
+    >
+      <Quote line={BUILDING_TEXT.guardship.line} />
+      <ul className={`${TEXT} grid list-disc gap-1 pl-5`}>
+        {isOffered ? (
+          <>
+            <li>
+              Місто тепер стережуть договори, а «Сорок вогнищ» хоче в море. Томе віддає його тобі.
+            </li>
+            <li>
+              Галеон чекатиме в порту {PORTS[TOME_SHIP_PORT].name} з гарматами, але без капітана.
+              Наймеш його там, у таверні.
+            </li>
+            {!hasFleetRoom(game) && (
+              <li>Зараз у твоєму флоті немає місця ще для одного корабля.</li>
+            )}
+          </>
+        ) : (
+          <>
+            <li>Він стоїть на вході в гавань і нікуди не відпливає.</li>
+            {!isEnded && <li>Коли місто покличе дзвоном, він битиметься поруч із тобою.</li>}
+            <li>Стернового Томе поки не шукає. Каже, що ще не всі гідні.</li>
+          </>
+        )}
+      </ul>
+      {isOffered && (
+        <button
+          type="button"
+          onClick={onTake}
+          disabled={!hasFleetRoom(game)}
+          className={`${SEAL_BUTTON} mt-auto min-h-11 w-full whitespace-nowrap`}
+        >
+          Взяти корабель
+        </button>
+      )}
+    </Panel>
+  )
+}
 
 /** Coins the tray holds before it is carried off to the bank. */
 const TRAY = 12

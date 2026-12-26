@@ -148,7 +148,8 @@ export const EnriqueWord = ({ game }: { game: GameState }) => {
 /** A false tale about the island: once the small town has a secret to keep. */
 export const TaleCard = ({ game, onTell }: { game: GameState; onTell: () => void }) => {
   const secrecy = secrecyNow(game)
-  if (!secrecy) return null
+  // Once the city's story has ended nobody is left to be led astray.
+  if (!secrecy || secrecy.isOver) return null
   const bar = taleBar(game)
   const { rumourOn } = secrecy
   const isJustTold = rumourOn === game.day

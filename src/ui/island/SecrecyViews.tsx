@@ -24,6 +24,7 @@ import { LAMP_ART, VEIL_ART } from './islandArt.ts'
 import { RESIDENT_LOOKS } from './islandLooks.ts'
 import { Panel, Quote } from './IslandParts.tsx'
 import { goodAmount, goodName, RESIDENTS } from './islandText.ts'
+import { useIsGone } from './whoIsLeft.ts'
 import { reasonText, signed, ZONE_NAME, ZONE_TEXT } from './secrecyText.ts'
 
 const TEXT = 'text-[15px] leading-snug sm:text-base short:text-sm!'
@@ -153,24 +154,32 @@ export const SecrecyView = ({ game, island, secrecy, onLighthouse }: SecrecyView
   )
 }
 
-const LAMP_OPTIONS: readonly { lamp: Lamp; label: string; note: string }[] = [
+const LAMP_OPTIONS: readonly { lamp: Lamp; label: string; note: string; secret: string }[] = [
   {
     lamp: 'lit',
     label: 'Запалити маяк',
-    note: 'Останні милі до острова йтимеш швидше. Таємниця потроху спадає.',
+    note: 'Останні милі до острова йтимеш швидше.',
+    secret: 'Таємниця потроху спадає.',
   },
   {
     lamp: 'dark',
     label: 'Лишити берег темним',
-    note: 'У вежі сидітимуть дозорці. Таємниця потроху росте.',
+    note: 'У вежі сидітимуть дозорці.',
+    secret: 'Таємниця потроху росте.',
   },
 ]
 
-type LighthouseViewProps = { secrecy: Secrecy; onDecide: (lamp: Lamp) => void }
+type LighthouseViewProps = {
+  secrecy: Secrecy
+  /** The city has vanished, and the lamp with it. */
+  isOutForGood: boolean
+  onDecide: (lamp: Lamp) => void
+}
 
 /** Yusuf wants the light, Ilse wants the dark; the captain decides, and may think again. */
-export const LighthouseView = ({ secrecy, onDecide }: LighthouseViewProps) => {
+export const LighthouseView = ({ secrecy, isOutForGood, onDecide }: LighthouseViewProps) => {
   const now = secrecy.lamp?.state
+  const isIlseGone = useIsGone('ilse')
   return (
     <Panel
       isWide
@@ -184,17 +193,20 @@ export const LighthouseView = ({ secrecy, onDecide }: LighthouseViewProps) => {
             look={RESIDENT_LOOKS.yusuf}
             className="absolute top-8 -left-3 w-28 sm:top-auto sm:-bottom-10 sm:-left-4 sm:w-44 lg:w-52 short:top-auto! short:-bottom-10! short:-left-7! short:w-32!"
           />
-          <Figure
-            look={RESIDENT_LOOKS.ilse}
-            className="absolute top-8 -right-3 w-28 sm:top-auto sm:-right-4 sm:-bottom-10 sm:w-44 lg:w-52 short:top-auto! short:-right-7! short:-bottom-10! short:w-32!"
-          />
+          {!isIlseGone && (
+            <Figure
+              look={RESIDENT_LOOKS.ilse}
+              className="absolute top-8 -right-3 w-28 sm:top-auto sm:-right-4 sm:-bottom-10 sm:w-44 lg:w-52 short:top-auto! short:-right-7! short:-bottom-10! short:w-32!"
+            />
+          )}
         </div>
       }
     >
       <Quote
         line={{
-          text:
-            now === 'lit'
+          text: isOutForGood
+            ? 'Погасив сам. Свої дорогу знають, а чужим сюди більше не треба.'
+            : now === 'lit'
               ? 'Учора я бачив світло з моря. Уперше за десять років не рахував миль.'
               : 'Мій брат загинув біля темного берега. Запали світло.',
           who: RESIDENTS.yusuf,
@@ -209,26 +221,32 @@ export const LighthouseView = ({ secrecy, onDecide }: LighthouseViewProps) => {
           who: RESIDENTS.ilse,
         }}
       />
-      <ul className="mt-auto grid gap-2 short:grid-cols-2">
-        {LAMP_OPTIONS.map(({ lamp, label, note }) => (
-          <li key={lamp}>
-            <button
-              type="button"
-              onClick={() => onDecide(lamp)}
-              disabled={now === lamp}
-              className={`${INK_BUTTON} flex h-full min-h-11 w-full flex-col items-start px-3.5! py-2! text-left disabled:opacity-100! ${
-                now === lamp ? 'border-[#5a3a20]! bg-[#e2cd9a]!' : ''
-              }`}
-            >
-              <span className="text-base font-semibold sm:text-lg short:text-[15px]!">
-                {now === lamp ? (lamp === 'lit' ? 'Зараз світить' : 'Зараз темно') : label}
-              </span>
-              <span className="text-sm font-normal text-stone-600 short:text-xs!">{note}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="text-sm text-stone-600 short:hidden">Рішення можна змінити будь-коли.</p>
+      {!isOutForGood && (
+        <ul className="mt-auto grid gap-2 short:grid-cols-2">
+          {LAMP_OPTIONS.map(({ lamp, label, note, secret }) => (
+            <li key={lamp}>
+              <button
+                type="button"
+                onClick={() => onDecide(lamp)}
+                disabled={now === lamp}
+                className={`${INK_BUTTON} flex h-full min-h-11 w-full flex-col items-start px-3.5! py-2! text-left disabled:opacity-100! ${
+                  now === lamp ? 'border-[#5a3a20]! bg-[#e2cd9a]!' : ''
+                }`}
+              >
+                <span className="text-base font-semibold sm:text-lg short:text-[15px]!">
+                  {now === lamp ? (lamp === 'lit' ? 'Зараз світить' : 'Зараз темно') : label}
+                </span>
+                <span className="text-sm font-normal text-stone-600 short:text-xs!">
+                  {secrecy.isOver ? note : `${note} ${secret}`}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-sm text-stone-600 short:hidden">
+        {isOutForGood ? 'Маяк більше не світитиме.' : 'Рішення можна змінити будь-коли.'}
+      </p>
     </Panel>
   )
 }

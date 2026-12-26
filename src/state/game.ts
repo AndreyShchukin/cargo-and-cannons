@@ -14,6 +14,8 @@ import { ISLAND_POSITION } from '../data/island.ts'
 import { BRIG_SIGHT, FALSE_COURSE_STANDING, NOTICED_WOOD } from '../data/saldana.ts'
 import { LIGHT_RANGE, LIGHT_SPEED, SIGHTED_NEAR, SIGHTED_RANGE } from '../data/secrecy.ts'
 import { NIGHT_XP } from '../data/bellNight.ts'
+import { GHOST_RANGE } from '../data/endings.ts'
+import type { Ending } from '../engine/endings.ts'
 import { DEFENCE_XP, PROWL_RANGE } from '../data/raiders.ts'
 import {
   advanceIsland,
@@ -29,6 +31,7 @@ import type { Witness } from '../engine/secrecy.ts'
 import {
   hasFind,
   cityOf,
+  endingOf,
   raidersOf,
   raidWarningOf,
   saldanaOf,
@@ -843,6 +846,8 @@ const patrolled = (fleet: Fleet, rng: Rng): { fleet: Fleet; seaBattles: SeaBattl
 /** One day passes for the whole world: markets recover, workshops work, other ships sail. */
 const isBlamedToday = ({ island }: GameState, day: number): boolean => {
   const raiders = island?.village && raidersOf(island.village)
+  // After the end every country has had its say already.
+  if (island?.village && endingOf(island.village)) return false
   return raiders !== undefined && isBlameDay(raiders, day)
 }
 
@@ -1739,6 +1744,8 @@ const isWayKnown = ({ island }: GameState): boolean =>
 
 /** Don Enrique's brig near the island today, if she is there. */
 export const brigNow = ({ island, day }: GameState, dayFraction = 0): GeoPoint | undefined => {
+  // Once the city's story has ended he has no island left to look for.
+  if (island?.village && endingOf(island.village)) return undefined
   const saldana = island?.village && saldanaOf(island.village)
   return saldana && brigAt(saldana, day + dayFraction)
 }
@@ -1757,13 +1764,26 @@ const witnessNearIsland = (state: GameState): Witness | undefined => {
     : undefined
 }
 
+/** How the city's story ended; undefined while it goes on. */
+export const endingNow = ({ island }: GameState): Ending | undefined =>
+  island?.village && endingOf(island.village)
+
+/** Close to an island that has vanished, whoever follows the captain loses the way. */
+const isTrailLost = (state: GameState, at: GeoPoint): boolean =>
+  endingNow(state)?.kind === 'ghost' && distanceBetween(at, ISLAND_POSITION) <= GHOST_RANGE
+
 /** How likely Kruk's xebec is to come upon the ship here today; 0 almost everywhere. */
 const prowlChanceAt = ({ island, day, quietUntil }: GameState, at: GeoPoint): number => {
   const village = island?.village
   const raiders = village && raidersOf(village)
   const secrecy = village && secrecyOf(village)
+  const ending = village && endingOf(village)?.kind
   if (!raiders || !secrecy || day < quietUntil) return 0
-  return distanceBetween(at, ISLAND_POSITION) <= PROWL_RANGE ? prowlChance(raiders, secrecy, day) : 0
+  // The king's guns, or the fog, keep him away for good.
+  if (ending === 'governor' || ending === 'ghost') return 0
+  return distanceBetween(at, ISLAND_POSITION) <= PROWL_RANGE
+    ? prowlChance(raiders, secrecy, day)
+    : 0
 }
 
 /**
@@ -1889,44 +1909,51 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
     voyage: { ...voyage, course },
     daysAtSea: passed.state.daysAtSea + 1,
   }
-  const [{ event, after, pursuit, escorts, isAmbushed }, rngState] = withRng(sailed.rngState, (rng) => {
-    const event = treated(seasoned(state.career, weatherAt(sailed, at, rng)), sailed)
-    const waits = stormWaits && event?.kind === 'storm'
-    const after = event && !waits
-      ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
-      : sailed
-    const shipSpeed = skilledSpeed(state.career, after.crew, after.ship.type)
-    const next = fixAlong(
-      course.path,
-      course.sailed +
-        shipSpeed * towFactor(state.prizes) * mastFactor(sailed.ship) * runAfter(event),
-    ).at
-    const quarry = {
-      at,
-      next,
-      canBeSpotted: sailed.day >= sailed.quietUntil,
-      isWanted: isWanted(sailed),
-      hasContraband: contrabandAboard(sailed).length > 0,
-      dread: dreadOf(state.career),
-      hostileTo: arrestingCrowns(sailed),
-    }
-    // Nobody hunts a ship in a race.
-    const pursuit: PursuitOutcome = sailed.regatta
-      ? { fleet: sailed.fleet }
-      : pursuePlayer(sailed.fleet, quarry, rng)
-    const caught = pursuit.caught
-    // A squadron sent to detain her comes in full; a warship after an outlaw brings one or both escorts.
-    const escorts: readonly Escort[] = !caught
-      ? []
-      : pursuit.arrest
-        ? escortsOf(caught)
-        : kindOf(caught) === 'navy' && quarry.isWanted
-          ? escortsOf(caught).slice(0, rng() < 0.5 ? 1 : 2)
-          : []
-    const prowl = caught ? 0 : prowlChanceAt(sailed, at)
-    const isAmbushed = prowl > 0 && rng() < prowl
-    return { event, after, pursuit, escorts, isAmbushed }
-  })
+  const [{ event, after, pursuit, escorts, isAmbushed }, rngState] = withRng(
+    sailed.rngState,
+    (rng) => {
+      const event = treated(seasoned(state.career, weatherAt(sailed, at, rng)), sailed)
+      const waits = stormWaits && event?.kind === 'storm'
+      const after =
+        event && !waits
+          ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
+          : sailed
+      const shipSpeed = skilledSpeed(state.career, after.crew, after.ship.type)
+      const next = fixAlong(
+        course.path,
+        course.sailed +
+          shipSpeed * towFactor(state.prizes) * mastFactor(sailed.ship) * runAfter(event),
+      ).at
+      const quarry = {
+        at,
+        next,
+        canBeSpotted: sailed.day >= sailed.quietUntil,
+        isWanted: isWanted(sailed),
+        hasContraband: contrabandAboard(sailed).length > 0,
+        dread: dreadOf(state.career),
+        hostileTo: arrestingCrowns(sailed),
+        isPirateFriend: endingNow(sailed)?.kind === 'pirate',
+      }
+      // Nobody hunts a ship in a race, and near an island that is no more nobody can.
+      const pursuit: PursuitOutcome = sailed.regatta
+        ? { fleet: sailed.fleet }
+        : isTrailLost(sailed, at)
+          ? { fleet: callOffChases(sailed.fleet, rng) }
+          : pursuePlayer(sailed.fleet, quarry, rng)
+      const caught = pursuit.caught
+      // A squadron sent to detain her comes in full; a warship after an outlaw brings one or both escorts.
+      const escorts: readonly Escort[] = !caught
+        ? []
+        : pursuit.arrest
+          ? escortsOf(caught)
+          : kindOf(caught) === 'navy' && quarry.isWanted
+            ? escortsOf(caught).slice(0, rng() < 0.5 ? 1 : 2)
+            : []
+      const prowl = caught ? 0 : prowlChanceAt(sailed, at)
+      const isAmbushed = prowl > 0 && rng() < prowl
+      return { event, after, pursuit, escorts, isAmbushed }
+    },
+  )
   const pirate = pursuit.caught ?? (isAmbushed ? 'wet-nail' : undefined)
   const storm = stormWaits && event?.kind === 'storm' ? event : undefined
   return {

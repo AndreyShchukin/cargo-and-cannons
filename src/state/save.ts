@@ -1,3 +1,4 @@
+import { ENDING_IDS } from '../data/endings.ts'
 import { COURSES, type AimGameId } from '../data/aimGames.ts'
 import { GLANCES } from '../data/chanceGames.ts'
 import { BONES, FLIGHT } from '../data/bikkelen.ts'
@@ -1012,7 +1013,8 @@ const isSecrecy = (secrecy: unknown): boolean => {
     isOptionalDay(secrecy.merchantOn) &&
     isOptionalDay(secrecy.sightedOn) &&
     isOptionalDay(secrecy.crowdOn) &&
-    isOptionalDay(secrecy.rumourOn)
+    isOptionalDay(secrecy.rumourOn) &&
+    (secrecy.isOver === undefined || secrecy.isOver === true)
   )
 }
 
@@ -1101,13 +1103,27 @@ const isBellNight = (night: unknown): boolean =>
 const isNightHeld = (held: unknown): boolean =>
   isRecord(held) && Number.isInteger(held.day) && NIGHT_WAYS.some((way) => way === held.way)
 
+const isEnding = (ending: unknown): boolean => {
+  if (!isRecord(ending)) return false
+  const { dealer } = ending
+  return (
+    Number.isInteger(ending.day) &&
+    ENDING_IDS.some((id) => id === ending.kind) &&
+    isOptionalDay(ending.purse) &&
+    isOptionalDay(ending.shipOn) &&
+    (dealer === undefined ||
+      (isRecord(dealer) && Number.isInteger(dealer.since) && Number.isInteger(dealer.spent)))
+  )
+}
+
 const isFreeCity = (city: unknown): boolean => {
   if (!isRecord(city) || !Number.isInteger(city.foundedOn)) return false
-  const { sites, letters, night, lostOn, held } = city
+  const { sites, letters, night, lostOn, held, ending } = city
   return (
     (night === undefined || isBellNight(night)) &&
     (lostOn === undefined || (Array.isArray(lostOn) && lostOn.every(Number.isInteger))) &&
     (held === undefined || isNightHeld(held)) &&
+    (ending === undefined || isEnding(ending)) &&
     isRecord(sites) &&
     CITY_BUILDING_IDS.every((id) => isSite(sites[id])) &&
     isRecord(letters) &&

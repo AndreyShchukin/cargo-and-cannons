@@ -14,14 +14,15 @@ import {
   type Saldana,
 } from '../engine/saldana.ts'
 import { merchantsOf, type Berth } from '../engine/secrecy.ts'
-import { saldanaOf, secrecyOf, withSaldana, withSecrecy } from '../engine/village.ts'
+import { endingOf, saldanaOf, secrecyOf, withSaldana, withSecrecy } from '../engine/village.ts'
 import { dockedPort, type GameState } from './game.ts'
 import { villageHere, withVillage } from './village.ts'
 
 /** Don Enrique as the player deals with him: his letters, his map, his table and his merchant. */
 
+/** His search, while it goes on: whichever flag was raised in the end, he has nothing left to look for. */
 export const saldanaNow = ({ island }: GameState): Saldana | undefined =>
-  island?.village && saldanaOf(island.village)
+  island?.village && !endingOf(island.village) ? saldanaOf(island.village) : undefined
 
 const changed = (state: GameState, saldana: Saldana): GameState => {
   const village = state.island?.village

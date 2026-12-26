@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { EndingId } from '../../data/endings.ts'
 import type { QuarterPlaceId } from '../../data/oldQuarter.ts'
 import type { BuildingId } from '../../data/island.ts'
 import bell from './art/bell.svg?url'
@@ -7,6 +8,10 @@ import cityUrl from './art/city.svg?url'
 import guardship from './art/guardship.svg?url'
 import hall from './art/hall.svg?url'
 import mint from './art/mint.svg?url'
+import endFree from './art/end-free.svg?url'
+import endGhost from './art/end-ghost.svg?url'
+import endGovernor from './art/end-governor.svg?url'
+import endPirate from './art/end-pirate.svg?url'
 import fort from './art/fort.svg?url'
 import garden from './art/garden.svg?url'
 import villageUrl from './art/village.svg?url'
@@ -78,6 +83,14 @@ export const TOWN_ART = townUrl
 
 /** The port's harbour, likewise. */
 export const PORT_ART = portUrl
+
+/** What each end of the story lays over the city's harbour: flags, soldiers, fires or fog. */
+export const END_ART: Record<EndingId, string> = {
+  free: endFree,
+  governor: endGovernor,
+  pirate: endPirate,
+  ghost: endGhost,
+}
 
 /** And the free city's. */
 export const CITY_ART = cityUrl

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { GoodId } from '../../data/goods.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { BARREL_PRICE, MEDICINE_PRICE } from '../../data/supplies.ts'
 import { FREE_PORT_LEVEL } from '../../data/freePort.ts'
@@ -25,9 +26,10 @@ import {
   CATCH_PRICE,
   createTown,
   goalsOf,
+  endingOf,
   hasCityFlag,
   homesOf,
-  requestsOf,
+  requestAt,
   stallRoom,
   tidyName,
   villagePrice,
@@ -35,6 +37,7 @@ import {
   type TownGoal,
   type Village,
 } from '../../engine/village.ts'
+import { dealerLots, dealerPurse } from '../../state/endings.ts'
 import type { GameState } from '../../state/game.ts'
 import {
   barrelsToLoad,
@@ -65,7 +68,7 @@ import {
   BUILDING_TEXT,
   goodAmount,
   goodName,
-  REQUEST_TEXT,
+  requestText,
   RESIDENTS,
 } from './islandText.ts'
 
@@ -241,7 +244,7 @@ type CouncilViewProps = {
 /** The people under the bell: what they ask for, and how far the village has come. */
 export const CouncilView = ({ game, village, onMeet }: CouncilViewProps) => {
   const request = requestHere(game)
-  const next = requestsOf(village)[village.requests.length]
+  const next = requestAt(village, village.requests.length)
   const who = (request ?? next)?.who ?? 'ilse'
   const aboard = request ? game.player.cargo[request.goodId].quantity : 0
   const lastMet = village.requests.at(-1)
@@ -265,7 +268,7 @@ export const CouncilView = ({ game, village, onMeet }: CouncilViewProps) => {
         <>
           <Quote
             line={{
-              text: REQUEST_TEXT[village.requests.length] ?? '',
+              text: requestText(village.requests.length),
               who: RESIDENTS[who],
             }}
           />
@@ -275,10 +278,12 @@ export const CouncilView = ({ game, village, onMeet }: CouncilViewProps) => {
         <p className={TEXT}>
           {next && lastMet !== undefined
             ? `Зараз люди нічого не просять. Приходь за ${formatDays(Math.max(1, lastMet + REQUEST_PAUSE_DAYS - game.day))}.`
-            : 'Люди мають усе, що просили. Решту вони зроблять самі.'}
+            : endingOf(village)?.kind === 'governor'
+              ? 'Ради більше немає. За столом сидить писар із Севільї й записує, хто скільки винен.'
+              : 'Люди мають усе, що просили. Решту вони зроблять самі.'}
         </p>
       )}
-      <Goals village={village} />
+      {!endingOf(village) && <Goals village={village} />}
       {request && (
         <button
           type="button"
@@ -295,6 +300,57 @@ export const CouncilView = ({ game, village, onMeet }: CouncilViewProps) => {
   )
 }
 
+type DealerProps = { game: GameState; onDeal: (goodId: GoodId) => void }
+
+/** In the pirates' harbour: a man who buys whatever is in the hold and asks nothing. */
+const Dealer = ({ game, onDeal }: DealerProps) => {
+  const purse = dealerPurse(game)
+  if (purse === undefined) return null
+  const lots = dealerLots(game)
+  return (
+    <section
+      aria-label="Скупник"
+      className="rounded border border-[#8a6440] bg-[#ecdcb6] px-2.5 py-2"
+    >
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <b className="font-serif text-lg text-stone-900">Скупник</b>
+        <span className="text-sm text-stone-700 tabular-nums">
+          має ще {formatAmount(purse)} на цей місяць
+        </span>
+      </p>
+      <p className="mb-1.5 text-sm text-stone-700">
+        {lots.length > 0
+          ? 'Бере все, на чверть дешевше, і не питає, звідки.'
+          : 'Бере все й не питає, звідки. Зараз у трюмі порожньо.'}
+      </p>
+      <ul className="grid gap-1.5 sm:grid-cols-2">
+        {lots.map(({ goodId, aboard, price, units }) => (
+          <li key={goodId} className="flex items-center gap-2.5">
+            <GoodIcon goodId={goodId} className="h-9 w-9 shrink-0" />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate font-semibold text-stone-900">
+                {goodName(goodId)}
+              </span>
+              <span className="block text-xs whitespace-nowrap text-stone-700 tabular-nums">
+                {aboard} у трюмі, по {price}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onDeal(goodId)}
+              disabled={units <= 0}
+              aria-label={`Продати скупникові ${goodAmount(goodId, units)}`}
+              className={`${INK_BUTTON} min-h-11 whitespace-nowrap tabular-nums`}
+            >
+              {units > 0 ? `+${formatAmount(units * price)}` : 'Без грошей'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 type MarketViewProps = {
   game: GameState
   village: Village
@@ -302,6 +358,7 @@ type MarketViewProps = {
   onBuyCatch: () => void
   onBuyRare: (berth: Berth) => void
   onBuyPlunder: () => void
+  onDeal: (goodId: GoodId) => void
 }
 
 export const MarketView = ({
@@ -311,6 +368,7 @@ export const MarketView = ({
   onBuyCatch,
   onBuyRare,
   onBuyPlunder,
+  onDeal,
 }: MarketViewProps) => {
   const plunder = plunderOffer(game)
   const fish = catchToBuy(game)
@@ -325,6 +383,7 @@ export const MarketView = ({
       </p>
       {/* In a port the strangers have berths of their own. */}
       {!village.town?.port && <ForeignMerchant game={game} onBuy={onBuyRare} />}
+      <Dealer game={game} onDeal={onDeal} />
       {plunder && <OfferRow name="Здобич Крука" offer={plunder} onBuy={onBuyPlunder} />}
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {MARKET_GOOD_IDS.map((goodId) => {

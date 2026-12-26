@@ -8,7 +8,7 @@ import { BOAT_XP, FOUNDING_XP, REQUEST_XP, SETTLER_XP } from '../data/village.ts
 import { gainXp } from '../engine/career.ts'
 import { SETTLERS_LOSS } from '../data/secrecy.ts'
 import { withChange } from '../engine/secrecy.ts'
-import { secrecyOf, withSecrecy } from '../engine/village.ts'
+import { endingOf, secrecyOf, withEnding, withSecrecy } from '../engine/village.ts'
 import { recoverAll } from '../engine/crew.ts'
 import {
   createIsland,
@@ -79,6 +79,8 @@ const xpOf = (event: IslandEvent): number => {
     case 'bell':
     case 'fallen':
     case 'dawn':
+    case 'ending':
+    case 'purse':
       return 0
   }
 }
@@ -138,6 +140,19 @@ const withDuesPaid = (state: GameState): GameState => {
   }
 }
 
+/** What the city has put by for the captain since its story ended. */
+const withPursePaid = (state: GameState): GameState => {
+  const village = state.island?.village
+  const ending = village && endingOf(village)
+  if (!state.island || !village || !ending?.purse) return state
+  const { purse, ...rest } = ending
+  return {
+    ...state,
+    player: { ...state.player, gold: state.player.gold + purse },
+    island: { ...state.island, village: withEnding(village, rest) },
+  }
+}
+
 /** The captain goes ashore, hears the news, and is thanked for it. The ship must lie at anchor. */
 export const landOnIsland = (state: GameState): { state: GameState; news: IslandEvent[] } => {
   const { island } = state
@@ -157,7 +172,9 @@ export const landOnIsland = (state: GameState): { state: GameState; news: Island
     state.career,
     news.reduce((sum, event) => sum + xpOf(event), 0),
   )
-  const ashore = withDuesPaid(withSettlersAshore({ ...state, career, island: landed }))
+  const ashore = withPursePaid(
+    withDuesPaid(withSettlersAshore({ ...state, career, island: landed })),
+  )
   return { state: isBuilt(landed, 'well') ? refreshed(ashore) : ashore, news }
 }
 

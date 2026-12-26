@@ -72,6 +72,12 @@ export const isPeaceBought = ({ answer, calmUntil }: Raiders, day: number): bool
 export const tributePrice = ({ tributes = 0 }: Raiders): number =>
   TRIBUTE_PRICE + tributes * TRIBUTE_STEP
 
+/** The city's story has ended without Kruk: he has no harbour here, and nothing to come for. */
+export const withoutKruk = (raiders: Raiders, day: number): Raiders => ({
+  ...without(raiders, 'isWaiting', 'answer', 'raidOn', 'plunder'),
+  calmUntil: day,
+})
+
 /** The plunder on sale from this day; the same day always brings the same. */
 const plunderOn = (day: number): Merchant => ({ ...merchantOn(day), cameOn: day })
 

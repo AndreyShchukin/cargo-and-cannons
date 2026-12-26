@@ -6,11 +6,13 @@ import { hasPage, isPageRead, pagesToRead } from '../../state/oldQuarter.ts'
 import { saldanaNow } from '../../state/saldana.ts'
 import { formatDays } from '../format.ts'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
+import { EMPTY_SCHOOL } from './ending/endingText.ts'
 import { BUILDING_ART } from './islandArt.ts'
 import { Panel, Quote } from './IslandParts.tsx'
 import { RESIDENTS } from './islandText.ts'
 import { JOURNAL_LINE, PAGE_TEXT, pageNumber, PLACE_TEXT } from './oldQuarterText.ts'
 import { RoomPicture } from './RoomPicture.tsx'
+import { useIsGone } from './whoIsLeft.ts'
 
 const TEXT = 'text-[15px] leading-snug sm:text-base short:text-sm!'
 
@@ -26,12 +28,18 @@ export const SchoolView = ({ game, onRead, onQuarter }: SchoolViewProps) => {
   const [open, setOpen] = useState<JournalPageId>(
     () => pagesToRead(game)[0] ?? read.at(-1) ?? 'belfry',
   )
+  const isEmpty = useIsGone('beatris')
   return (
-    <Panel isWide title="Школа" picture={<RoomPicture art={BUILDING_ART.school} who="beatris" />}>
+    <Panel
+      isWide
+      title={isEmpty ? 'Порожня школа' : 'Школа'}
+      picture={<RoomPicture art={BUILDING_ART.school} who="beatris" />}
+    >
       <Quote
         line={{ text: JOURNAL_LINE[read.length] ?? '', who: RESIDENTS.beatris }}
         className="short:hidden"
       />
+      {isEmpty && <p className={TEXT}>{EMPTY_SCHOOL}</p>}
       <div role="group" aria-label="Сторінки журналу" className="grid grid-cols-6 gap-1.5">
         {JOURNAL_PAGE_IDS.map((page) => (
           <PageTab
@@ -92,6 +100,7 @@ type JournalPageProps = {
 
 const JournalPage = ({ game, page, onRead, onQuarter }: JournalPageProps) => {
   const { title, lines } = PAGE_TEXT[page]
+  const isEmpty = useIsGone('beatris')
   if (isPageRead(game, page))
     return (
       <section
@@ -110,7 +119,8 @@ const JournalPage = ({ game, page, onRead, onQuarter }: JournalPageProps) => {
     return (
       <>
         <p className={TEXT}>
-          Сторінка {pageNumber(page)}, «{title}». Беатріс розгладила її й чекає, доки всі сядуть.
+          Сторінка {pageNumber(page)}, «{title}».
+          {!isEmpty && ' Беатріс розгладила її й чекає, доки всі сядуть.'}
         </p>
         <button
           type="button"

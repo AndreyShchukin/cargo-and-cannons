@@ -38,7 +38,7 @@ export const nightNow = (state: GameState): BellNight | undefined => cityNow(sta
 /** The bell can be struck: the works stand, the city is full, and no night has been won yet. */
 export const canStrikeBell = (state: GameState): boolean => {
   const city = cityNow(state)
-  return city !== undefined && !city.night && !city.held && isBellReady(state)
+  return city !== undefined && !city.night && !city.held && !city.ending && isBellReady(state)
 }
 
 const withNight = (state: GameState, change: Partial<FreeCity>): GameState => {

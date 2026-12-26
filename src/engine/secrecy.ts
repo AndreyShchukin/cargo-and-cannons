@@ -1,3 +1,8 @@
+import {
+  FREE_CITY_MERCHANT_PAUSE_DAYS,
+  FREE_CITY_MERCHANT_STAY_DAYS,
+  type EndingId,
+} from '../data/endings.ts'
 import { FREE_CITY_NEWCOMERS_FACTOR } from '../data/freeCity.ts'
 import {
   FREE_PORT_MERCHANT_LOSS,
@@ -82,6 +87,8 @@ export type Secrecy = {
   sightedOn?: number
   crowdOn?: number
   rumourOn?: number
+  /** The city's story has ended: the scale rests where it is for good. */
+  isOver?: true
 }
 
 /** Where foreign merchants lie; the second berth is a port's alone. */
@@ -107,6 +114,7 @@ export const zoneOf = ({ level }: Secrecy): SecrecyZone =>
 
 /** Moves the scale, as far as it can go, and writes down why. */
 export const withChange = (secrecy: Secrecy, entry: SecrecyChange): Secrecy => {
+  if (secrecy.isOver) return secrecy
   const level = Math.min(FULL_SECRECY, Math.max(0, secrecy.level + entry.change))
   const change = level - secrecy.level
   return change === 0 ? secrecy : { ...secrecy, level, log: [...secrecy.log, { ...entry, change }] }
@@ -158,14 +166,30 @@ const withoutSailed = (secrecy: Secrecy, day: number, stay: number): Secrecy => 
   return next
 }
 
-const merchantDay = (secrecy: Secrecy, { day, foundedOn, isPort }: Today): Secrecy => {
-  const stay = isPort ? FREE_PORT_MERCHANT_STAY_DAYS : MERCHANT_STAY_DAYS
+/** How long a merchant stays, and how soon the next one comes; undefined where none is looked for. */
+const tradeOf = (
+  secrecy: Secrecy,
+  { isPort, ending }: Today,
+): { stay: number; pause: number | undefined } => {
+  if (ending === 'free')
+    return { stay: FREE_CITY_MERCHANT_STAY_DAYS, pause: FREE_CITY_MERCHANT_PAUSE_DAYS }
+  const usual = ending === 'pirate' ? undefined : MERCHANT_DAYS[zoneOf(secrecy)]
+  return isPort
+    ? {
+        stay: FREE_PORT_MERCHANT_STAY_DAYS,
+        pause: usual && Math.round(usual * FREE_PORT_MERCHANT_PAUSE_SHARE),
+      }
+    : { stay: MERCHANT_STAY_DAYS, pause: usual }
+}
+
+const merchantDay = (secrecy: Secrecy, today: Today): Secrecy => {
+  const { day, foundedOn, isPort } = today
+  const { stay } = tradeOf(secrecy, today)
   const now = withoutSailed(secrecy, day, stay)
   const berth = (isPort ? BERTHS : BERTHS.slice(0, 1)).find((each) => !now[each])
-  const usual = MERCHANT_DAYS[zoneOf(now)]
+  const { pause } = tradeOf(now, today)
   // The berth is cleared one day and taken another at the soonest.
-  if (now !== secrecy || !berth || usual === undefined) return now
-  const pause = Math.round(usual * (isPort ? FREE_PORT_MERCHANT_PAUSE_SHARE : 1))
+  if (now !== secrecy || !berth || pause === undefined) return now
   if (!isDue(now.merchantOn ?? foundedOn, day, pause)) return now
   const loss = isPort ? FREE_PORT_MERCHANT_LOSS : MERCHANT_LOSS
   return {
@@ -190,6 +214,8 @@ type Today = {
   isPort?: boolean
   /** The port is a free city: more people still. */
   isCity?: boolean
+  /** Whichever flag the city raised in the end. */
+  ending?: EndingId | undefined
 }
 
 const newcomersFactor = ({ isPort, isCity }: Today): number => {
@@ -216,6 +242,21 @@ export const advanceSecrecy = (secrecy: Secrecy, today: Today): SecrecyDay => {
 /** Days until the next false tale would be believed; 0 when one would be now. */
 export const daysToRumour = ({ rumourOn }: Secrecy, day: number): number =>
   rumourOn === undefined ? 0 : Math.max(0, rumourOn + RUMOUR_PAUSE_DAYS - day)
+
+/** The secret once the city's story has ended: known to all, or lost for good. */
+export const settledSecrecy = (secrecy: Secrecy, ending: EndingId, day: number): Secrecy => {
+  const { merchant, otherMerchant, ...rest } = secrecy
+  const isTrading = ending === 'free' || ending === 'governor'
+  return {
+    ...rest,
+    ...(isTrading && merchant && { merchant }),
+    ...(isTrading && otherMerchant && { otherMerchant }),
+    ...(ending === 'ghost' && { lamp: { state: 'dark', since: day } }),
+    level: ending === 'ghost' ? FULL_SECRECY : 0,
+    log: [],
+    isOver: true,
+  }
+}
 
 export const withRumour = (secrecy: Secrecy, day: number, portId: PortId): Secrecy => ({
   ...withChange(secrecy, { day, reason: 'rumour', change: RUMOUR_GAIN, portId }),

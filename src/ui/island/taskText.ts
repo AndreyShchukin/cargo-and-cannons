@@ -1,3 +1,4 @@
+import { COUNCIL_REQUESTS } from '../../data/endings.ts'
 import type { BuildingId } from '../../data/island.ts'
 import { shipsInWords } from './night/nightText.ts'
 import { OPEN_PORT_IDS, PORTS } from '../../data/ports.ts'
@@ -6,10 +7,12 @@ import { SEAL_STANDING, type CrownId } from '../../data/freeCity.ts'
 import { PORT_STATE } from '../../data/states.ts'
 import { REQUESTS, type ResidentId } from '../../data/village.ts'
 import { TOWN_REQUESTS } from '../../data/town.ts'
+import { endingNow, type GameState } from '../../state/game.ts'
 import { isAboard, isComing, type IslandTask, type Load } from '../../state/islandTask.ts'
 import { CROWN_NAME } from './crownText.ts'
 import { formatDays } from '../format.ts'
 import { PLACE_TEXT } from './oldQuarterText.ts'
+import { ENDING_AIM, ENDING_NAME, ENDING_REASON } from './ending/endingText.ts'
 import { listGoods } from './islandText.ts'
 
 /** What the island asks of the captain, said in a few words: they stand on the map all the time. */
@@ -58,7 +61,8 @@ const ASKER: Record<ResidentId, string> = {
 }
 
 const askerOf = (index: number): string => {
-  const request = [...REQUESTS, ...TOWN_REQUESTS][index]
+  const first = [...REQUESTS, ...TOWN_REQUESTS]
+  const request = first[index] ?? COUNCIL_REQUESTS[(index - first.length) % COUNCIL_REQUESTS.length]
   return request ? ASKER[request.who] : 'людей'
 }
 
@@ -122,8 +126,10 @@ export const taskTitle = (task: IslandTask): string => {
       return 'Відповісти королю'
     case 'squadron':
       return 'Зустріти ескадру'
+    case 'flag':
+      return 'Підняти прапор'
     case 'done':
-      return 'Усі справи зроблено'
+      return task.ending ? ENDING_NAME[task.ending] : 'Усі справи зроблено'
   }
 }
 
@@ -165,6 +171,7 @@ export const taskNote = (task: IslandTask): string => {
     case 'port':
     case 'city':
     case 'bell':
+    case 'flag':
       return 'На тебе чекають на острові'
     case 'answer':
       return 'Лист лежить у ратуші на острові'
@@ -199,7 +206,7 @@ export const taskNote = (task: IslandTask): string => {
       if (!task.isWelcome) return `Треба добре ім’я від ${SEAL_STANDING}`
       return isAboard(task) ? `Відвези в порт: ${crownPorts(task.crown)}` : loadNote(task)
     case 'done':
-      return 'Торгуй і навідуй острів'
+      return task.ending === 'ghost' ? 'Острів живе тихо' : 'Торгуй і навідуй острів'
   }
 }
 
@@ -265,13 +272,16 @@ export const taskReason = (task: IslandTask): string => {
       return 'Дон Енріке привіз листа від короля. Ескадра стоїть за туманом і чекатиме, скільки треба.'
     case 'squadron':
       return 'Є три шляхи: печатки трьох корон, фальшиві вогні на березі або бій у гавані. Ескадра чекає на твоє слово.'
+    case 'flag':
+      return 'Місто встояло. Який прапор підняти на вежі, вирішуєш ти, і це назавжди. Поспіху немає.'
     case 'done':
+      if (task.ending) return ENDING_REASON[task.ending]
       return 'Продовження історії ще попереду. А поки слідкуй, щоб людям вистачало зерна.'
   }
 }
 
 /** What the present age leads to, by its place in the ages. */
-export const AGE_AIM: readonly string[] = [
+const AGE_AIM: readonly string[] = [
   'Відбудувати табір, пережити зиму й заснувати село.',
   'Виростити село в містечко.',
   'Підготувати містечко до того, щоб стати портом.',
@@ -280,3 +290,9 @@ export const AGE_AIM: readonly string[] = [
 ]
 
 export const GREAT_AIM = 'Велика мета: збудувати на острові вільне місто для тих, кому нікуди йти.'
+
+/** What the captain is after now: the age's own aim, or life as it is after the end. */
+export const aimOf = (game: GameState, age: number): string | undefined => {
+  const ending = endingNow(game)?.kind
+  return ending ? ENDING_AIM[ending] : AGE_AIM[age]
+}

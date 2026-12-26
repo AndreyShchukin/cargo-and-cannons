@@ -1,3 +1,4 @@
+import { COUNCIL_REQUESTS, GOVERNOR_LEAVERS, type EndingId } from '../data/endings.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import { GOODS } from '../data/goods.ts'
 import {
@@ -41,6 +42,7 @@ import {
   type Request,
 } from '../data/village.ts'
 import type { BellNight, NightHeld } from './bellNight.ts'
+import { advanceEnding, type Ending } from './endings.ts'
 import { workDay, type Site } from './island.ts'
 import { createOldQuarter, workQuarter, type OldQuarter } from './oldQuarter.ts'
 import {
@@ -56,11 +58,12 @@ import {
   advanceSecrecy,
   createSecrecy,
   merchantsOf,
+  settledSecrecy,
   withChange,
   type Secrecy,
   type Witness,
 } from './secrecy.ts'
-import { advanceRaiders, isWorkHalted, NO_RAIDERS, type Raiders } from './raiders.ts'
+import { advanceRaiders, isWorkHalted, NO_RAIDERS, withoutKruk, type Raiders } from './raiders.ts'
 import type { OwnedShip } from './shipyard.ts'
 
 /** A letter of the council's to a crown: written in the town hall, then sealed at that crown's port. */
@@ -77,6 +80,8 @@ export type FreeCity = {
   lostOn?: readonly number[]
   /** The city met the squadron and saw the dawn. */
   held?: NightHeld
+  /** The flag raised on the tower for good, and what became of the city under it. */
+  ending?: Ending
 }
 
 /** What the small town gains when it becomes a port. */
@@ -182,9 +187,38 @@ export const withDawn = (village: Village, held: NightHeld): Village => {
   return withCity(village, { ...rest, held })
 }
 
+/** How the city's story ended; undefined while it goes on. */
+export const endingOf = (village: Village): Ending | undefined => cityOf(village)?.ending
+
+export const withEnding = (village: Village, ending: Ending): Village => {
+  const city = cityOf(village)
+  return city ? withCity(village, { ...city, ending }) : village
+}
+
+/** The end of the story: the secret, the pirates and the people as they will be from now on. */
+export const settleCity = (village: Village, kind: EndingId, day: number): Village => {
+  const city = cityOf(village)
+  const secrecy = secrecyOf(village)
+  const raiders = raidersOf(village)
+  if (!city || !secrecy || !raiders || city.ending) return village
+  const { night: _over, ...rest } = city
+  const isKrukGone = kind === 'governor' || kind === 'ghost'
+  const settled = withSecrecy(
+    withCity(village, { ...rest, ending: { kind, day } }),
+    settledSecrecy(secrecy, kind, day),
+  )
+  return {
+    ...(isKrukGone ? withRaiders(settled, withoutKruk(raiders, day)) : settled),
+    people: village.people - (kind === 'governor' ? GOVERNOR_LEAVERS : 0),
+  }
+}
+
 /** Whether the city's flag flies over the town hall, and at the captain's masthead. */
-export const hasCityFlag = (village: Village): boolean =>
-  cityOf(village)?.sites.hall.builtOn !== undefined
+export const hasCityFlag = (village: Village): boolean => {
+  const city = cityOf(village)
+  if (city?.ending) return city.ending.kind === 'free'
+  return city?.sites.hall.builtOn !== undefined
+}
 
 /** What a foreign merchant pays for the berth: more, once the city strikes its own coin. */
 export const mooringFee = (village: Village): number =>
@@ -305,6 +339,7 @@ const hideTown = (
     witness,
     isPort: port !== undefined,
     isCity: port?.city !== undefined,
+    ending: port?.city?.ending?.kind,
   })
   // Nobody stays where there is no bread.
   const came = isFed ? Math.min(today.newcomers, homesFree(village)) : 0
@@ -334,16 +369,27 @@ export const advanceVillage = (
   isFed: boolean,
   witness?: Witness,
 ): Village =>
-  searchDay(
-    meetRaiders(hideTown(workVillage(village, day, isFed), day, isFed, witness), day),
-    secrecyOf(village),
+  payDay(
+    searchDay(
+      meetRaiders(hideTown(workVillage(village, day, isFed), day, isFed, witness), day),
+      secrecyOf(village),
+      day,
+    ),
     day,
   )
+
+/** After the end of its story the city still pays the captain, month by month. */
+const payDay = (village: Village, day: number): Village => {
+  const ending = endingOf(village)
+  const paid = ending && advanceEnding(ending, day)
+  return paid && paid !== ending ? withEnding(village, paid) : village
+}
 
 /** Don Enrique's day: his spy comes or goes, and the map gains a pin if there is one to put in. */
 const searchDay = (village: Village, before: Secrecy | undefined, day: number): Village => {
   const now = secrecyOf(village)
-  if (!village.town?.port || !before || !now) return village
+  // Once the city's story has ended there is nothing left for him to look for.
+  if (!village.town?.port || !before || !now || endingOf(village)) return village
   const saldana = withSpy(village.town.port.saldana ?? createSaldana(day), now, day)
   const secrecy = withSpyGone(saldana, before, now, day)
   return withSaldana(withSecrecy(village, secrecy), advanceSaldana(saldana, secrecy, day))
@@ -352,7 +398,8 @@ const searchDay = (village: Village, before: Secrecy | undefined, day: number): 
 const meetRaiders = (village: Village, day: number): Village => {
   const { town } = village
   const secrecy = secrecyOf(village)
-  if (!town || !secrecy) return village
+  const ending = endingOf(village)?.kind
+  if (!town || !secrecy || ending === 'governor' || ending === 'ghost') return village
   const raiders = raidersOf(village) ?? NO_RAIDERS
   const next = advanceRaiders(raiders, {
     day,
@@ -405,12 +452,22 @@ export const CATCH_PRICE = Math.round(GOODS.fish.basePrice * CATCH_PRICE_SHARE)
 export const requestsOf = (village: Village): readonly Request[] =>
   village.town ? [...REQUESTS, ...TOWN_REQUESTS] : REQUESTS
 
+/** The request with this number: the council of a free city never runs out of them. */
+export const requestAt = (village: Village, index: number): Request | undefined => {
+  const ending = endingOf(village)?.kind
+  const asked = requestsOf(village)
+  // Those who used to ask have left with the council.
+  if (ending === 'governor') return undefined
+  if (index < asked.length || ending !== 'free') return asked[index]
+  return COUNCIL_REQUESTS[(index - asked.length) % COUNCIL_REQUESTS.length]
+}
+
 /** What the people ask for today, if anything. */
 export const requestNow = (village: Village, day: number): Request | undefined => {
   const last = village.requests.at(-1)
   return last !== undefined && day < last + REQUEST_PAUSE_DAYS
     ? undefined
-    : requestsOf(village)[village.requests.length]
+    : requestAt(village, village.requests.length)
 }
 
 /** Sailors willing to sign on in the village tavern. */
@@ -433,6 +490,7 @@ export const isBoatWaiting = (village: Village, day: number): boolean =>
 
 /** People the place has homes for in its present age. */
 export const homesOf = ({ town }: Village): number => {
+  if (town?.port?.city?.ending?.kind === 'governor') return FREE_CITY_PEOPLE - GOVERNOR_LEAVERS
   if (town?.port) return town.port.city ? FREE_CITY_PEOPLE : FREE_PORT_PEOPLE
   return town ? TOWN_PEOPLE : VILLAGE_PEOPLE
 }

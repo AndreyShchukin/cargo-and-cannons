@@ -14,7 +14,7 @@ import {
 } from '../engine/raiders.ts'
 import { addToLot, freeHoldSpace } from '../engine/trade.ts'
 import { raidersOf, withRaiders } from '../engine/village.ts'
-import type { GameState } from './game.ts'
+import { endingNow, type GameState } from './game.ts'
 import { withoutGoods } from './island.ts'
 import type { Offer } from './secrecy.ts'
 import { hasBuilding, villageHere, withVillage } from './village.ts'
@@ -28,6 +28,9 @@ export const raidersNow = ({ island }: GameState): Raiders | undefined =>
 export const answersNow = (state: GameState): KrukAnswer[] => {
   const raiders = raidersNow(state)
   if (raiders?.cameOn === undefined) return []
+  // Whatever was agreed when the city's story ended holds; only a free city still bargains.
+  const ending = endingNow(state)?.kind
+  if (ending !== undefined && ending !== 'free') return []
   if (isHarbourGiven(raiders)) return ['refused']
   if (isPeaceBought(raiders, state.day)) return ['harbour']
   const canFight = raiders.isWaiting || raiders.raidOn !== undefined

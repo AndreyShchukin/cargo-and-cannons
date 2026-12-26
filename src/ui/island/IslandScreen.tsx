@@ -15,7 +15,9 @@ import {
   type TownBuildingId,
   type VillageBuildingId,
 } from '../../data/island.ts'
+import type { TowerEndingId } from '../../data/endings.ts'
 import type { CrownId } from '../../data/freeCity.ts'
+import type { GoodId } from '../../data/goods.ts'
 import {
   JOURNAL_PAGE_IDS,
   QUARTER_PLACE_IDS,
@@ -42,9 +44,10 @@ import {
   type IslandEvent,
 } from '../../engine/island.ts'
 import { isUnexplored } from '../../engine/oldQuarter.ts'
-import { areGoalsMet, goalsMet, goalsOf, homesOf } from '../../engine/village.ts'
+import { areGoalsMet, endingOf, goalsMet, goalsOf, homesOf } from '../../engine/village.ts'
 import { freeHoldSpace } from '../../engine/trade.ts'
-import type { GameState } from '../../state/game.ts'
+import { canRaiseFlag } from '../../state/endings.ts'
+import { endingNow, type GameState } from '../../state/game.ts'
 import { goodsToGive, grainToGive } from '../../state/island.ts'
 import { NO_RAIDERS, type KrukAnswer } from '../../engine/raiders.ts'
 import { merchantsOf, type Berth, type Lamp } from '../../engine/secrecy.ts'
@@ -53,7 +56,7 @@ import { cityNow, isCityAhead } from '../../state/freeCity.ts'
 import { isPieterAsking, raidersNow } from '../../state/raiders.ts'
 import { hasPage, pagesToRead, quarterNow } from '../../state/oldQuarter.ts'
 import { saldanaNow, spyBerth } from '../../state/saldana.ts'
-import { isLampUndecided, secrecyNow } from '../../state/secrecy.ts'
+import { isLampOutForGood, isLampUndecided, secrecyNow } from '../../state/secrecy.ts'
 import {
   canFoundCity,
   canFoundPort,
@@ -68,7 +71,12 @@ import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import campArt from './art/camp.svg?url'
 import { Story } from '../story/Story.tsx'
 import { BUILDING_ART, CITY_ART, PORT_ART, TOWN_ART, VILLAGE_ART } from './islandArt.ts'
-import { ILSE_LOOK } from './islandLooks.ts'
+import { ILSE_LOOK, RESIDENT_LOOKS } from './islandLooks.ts'
+import { EndingChip } from './ending/EndingChip.tsx'
+import { HARBOUR_NAME } from './ending/endingText.ts'
+import { Epilogue } from './ending/Epilogue.tsx'
+import { FlagTower } from './ending/FlagTower.tsx'
+import { useIsGone } from './whoIsLeft.ts'
 import {
   BoatCard,
   CouncilView,
@@ -131,6 +139,7 @@ type PlaceId =
   | 'quarter'
   | 'bell'
   | 'night'
+  | 'flag'
   | QuayBuildingId
 
 type View =
@@ -154,6 +163,8 @@ type View =
   | 'night'
   | 'lights'
   | 'seals'
+  | 'flag'
+  | 'epilogue'
   | QuayBuildingId
 
 type IslandScreenProps = {
@@ -177,6 +188,10 @@ export type VillageActions = {
   writeToCrown: (crown: CrownId) => void
   strikeBell: () => void
   burnLetter: () => void
+  signLetter: () => void
+  raiseFlag: (kind: TowerEndingId) => void
+  takeTomeShip: () => void
+  sellToDealer: (goodId: GoodId) => void
   raiseSeals: () => void
   lightLights: (lights: readonly number[]) => void
   meetSquadron: () => void
@@ -441,7 +456,16 @@ const NIGHT_PLACE: Place = {
   ...TOWER_BOX,
 }
 
+const FLAG_PLACE: Place = {
+  id: 'flag',
+  label: 'Підняти прапор',
+  note: 'Вирішуй',
+  isCalling: true,
+  ...TOWER_BOX,
+}
+
 const bellPlaces = (game: GameState): readonly Place[] => {
+  if (canRaiseFlag(game)) return [FLAG_PLACE]
   if (nightNow(game)) return [NIGHT_PLACE]
   return canStrikeBell(game) ? [STRIKE_PLACE] : []
 }
@@ -473,6 +497,12 @@ const YARD_BY_THE_CRANE: Pick<Place, 'at' | 'box'> = {
   box: { x: 868, y: 306, w: 72, h: 120 },
 }
 
+/** Tome's ship has left with the captain, or the king's own galleon lies in her place. */
+const isGuardshipGone = ({ village }: Island): boolean => {
+  const ending = village && endingOf(village)
+  return ending?.kind === 'governor' || ending?.shipOn !== undefined
+}
+
 /** The free city's quay: the port's, with the council's three works in it. */
 const cityPlaces = (island: Island): readonly Place[] => {
   const isAfloat = isBuilt(island, 'guardship')
@@ -485,7 +515,7 @@ const cityPlaces = (island: Island): readonly Place[] => {
     ...kept,
     MINT_PLACE,
     ...(isBuilt(island, 'hall') ? [HALL_PLACE] : [HALL_SITE_PLACE, BELL_PLACE]),
-    isAfloat ? GUARDSHIP_PLACE : GUARDSHIP_SITE_PLACE,
+    ...(isGuardshipGone(island) ? [] : [isAfloat ? GUARDSHIP_PLACE : GUARDSHIP_SITE_PLACE]),
   ]
 }
 
@@ -536,7 +566,9 @@ const LAMP_NOTE = { lit: 'Світить', dark: 'Темний' } as const
 
 const krukPlace = ({ village }: Island, day: number): readonly Place[] => {
   const raiders = village?.town?.raiders
-  if (raiders?.cameOn === undefined) return []
+  // After the end Kruk stays only where there is something left to talk about.
+  const ending = village && endingOf(village)?.kind
+  if (raiders?.cameOn === undefined || (ending !== undefined && ending !== 'free')) return []
   const place = { ...KRUK_PLACE, note: KRUK_NOTE[moodOf(raiders, day)] }
   return [
     village?.town?.port
@@ -724,6 +756,7 @@ export const IslandScreen = ({
   const canOpen = canFoundPort(game)
   const canFree = canFoundCity(game)
   const city = cityNow(game)
+  const ending = endingNow(game)?.kind
   const isPort = village?.town?.port !== undefined
   const places = isPort ? portPlaces(game, island) : placesOf(island, game.day)
   const next = canFound
@@ -736,9 +769,11 @@ export const IslandScreen = ({
           ? 'freeing'
           : isNight
             ? 'night'
-            : canStrikeBell(game)
-              ? 'bell'
-              : 'build'
+            : canRaiseFlag(game)
+              ? 'flag'
+              : canStrikeBell(game)
+                ? 'bell'
+                : 'build'
   const pick = (place: PlaceId) => {
     if (place === 'ship') onLeave()
     else if (isQuayBuilding(place) && !isBuilt(island, place)) {
@@ -803,7 +838,7 @@ export const IslandScreen = ({
             </h1>
             <p className="font-sans text-sm text-stone-600 short:hidden">
               {village
-                ? `${EPOCHS[ageOf(island)]}, ${ISLAND_NAME.toLowerCase().replace('святого брендана', 'Святого Брендана')}`
+                ? `${ending ? HARBOUR_NAME[ending] : EPOCHS[ageOf(island)]}, ${ISLAND_NAME.toLowerCase().replace('святого брендана', 'Святого Брендана')}`
                 : ISLAND_NAME}
             </p>
           </div>
@@ -827,7 +862,13 @@ export const IslandScreen = ({
                       : `Їжі на ${formatDays(grainDays(island))}`}
                   </b>
                 </Chip>
-                {secrecy ? (
+                {ending ? (
+                  <EndingChip
+                    ending={ending}
+                    isOpen={view === 'epilogue'}
+                    onOpen={() => setView('epilogue')}
+                  />
+                ) : secrecy ? (
                   <SecrecyChip
                     secrecy={secrecy}
                     isOpen={view === 'secrecy'}
@@ -937,13 +978,21 @@ export const IslandScreen = ({
               city={city}
               onWrite={actions.writeToCrown}
               onCouncil={() => setView('council')}
+              onTower={() => setView(ending ? 'epilogue' : 'flag')}
             />
           )}
           {city && view === 'bell' && (
             <BellTower game={game} onStrike={actions.strikeBell} onRung={() => setView('night')} />
           )}
           {city?.night && view === 'night' && !city.night.isRefused && (
-            <KingsTable game={game} onBurn={actions.burnLetter} />
+            <KingsTable
+              game={game}
+              onBurn={actions.burnLetter}
+              onSign={() => {
+                actions.signLetter()
+                setView('epilogue')
+              }}
+            />
           )}
           {city?.night?.isRefused && view === 'night' && (
             <NightHarbour
@@ -968,8 +1017,28 @@ export const IslandScreen = ({
               }}
             />
           )}
+          {view === 'flag' && canRaiseFlag(game) && (
+            <FlagTower
+              game={game}
+              onRaise={(kind) => {
+                actions.raiseFlag(kind)
+                setView('epilogue')
+              }}
+            />
+          )}
+          {ending && view === 'epilogue' && (
+            <Epilogue island={island} ending={ending} onDone={() => setView('harbour')} />
+          )}
           {view === 'mint' && <MintView />}
-          {view === 'guardship' && <GuardshipView />}
+          {view === 'guardship' && (
+            <GuardshipView
+              game={game}
+              onTake={() => {
+                actions.takeTomeShip()
+                setView('harbour')
+              }}
+            />
+          )}
           {saldana && secrecy && view === 'map' && (
             <SaldanaMap
               saldana={saldana}
@@ -1020,6 +1089,7 @@ export const IslandScreen = ({
           {secrecy && view === 'lighthouse' && (
             <LighthouseView
               secrecy={secrecy}
+              isOutForGood={isLampOutForGood(game)}
               onDecide={(lamp) => {
                 actions.decideLamp(lamp)
                 setView('harbour')
@@ -1055,6 +1125,7 @@ export const IslandScreen = ({
               onBuyCatch={actions.buyCatch}
               onBuyRare={actions.buyRare}
               onBuyPlunder={actions.buyPlunder}
+              onDeal={actions.sellToDealer}
             />
           )}
           {village && view === 'tavern' && (
@@ -1117,6 +1188,8 @@ const NEXT_LABEL = {
   freeing: 'Стати вільним',
   bell: 'Вдарити в дзвін',
   night: 'Ніч дзвону',
+  flag: 'Підняти прапор',
+  epilogue: 'Хто де тепер',
   build: 'Будувати',
 } as const
 
@@ -1239,7 +1312,7 @@ const PortHarbour = ({ game, island, news, places, onPick, isRead, onRead }: Por
         <span className="absolute top-1.5 right-2.5 text-xl leading-none text-stone-600">×</span>
       </button>
     )}
-    <EpochTrack now={ageOf(island)} className="shrink-0 px-2 short:hidden" />
+    {!endingNow(game) && <EpochTrack now={ageOf(island)} className="shrink-0 px-2 short:hidden" />}
   </div>
 )
 
@@ -1394,6 +1467,7 @@ const CampView = ({ game, island, onGive }: CampViewProps) => {
   const units = grainToGive(game)
   const aboard = game.player.cargo.grain.quantity
   const isFull = island.grain > grainRoom(island) - 1
+  const isIlseGone = useIsGone('ilse')
   return (
     <Panel
       title="Люди і припаси"
@@ -1405,7 +1479,7 @@ const CampView = ({ game, island, onGive }: CampViewProps) => {
           }}
         >
           <Figure
-            look={ILSE_LOOK}
+            look={isIlseGone ? RESIDENT_LOOKS.tome : ILSE_LOOK}
             className="absolute top-2 left-1/2 w-32 -translate-x-1/2 sm:w-56 short:w-64!"
           />
         </div>

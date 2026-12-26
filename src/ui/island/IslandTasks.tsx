@@ -22,7 +22,7 @@ import { INK_BUTTON, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { CloseButton, Overlay } from '../treasure/Overlay.tsx'
 import { BellMark, EpochTrack, SupplyBar, TentMark } from './IslandParts.tsx'
 import { goodAmount } from './islandText.ts'
-import { AGE_AIM, GREAT_AIM, taskNote, taskReason, taskTitle } from './taskText.ts'
+import { aimOf, GREAT_AIM, taskNote, taskReason, taskTitle } from './taskText.ts'
 
 const ISLAND: Location = { kind: 'sea', at: ISLAND_POSITION }
 
@@ -83,7 +83,7 @@ export const TasksDialog = ({ game, onSailTo, onEnterPort, onClose }: TasksDialo
         <section className="flex flex-col gap-2">
           <EpochTrack now={age} className="short:hidden" />
           <p className="font-sans text-sm text-stone-700 sm:text-center short:text-left!">
-            <span className="font-semibold text-stone-900">Зараз:</span> {AGE_AIM[age]}
+            <span className="font-semibold text-stone-900">Зараз:</span> {aimOf(game, age)}
           </p>
         </section>
       )}

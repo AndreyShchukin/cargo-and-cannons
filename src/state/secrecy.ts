@@ -12,7 +12,7 @@ import {
 } from '../engine/secrecy.ts'
 import { addToLot, freeHoldSpace } from '../engine/trade.ts'
 import { secrecyOf, withSecrecy } from '../engine/village.ts'
-import { dockedPort, type GameState } from './game.ts'
+import { dockedPort, endingNow, type GameState } from './game.ts'
 import { hasBuilding, villageHere, withVillage } from './village.ts'
 
 /** The town's secret as the player deals with it: the lamp, the false tales and the foreign merchant. */
@@ -24,12 +24,15 @@ export const secrecyNow = ({ island }: GameState): Secrecy | undefined =>
 export const isLampUndecided = (state: GameState): boolean =>
   hasBuilding(state, 'lighthouse') && secrecyNow(state)?.lamp === undefined
 
+/** A city that has vanished lights nothing for anybody. */
+export const isLampOutForGood = (state: GameState): boolean => endingNow(state)?.kind === 'ghost'
+
 /** Lights the lamp or puts it out: on the island, and as often as the captain likes. */
 export const decideLamp = (state: GameState, lamp: Lamp): GameState => {
   const village = villageHere(state)
   const secrecy = secrecyNow(state)
   if (!village || !secrecy || !hasBuilding(state, 'lighthouse')) return state
-  if (secrecy.lamp?.state === lamp) return state
+  if (secrecy.lamp?.state === lamp || isLampOutForGood(state)) return state
   return withVillage(
     state,
     withSecrecy(village, { ...secrecy, lamp: { state: lamp, since: state.day } }),
@@ -41,7 +44,7 @@ export type TaleBar = 'too-soon' | 'no-gold' | 'legend'
 /** What keeps the captain from telling a false tale here, if anything. */
 export const taleBar = (state: GameState): TaleBar | undefined => {
   const secrecy = secrecyNow(state)
-  if (!secrecy || secrecy.level >= FULL_SECRECY) return 'legend'
+  if (!secrecy || secrecy.isOver || secrecy.level >= FULL_SECRECY) return 'legend'
   if (daysToRumour(secrecy, state.day) > 0) return 'too-soon'
   return state.player.gold < RUMOUR_PRICE ? 'no-gold' : undefined
 }
