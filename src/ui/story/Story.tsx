@@ -42,7 +42,10 @@ export const Story = ({ lastLabel, isRetold = false, onDone }: StoryProps) => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isLeaving) return
-      if (event.key === 'Escape') onDone()
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onDone()
+      }
       if (event.key === 'ArrowRight' && !isLast) forward()
       if (event.key === 'ArrowLeft') back()
     }

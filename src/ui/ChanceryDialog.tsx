@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { useEscape } from './useEscape.ts'
 import { PARDON_PRICE } from '../data/pardon.ts'
 import { STATES, type StateId } from '../data/states.ts'
 import { amendsPrice, standingWith } from '../engine/reputation.ts'
@@ -62,11 +62,7 @@ export const ChanceryDialog = ({
   onBuyPardon,
   onClose,
 }: ChanceryDialogProps) => {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  useEscape(onClose)
   const standing = standingWith(game.reputation, stateId)
   const price = amendsPrice(game.reputation, stateId)
   const wanted = isWanted(game)
@@ -74,7 +70,7 @@ export const ChanceryDialog = ({
   // Laid over the whole screen, out of the header's clipped box.
   return createPortal(
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-3"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 safe-p-3"
       onClick={onClose}
     >
       <div

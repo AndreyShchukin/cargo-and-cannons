@@ -24,6 +24,9 @@ export const FULL_VIEW: MapView = { x: 0, y: 0, width: MAP_WIDTH, height: MAP_HE
 
 const MAP_MIDDLE: MapPoint = { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 }
 
+/** This near the screen's edge the ship is lost under the plates and papers. */
+const EDGE_SHARE = 0.2
+
 const aspectOf = (view: MapView): number => view.width / view.height
 
 /** Widest view of this shape that still lies wholly on the sheet. */
@@ -82,6 +85,23 @@ export const resizeView = (view: MapView, previousWidth: number, box: Box): MapV
   const width = Math.max(openingWidth(aspect) / CLOSEST, Math.min(view.width, coverWidth(aspect)))
   return clampToMap({ x: view.x, y: view.y, width, height: width / aspect })
 }
+
+/** Whether a map point lies well inside the view, not hugging its edge. */
+const showsWell = (view: MapView, { x, y }: MapPoint): boolean => {
+  const inset = { x: view.width * EDGE_SHARE, y: view.height * EDGE_SHARE }
+  return (
+    x >= view.x + inset.x &&
+    x <= view.x + view.width - inset.x &&
+    y >= view.y + inset.y &&
+    y <= view.y + view.height - inset.y
+  )
+}
+
+/** Turning the phone must not lose the ship: a view that showed her before still shows her after. */
+export const keepInView = (before: MapView, after: MapView, ship: MapPoint): MapView =>
+  covers(before, { ...ship, width: 0, height: 0 }) && !showsWell(after, ship)
+    ? viewAround(ship, after.width, aspectOf(after))
+    : after
 
 /** Zoom by `factor` (>1 closer) keeping `focus` (map units) under the same screen spot. */
 export const zoomAt = (view: MapView, factor: number, focus: MapPoint): MapView => {
@@ -182,8 +202,15 @@ export const bufferedCamera = (view: MapView, boxWidth: number): MapCamera => {
 }
 
 /** As browser bars slide, expose the existing margin without stretching the SVG. */
-export const resizeCamera = (camera: MapCamera, view: MapView, previousWidth: number, box: Box) => {
-  const next = resizeView(view, previousWidth, box)
+export const resizeCamera = (
+  camera: MapCamera,
+  view: MapView,
+  previousWidth: number,
+  box: Box,
+  ship?: MapPoint,
+) => {
+  const fitted = resizeView(view, previousWidth, box)
+  const next = ship && box.width !== previousWidth ? keepInView(view, fitted, ship) : fitted
   if (box.width === previousWidth && camera.view.width === next.width && covers(camera.sheet, next)) {
     return { view: next, sheet: camera.sheet }
   }

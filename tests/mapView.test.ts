@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {FULL_VIEW, MAP_ASPECT, fitView, bufferedCamera, canReuseSheet, resizeCamera, sheetTransform, fullView, type MapView, maxZoom, moveCamera, sheetStyle, openingView, panBy, screenFraction, zoomAt, zoomOf, zoomStages, zoomStep, snapToStage } from '../src/ui/map/mapView.ts'
+import {FULL_VIEW, MAP_ASPECT, fitView, bufferedCamera, canReuseSheet, keepInView, resizeCamera, sheetTransform, fullView, type MapView, maxZoom, moveCamera, sheetStyle, openingView, panBy, screenFraction, zoomAt, zoomOf, zoomStages, zoomStep, snapToStage } from '../src/ui/map/mapView.ts'
 import { MAP_HEIGHT, MAP_WIDTH } from '../src/ui/map/projection.ts'
 
 describe('map view', () => {
@@ -256,5 +256,23 @@ describe('zoom by stages', () => {
     expect(zoomOf(snapToStage(near3, lisbon))).toBeCloseTo(stages[3]!)
     const exact = zoomAt(fullView(aspect), stages[1]!, lisbon)
     expect(snapToStage(exact, lisbon)).toBe(exact)
+  })
+})
+
+describe('turning the phone', () => {
+  const upright = { x: 900, y: 300, width: 400, height: 800 }
+  const sideways = { x: 700, y: 520, width: 800, height: 400 }
+
+  it('brings the ship back when the new shape would leave her out', () => {
+    const ship = { x: 1000, y: 380 }
+    const turned = keepInView(upright, sideways, ship)
+    expect(turned.width).toBe(sideways.width)
+    expect(turned.x + turned.width / 2).toBeCloseTo(ship.x)
+    expect(turned.y + turned.height / 2).toBeCloseTo(ship.y)
+  })
+
+  it('leaves the chart alone when she is still in sight, or was not looked at', () => {
+    expect(keepInView(upright, sideways, { x: 1100, y: 700 })).toBe(sideways)
+    expect(keepInView(upright, sideways, { x: 100, y: 100 })).toBe(sideways)
   })
 })

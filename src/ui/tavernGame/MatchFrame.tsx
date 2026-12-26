@@ -95,6 +95,7 @@ export const MatchFrame = ({
     const onEscapeKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopImmediatePropagation()
+      event.preventDefault()
       if (dialog) setDialog(undefined)
       else if (latest.current.onEscape?.()) return
       else if (isOver) latest.current.actions.leave()
@@ -118,7 +119,7 @@ export const MatchFrame = ({
       className="fixed inset-0 z-[35] touch-none overflow-hidden bg-[#140b06] font-sans outline-none select-none"
     >
       {children}
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] sm:p-4 short:py-2!">
+      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-2 safe-p-2 sm:safe-p-4 short:safe-py-2!">
         <div className="flex items-start justify-between gap-2" data-hud="top">
           <section
             className={`${PARCHMENT_CARD} flex min-w-0 items-center gap-2.5 px-3 py-1.5 short:w-48`}
@@ -230,7 +231,7 @@ export const MatchFrame = ({
 type TableDialogProps = { title: string; children: ReactNode }
 
 const TableDialog = ({ title, children }: TableDialogProps) => (
-  <div className="absolute inset-0 flex touch-auto items-center justify-center bg-black/45 p-3">
+  <div className="absolute inset-0 flex touch-auto items-center justify-center bg-black/45 safe-p-3">
     <section
       role="dialog"
       aria-modal="true"

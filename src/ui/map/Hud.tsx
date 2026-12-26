@@ -211,30 +211,33 @@ const StackedHud = ({ parts }: { parts: Parts }) => (
 
 /** A phone on its side: one low row, so the map keeps its height. */
 const StripHud = ({ parts }: { parts: Parts }) => (
-  <section
-    data-hud-side="both"
-    aria-label="Корабель, час і казна"
-    className={`${PLATE} absolute top-[max(0.5rem,env(safe-area-inset-top))] right-[max(0.5rem,env(safe-area-inset-right))] left-[max(0.5rem,env(safe-area-inset-left))] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1.5 py-1`}
-  >
-    <span className="flex max-w-32 min-w-0 shrink">
-      <Identity parts={parts} />
-    </span>
-    <Divider />
-    <ul className="flex items-center gap-0.5">
-      {parts.vitals.map((vital) => (
-        <li key={vital.id}>
-          <VitalChip vital={vital} parts={parts} />
-        </li>
-      ))}
-    </ul>
-    <span className="ml-auto flex items-center gap-1.5">
-      <TimeGroup parts={parts} isCompact />
+  // The box between the phone's edges tells the row how much room it has: too little makes it two.
+  <div className="absolute @container/strip top-[max(0.5rem,env(safe-area-inset-top))] right-[max(0.5rem,env(safe-area-inset-right))] left-[max(0.5rem,env(safe-area-inset-left))]">
+    <section
+      data-hud-side="both"
+      aria-label="Корабель, час і казна"
+      className={`${PLATE} flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1.5 py-1`}
+    >
+      <span className="flex max-w-32 min-w-0 shrink">
+        <Identity parts={parts} />
+      </span>
       <Divider />
-      <PurseCompact parts={parts} />
-      {/* Under way the course is in the sea panel below; the row keeps its room for the clock. */}
-      {parts.portId && <PlaceGroup parts={parts} isCompact />}
-    </span>
-  </section>
+      <ul className="flex items-center gap-0.5">
+        {parts.vitals.map((vital) => (
+          <li key={vital.id}>
+            <VitalChip vital={vital} parts={parts} />
+          </li>
+        ))}
+      </ul>
+      <span className="ml-auto flex items-center gap-1.5">
+        <TimeGroup parts={parts} isCompact />
+        <Divider />
+        <PurseCompact parts={parts} />
+        {/* Under way the course is in the sea panel below; the row keeps its room for the clock. */}
+        {parts.portId && <PlaceGroup parts={parts} isCompact />}
+      </span>
+    </section>
+  </div>
 )
 
 /** The ship's name and the captain's level; a press opens the skills. */

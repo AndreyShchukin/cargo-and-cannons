@@ -1,3 +1,4 @@
+import { isAway, onAwayChange } from '../platform/app.ts'
 import { music } from './music.ts'
 
 /**
@@ -47,9 +48,15 @@ export const soundDesk = (): Desk | undefined => {
   if (music.isMuted()) return undefined
   const ready = open()
   // A phone call or a locked screen puts it to sleep; Safari calls that "interrupted".
-  if (ready && ready.audio.state !== 'running') void ready.audio.resume().catch(() => {})
+  if (ready && !isAway() && ready.audio.state !== 'running') void ready.audio.resume().catch(() => {})
   return ready
 }
+
+// The phone app falls silent when it is put away.
+onAwayChange((away) => {
+  if (away) void desk?.audio.suspend().catch(() => {})
+  else if (desk) soundDesk()
+})
 
 /** Runs `then` as soon as sound may be made: at once, or with the first tap. */
 export const whenAllowed = (then: () => void): void => {

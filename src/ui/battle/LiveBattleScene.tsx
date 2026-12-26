@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { onAwayChange } from '../../platform/app.ts'
+import { isBackPress } from '../../platform/back.ts'
 import { NPCS } from '../../data/fleet.ts'
 import { REPAIR_SECONDS, SAIL_LEVELS, SHOT_KINDS, type ShotKind } from '../../data/liveBattle.ts'
 import type { Side } from '../../engine/battle.ts'
@@ -291,6 +293,9 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     setPaused(value)
   }, [])
 
+  // In the phone app a fight waits for the captain to come back.
+  useEffect(() => onAwayChange((away) => away && setPause(true)), [setPause])
+
   useSoundscape('battle', 'battle')
   useEffect(() => prepareSounds(BATTLE_SOUNDS), [])
   // Blades leave their sheaths as the captain calls to battle.
@@ -491,6 +496,8 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
       else if (KEYS_BOARD.includes(key)) board()
       else if (KEYS_REPAIR.includes(key)) repair()
       else if (key === 'Escape' || key === ' ') {
+        // The phone's Back button stops a fight but never starts it.
+        if (isBackPress(event) && pausedRef.current) return
         if (!event.repeat) {
           setStarted(true)
           setPause(!pausedRef.current)
@@ -552,7 +559,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
       )}
 
       <div
-        className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] ${deck ? 'invisible' : ''}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 safe-p-2 pb-2! ${deck ? 'invisible' : ''}`}
       >
         <ShipPanel
           title="Твій корабель"
@@ -606,7 +613,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
       </div>
 
       <div
-        className={`absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${deck ? 'invisible' : ''}`}
+        className={`absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 safe-p-2 pt-2! ${deck ? 'invisible' : ''}`}
       >
         <div className="flex flex-col items-center gap-2">
           <SailControl level={hud.sails} onChange={changeSails} />
@@ -690,7 +697,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
       </div>
 
       {paused && (
-        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/35 p-3 sm:p-4">
+        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/35 safe-p-3 sm:safe-p-4">
           <section
             className={`${PARCHMENT_CARD} flex max-h-full w-full max-w-md flex-col gap-3 px-4 py-4 text-center`}
           >

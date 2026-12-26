@@ -1,7 +1,7 @@
 import { useRef, type CSSProperties } from 'react'
 import type { PortId } from '../data/ports.ts'
 import { QuayPeople } from './QuayPeople.tsx'
-import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
+import { MIN_HARBOUR_RIBBON_SCALE, ribbonZoomFor, useStageScale } from './useStageScale.ts'
 import { artPortOf } from './sceneStandIns.ts'
 import { useSceneArt } from './sceneArt.ts'
 import { SceneLoader } from './SceneLoader.tsx'
@@ -59,7 +59,7 @@ export const PortScene = ({ portId, places, onPick }: PortSceneProps) => {
   const art = useSceneArt('port', portId)
   const isShown = useRevealed(art)
   const { frame, scale } = useStageScale(SCENE_WIDTH)
-  const hasRibbons = scale >= MIN_RIBBON_SCALE
+  const hasRibbons = scale >= MIN_HARBOUR_RIBBON_SCALE
   const ribbonZoom = ribbonZoomFor(scale)
   const stage = useRef<HTMLDivElement>(null)
   const ribbonLayout = `${portId}|${art ? 'art' : ''}|${ribbonsKey(places)}`

@@ -51,6 +51,7 @@ export const RouteWizard = ({ game, convoy, onSave, onClose }: RouteWizardProps)
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
+      event.preventDefault()
       onClose()
     }
     window.addEventListener('keydown', onKey, { capture: true })
@@ -63,7 +64,7 @@ export const RouteWizard = ({ game, convoy, onSave, onClose }: RouteWizardProps)
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-stretch justify-center bg-stone-950/55 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-stone-950/55 sm:items-center sm:safe-p-4"
       onClick={onClose}
     >
       <section
@@ -71,7 +72,7 @@ export const RouteWizard = ({ game, convoy, onSave, onClose }: RouteWizardProps)
         aria-modal="true"
         aria-label={`Маршрут для «${convoy.name}»`}
         onClick={(event) => event.stopPropagation()}
-        className="flex h-full w-full max-w-3xl flex-col bg-[#f4e9cc] font-sans text-stone-800 shadow-2xl shadow-black/60 sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double sm:border-amber-900/70"
+        className="flex h-full w-full max-w-3xl flex-col bg-[#f4e9cc] safe-p-0 font-sans text-stone-800 shadow-2xl shadow-black/60 sm:h-auto sm:p-0 sm:max-h-full sm:rounded-md sm:border-4 sm:border-double sm:border-amber-900/70"
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5 short:py-1">
           <h2 className="min-w-0 flex-1 truncate font-serif text-lg font-semibold text-stone-900 sm:text-xl">

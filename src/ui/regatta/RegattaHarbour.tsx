@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useEscape } from '../useEscape.ts'
 import { PORTS } from '../../data/ports.ts'
 import { RACE_DAYS, RACE_TRIES } from '../../data/regatta.ts'
 import { SHIP_TYPES } from '../../data/ships.ts'
@@ -24,6 +25,7 @@ type RegattaHarbourProps = {
 
 /** The week's harbour: the terms everyone starts with, and the captain's own races so far. */
 export const RegattaHarbour = ({ names, onSail, onBack }: RegattaHarbourProps) => {
+  useEscape(onBack)
   const [now] = useState(() => Date.now())
   const week = weekOf(now)
   const [book] = useState(() => readBook(browserStorage(), week))

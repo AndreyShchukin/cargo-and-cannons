@@ -15,13 +15,15 @@ export const Overlay = ({ titleId, onClose, className = 'max-w-lg', children }: 
     // Caught first and kept from a window underneath, which has keys of its own.
     const onKey = (event: KeyboardEvent) => {
       event.stopImmediatePropagation()
-      if (event.key === 'Escape') onClose?.()
+      if (event.key !== 'Escape' || !onClose) return
+      event.preventDefault()
+      onClose()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-stone-900/45 p-2 sm:p-4">
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-stone-900/45 safe-p-2 sm:safe-p-4">
       <article
         role="dialog"
         aria-modal="true"

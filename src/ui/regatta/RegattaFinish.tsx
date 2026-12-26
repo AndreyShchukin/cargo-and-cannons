@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useEscape } from '../useEscape.ts'
 import { PORTS } from '../../data/ports.ts'
 import type { GameState } from '../../state/game.ts'
 import { createRace, wealthOf, type Race } from '../../state/regatta.ts'
@@ -31,6 +32,7 @@ const verdict = (place: number, races: number, gain: number): string => {
 
 /** The race is over: what came of it, against the captain's other tries this week. */
 export const RegattaFinish = ({ game, race, book, onHarbour, onAgain }: RegattaFinishProps) => {
+  useEscape(onHarbour)
   const [isStarting, setStarting] = useState(false)
   const isWide = useIsWide()
   const terms = raceTerms(race.week)

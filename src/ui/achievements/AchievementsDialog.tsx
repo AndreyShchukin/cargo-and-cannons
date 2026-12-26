@@ -67,7 +67,9 @@ export const AchievementsDialog = ({
     // Caught first and kept from the captain's window underneath, which has keys of its own.
     const onKey = (event: KeyboardEvent) => {
       event.stopImmediatePropagation()
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      onClose()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -131,7 +133,7 @@ export const AchievementsDialog = ({
     <div
       role="presentation"
       onClick={onClose}
-      className="skill-window absolute inset-0 z-40 flex items-center justify-center bg-[#1f130a]/70 p-2"
+      className="skill-window absolute inset-0 z-40 flex items-center justify-center bg-[#1f130a]/70 safe-p-2"
     >
       <article
         role="dialog"

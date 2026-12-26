@@ -8,6 +8,8 @@
  * the music waits for the first tap or key. The mute choice is remembered.
  */
 
+import { isAway, onAwayChange } from '../platform/app.ts'
+
 export type Mood = 'port' | 'sea' | 'tavern'
 
 export type Track = { file: string; title: string; mood: Mood }
@@ -156,7 +158,7 @@ const createMusic = () => {
     }, 50)
   }
 
-  const canPlay = () => unlocked && !muted && mood !== undefined
+  const canPlay = () => unlocked && !muted && !isAway() && mood !== undefined
 
   function startNext() {
     if (gapTimer !== undefined) clearTimeout(gapTimer)
@@ -193,6 +195,17 @@ const createMusic = () => {
     if (muted) return wake(element())
     resume()
   }
+
+  // The phone app falls silent when it is put away, and picks the tune up again after.
+  onAwayChange((away) => {
+    if (away) {
+      stopFade()
+      if (gapTimer !== undefined) clearTimeout(gapTimer)
+      gapTimer = undefined
+      audio?.pause()
+    } else if (audio?.ended) startNext()
+    else resume()
+  })
 
   if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', unlock, true)

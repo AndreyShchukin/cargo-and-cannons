@@ -283,7 +283,9 @@ export const PortScreen = (props: PortScreenProps) => {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || isWaiting) return
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      if (isWaiting) return
       if (view === 'quay') onClose()
       else if (isTalking) endTalk()
       else if (view === 'tavern' && corner) setCorner(undefined)
@@ -296,9 +298,34 @@ export const PortScreen = (props: PortScreenProps) => {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, view, corner, bankSpot, yardSpot, marketSpot, isTalking, isWaiting])
 
+  /** Waiting a day and leaving: under every view, and beside the harbour on a phone held sideways. */
+  const wayOut = (
+    <>
+      <button
+        type="button"
+        onClick={waitDay}
+        disabled={isWaiting}
+        className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
+      >
+        <Hourglass />
+        <span>
+          Чекати день<span className="hidden sm:inline short:hidden"> у порту</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${SEAL_BUTTON}`}
+      >
+        <PlaceIcon place="harbour" className="h-5 w-5" ink="#fef3c7" />
+        На мапу
+      </button>
+    </>
+  )
+
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 sm:p-3 backdrop-blur-[1px]"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 sm:safe-p-3 short:safe-p-1! backdrop-blur-[1px]"
       onClick={onClose}
     >
       <section
@@ -307,7 +334,7 @@ export const PortScreen = (props: PortScreenProps) => {
         aria-label={`Порт ${PORTS[portId].name}`}
         aria-busy={isWaiting}
         onClick={(event) => event.stopPropagation()}
-        className="relative flex h-full w-full max-w-6xl flex-col sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60"
+        className="relative flex h-full w-full max-w-6xl flex-col sm:h-auto short:h-full! sm:max-h-full sm:rounded-md sm:border-4 sm:border-double border-amber-900/70 bg-[#f4e9cc] safe-p-0 font-serif text-stone-800 shadow-2xl shadow-black/60 sm:p-0"
       >
         {isWaiting && <DayPassing />}
         <div className={`shrink-0 ${isRoomy ? 'short:hidden' : ''}`}>
@@ -378,10 +405,14 @@ export const PortScreen = (props: PortScreenProps) => {
             market={view === 'market'}
           />
           {view === 'quay' && (
-            <>
-              <QuayStores game={game} portId={portId} supplies={props.supplies} />
+            // On a phone held sideways the picture takes the height, everything else stands beside it.
+            <div className="flex flex-col gap-3 short:min-h-0 short:flex-1 short:flex-row-reverse">
+              <div className="flex flex-col gap-2 short:w-40 short:shrink-0 short:overflow-y-auto">
+                <QuayStores game={game} portId={portId} supplies={props.supplies} />
+                <div className="mt-auto hidden flex-col gap-2 font-sans short:flex">{wayOut}</div>
+              </div>
               <Quay portId={portId} places={places} onPick={pick} />
-            </>
+            </div>
           )}
           {view === 'market' && (
             <Market {...props} spot={marketSpot} onSpot={setMarketSpot} />
@@ -422,27 +453,9 @@ export const PortScreen = (props: PortScreenProps) => {
           )}
         </div>
         <footer
-          className={`flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5! ${isRoomy ? 'short:hidden' : ''} ${isTalking || isAtStall || yardSpot === 'warehouse' || corner === 'tables' ? 'max-sm:hidden' : ''}`}
+          className={`flex shrink-0 justify-end gap-2 border-t border-amber-900/30 px-3 py-2.5 font-sans sm:px-5 sm:py-3 short:py-1.5! ${isRoomy || view === 'quay' ? 'short:hidden' : ''} ${isTalking || isAtStall || yardSpot === 'warehouse' || corner === 'tables' ? 'max-sm:hidden' : ''}`}
         >
-          <button
-            type="button"
-            onClick={waitDay}
-            disabled={isWaiting}
-            className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${INK_BUTTON} py-2!`}
-          >
-            <Hourglass />
-            <span>
-              Чекати день<span className="hidden sm:inline"> у порту</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none ${SEAL_BUTTON}`}
-          >
-            <PlaceIcon place="harbour" className="h-5 w-5" ink="#fef3c7" />
-            На мапу
-          </button>
+          {wayOut}
         </footer>
       </section>
     </div>
@@ -499,11 +512,13 @@ type QuayProps = {
 /** The harbour scene; on narrow screens the same places also come as a plain list below it. */
 const Quay = ({ portId, places, onPick }: QuayProps) => (
   <>
-    {/* On a phone held sideways the picture is kept short enough to be seen whole. */}
-    <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
-      <PortScene portId={portId} places={places} onPick={onPick} />
+    {/* On a phone held sideways the picture is kept small enough to be seen whole. */}
+    <div className="short:flex short:min-h-0 short:min-w-0 short:flex-1 short:items-center short:[container-type:size]">
+      <div className="mx-auto w-full max-w-[calc((100dvh-1.5rem)*2)] shrink-0 short:max-w-[min(100cqw,200cqh)] overflow-hidden rounded border-2 border-amber-900/50 shadow-inner">
+        <PortScene portId={portId} places={places} onPick={onPick} />
+      </div>
     </div>
-    <p className="hidden text-center text-sm text-stone-600 italic sm:block">
+    <p className="hidden text-center text-sm text-stone-600 italic sm:block short:hidden">
       Обери, куди піти: клацни на будівлю.
     </p>
     <ul className="flex flex-col gap-1.5 font-sans sm:hidden">
@@ -578,7 +593,7 @@ const PortHeader = ({
         </div>
       )}
       <div
-        className={`relative flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-3 sm:gap-x-5 sm:px-5 ${hasVignette ? 'sm:py-6' : ''} short:py-1.5! short:pr-12!`}
+        className={`relative flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-3 sm:gap-x-5 sm:px-5 short:gap-x-2! short:px-3! ${hasVignette ? 'sm:py-6' : ''} short:py-1.5! short:pr-12!`}
       >
         <svg
           viewBox="-14 -14 28 28"
@@ -619,7 +634,7 @@ const PortHeader = ({
           <BookButton onOpen={onOpenBook} className={HEADER_ICON_BUTTON} />
           <SoundToggle className={HEADER_ICON_BUTTON} />
         </div>
-        <dl className="flex gap-1.5 font-sans text-sm sm:gap-2 sm:text-base">
+        <dl className="flex gap-1.5 font-sans text-sm sm:gap-2 sm:text-base short:gap-1.5! short:text-sm!">
           <div className="flex items-center gap-1.5 rounded border border-amber-900/30 bg-[#f4e9cc]/90 px-2.5 py-1">
             <Coin className="h-5 w-5" />
             <dt className="sr-only">Гаманець</dt>
@@ -643,7 +658,7 @@ const PortHeader = ({
                 className={`flex items-center gap-1.5 rounded border px-2.5 py-1 whitespace-nowrap hover:bg-amber-100 ${isFleetOpen ? 'border-amber-900/70 bg-amber-100' : 'border-amber-900/30 bg-[#f4e9cc]/90'}`}
               >
                 <FleetIcon className="h-5 w-5" />
-                <span className="font-semibold max-sm:sr-only">Флот</span>
+                <span className="font-semibold max-sm:sr-only short:sr-only">Флот</span>
                 <span className="font-bold tabular-nums">{convoysOf(game.convoys).length}</span>
               </button>
             </dd>

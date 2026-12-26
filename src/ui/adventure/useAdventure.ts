@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { isAway, onAwayChange } from '../../platform/app.ts'
 
 /** The clockwork of a live 3D adventure: steady steps, one drawing per screen frame, pauses. */
 
@@ -134,10 +135,14 @@ export const useAdventure = <Run extends Timed>(options: AdventureOptions<Run>):
   // A tab put away stops the game rather than letting it run on unseen.
   useEffect(() => {
     const onHide = () => {
-      if (document.hidden) setPaused(true)
+      if (document.hidden || isAway()) setPaused(true)
     }
     document.addEventListener('visibilitychange', onHide)
-    return () => document.removeEventListener('visibilitychange', onHide)
+    const stopWatching = onAwayChange(onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      stopWatching()
+    }
   }, [setPaused])
 
   return { glRef, overlayRef, run, ready, isPaused, isStarted, setPaused }

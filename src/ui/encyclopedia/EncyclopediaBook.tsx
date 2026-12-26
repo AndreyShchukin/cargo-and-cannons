@@ -33,6 +33,7 @@ export const EncyclopediaBook = ({ place, onTurn, onClose }: EncyclopediaBookPro
       if (event.key !== 'Escape') return
       // Caught on its way down, so the port or a card under the book does not close with it.
       event.stopPropagation()
+      event.preventDefault()
       onClose(true)
     }
     window.addEventListener('keydown', onKey, true)

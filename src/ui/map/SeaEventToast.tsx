@@ -39,7 +39,7 @@ export const SeaEventToast = ({
     return () => window.clearTimeout(timer);
   }, [event]);
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-24 z-20 flex justify-center px-3 sm:top-20">
+    <div className="pointer-events-none absolute inset-x-0 top-[calc(6rem+env(safe-area-inset-top))] z-20 flex justify-center px-3 sm:top-[calc(5rem+env(safe-area-inset-top))]">
       <button
         type="button"
         role="status"

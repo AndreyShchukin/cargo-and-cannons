@@ -38,7 +38,7 @@ export const PrisonCard = ({ game, prison, onLeave }: PrisonCardProps) => {
   const crown = STATES[prison.crown].name
   const hoy = SHIP_TYPES[game.ship.type]
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-stone-950/70 p-3">
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-stone-950/70 safe-p-3">
       <article
         role="dialog"
         aria-modal="true"

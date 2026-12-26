@@ -464,7 +464,7 @@
     grid-template-columns: 64px auto minmax(0,1fr);
   }
 }
-@media (max-width: 819px) {
+@container strip (max-width: 803px) {
   [data-layout='strip'] .chart-plate {
     grid-template-columns: 1fr auto;
     row-gap: 1px;

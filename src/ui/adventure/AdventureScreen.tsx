@@ -1,4 +1,5 @@
 import { useEffect, type PointerEvent, type ReactNode } from 'react'
+import { isBackPress } from '../../platform/back.ts'
 import { PauseIcon, PlayIcon } from '../battle/battleControls.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import type { Adventure } from './useAdventure.ts'
@@ -49,6 +50,8 @@ export const AdventureScreen = <Run,>({
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || ready !== 'ready') return
+      // The phone's Back button stops the adventure but never starts it.
+      if (isBackPress(event) && isPaused) return
       setPaused(!isPaused)
       event.preventDefault()
     }
@@ -81,7 +84,7 @@ export const AdventureScreen = <Run,>({
         </span>
       )}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 safe-p-2">
         {left}
         <button
           type="button"
@@ -113,7 +116,7 @@ export const AdventureScreen = <Run,>({
       )}
 
       {isPaused && (
-        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/40 p-3 sm:p-4">
+        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/40 safe-p-3 sm:safe-p-4">
           <section
             className={`${PARCHMENT_CARD} flex max-h-full w-full max-w-md flex-col gap-3 px-4 py-4 text-center`}
           >

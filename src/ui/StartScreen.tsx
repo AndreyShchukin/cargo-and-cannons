@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEscape } from './useEscape.ts'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
 import type { PortId } from '../data/ports.ts'
 import { RELICS, type RelicId } from '../data/relics.ts'
@@ -71,7 +72,7 @@ export const StartScreen = ({ saved, onContinue, onStart, onRegatta }: StartScre
             <Candle flame={CANDLE_FLAME[fit.layout]} />
             <CandleLight flame={CANDLE_FLAME[fit.layout]} />
           </CabinStage>
-          <div className="absolute inset-0 flex overflow-y-auto bg-black/45 p-3 select-text sm:p-6">
+          <div className="absolute inset-0 flex overflow-y-auto bg-black/45 safe-p-3 select-text sm:safe-p-6">
             <div className="m-auto w-full max-w-4xl">
               <NewGameCard saved={saved} onStart={onStart} onBack={() => setStep('cabin')} />
             </div>
@@ -265,6 +266,7 @@ type NewGameCardProps = {
 }
 
 const NewGameCard = ({ saved, onStart, onBack }: NewGameCardProps) => {
+  useEscape(onBack)
   const [captainName, setCaptainName] = useState<string>(() => pickIdea(CAPTAIN_NAME_IDEAS, ''))
   const [shipName, setShipName] = useState<string>(() => pickIdea(SHIP_NAME_IDEAS, ''))
   const [startPort, setStartPort] = useState<PortId>(STARTING_PORT)
@@ -300,7 +302,7 @@ const NewGameCard = ({ saved, onStart, onBack }: NewGameCardProps) => {
         легше возити припаси.
       </p>
       {/* Stays in sight while the port's description scrolls under it. */}
-      <div className="sticky -bottom-3 -mx-4 -mb-4 flex flex-col gap-1.5 rounded-b-md border-t border-amber-900/20 bg-[#f4e9cc] px-4 py-3 sm:-bottom-6 sm:-mx-8 sm:-mb-8 sm:px-8">
+      <div className="sticky -bottom-[max(0.75rem,env(safe-area-inset-bottom))] -mx-4 -mb-4 flex flex-col gap-1.5 rounded-b-md border-t border-amber-900/20 bg-[#f4e9cc] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-bottom-[max(1.5rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:-mb-8 sm:px-8">
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <button type="submit" className={`${SEAL_BUTTON} min-h-11 whitespace-nowrap`}>
             Взяти курс

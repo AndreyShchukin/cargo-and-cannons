@@ -104,7 +104,7 @@ export const EncounterCard = ({ game, encounter, actions }: EncounterCardProps) 
       />
     )
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/40 p-3">
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/40 safe-p-3">
       <article
         role="dialog"
         aria-modal="true"
