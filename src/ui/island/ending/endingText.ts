@@ -20,7 +20,7 @@ export const FOLK_NAME: Record<FolkId, string> = {
 export const ENDING_NAME: Record<EndingId, string> = {
   free: 'Вільне місто',
   governor: 'Губернатор',
-  pirate: 'Порт піратів',
+  pirate: 'Піратська гавань',
   ghost: 'Знову привид',
 }
 
