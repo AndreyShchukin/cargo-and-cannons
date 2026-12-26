@@ -2,7 +2,8 @@ import { isWreckPoint, wreckAt } from '../../engine/galleon.ts'
 import { isOffGalleon } from '../../state/galleon.ts'
 import { WreckFoundCard } from '../galleon/DivingCards.tsx'
 import './chart.css'
-import { ConvoysCard, type ConvoyActions } from '../ConvoyPanel.tsx'
+import type { ConvoyActions } from '../fleet/fleetActions.ts'
+import { FleetCard } from '../fleet/FleetCard.tsx'
 import { convoySightings } from './fleetView.ts'
 import type { SkillId } from '../../data/skills.ts'
 import { useEffect, useMemo, useState } from 'react'
@@ -330,8 +331,8 @@ export const MapScreen = ({
         </div>
       )}
       {isConvoysOpen && (
-        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
-          <ConvoysCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-[min(46rem,calc(100%-1.5rem))]">
+          <FleetCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
         </div>
       )}
       {isErrandsOpen && (
