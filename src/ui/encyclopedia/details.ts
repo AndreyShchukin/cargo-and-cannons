@@ -7,12 +7,15 @@ import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
+import * as freeCity from '../../data/freeCity.ts'
 import * as freePort from '../../data/freePort.ts'
 import * as island from '../../data/island.ts'
 import * as quarter from '../../data/oldQuarter.ts'
 import * as regatta from '../../data/regatta.ts'
 import * as raiders from '../../data/raiders.ts'
 import * as saldana from '../../data/saldana.ts'
+import { CROWN_SHORT } from '../island/crownText.ts'
+import { goodAmount } from '../island/islandText.ts'
 import { TRAIL_NAME } from '../island/saldanaText.ts'
 import * as secrecy from '../../data/secrecy.ts'
 import { LOW_BREAD_DAYS } from '../../state/islandTask.ts'
@@ -1004,6 +1007,30 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Зустріч у Севільї',
       text: `Після ${saldana.MEETING_TRACE}-го сліду дон Енріке чекає в таверні з шостою сторінкою журналу. За справжній курс дадуть сторінку й +${saldana.TRUE_COURSE_STANDING} до доброго імені в Іспанії, але на мапі одразу з’явиться новий слід. За хибний дадуть сторінку й ${formatDays(saldana.FALSE_COURSE_DAYS)} спокою, а потім ${saldana.FALSE_COURSE_STANDING} в Іспанії. Без угоди Беатріс складе сторінку сама за ${formatDays(saldana.PAGE_PUZZLE_DAYS)}. Відповідь дають один раз.`,
+    },
+    {
+      label: 'Коли порт стає вільним містом',
+      text: `Збудовано школу, банк і форт, у порту ${formatAmount(freePort.FREE_PORT_PEOPLE)} людей, а капітан має ${freeCity.FREE_CITY_LEVEL}-й рівень. Місто проголошують на острові, за це дають ${formatAmount(freeCity.FREE_CITY_FOUNDING_XP)} досвіду. Старий квартал для цього не потрібен.`,
+    },
+    {
+      label: 'Люди й хліб у місті',
+      text: `Місця стане для ${formatAmount(freeCity.FREE_CITY_PEOPLE)} людей, гурти переселенців по ${freeCity.FREE_CITY_SETTLERS_SIZE.min}–${freeCity.FREE_CITY_SETTLERS_SIZE.max}, а самотужки людей приходить у ${freeCity.FREE_CITY_NEWCOMERS_FACTOR} разів більше, ніж у містечко. На кожні ${island.CAMP_PEOPLE} людей іде ${formatRatio(island.CAMP_DAILY_GRAIN * freeCity.FREE_CITY_GRAIN_SHARE)} од. зерна на день. Склад тримає ${freeCity.FREE_CITY_GRAIN_ROOM} од.`,
+    },
+    {
+      label: 'Прапор і монета',
+      text: `Коли скінчено ратушу, над нею й на твоїй щоглі з’являється прапор міста. Монетний двір карбує свою монету, і чужі купці платять за причал ${freeCity.MINT_MOORING_FEE} дукатів замість ${freePort.MOORING_FEE}. Прапор знімає ${freeCity.FLAG_LOSS} таємниці, монета ще ${freeCity.COIN_LOSS}, кожне один раз.`,
+    },
+    {
+      label: 'Корабель Томе',
+      text: 'Стоїть на варті біля входу в гавань і нікуди не відпливає. Керувати ним поки не можна.',
+    },
+    {
+      label: 'Листи до корон',
+      text: `У ратуші висять герби ${freeCity.CROWN_IDS.length} країн. Напиши лист до будь-якої, завези його в її порт і торкнися «Лист ради» біля назви міста. Печатку ставлять, якщо добре ім’я в країні від ${freeCity.SEAL_STANDING} і в трюмі є дарунок. Кожна печатка дає ${formatAmount(freeCity.SEAL_XP)} досвіду. Іспанії й Іспанським Нідерландам рада не пише. Без листів місто теж росте.`,
+    },
+    {
+      label: 'Дарунки до листів',
+      text: `${freeCity.CROWN_IDS.map((id) => `${CROWN_SHORT[id]}: ${goodAmount(freeCity.SEAL_GIFTS[id].goodId, freeCity.SEAL_GIFTS[id].units)}`).join('. ')}.`,
     },
   ],
   relics: [

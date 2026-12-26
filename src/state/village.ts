@@ -1,6 +1,11 @@
 import { SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
+  FREE_CITY_FOUNDING_XP,
+  FREE_CITY_LEVEL,
+  FREE_CITY_SETTLERS_SIZE,
+} from '../data/freeCity.ts'
+import {
   FREE_PORT_FOUNDING_XP,
   FREE_PORT_LEVEL,
   FREE_PORT_SETTLERS_SIZE,
@@ -41,6 +46,7 @@ import { addToLot, freeHoldSpace } from '../engine/trade.ts'
 import {
   areGoalsMet,
   CATCH_PRICE,
+  createFreeCity,
   createFreePort,
   createTown,
   createVillage,
@@ -53,6 +59,7 @@ import {
   tidyName,
   villagePrice,
   villageSailors,
+  withCity,
   withClueLeft,
   withSecrecy,
   woodForHull,
@@ -123,8 +130,26 @@ export const foundPort = (state: GameState): GameState => {
   )
 }
 
-const settlersSize = ({ town }: Village) =>
-  town?.port ? FREE_PORT_SETTLERS_SIZE : town && TOWN_SETTLERS_SIZE
+/** The port has all it needs, and there is no sea where its captain is not known. */
+export const canFoundCity = ({ island, career }: GameState): boolean =>
+  island?.village?.town?.port !== undefined &&
+  !island.village.town.port.city &&
+  areGoalsMet(island.village) &&
+  levelOf(career) >= FREE_CITY_LEVEL
+
+export const foundCity = (state: GameState): GameState => {
+  const village = villageHere(state)
+  if (!village || !canFoundCity(state)) return state
+  return withVillage(
+    { ...state, career: gainXp(state.career, FREE_CITY_FOUNDING_XP) },
+    withCity(village, createFreeCity(state.day)),
+  )
+}
+
+const settlersSize = ({ town }: Village) => {
+  if (town?.port) return town.port.city ? FREE_CITY_SETTLERS_SIZE : FREE_PORT_SETTLERS_SIZE
+  return town && TOWN_SETTLERS_SIZE
+}
 
 /** People in this tavern who would come to the island: only once the village can house them. */
 export const settlersHere = (state: GameState): Settlers | undefined => {

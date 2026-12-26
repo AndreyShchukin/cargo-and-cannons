@@ -63,7 +63,17 @@ export const FREE_PORT_BUILDING_IDS = ['school', 'bank', 'fort'] as const
 
 export type FreePortBuildingId = (typeof FREE_PORT_BUILDING_IDS)[number]
 
-export type BuildingId = CampBuildingId | VillageBuildingId | TownBuildingId | FreePortBuildingId
+/** What the free city's council asks for before its bell may call the crowns. */
+export const CITY_BUILDING_IDS = ['hall', 'mint', 'guardship'] as const
+
+export type CityBuildingId = (typeof CITY_BUILDING_IDS)[number]
+
+export type BuildingId =
+  | CampBuildingId
+  | VillageBuildingId
+  | TownBuildingId
+  | FreePortBuildingId
+  | CityBuildingId
 
 export type BuildingSpec = {
   name: string
@@ -160,6 +170,33 @@ export const BUILDINGS = {
       { goodId: 'brandy', units: 30 },
     ],
     days: 30,
+  },
+  hall: {
+    name: 'Ратуша',
+    needs: [
+      { goodId: 'wood', units: 300 },
+      { goodId: 'glass', units: 40 },
+      { goodId: 'cloth', units: 60 },
+    ],
+    days: 36,
+  },
+  mint: {
+    name: 'Монетний двір',
+    needs: [
+      { goodId: 'wood', units: 150 },
+      { goodId: 'silver', units: 60 },
+    ],
+    days: 30,
+  },
+  /** Not a house but a ship: Tomé's, after the first town's draughts. */
+  guardship: {
+    name: 'Корабель Томе',
+    needs: [
+      { goodId: 'wood', units: 350 },
+      { goodId: 'cloth', units: 80 },
+      { goodId: 'brandy', units: 40 },
+    ],
+    days: 45,
   },
 } as const satisfies Record<BuildingId, BuildingSpec>
 

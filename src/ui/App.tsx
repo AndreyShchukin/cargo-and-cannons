@@ -30,6 +30,8 @@ import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { MapScreen } from './map/MapScreen.tsx'
 import { PrisonCard } from './PrisonCard.tsx'
 import { PortScreen } from './PortScreen.tsx'
+import { CityFlag } from './ships/shipLooks.ts'
+import { isUnderCityFlag } from '../state/freeCity.ts'
 import { randomSeed, useGame } from './useGame.ts'
 import type { SkillId } from '../data/skills.ts'
 
@@ -266,7 +268,7 @@ const GameView = ({ initial, onLeaveRace, onRaceAgain }: GameViewProps) => {
       </div>
     )
 
-  return (
+  const screens = (
     <main className="themed-cursors fixed inset-0 overflow-hidden bg-stone-900" style={CURSORS}>
       {saveFailed && <SaveWarning text="Прогрес не збережено. Не закривай гру." retry={retrySave} />}
       <div className="contents" inert={isReading}>
@@ -314,6 +316,7 @@ const GameView = ({ initial, onLeaveRace, onRaceAgain }: GameViewProps) => {
             onBuyLicence={buyLicence}
             onMakeAmends={makeAmends}
             onBuyPardon={buyPardon}
+            onGetSeal={island.getSeal}
             onStore={store}
             onTake={take}
             onHearRumour={hearRumour}
@@ -438,4 +441,5 @@ const GameView = ({ initial, onLeaveRace, onRaceAgain }: GameViewProps) => {
       )}
     </main>
   )
+  return <CityFlag value={isUnderCityFlag(game)}>{screens}</CityFlag>
 }

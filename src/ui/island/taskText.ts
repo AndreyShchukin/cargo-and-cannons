@@ -1,9 +1,12 @@
 import type { BuildingId } from '../../data/island.ts'
-import { PORTS } from '../../data/ports.ts'
+import { OPEN_PORT_IDS, PORTS } from '../../data/ports.ts'
 import { MEETING_PORT } from '../../data/saldana.ts'
+import { SEAL_STANDING, type CrownId } from '../../data/freeCity.ts'
+import { PORT_STATE } from '../../data/states.ts'
 import { REQUESTS, type ResidentId } from '../../data/village.ts'
 import { TOWN_REQUESTS } from '../../data/town.ts'
 import { isAboard, isComing, type IslandTask, type Load } from '../../state/islandTask.ts'
+import { CROWN_NAME } from './crownText.ts'
 import { formatDays } from '../format.ts'
 import { PLACE_TEXT } from './oldQuarterText.ts'
 import { listGoods } from './islandText.ts'
@@ -23,6 +26,9 @@ const BUILD_TITLE: Record<BuildingId, string> = {
   school: 'Збудувати школу',
   bank: 'Збудувати банк',
   fort: 'Збудувати форт',
+  hall: 'Збудувати ратушу',
+  mint: 'Збудувати монетний двір',
+  guardship: 'Збудувати корабель Томе',
 }
 
 const WORK_TITLE: Record<BuildingId, string> = {
@@ -38,6 +44,9 @@ const WORK_TITLE: Record<BuildingId, string> = {
   school: 'Школу будують',
   bank: 'Банк будують',
   fort: 'Форт будують',
+  hall: 'Ратушу будують',
+  mint: 'Монетний двір будують',
+  guardship: 'Корабель Томе будують',
 }
 
 const ASKER: Record<ResidentId, string> = {
@@ -100,10 +109,22 @@ export const taskTitle = (task: IslandTask): string => {
       return 'Проголосити містечко'
     case 'port':
       return 'Проголосити порт'
+    case 'city':
+      return 'Проголосити вільне місто'
+    case 'letters':
+      return 'Написати до корон'
+    case 'seal':
+      return `Здобути печатку: ${CROWN_NAME[task.crown]}`
     case 'done':
       return 'Усі справи зроблено'
   }
 }
+
+/** A country's ports where its chancery takes the council's letter. */
+export const crownPorts = (crown: CrownId): string =>
+  OPEN_PORT_IDS.filter((portId) => PORT_STATE[portId] === crown)
+    .map((portId) => PORTS[portId].name)
+    .join(', ')
 
 /** Goods not in the hold yet. */
 const missing = (loads: readonly Load[]): { goodId: Load['goodId']; units: number }[] =>
@@ -135,6 +156,7 @@ export const taskNote = (task: IslandTask): string => {
     case 'village':
     case 'town':
     case 'port':
+    case 'city':
       return 'На тебе чекають на острові'
     case 'spy':
       return 'Він у гавані на острові'
@@ -159,6 +181,11 @@ export const taskNote = (task: IslandTask): string => {
       return `Ще ${formatDays(task.days)}`
     case 'level':
       return `Зараз ${task.have}-й, торгуй і бери доручення`
+    case 'letters':
+      return `У ратуші на острові, печаток ${task.have} з ${task.need}`
+    case 'seal':
+      if (!task.isWelcome) return `Треба добре ім’я від ${SEAL_STANDING}`
+      return isAboard(task) ? `Відвези в порт: ${crownPorts(task.crown)}` : loadNote(task)
     case 'done':
       return 'Торгуй і навідуй острів'
   }
@@ -214,6 +241,12 @@ export const taskReason = (task: IslandTask): string => {
       return 'У селі є все, що треба. Проголоси його містечком на острові.'
     case 'port':
       return 'У містечку є все, що треба. Проголоси його портом на острові.'
+    case 'city':
+      return 'У порту є все, що треба. Проголоси його вільним містом на острові.'
+    case 'letters':
+      return 'Рада просить корони визнати місто. Лист пишуть у ратуші, а везеш його ти. Поспіху немає, і місто росте й без печаток.'
+    case 'seal':
+      return `Лист віддають у канцелярії порту: ${crownPorts(task.crown)}. Разом із ним кладуть дарунок. Печатку ставлять тому, чиє добре ім’я в цій країні від ${SEAL_STANDING}.`
     case 'done':
       return 'Продовження історії ще попереду. А поки слідкуй, щоб людям вистачало зерна.'
   }
@@ -225,6 +258,7 @@ export const AGE_AIM: readonly string[] = [
   'Виростити село в містечко.',
   'Підготувати містечко до того, щоб стати портом.',
   'Виростити порт у вільне місто.',
+  'Скінчити три справи ради й заселити місто.',
 ]
 
 export const GREAT_AIM = 'Велика мета: збудувати на острові вільне місто для тих, кому нікуди йти.'

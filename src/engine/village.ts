@@ -1,10 +1,19 @@
 import { SHIP_TYPES } from '../data/ships.ts'
 import { GOODS } from '../data/goods.ts'
+import {
+  COIN_LOSS,
+  FLAG_LOSS,
+  FREE_CITY_PEOPLE,
+  MINT_MOORING_FEE,
+  type CrownId,
+} from '../data/freeCity.ts'
 import { FREE_PORT_PEOPLE, MOORING_FEE } from '../data/freePort.ts'
 import {
+  CITY_BUILDING_IDS,
   FREE_PORT_BUILDING_IDS,
   TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
+  type CityBuildingId,
   type FreePortBuildingId,
   type TownBuildingId,
   type VillageBuildingId,
@@ -46,11 +55,22 @@ import {
   advanceSecrecy,
   createSecrecy,
   merchantsOf,
+  withChange,
   type Secrecy,
   type Witness,
 } from './secrecy.ts'
 import { advanceRaiders, isWorkHalted, NO_RAIDERS, type Raiders } from './raiders.ts'
 import type { OwnedShip } from './shipyard.ts'
+
+/** A letter of the council's to a crown: written in the town hall, then sealed at that crown's port. */
+export type CrownLetter = { writtenOn: number; sealedOn?: number }
+
+/** What the port gains when it becomes a free city. */
+export type FreeCity = {
+  foundedOn: number
+  sites: Record<CityBuildingId, Site>
+  letters: Partial<Record<CrownId, CrownLetter>>
+}
 
 /** What the small town gains when it becomes a port. */
 export type FreePort = {
@@ -62,6 +82,8 @@ export type FreePort = {
   saldana?: Saldana
   /** The first town's houses; missing until the captain does something there. */
   quarter?: OldQuarter
+  /** The port has grown into a free city. */
+  city?: FreeCity
 }
 
 /** What the village gains when it becomes a small town. */
@@ -131,6 +153,28 @@ export const createFreePort = (day: number): FreePort => ({
   saldana: createSaldana(day),
 })
 
+export const createFreeCity = (day: number): FreeCity => ({
+  foundedOn: day,
+  sites: { hall: { given: {} }, mint: { given: {} }, guardship: { given: {} } },
+  letters: {},
+})
+
+/** The free city; undefined before the port has become one. */
+export const cityOf = ({ town }: Village): FreeCity | undefined => town?.port?.city
+
+export const withCity = (village: Village, city: FreeCity): Village =>
+  village.town?.port
+    ? { ...village, town: { ...village.town, port: { ...village.town.port, city } } }
+    : village
+
+/** Whether the city's flag flies over the town hall, and at the captain's masthead. */
+export const hasCityFlag = (village: Village): boolean =>
+  cityOf(village)?.sites.hall.builtOn !== undefined
+
+/** What a foreign merchant pays for the berth: more, once the city strikes its own coin. */
+export const mooringFee = (village: Village): number =>
+  cityOf(village)?.sites.mint.builtOn === undefined ? MOORING_FEE : MINT_MOORING_FEE
+
 /** How well the town is hidden today; undefined before there is one. */
 export const secrecyOf = ({ town, boat }: Village): Secrecy | undefined =>
   town && (town.secrecy ?? createSecrecy(boat?.choice))
@@ -176,11 +220,24 @@ export const withClueLeft = (village: Village, clue: Trace): Village => {
   return saldana ? withSaldana(village, withClue(saldana, clue)) : village
 }
 
+const buildCity = (city: FreeCity, day: number): FreeCity => {
+  const { hall, mint, guardship } = city.sites
+  return {
+    ...city,
+    sites: {
+      hall: workDay(hall, day),
+      mint: workDay(mint, day),
+      guardship: workDay(guardship, day),
+    },
+  }
+}
+
 const buildPort = (port: FreePort, day: number): FreePort => {
   const { school, bank, fort } = port.sites
   return {
     ...port,
     ...(port.quarter && { quarter: workQuarter(port.quarter, day) }),
+    ...(port.city && { city: buildCity(port.city, day) }),
     sites: {
       school: workDay(school, day),
       bank: workDay(bank, day),
@@ -206,6 +263,16 @@ const buildTown = (town: Town, day: number): Town => {
 /** A foreign merchant buys this share of what lies on the stalls. */
 const MERCHANT_BUYS = 0.5
 
+/** The day the flag goes up or the first coin is struck, the secret suffers for it. */
+const showColours = (village: Village, secrecy: Secrecy, day: number): Secrecy => {
+  const { hall, mint } = cityOf(village)?.sites ?? {}
+  const flown =
+    hall?.builtOn === day ? withChange(secrecy, { day, reason: 'flag', change: -FLAG_LOSS }) : secrecy
+  return mint?.builtOn === day
+    ? withChange(flown, { day, reason: 'coin', change: -COIN_LOSS })
+    : flown
+}
+
 /** The secret's day: who saw the island, who came to trade and who came to stay. */
 const hideTown = (
   village: Village,
@@ -217,11 +284,12 @@ const hideTown = (
   const secrecy = secrecyOf(village)
   if (!town || !secrecy) return village
   const { port } = town
-  const today = advanceSecrecy(secrecy, {
+  const today = advanceSecrecy(showColours(village, secrecy, day), {
     day,
     foundedOn: town.foundedOn,
     witness,
     isPort: port !== undefined,
+    isCity: port?.city !== undefined,
   })
   // Nobody stays where there is no bread.
   const came = isFed ? Math.min(today.newcomers, homesFree(village)) : 0
@@ -239,7 +307,7 @@ const hideTown = (
       ...town,
       secrecy: today.secrecy,
       ...(newcomers > 0 && { newcomers }),
-      ...(port && isTrading && { port: { ...port, dues: (port.dues ?? 0) + MOORING_FEE } }),
+      ...(port && isTrading && { port: { ...port, dues: (port.dues ?? 0) + mooringFee(village) } }),
     },
   }
 }
@@ -350,7 +418,7 @@ export const isBoatWaiting = (village: Village, day: number): boolean =>
 
 /** People the place has homes for in its present age. */
 export const homesOf = ({ town }: Village): number => {
-  if (town?.port) return FREE_PORT_PEOPLE
+  if (town?.port) return town.port.city ? FREE_CITY_PEOPLE : FREE_PORT_PEOPLE
   return town ? TOWN_PEOPLE : VILLAGE_PEOPLE
 }
 
@@ -363,6 +431,16 @@ export type TownGoal = {
   have: number
   need: number
 }
+
+/** What the free city must have before its bell can be struck. */
+const bellGoals = (village: Village, { sites }: FreeCity): TownGoal[] => [
+  {
+    id: 'buildings',
+    have: CITY_BUILDING_IDS.filter((id) => sites[id].builtOn !== undefined).length,
+    need: CITY_BUILDING_IDS.length,
+  },
+  { id: 'people', have: village.people, need: FREE_CITY_PEOPLE },
+]
 
 /** What the port must have before it can become a free town. */
 const freeTownGoals = (village: Village, { sites }: FreePort): TownGoal[] => [
@@ -387,6 +465,7 @@ const portGoals = (village: Village, { sites }: Town): TownGoal[] => [
 /** What the place needs before its next age, whichever that is. */
 export const goalsOf = (village: Village): TownGoal[] => {
   const { town } = village
+  if (town?.port?.city) return bellGoals(village, town.port.city)
   if (town?.port) return freeTownGoals(village, town.port)
   return town ? portGoals(village, town) : townGoals(village)
 }

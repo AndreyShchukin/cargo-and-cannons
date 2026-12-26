@@ -1,3 +1,6 @@
+import type { CrownId } from '../data/freeCity.ts'
+import { letterForPort } from '../state/freeCity.ts'
+import { SealDialog } from './island/SealDialog.tsx'
 import { guestsAt } from './hiring/guests.ts'
 import type { Post } from './people/cast.ts'
 import { boardAt, findAt, type BoardSpot } from './board/boardSpots.ts'
@@ -74,6 +77,8 @@ type PortScreenProps = {
   onMakeAmends: () => void
   /** Buys the king's pardon: the navies stop hunting. */
   onBuyPardon: () => void
+  /** Hands the council's letter and its gift to the chancery for a seal. */
+  onGetSeal: () => void
   onStore: (goodId: GoodId, quantity: number) => void
   onTake: (goodId: GoodId, quantity: number) => void
   onHearRumour: (about: PortId) => void
@@ -348,6 +353,7 @@ export const PortScreen = (props: PortScreenProps) => {
             onFleet={() => goTo(view === 'fleet' ? 'quay' : 'fleet')}
             onMakeAmends={props.onMakeAmends}
             onBuyPardon={props.onBuyPardon}
+            onGetSeal={props.onGetSeal}
             onOpenBook={props.onOpenBook}
             onClose={onClose}
           />
@@ -564,6 +570,7 @@ type PortHeaderProps = {
   onFleet: () => void
   onMakeAmends: () => void
   onBuyPardon: () => void
+  onGetSeal: () => void
   onOpenBook: () => void
   onClose: () => void
 }
@@ -579,12 +586,16 @@ const PortHeader = ({
   onFleet,
   onMakeAmends,
   onBuyPardon,
+  onGetSeal,
   onOpenBook,
   onClose,
 }: PortHeaderProps) => {
   const { player } = game
   const stateId = PORT_STATE[portId]
   const [isChanceryOpen, setChanceryOpen] = useState(false)
+  /** The country whose seal is being asked for; it stays on the desk once the seal is there. */
+  const [sealing, setSealing] = useState<CrownId>()
+  const letter = letterForPort(game)
   // The chancery has something to sell: amends for a bad standing, or a pardon.
   const hasBusiness = !game.regatta && (amendsPrice(game.reputation, stateId) > 0 || isWanted(game))
   return (
@@ -620,7 +631,24 @@ const PortHeader = ({
                 Викупити
               </button>
             )}
+            {letter && (
+              <button
+                type="button"
+                onClick={() => setSealing(letter.crown)}
+                className="relative rounded border border-amber-950 bg-[#5a3a1c] px-2 py-0.5 font-sans text-xs font-semibold whitespace-nowrap text-amber-100 not-italic shadow after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:bg-[#6e4823]"
+              >
+                Лист ради
+              </button>
+            )}
           </p>
+          {sealing && (
+            <SealDialog
+              game={game}
+              crown={sealing}
+              onSeal={onGetSeal}
+              onClose={() => setSealing(undefined)}
+            />
+          )}
           {isChanceryOpen && hasBusiness && (
             <ChanceryDialog
               game={game}

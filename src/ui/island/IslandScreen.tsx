@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BUILDINGS,
   BUILDING_IDS,
+  CITY_BUILDING_IDS,
   EPOCHS,
   FREE_PORT_BUILDING_IDS,
   TOWN_BUILDING_IDS,
@@ -9,10 +10,12 @@ import {
   WRECK_WOOD,
   type BuildingId,
   type BuildingSpec,
+  type CityBuildingId,
   type FreePortBuildingId,
   type TownBuildingId,
   type VillageBuildingId,
 } from '../../data/island.ts'
+import type { CrownId } from '../../data/freeCity.ts'
 import {
   JOURNAL_PAGE_IDS,
   QUARTER_PLACE_IDS,
@@ -45,11 +48,13 @@ import type { GameState } from '../../state/game.ts'
 import { goodsToGive, grainToGive } from '../../state/island.ts'
 import { NO_RAIDERS, type KrukAnswer } from '../../engine/raiders.ts'
 import { merchantsOf, type Berth, type Lamp } from '../../engine/secrecy.ts'
+import { cityNow, isCityAhead } from '../../state/freeCity.ts'
 import { isPieterAsking, raidersNow } from '../../state/raiders.ts'
 import { hasPage, pagesToRead, quarterNow } from '../../state/oldQuarter.ts'
 import { saldanaNow, spyBerth } from '../../state/saldana.ts'
 import { isLampUndecided, secrecyNow } from '../../state/secrecy.ts'
 import {
+  canFoundCity,
   canFoundPort,
   canFoundTown,
   canFoundVillage,
@@ -61,7 +66,7 @@ import { Figure } from '../people/Person.tsx'
 import { INK_BUTTON, LOSS_TEXT, SEAL_BUTTON } from '../theme.ts'
 import campArt from './art/camp.svg?url'
 import { Story } from '../story/Story.tsx'
-import { BUILDING_ART, PORT_ART, TOWN_ART, VILLAGE_ART } from './islandArt.ts'
+import { BUILDING_ART, CITY_ART, PORT_ART, TOWN_ART, VILLAGE_ART } from './islandArt.ts'
 import { ILSE_LOOK } from './islandLooks.ts'
 import {
   BoatCard,
@@ -80,6 +85,13 @@ import {
 } from './VillageViews.tsx'
 import { BellMark, Chip, EpochTrack, Panel, Quote, SupplyBar, TentMark } from './IslandParts.tsx'
 import { BankView, FortView, MerchantsView, PortAhead, PortFoundingView } from './PortViews.tsx'
+import {
+  CityAhead,
+  CityFoundingView,
+  GuardshipView,
+  MintView,
+} from './CityViews.tsx'
+import { TownHall } from './TownHall.tsx'
 import { LanternRoom } from './LanternRoom.tsx'
 import { QuarterView } from './OldQuarter.tsx'
 import { SchoolView } from './SchoolView.tsx'
@@ -100,7 +112,7 @@ import {
 } from './islandText.ts'
 
 /** Buildings with a door of their own on the quay. */
-type QuayBuildingId = VillageBuildingId | TownBuildingId | FreePortBuildingId
+type QuayBuildingId = VillageBuildingId | TownBuildingId | FreePortBuildingId | CityBuildingId
 
 type PlaceId =
   | 'camp'
@@ -122,6 +134,7 @@ type View =
   | 'naming'
   | 'growing'
   | 'opening'
+  | 'freeing'
   | 'council'
   | 'secrecy'
   | 'kruk'
@@ -148,6 +161,8 @@ export type VillageActions = {
   found: (name: string) => void
   grow: () => void
   openPort: () => void
+  freeCity: () => void
+  writeToCrown: (crown: CrownId) => void
   moveSavings: (amount: number) => void
   buyChests: () => void
   repair: () => void
@@ -358,11 +373,85 @@ const PORT_PLACES: readonly Place[] = [
   },
 ]
 
+/** Where the city's quay differs from the port's: the hall, the mint and Tomé's ship want room. */
+const CITY_SPOTS: Partial<Record<PlaceId, Pick<Place, 'at' | 'box'>>> = {
+  tavern: { at: { x: 56, y: 250 }, box: { x: 0, y: 216, w: 80, h: 210 } },
+  bank: { at: { x: 122, y: 204 }, box: { x: 82, y: 186, w: 78, h: 240 } },
+  school: { at: { x: 210, y: 166 }, box: { x: 162, y: 148, w: 76, h: 278 } },
+  market: { at: { x: 283, y: 262 }, box: { x: 240, y: 244, w: 86, h: 182 } },
+  lighthouse: { at: { x: 184, y: 116 }, box: { x: 50, y: 88, w: 84, h: 98 } },
+}
+
+const HALL_PLACE: Place = {
+  id: 'hall',
+  label: 'Ратуша',
+  note: 'Рада й листи',
+  at: { x: 512, y: 232 },
+  box: { x: 414, y: 96, w: 196, h: 330 },
+}
+
+/** Until the hall is built the council still meets under the old bell beside its walls. */
+const HALL_SITE_PLACE: Place = {
+  ...HALL_PLACE,
+  at: { x: 540, y: 246 },
+  box: { x: 474, y: 228, w: 136, h: 198 },
+}
+const BELL_PLACE: Place = {
+  id: 'council',
+  label: 'Рада',
+  note: 'Прохання',
+  at: { x: 440, y: 290 },
+  box: { x: 412, y: 262, w: 60, h: 164 },
+}
+
+const MINT_PLACE: Place = {
+  id: 'mint',
+  label: 'Монетний двір',
+  note: 'Монета з дзвоном',
+  at: { x: 366, y: 186 },
+  box: { x: 328, y: 168, w: 84, h: 258 },
+}
+
+const GUARDSHIP_PLACE: Place = {
+  id: 'guardship',
+  label: 'Корабель Томе',
+  note: 'На варті',
+  at: { x: 82, y: 524 },
+  box: { x: 12, y: 430, w: 142, h: 116 },
+}
+
+/** On the stocks she takes the slip, and the yard's own sign moves to the crane. */
+const GUARDSHIP_SITE_PLACE: Place = {
+  ...GUARDSHIP_PLACE,
+  at: { x: 1016, y: 304 },
+  box: { x: 940, y: 272, w: 168, h: 172 },
+}
+const YARD_BY_THE_CRANE: Pick<Place, 'at' | 'box'> = {
+  at: { x: 906, y: 350 },
+  box: { x: 868, y: 306, w: 72, h: 120 },
+}
+
+/** The free city's quay: the port's, with the council's three works in it. */
+const cityPlaces = (island: Island): readonly Place[] => {
+  const isAfloat = isBuilt(island, 'guardship')
+  const kept = PORT_PLACES.filter(({ id }) => id !== 'council').map((place) => ({
+    ...place,
+    ...CITY_SPOTS[place.id],
+    ...(place.id === 'shipyard' && !isAfloat && YARD_BY_THE_CRANE),
+  }))
+  return [
+    ...kept,
+    MINT_PLACE,
+    ...(isBuilt(island, 'hall') ? [HALL_PLACE] : [HALL_SITE_PLACE, BELL_PLACE]),
+    isAfloat ? GUARDSHIP_PLACE : GUARDSHIP_SITE_PLACE,
+  ]
+}
+
 const PORT_SHIP_PLACE: Place = {
   id: 'ship',
   label: 'Твій корабель',
   note: 'У море',
-  at: { x: 250, y: 524 },
+  at: { x: 262, y: 524 },
   box: { x: 160, y: 430, w: 190, h: 116 },
 }
 
@@ -416,7 +505,7 @@ const krukPlace = ({ village }: Island, day: number): readonly Place[] => {
 
 /** Where somebody waits for the captain's word or goods, in a port. */
 const callingPlaces = (game: GameState): readonly PlaceId[] => [
-  ...(requestHere(game) ? (['council'] as const) : []),
+  ...(requestHere(game) ? (['council', 'hall'] as const) : []),
   ...(isLampUndecided(game) ? (['lighthouse'] as const) : []),
   ...(isPieterAsking(game) ? (['tavern'] as const) : []),
   ...(raidersNow(game)?.isWaiting ? (['kruk'] as const) : []),
@@ -436,14 +525,16 @@ const portPlaces = (game: GameState, island: Island): readonly Place[] => {
   const secrecy = secrecyNow(game)
   const hasMerchants = secrecy !== undefined && merchantsOf(secrecy).length > 0
   return [
-    ...PORT_PLACES,
+    ...(cityNow(game) ? cityPlaces(island) : PORT_PLACES),
     ...(hasMerchants ? [MERCHANTS_PLACE] : []),
     ...krukPlace(island, game.day),
     PORT_SHIP_PLACE,
   ].map((place) => ({
     ...place,
     note: noteOf(island, place),
-    isCalling: calling.includes(place.id),
+    // Under the hall's roof somebody can wait only once there is a roof.
+    isCalling:
+      calling.includes(place.id) && (!isQuayBuilding(place.id) || isBuilt(island, place.id)),
   }))
 }
 
@@ -462,6 +553,7 @@ const QUAY_BUILDING_IDS: readonly string[] = [
   ...VILLAGE_BUILDING_IDS,
   ...TOWN_BUILDING_IDS,
   ...FREE_PORT_BUILDING_IDS,
+  ...CITY_BUILDING_IDS,
 ]
 
 const isQuayBuilding = (id: string): id is QuayBuildingId => QUAY_BUILDING_IDS.includes(id)
@@ -516,11 +608,17 @@ const spotsOf = (
 
 const PORT_SPOTS = spotsOf(PORT_PLACES, FREE_PORT_BUILDING_IDS)
 
+const CITY_SITE_SPOTS = spotsOf(
+  [MINT_PLACE, HALL_SITE_PLACE, GUARDSHIP_SITE_PLACE],
+  CITY_BUILDING_IDS,
+)
+
 const SPOTS_OF_AGE = [
   SITE_SPOTS,
   VILLAGE_SPOTS,
   spotsOf(TOWN_PLACES, TOWN_BUILDING_IDS),
   PORT_SPOTS,
+  CITY_SITE_SPOTS,
 ] as const
 
 /** The camp on the island: the harbour view, and the windows that open from it. */
@@ -568,9 +666,11 @@ export const IslandScreen = ({
   const canFound = canFoundVillage(game)
   const canGrow = canFoundTown(game)
   const canOpen = canFoundPort(game)
+  const canFree = canFoundCity(game)
+  const city = cityNow(game)
   const isPort = village?.town?.port !== undefined
   const places = isPort ? portPlaces(game, island) : placesOf(island, game.day)
-  const next = canFound ? 'naming' : canGrow ? 'growing' : canOpen ? 'opening' : 'build'
+  const next = canFound ? 'naming' : canGrow ? 'growing' : canOpen ? 'opening' : canFree ? 'freeing' : 'build'
   const pick = (place: PlaceId) => {
     if (place === 'ship') onLeave()
     else if (isQuayBuilding(place) && !isBuilt(island, place)) {
@@ -753,6 +853,26 @@ export const IslandScreen = ({
               }}
             />
           )}
+          {village && view === 'freeing' && canFree && (
+            <CityFoundingView
+              village={village}
+              onFound={() => {
+                actions.freeCity()
+                setBuilding('hall')
+                setView('harbour')
+              }}
+            />
+          )}
+          {city && view === 'hall' && (
+            <TownHall
+              game={game}
+              city={city}
+              onWrite={actions.writeToCrown}
+              onCouncil={() => setView('council')}
+            />
+          )}
+          {view === 'mint' && <MintView />}
+          {view === 'guardship' && <GuardshipView />}
           {saldana && secrecy && view === 'map' && (
             <SaldanaMap
               saldana={saldana}
@@ -897,6 +1017,7 @@ const NEXT_LABEL = {
   naming: 'Дати назву',
   growing: 'Стати містечком',
   opening: 'Стати портом',
+  freeing: 'Стати вільним',
   build: 'Будувати',
 } as const
 
@@ -991,7 +1112,7 @@ const PortHarbour = ({ game, island, news, places, onPick, isRead, onRead }: Por
   <div className="-mx-3 -my-3 flex min-h-0 flex-1 flex-col gap-2.5 pb-3 sm:-mx-5 sm:-my-4 sm:gap-3 sm:pb-4 short:-mx-3! short:-my-2! short:gap-0! short:pb-0!">
     <IslandScene
       island={island}
-      label="Порт: куди піти"
+      label={island.village?.town?.port?.city ? 'Місто: куди піти' : 'Порт: куди піти'}
       shipType={game.ship.type}
       hasStranger={isBoatHere(game)}
       merchants={merchantsIn(game)}
@@ -1001,7 +1122,11 @@ const PortHarbour = ({ game, island, news, places, onPick, isRead, onRead }: Por
       wideClass="min-h-72 w-full flex-1 border-b-2 border-amber-900/50 sm:aspect-[1112/552] sm:max-h-[calc(100dvh-23rem)] sm:flex-none short:aspect-auto! short:max-h-none! short:min-h-48! short:flex-1!"
     />
     <div className="max-h-40 shrink-0 overflow-y-auto px-3 sm:px-5 short:hidden">
-      <Hearsay island={island} news={news} />
+      {news.length === 0 && isCityAhead(game) ? (
+        <CityAhead game={game} />
+      ) : (
+        <Hearsay island={island} news={news} />
+      )}
     </div>
     {/* Lying on its side the phone has room for the painting alone: the news lies over it until read. */}
     {news.length > 0 && !isRead && (
@@ -1050,7 +1175,7 @@ const BuildView = ({ game, island, building, onPick, onGive }: BuildViewProps) =
           island={island}
           label="Острів: що будувати"
           shipType={game.ship.type}
-          spots={SPOTS_OF_AGE[ageOf(island)] ?? PORT_SPOTS}
+          spots={SPOTS_OF_AGE[ageOf(island)] ?? CITY_SITE_SPOTS}
           picked={building}
           onPick={onPick}
         />
@@ -1177,7 +1302,7 @@ const CampView = ({ game, island, onGive }: CampViewProps) => {
         <div
           className="relative h-full w-full overflow-hidden bg-[length:330%_auto] bg-[position:2%_72%] sm:bg-[length:180%_auto] short:bg-[length:480%_auto]!"
           style={{
-            backgroundImage: `url("${[campArt, VILLAGE_ART, TOWN_ART, PORT_ART][ageOf(island)]}")`,
+            backgroundImage: `url("${[campArt, VILLAGE_ART, TOWN_ART, PORT_ART, CITY_ART][ageOf(island)]}")`,
           }}
         >
           <Figure
@@ -1307,13 +1432,15 @@ const JournalView = ({ island, onRetell }: { island: Island; onRetell: () => voi
     </ol>
     {(island.village ? areGoalsMet(island.village) : isCampComplete(island)) && (
       <p className="border-t border-dashed border-[#cdb88e] pt-3 text-stone-700 italic">
-        {island.village?.town?.port
-          ? 'Порт гуде, як ціле місто. Вільне місто ще попереду.'
-          : island.village?.town
-            ? 'Містечко гуде, як порт. Порт ще попереду.'
-            : island.village
-              ? 'Село вже затісне. Містечко ще попереду.'
-              : 'Табір став на ноги. Село ще попереду.'}
+        {island.village?.town?.port?.city
+          ? 'Місто готове. Дзвін на вежі ще мовчить.'
+          : island.village?.town?.port
+            ? 'Порт гуде, як ціле місто. Вільне місто ще попереду.'
+            : island.village?.town
+              ? 'Містечко гуде, як порт. Порт ще попереду.'
+              : island.village
+                ? 'Село вже затісне. Містечко ще попереду.'
+                : 'Табір став на ноги. Село ще попереду.'}
       </p>
     )}
   </article>

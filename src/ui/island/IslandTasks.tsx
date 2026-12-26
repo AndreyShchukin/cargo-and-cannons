@@ -115,7 +115,10 @@ export const TasksDialog = ({ game, onSailTo, onEnterPort, onClose }: TasksDialo
 }
 
 const keyOf = (task: IslandTask): string =>
-  'building' in task ? `${task.kind}-${task.building}` : task.kind
+{
+  if ('building' in task) return `${task.kind}-${task.building}`
+  return task.kind === 'seal' ? `seal-${task.crown}` : task.kind
+}
 
 type MainTaskProps = {
   task: IslandTask

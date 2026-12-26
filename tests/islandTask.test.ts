@@ -1,3 +1,4 @@
+import { FREE_CITY_LEVEL, FREE_CITY_PEOPLE } from '../src/data/freeCity.ts'
 import { FREE_PORT_LEVEL, FREE_PORT_PEOPLE } from '../src/data/freePort.ts'
 import { describe, expect, it } from 'vitest'
 import type { GoodId } from '../src/data/goods.ts'
@@ -129,7 +130,7 @@ describe('the first task', () => {
       port: { foundedOn: 58, sites: { school: built, bank: built, fort: built } },
     }
     const full = village({ sites, people: FREE_PORT_PEOPLE, requests: [59], town: port })
-    expect(kinds(game({ ...full, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['quarter'])
+    expect(kinds(game({ ...full, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['level', 'quarter'])
     const everywhere = <T>(value: T) => ({
       belfry: value,
       bakery: value,
@@ -145,7 +146,25 @@ describe('the first task', () => {
     }
     const explored = { ...port, port: { ...port.port, quarter } }
     const all = village({ sites, people: FREE_PORT_PEOPLE, requests: [59], town: explored })
-    expect(kinds(game({ ...all, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['done'])
+    expect(kinds(game({ ...all, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['level'])
+    expect(kinds(game({ ...all, grain: 330 }, FREE_CITY_LEVEL))).toEqual(['city'])
+    const city = {
+      ...explored,
+      port: {
+        ...explored.port,
+        city: {
+          foundedOn: 59,
+          sites: { hall: built, mint: built, guardship: built },
+          letters: {
+            england: { writtenOn: 59, sealedOn: 60 },
+            france: { writtenOn: 59, sealedOn: 60 },
+            venice: { writtenOn: 59, sealedOn: 60 },
+          },
+        },
+      },
+    }
+    const free = village({ sites, people: FREE_CITY_PEOPLE, requests: [59], town: city })
+    expect(kinds(game({ ...free, grain: 450 }, FREE_CITY_LEVEL))).toEqual(['done'])
   })
 
   it('is always there, on every day of an island left alone', () => {

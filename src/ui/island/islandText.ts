@@ -1,3 +1,5 @@
+import { MINT_MOORING_FEE } from '../../data/freeCity.ts'
+import { MOORING_FEE } from '../../data/freePort.ts'
 import { GOODS, type GoodId } from '../../data/goods.ts'
 import {
   BUILDING_IDS,
@@ -23,11 +25,12 @@ import {
   type ResidentId,
 } from '../../data/village.ts'
 import type { KrukAnswer } from '../../engine/raiders.ts'
+import { CROWN_NAME } from './crownText.ts'
 import { CLEARED_NEWS, FIND_NEWS, PAGE_TEXT, pageNumber, PLACE_TEXT } from './oldQuarterText.ts'
 import { saldanaLetter } from './saldanaText.ts'
 import type { IslandLetter } from '../../state/island.ts'
 import type { SaldanaAnswer } from '../../data/saldana.ts'
-import { areGoalsMet, saldanaOf, type Village } from '../../engine/village.ts'
+import { areGoalsMet, hasCityFlag, saldanaOf, type Village } from '../../engine/village.ts'
 import { formatDays } from '../format.ts'
 
 /** Everything the island says. No text tells who the captain is, nor whether a man or a woman. */
@@ -37,6 +40,7 @@ export const ISLAND_NAME = 'Острів Святого Брендана'
 export type Line = { text: string; who: string }
 
 export const ILSE = 'Ілзе, повитуха'
+const ILSE_HEAD = 'Ілзе, голова ради'
 const TOME = 'Томе, корабельний тесля'
 const BEATRIS = 'Беатріс, колишня черниця'
 const YUSUF = 'Юсуф, лоцман з Александрії'
@@ -172,6 +176,30 @@ export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
       who: YUSUF,
     },
   },
+  hall: {
+    why: 'Рада досі засідає біля дзвону, і чайки мають право голосу. Потрібні балки, вікна й сукно на прапори.',
+    gives: 'прапор міста над гаванню й на твоєму кораблі, залу для реліквій і стіл, де пишуть листи до корон. Таємниця втратить 10.',
+    line: {
+      text: 'Головою обрали мене. Я просила перерахувати, і вийшло те саме.',
+      who: ILSE,
+    },
+  },
+  mint: {
+    why: 'Чужі купці лишають дванадцять різних монет, і кожна з них трохи підпиляна. Потрібні грубі стіни, піч і срібло на перше карбування.',
+    gives: `власну монету. Чужі купці платитимуть за причал ${MINT_MOORING_FEE} дукатів замість ${MOORING_FEE}. Таємниця втратить 10.`,
+    line: {
+      text: 'На монеті буде дзвін. Томе хотів себе, але йому не вистачило підборіддя.',
+      who: BEATRIS,
+    },
+  },
+  guardship: {
+    why: 'Перше місто лишило креслення, а Томе лишив собі місце на стапелі. Потрібні балки, вітрила й бренді, щоб це обговорити.',
+    gives: 'сторожовий корабель у гавані. Коли прийде велика біда, він битиметься поруч із тобою.',
+    line: {
+      text: 'Сто років ці креслення чекали на когось упертого.',
+      who: TOME,
+    },
+  },
   lighthouse: {
     why: 'На пагорбі стоїть підмурок старої вежі. Потрібні балки, скло для ліхтаря й олія.',
     gives: 'вежу над гаванню. Чи світити в ній, вирішиш ти, і передумати можна будь-коли.',
@@ -203,6 +231,10 @@ export const EVENT_TITLE = (event: IslandEvent): string => {
       return 'Містечко'
     case 'port':
       return 'Порт'
+    case 'city':
+      return 'Вільне місто'
+    case 'seal':
+      return `Печатка ${CROWN_NAME[event.crown]}`
     case 'dues':
       return 'Плата за причал'
     case 'request':
@@ -248,6 +280,9 @@ const BUILT_NEWS: Record<BuildingId, string> = {
   school: 'Школу відчинено. Першим уроком Ніно пояснив Беатріс, як ловити чайок.',
   bank: 'Банк відчинено. Ілзе тричі зачинила скриню й двічі повернулася перевірити.',
   fort: 'Форт готовий. Випалили раз на пробу, і чайки образилися на все місто.',
+  hall: 'Ратуша готова, над нею синій прапор із дзвоном. Його видно далеко. Юсуф каже, що надто далеко.',
+  mint: 'Викарбували першу монету. Ніно купив на неї пиріг і отримав решту, теж першу.',
+  guardship: 'Корабель Томе зійшов на воду. Томе зійшов разом із ним і досі не повертається на берег.',
   lighthouse: 'Вежа стоїть. Світла в ній ще немає: Юсуф хоче запалити, Ілзе не дає.',
 }
 
@@ -303,6 +338,10 @@ export const eventNews = (event: IslandEvent): string => {
       return `«${event.name}» більше не село. Дзвонили так довго, що чайки полетіли на той бік острова.`
     case 'port':
       return `«${event.name}» тепер порт. Томе подовжив причал, і до вечора на ньому вже хтось заснув.`
+    case 'city':
+      return `«${event.name}» тепер вільне місто. Ілзе обрали головою ради, і першим ділом вона попросила тиші.`
+    case 'seal':
+      return `Під нашим листом стоїть печатка ${CROWN_NAME[event.crown]}. Беатріс поклала його між дві дошки, щоб не зім’явся.`
     case 'dues':
       return `Чужі купці заплатили за причал: ${event.gold} дукатів. Ілзе перерахувала й віддала тобі.`
     case 'request':
@@ -385,6 +424,16 @@ const BOAT_NEWS: Record<BoatChoice, string> = {
   silver: 'Рибалки взяли срібло й попливли. Срібло мовчить, доки не скінчиться.',
 }
 
+const cityLine = (village: Village): Line => {
+  if (areGoalsMet(village))
+    return { text: 'Усе готово. Дзвін зачекає, доки ти скажеш.', who: ILSE_HEAD }
+  if (hasCityFlag(village) && village.people >= 2500)
+    return { text: 'Прапор видно з моря. Тепер на нас дивляться всі, тож тримаймо спину.', who: YUSUF }
+  if (village.people < 2500)
+    return { text: 'Рада просить три справи. Я просила одну, але мене переголосували.', who: ILSE_HEAD }
+  return { text: 'У школі вже два класи. Другий відкрили, щоб сховатися від першого.', who: BEATRIS }
+}
+
 const portLine = (village: Village): Line => {
   if (areGoalsMet(village))
     return { text: 'Нас уже не сховаєш. Лишилося вирішити, ким ми станемо.', who: YUSUF }
@@ -394,6 +443,7 @@ const portLine = (village: Village): Line => {
 }
 
 const townLine = (village: Village): Line => {
+  if (village.town?.port?.city) return cityLine(village)
   if (village.town?.port) return portLine(village)
   if (areGoalsMet(village))
     return { text: 'До нас тепер питають дорогу. Мене це тішить і лякає.', who: ILSE }
@@ -491,6 +541,16 @@ export const letterText = (letter: IslandLetter, island: Island | undefined): Le
         'Уранці біля причалу стояли два чужі кораблі. Третьому місця не стало, він образився.',
         'Томе каже, що причал можна подовжити. Він каже це вже тиждень, із дошкою в руках.',
         'Ілзе питає, як тепер зватися: містечко з причалом чи порт. Приїзди й вирішуй.',
+      ],
+      button: 'Сховати листа',
+    }
+  if (letter === 'city')
+    return {
+      title: 'Лист з острова',
+      lines: [
+        'Вулиці треба якось називати. Поки що вони звуться «та», «друга» й «де Томе впав».',
+        'Нас півтори тисячі. Є школа, банк і форт, а короля немає. Усі чекають, коли хтось скаже це вголос.',
+        'Кажуть, вільне місто починається зі слова. Приїзди, скажеш його ти.',
       ],
       button: 'Сховати листа',
     }

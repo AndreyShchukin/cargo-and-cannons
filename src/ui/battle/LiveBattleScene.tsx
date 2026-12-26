@@ -34,7 +34,7 @@ import { soundBattle } from '../../audio/battleSounds.ts'
 import { useSoundscape } from '../../audio/soundscape.ts'
 import { BATTLE_SOUNDS, playSound, prepareSounds } from '../../audio/sounds.ts'
 import { formatAmount } from '../format.ts'
-import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { NPC_LOOKS, usePlayerLook } from '../ships/shipLooks.ts'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import {
   ControlButton,
@@ -286,6 +286,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
   }, [onFinish])
   const foeName = NPCS[setup.foe].name
   const foeKind = NPCS[setup.foe].kind
+  const look = usePlayerLook()
   const foeNames = [foeName, ...(setup.escorts ?? []).map(({ name }) => name)]
 
   const setPause = useCallback((value: boolean) => {
@@ -305,7 +306,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
 
   // The game loop: steady physics steps, one drawing per screen frame.
   useEffect(() => {
-    const looks = { ours: PLAYER_LOOK, theirs: NPC_LOOKS[foeKind] }
+    const looks = { ours: look, theirs: NPC_LOOKS[foeKind] }
     let frame = 0
     let last = performance.now()
     let carry = 0
@@ -395,7 +396,7 @@ export const LiveBattleScene = ({ setup, opening, onFinish, view: initialView }:
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
     // The loop reads everything else through refs; it starts once.
-  }, [foeKind])
+  }, [foeKind, look])
 
   // The 3D view's code loads only when it is picked, and falls back to the flat sea without WebGL.
   useEffect(() => {

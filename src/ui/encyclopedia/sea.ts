@@ -33,6 +33,7 @@ import {
 import { GOODS } from '../../data/goods.ts'
 import {
   BUILDING_IDS,
+  CITY_BUILDING_IDS,
   FREE_PORT_BUILDING_IDS,
   TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
@@ -66,6 +67,7 @@ import { ambergrisPrice } from '../../engine/whale.ts'
 import { WRECK_DAYS } from '../../data/wrecks.ts'
 import { HOSTILE_BELOW } from '../../engine/reputation.ts'
 import { formatAmount, formatDays } from '../format.ts'
+import { FREE_CITY_LEVEL, SEALS_NEEDED } from '../../data/freeCity.ts'
 import { FREE_PORT_LEVEL } from '../../data/freePort.ts'
 import { TOWN_LEVEL } from '../../data/town.ts'
 import { VILLAGE_LEVEL } from '../../data/village.ts'
@@ -520,7 +522,7 @@ const DRAFTS: readonly Draft[] = [
   {
     id: 'free-port',
     name: 'Острів Святого Брендана',
-    note: 'табір, село, містечко й порт, яких немає на картах',
+    note: 'табір, село, порт і вільне місто, яких немає на картах',
     group: 'Вільний порт',
     picture: { kind: 'island' },
     about:
@@ -614,10 +616,20 @@ const DRAFTS: readonly Draft[] = [
         title: 'Зайди в старий квартал',
         text: 'Над гаванню стоять доми першого міста. Привези дерева, щоб їх розчистити, і зайди з ліхтарем: там сторінки журналу й корисні речі.',
       },
+      {
+        icon: 'hull',
+        title: 'Проголоси вільне місто',
+        text: `Коли в порту є все, капітан ${FREE_CITY_LEVEL}-го рівня проголошує його вільним містом. Рада попросить ратушу, монетний двір і корабель Томе.`,
+      },
+      {
+        icon: 'scroll',
+        title: 'Напиши до корон',
+        text: `У ратуші торкнися герба країни й напиши лист. У її порту дадуть печатку за добре ім’я й дарунок. Збери ${SEALS_NEEDED}.`,
+      },
     ],
     list: {
       title: 'Що можна збудувати',
-      items: [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS, ...FREE_PORT_BUILDING_IDS].map((id) => ({
+      items: [...BUILDING_IDS, ...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS, ...FREE_PORT_BUILDING_IDS, ...CITY_BUILDING_IDS].map((id) => ({
         name: BUILDINGS[id].name,
         text: `${listGoods(BUILDINGS[id].needs)}, ${formatDays(BUILDINGS[id].days)} роботи. Дасть ${BUILDING_TEXT[id].gives}`,
       })),

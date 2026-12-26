@@ -25,6 +25,7 @@ import {
   CATCH_PRICE,
   createTown,
   goalsOf,
+  hasCityFlag,
   homesOf,
   requestsOf,
   stallRoom,
@@ -201,11 +202,13 @@ const GOAL_NAMES: Record<TownGoal['id'], string> = {
 const Goals = ({ village }: { village: Village }) => (
   <div className={RULED}>
     <h3 className="mb-1.5 font-semibold text-stone-900 short:hidden">
-      {village.town?.port
-        ? 'Щоб стати вільним містом'
-        : village.town
-          ? 'Щоб стати портом'
-          : 'Щоб стати містечком'}
+      {village.town?.port?.city
+        ? 'Три справи ради'
+        : village.town?.port
+          ? 'Щоб стати вільним містом'
+          : village.town
+            ? 'Щоб стати портом'
+            : 'Щоб стати містечком'}
     </h3>
     <ul className="grid gap-1.5">
       {goalsOf(village).map(({ id, have, need }) => (
@@ -245,7 +248,7 @@ export const CouncilView = ({ game, village, onMeet }: CouncilViewProps) => {
   return (
     <Panel
       isWide
-      title="Рада біля дзвону"
+      title={hasCityFlag(village) ? 'Рада в ратуші' : 'Рада біля дзвону'}
       picture={
         <div
           className="relative h-full w-full overflow-hidden bg-cover bg-center"

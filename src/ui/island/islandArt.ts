@@ -3,6 +3,10 @@ import type { QuarterPlaceId } from '../../data/oldQuarter.ts'
 import type { BuildingId } from '../../data/island.ts'
 import bell from './art/bell.svg?url'
 import bank from './art/bank.svg?url'
+import cityUrl from './art/city.svg?url'
+import guardship from './art/guardship.svg?url'
+import hall from './art/hall.svg?url'
+import mint from './art/mint.svg?url'
 import fort from './art/fort.svg?url'
 import garden from './art/garden.svg?url'
 import villageUrl from './art/village.svg?url'
@@ -40,6 +44,9 @@ export const BUILDING_ART: Record<BuildingId, string> = {
   school,
   bank,
   fort,
+  hall,
+  mint,
+  guardship,
 }
 
 /** The first town's houses from the inside, as the lantern finds them. */
@@ -72,12 +79,16 @@ export const TOWN_ART = townUrl
 /** The port's harbour, likewise. */
 export const PORT_ART = portUrl
 
+/** And the free city's. */
+export const CITY_ART = cityUrl
+
 /** The harbour in each age, and the old quarter over it, as markup: what is finished can be switched on in it. */
 const HARBOURS = {
   camp: () => import('./art/camp.svg?raw'),
   village: () => import('./art/village.svg?raw'),
   town: () => import('./art/town.svg?raw'),
   port: () => import('./art/port.svg?raw'),
+  city: () => import('./art/city.svg?raw'),
   quarter: () => import('./art/quarter.svg?raw'),
 } as const
 

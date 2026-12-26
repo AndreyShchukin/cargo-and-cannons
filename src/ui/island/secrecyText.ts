@@ -31,6 +31,8 @@ const REASON: Record<SecrecyReason, string> = {
   rumour: 'Фальшива чутка',
   brig: 'Тебе бачив королівський бриг',
   spy: 'Купець дона Енріке відплив',
+  flag: 'Прапор над ратушею',
+  coin: 'Монета міста пішла світом',
 }
 
 export const reasonText = ({ reason, portId }: Omit<SecrecyChange, 'day'>): string =>

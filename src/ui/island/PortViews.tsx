@@ -4,7 +4,7 @@ import { SPY_LOSS } from '../../data/saldana.ts'
 import { FORT_GUNS } from '../../data/liveBattle.ts'
 import { homeSavings } from '../../engine/bank.ts'
 import { levelOf } from '../../engine/career.ts'
-import { createFreePort, createTown, homesOf, type Village } from '../../engine/village.ts'
+import { createFreePort, createTown, homesOf, mooringFee, type Village } from '../../engine/village.ts'
 import type { Berth } from '../../engine/secrecy.ts'
 import type { GameState } from '../../state/game.ts'
 import { spyBerth } from '../../state/saldana.ts'
@@ -129,7 +129,7 @@ export const MerchantsView = ({ game, onBuy, onExpel }: MerchantsViewProps) => (
       </div>
     )}
     <p className={TEXT}>
-      Кожен лишає {MOORING_FEE} дукатів за причал. Гроші чекають на тебе, коли сходиш на берег.
+      Кожен лишає {game.island?.village ? mooringFee(game.island.village) : MOORING_FEE} дукатів за причал. Гроші чекають на тебе, коли сходиш на берег.
     </p>
     <ForeignMerchant game={game} onBuy={onBuy} />
   </Panel>
