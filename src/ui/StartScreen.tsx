@@ -1,3 +1,4 @@
+import { IS_APP } from '../platform/app.ts'
 import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useEscape } from './useEscape.ts'
 import { CAPTAIN_NAME_IDEAS, MAX_NAME_LENGTH, pickIdea, SHIP_NAME_IDEAS } from '../data/captain.ts'
@@ -24,7 +25,7 @@ import {
   Tome,
 } from './CabinScene.tsx'
 import { CabinRelics, RelicCard } from './CabinRelics.tsx'
-import { CANDLE_FLAME, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
+import { CANDLE_FLAME, captionLift, positionOf, tagZoomFor, useCabinFit, type CabinFit } from './cabinLayout.ts'
 import { EncyclopediaBook, type Place } from './encyclopedia/EncyclopediaBook.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
 import { ShipsLog } from './ShipsLog.tsx'
@@ -209,15 +210,18 @@ const Cabin = ({ fit, saved, onContinue, onNewGame, onRegatta }: CabinProps) => 
           />
           <CandleLight flame={CANDLE_FLAME[fit.layout]} />
           <p
-            className="absolute inset-x-0 bottom-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
-            style={{ zoom: tagZoom }}
+            className="absolute inset-x-0 m-0 h-[30px] text-center text-[15px] leading-[30px] text-amber-50 italic"
+            style={{ zoom: tagZoom, bottom: captionLift(fit) }}
             aria-live="polite"
           >
-            {hovered
-              ? CAPTIONS[hovered]
-              : hoveredRelic
-                ? `${RELICS[hoveredRelic].name}: ${relicEffect(hoveredRelic).toLowerCase()}`
-                : IDLE_CAPTION}
+            {/* Lifted over the phone's gesture bar it lies on the open book: a dark strip keeps it legible. */}
+            <span className={IS_APP ? 'rounded bg-stone-950/75 px-3 py-1' : undefined}>
+              {hovered
+                ? CAPTIONS[hovered]
+                : hoveredRelic
+                  ? `${RELICS[hoveredRelic].name}: ${relicEffect(hoveredRelic).toLowerCase()}`
+                  : IDLE_CAPTION}
+            </span>
           </p>
         </CabinStage>
       </div>

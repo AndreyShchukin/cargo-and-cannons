@@ -263,16 +263,47 @@ describe('turning the phone', () => {
   const upright = { x: 900, y: 300, width: 400, height: 800 }
   const sideways = { x: 700, y: 520, width: 800, height: 400 }
 
-  it('brings the ship back when the new shape would leave her out', () => {
-    const ship = { x: 1000, y: 380 }
+  it('puts the ship in the middle, clear of the papers along the edges', () => {
+    const ship = { x: 910, y: 640 }
     const turned = keepInView(upright, sideways, ship)
     expect(turned.width).toBe(sideways.width)
     expect(turned.x + turned.width / 2).toBeCloseTo(ship.x)
     expect(turned.y + turned.height / 2).toBeCloseTo(ship.y)
   })
 
-  it('leaves the chart alone when she is still in sight, or was not looked at', () => {
-    expect(keepInView(upright, sideways, { x: 1100, y: 700 })).toBe(sideways)
+  it('leaves the chart alone when the captain was looking elsewhere', () => {
     expect(keepInView(upright, sideways, { x: 100, y: 100 })).toBe(sideways)
+  })
+
+  it('does not move the chart to the ship while a window edge is dragged', () => {
+    const view = openingView(1.6, { x: 2400, y: 700 }, 1440)
+    const ship = { x: view.x + view.width * 0.3, y: 700 }
+    const camera = { view, sheet: view }
+    const dragged = resizeCamera(camera, view, 1440, { width: 1400, height: 900 }, ship)
+    expect(dragged.view).toEqual(fitView(view, 1400 / 900))
+  })
+
+  it('keeps her when the phone tells its new width and height one after the other', () => {
+    const phone = { width: 402, height: 874 }
+    const turned = { width: 874, height: 402 }
+    const steps = [
+      [turned],
+      [{ width: 874, height: 874 }, turned],
+      [{ width: 402, height: 402 }, turned],
+    ]
+    const ship = { x: 2400, y: 700 }
+    const start = openingView(phone.width / phone.height, ship, phone.width)
+    for (const boxes of steps) {
+      let camera = { view: start, sheet: start }
+      let width = phone.width
+      for (const box of boxes) {
+        camera = resizeCamera(camera, camera.view, width, box, ship)
+        width = box.width
+      }
+      const { x, y } = screenFraction(camera.view, ship)
+      expect(x).toBeCloseTo(0.5)
+      expect(y).toBeCloseTo(0.5)
+      expect(camera.view.width / camera.view.height).toBeCloseTo(turned.width / turned.height)
+    }
   })
 })

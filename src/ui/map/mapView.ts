@@ -24,9 +24,6 @@ export const FULL_VIEW: MapView = { x: 0, y: 0, width: MAP_WIDTH, height: MAP_HE
 
 const MAP_MIDDLE: MapPoint = { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 }
 
-/** This near the screen's edge the ship is lost under the plates and papers. */
-const EDGE_SHARE = 0.2
-
 const aspectOf = (view: MapView): number => view.width / view.height
 
 /** Widest view of this shape that still lies wholly on the sheet. */
@@ -86,20 +83,24 @@ export const resizeView = (view: MapView, previousWidth: number, box: Box): MapV
   return clampToMap({ x: view.x, y: view.y, width, height: width / aspect })
 }
 
-/** Whether a map point lies well inside the view, not hugging its edge. */
-const showsWell = (view: MapView, { x, y }: MapPoint): boolean => {
-  const inset = { x: view.width * EDGE_SHARE, y: view.height * EDGE_SHARE }
+/** A side that changes by more than this share is no browser toolbar and no dragged window edge. */
+const TURN_SHARE = 0.25
+
+/** The phone is being turned. An iPhone may tell its new width and height one after the other. */
+const isTurning = (view: MapView, previousWidth: number, box: Box): boolean => {
+  const previousHeight = previousWidth / aspectOf(view)
   return (
-    x >= view.x + inset.x &&
-    x <= view.x + view.width - inset.x &&
-    y >= view.y + inset.y &&
-    y <= view.y + view.height - inset.y
+    Math.abs(box.width - previousWidth) > previousWidth * TURN_SHARE ||
+    Math.abs(box.height - previousHeight) > previousHeight * TURN_SHARE
   )
 }
 
-/** Turning the phone must not lose the ship: a view that showed her before still shows her after. */
+/**
+ * Turning the phone must not lose the ship: a view that showed her before has her in the
+ * middle after, the one place no plate or paper covers on any screen.
+ */
 export const keepInView = (before: MapView, after: MapView, ship: MapPoint): MapView =>
-  covers(before, { ...ship, width: 0, height: 0 }) && !showsWell(after, ship)
+  covers(before, { ...ship, width: 0, height: 0 })
     ? viewAround(ship, after.width, aspectOf(after))
     : after
 
@@ -209,8 +210,9 @@ export const resizeCamera = (
   box: Box,
   ship?: MapPoint,
 ) => {
-  const fitted = resizeView(view, previousWidth, box)
-  const next = ship && box.width !== previousWidth ? keepInView(view, fitted, ship) : fitted
+  const isTurn = isTurning(view, previousWidth, box)
+  const fitted = isTurn ? fitView(view, box.width / box.height) : resizeView(view, previousWidth, box)
+  const next = ship && isTurn ? keepInView(view, fitted, ship) : fitted
   if (box.width === previousWidth && camera.view.width === next.width && covers(camera.sheet, next)) {
     return { view: next, sheet: camera.sheet }
   }

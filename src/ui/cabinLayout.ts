@@ -65,6 +65,16 @@ export const useCabinFit = (): CabinFit => {
 /** The size labels and the caption are drawn at, so they stay legible on a phone. */
 export const tagZoomFor = (fit: CabinFit): number => (fit.scale < SMALL_SCALE ? SMALL_TAG_ZOOM : 1)
 
+/**
+ * How far the caption is lifted off the stage's lower edge to clear the phone's gesture bar.
+ * The stage is centred, so whatever room lies under it already counts.
+ */
+export const captionLift = (fit: CabinFit): string => {
+  const roomBelow = (window.innerHeight - STAGE[fit.layout].height * fit.scale) / 2
+  const drawnAt = fit.scale * tagZoomFor(fit)
+  return `max(0px, (env(safe-area-inset-bottom) - ${roomBelow}px) / ${drawnAt})`
+}
+
 export const positionOf = (
   fit: CabinFit,
   thing: keyof (typeof POSITIONS)['landscape'],
