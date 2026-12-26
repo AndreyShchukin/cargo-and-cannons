@@ -24,6 +24,12 @@ import {
   FOE_BOARDS_AT,
   FOE_FIRE_RANGE,
   FOE_TACTICS,
+  FORT_ASIDE,
+  FORT_ASTERN,
+  FORT_GUNS,
+  FORT_RADIUS,
+  FORT_RANGE,
+  FORT_RELOAD_SECONDS,
   GRAPE_KILLS,
   GRAPE_SPREAD,
   HAUL_RATE,
@@ -139,6 +145,9 @@ export type EscortShip = {
   outAt?: number | undefined
 }
 
+/** Our fort on its rock: it cannot move, only fire. */
+export type Fort = { x: number; y: number; reload: number }
+
 export type LiveBattle = {
   foe: NpcId
   kind: NpcKind
@@ -146,6 +155,8 @@ export type LiveBattle = {
   ourAttack: boolean
   /** Set in our own harbour: unless their lead ship is mauled, the town is theirs. */
   isHarbour?: true
+  /** The island's fort fights on our side. */
+  fort?: Fort
   time: number
   /** The way the wind blows towards, radians. */
   wind: number
@@ -221,6 +232,8 @@ export type LiveSetup = {
   ourAttack?: boolean
   /** We stand between them and our town: see `isHarbour` of the battle. */
   isHarbour?: true
+  /** The island has a fort, and its guns reach the harbour. */
+  hasFort?: boolean
   ship: { type: ShipTypeId; hull: number; cannons: number }
   sailors: number
   /** The player's speed at sea today, miles a day: crew and navigator already counted. */
@@ -286,6 +299,13 @@ export const vessel = (
   ...hullSize(type),
 })
 
+/** The rock with the fort, on our side of the water when the foe comes from this bearing. */
+const fortBehind = (bearing: number): Fort => ({
+  x: -Math.cos(bearing) * FORT_ASTERN - Math.sin(bearing) * FORT_ASIDE,
+  y: -Math.sin(bearing) * FORT_ASTERN + Math.cos(bearing) * FORT_ASIDE,
+  reload: 0,
+})
+
 /** Both ships on the battle sea: the foe ahead, the wind from somewhere off the beam. */
 export const startLive = (setup: LiveSetup): LiveBattle => {
   const [start, rngState] = withRng(setup.seed, (rng) => {
@@ -336,6 +356,7 @@ export const startLive = (setup: LiveSetup): LiveBattle => {
     kind: spec.kind,
     ourAttack: setup.ourAttack === true,
     ...(setup.isHarbour && { isHarbour: true }),
+    ...(setup.hasFort && { fort: fortBehind(bearing) }),
     time: 0,
     wind: start.wind,
     us: vessel(
@@ -859,6 +880,53 @@ const outNow = (battle: LiveBattle, index: FoeIndex): FoeOut | undefined => {
   return undefined
 }
 
+/** A ship that runs up to the fort's rock slides along it. */
+const clearOfRock = (ship: Vessel, fort: Fort | undefined): Vessel => {
+  if (!fort) return ship
+  const away = distance(fort, ship)
+  const room = FORT_RADIUS + ship.beam
+  if (away >= room) return ship
+  const angle = away > 0 ? bearingTo(fort, ship) : ship.heading
+  return { ...ship, x: fort.x + Math.cos(angle) * room, y: fort.y + Math.sin(angle) * room }
+}
+
+/** The fort's moment: it loads, and fires all its guns at the nearest foe within reach. */
+const fortFires = (
+  battle: LiveBattle,
+  fort: Fort,
+  dt: number,
+  rng: Rng,
+): { fort: Fort; balls: Ball[] } => {
+  const reload = Math.max(0, fort.reload - dt)
+  const target = foesAfloat(battle)
+    .map((index) => foeShip(battle, index))
+    .filter((ship) => distance(fort, ship) <= FORT_RANGE)
+    .sort((a, b) => distance(fort, a) - distance(fort, b))[0]
+  if (reload > 0 || !target) return { fort: { ...fort, reload }, balls: [] }
+  const flight = distance(fort, target) / BALL_SPEED
+  const aim = bearingTo(fort, {
+    x: target.x + Math.cos(target.heading) * target.speed * flight,
+    y: target.y + Math.sin(target.heading) * target.speed * flight,
+  })
+  const balls = Array.from({ length: FORT_GUNS }, (_, i): Ball => {
+    const angle = aim + (rng() * 2 - 1) * BALL_SPREAD * DEG
+    const along = (i / (FORT_GUNS - 1) - 0.5) * FORT_RADIUS
+    return {
+      x: fort.x + Math.cos(aim) * FORT_RADIUS * 0.5 - Math.sin(aim) * along,
+      y: fort.y + Math.sin(aim) * FORT_RADIUS * 0.5 + Math.cos(aim) * along,
+      vx: Math.cos(angle) * BALL_SPEED,
+      vy: Math.sin(angle) * BALL_SPEED,
+      left: FORT_RANGE * 1.1,
+      range: FORT_RANGE * 1.1,
+      wait: i * RIPPLE_SECONDS,
+      by: 'us',
+      shot: 'round',
+      damage: BASE_BALL,
+    }
+  })
+  return { fort: { ...fort, reload: FORT_RELOAD_SECONDS }, balls }
+}
+
 /** One moment of the battle: every helm, the guns, the balls in flight, and maybe the end. */
 export const stepLive = (battle: LiveBattle, helm: Helm, dt: number): LiveBattle => {
   if (battle.end || dt <= 0) return battle
@@ -876,7 +944,7 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     if (!afloat.includes(index)) return undefined
     return foeHelm(asSeenBy(battle, index))
   })
-  let us = sail(
+  const steered = sail(
     battle.us,
     helm,
     battle.wind,
@@ -885,10 +953,14 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     battle.repairing !== undefined,
     battle.prowess.helm,
   )
+  let us = clearOfRock(steered, battle.fort)
   let next: LiveBattle = battle
   foeShips(battle).forEach((ship, index) => {
     const turn = theirs_(battle, index).helm
-    const moved = sail(ship, helms[index] ?? { rudder: 0, sails: 0 }, battle.wind, dt, false, false, turn)
+    const moved = clearOfRock(
+      sail(ship, helms[index] ?? { rudder: 0, sails: 0 }, battle.wind, dt, false, false, turn),
+      battle.fort,
+    )
     next = withFoe(next, index, { ship: moved })
   })
   const balls: Ball[] = []
@@ -971,6 +1043,13 @@ const advance = (battle: LiveBattle, helm: Helm, dt: number, rng: Rng): LiveBatt
     const reload = reloadTime(ship) * skill.reload
     next = withFoe(next, index, { ship: { ...ship, reload: { ...ship.reload, [side]: reload } } })
     flashes.push(...smokeOf(ship, side, time))
+  }
+
+  if (battle.fort && !grapple) {
+    const fired = fortFires(next, battle.fort, dt, rng)
+    next = { ...next, fort: fired.fort }
+    balls.push(...fired.balls)
+    for (const { x, y } of fired.balls) flashes.push({ kind: 'smoke', x, y, born: time })
   }
 
   let owedUs = battle.owed.us

@@ -1,6 +1,11 @@
 import { SAILOR_HIRE_PRICE } from '../data/crew.ts'
 import { SHIP_TYPES } from '../data/ships.ts'
 import {
+  FREE_PORT_FOUNDING_XP,
+  FREE_PORT_LEVEL,
+  FREE_PORT_SETTLERS_SIZE,
+} from '../data/freePort.ts'
+import {
   TOWN_FOUNDING_XP,
   TOWN_LEVEL,
   TOWN_REPAIR_SHARE,
@@ -22,6 +27,7 @@ import {
 } from '../data/village.ts'
 import { BOAT_LOSS } from '../data/secrecy.ts'
 import type { BuildingId } from '../data/island.ts'
+import { moveHome } from '../engine/bank.ts'
 import { gainXp, levelOf, profitXp, repairFactorOf } from '../engine/career.ts'
 import { withDrill } from '../engine/crew.ts'
 import { noteSold } from '../engine/deeds.ts'
@@ -34,6 +40,7 @@ import { addToLot, freeHoldSpace } from '../engine/trade.ts'
 import {
   areGoalsMet,
   CATCH_PRICE,
+  createFreePort,
   createTown,
   createVillage,
   homesFree,
@@ -96,12 +103,32 @@ export const foundTown = (state: GameState): GameState => {
   )
 }
 
+/** The small town has all it needs, and half the sea has heard of its captain. */
+export const canFoundPort = ({ island, career }: GameState): boolean =>
+  island?.village?.town !== undefined &&
+  !island.village.town.port &&
+  areGoalsMet(island.village) &&
+  levelOf(career) >= FREE_PORT_LEVEL
+
+export const foundPort = (state: GameState): GameState => {
+  const village = villageHere(state)
+  if (!village?.town || !canFoundPort(state)) return state
+  const town = { ...village.town, port: createFreePort(state.day) }
+  return withVillage(
+    { ...state, career: gainXp(state.career, FREE_PORT_FOUNDING_XP) },
+    { ...village, town },
+  )
+}
+
+const settlersSize = ({ town }: Village) =>
+  town?.port ? FREE_PORT_SETTLERS_SIZE : town && TOWN_SETTLERS_SIZE
+
 /** People in this tavern who would come to the island: only once the village can house them. */
 export const settlersHere = (state: GameState): Settlers | undefined => {
   const portId = dockedPort(state)
   const village = state.island?.village
   if (!portId || !village) return undefined
-  const group = settlersIn(portId, state.day, village.town && TOWN_SETTLERS_SIZE)
+  const group = settlersIn(portId, state.day, settlersSize(village))
   if (!group || village.met.includes(group.id)) return undefined
   const room = homesFree(village) - settlerCount(state.player.settlers)
   return room > 0 ? { ...group, count: Math.min(group.count, room) } : undefined
@@ -292,6 +319,13 @@ export const buyHospitalChests = (state: GameState): GameState => {
   const { player, stores, ship } = state
   const result = buyMedicine(player, stores, ship.type, chestsFromHospital(state))
   return result.ok ? { ...state, player: result.player, stores: result.stores } : state
+}
+
+/** Puts money in the island's own bank, or draws it when the amount is negative. */
+export const moveSavings = (state: GameState, amount: number): GameState => {
+  if (!villageHere(state) || !hasBuilding(state, 'bank')) return state
+  const result = moveHome(state.bank, state.player, amount)
+  return result.ok ? { ...state, bank: result.bank, player: result.player } : state
 }
 
 export type YardWork = { points: number; cost: number }

@@ -293,7 +293,7 @@ const DRAFTS: readonly Draft[] = [
       { icon: 'warning', label: 'За провал', value: `−${ERRAND_FAILURE_PENALTY}` },
     ],
     tips: [
-      { icon: 'sailor', title: 'Де взяти', text: 'У таверні. Ворогам країни не дають нічого.' },
+      { icon: 'sailor', title: 'Де взяти', text: 'На дошці в таверні. Ворогам країни не дають нічого.' },
       { icon: 'hourglass', title: 'Пильнуй строк', text: 'Прострочиш, і втратиш довіру.' },
     ],
     list: {
@@ -348,7 +348,7 @@ const DRAFTS: readonly Draft[] = [
     note: 'плата за дорогу',
     group: 'Заробіток',
     picture: { kind: 'art', art: 'crew' },
-    about: 'У таверні чекають подорожні. Якщо тобі з ними по дорозі, це майже дармові гроші.',
+    about: 'У таверні біля дошки чекають подорожні: підійди й поговори. Якщо тобі з ними по дорозі, це майже дармові гроші.',
     stats: [
       { icon: 'sailor', label: 'Осіб у групі', value: `${GROUP_SIZE.min}–${GROUP_SIZE.max}` },
       { icon: 'coin', label: 'З особи', value: `1 дук. за ${FARE_PER_MILES} миль` },

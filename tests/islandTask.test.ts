@@ -1,3 +1,4 @@
+import { FREE_PORT_LEVEL, FREE_PORT_PEOPLE } from '../src/data/freePort.ts'
 import { describe, expect, it } from 'vitest'
 import type { GoodId } from '../src/data/goods.ts'
 import { BUILDING_IDS, ISLAND_POSITION, VILLAGE_BUILDING_IDS } from '../src/data/island.ts'
@@ -105,16 +106,30 @@ describe('the first task', () => {
       sites: { hospital: built, shipyard: built, lighthouse: built },
     }
     const finished = village({ sites, people: 500, requests: [59], town })
-    expect(kinds(game({ ...finished, grain: 180 }, TOWN_LEVEL))).toEqual(['lamp', 'pieter'])
+    expect(kinds(game({ ...finished, grain: 180 }, TOWN_LEVEL))).toEqual([
+      'lamp',
+      'level',
+      'pieter',
+    ])
     const lit = {
       ...town,
       secrecy: { level: 90, log: [], lamp: { state: 'lit', since: 56 } },
     } as const
     const decided = village({ sites, people: 500, requests: [59], town: lit })
-    expect(kinds(game({ ...decided, grain: 180 }, TOWN_LEVEL))).toEqual(['pieter'])
-    const helped = { ...lit, raiders: { calmUntil: 0, pieter: { day: 60, state: 'repaid' } } } as const
+    expect(kinds(game({ ...decided, grain: 180 }, TOWN_LEVEL))).toEqual(['level', 'pieter'])
+    const helped = {
+      ...lit,
+      raiders: { calmUntil: 0, pieter: { day: 60, state: 'repaid' } },
+    } as const
     const quiet = village({ sites, people: 500, requests: [59], town: helped })
-    expect(kinds(game({ ...quiet, grain: 180 }, TOWN_LEVEL))).toEqual(['done'])
+    expect(kinds(game({ ...quiet, grain: 180 }, TOWN_LEVEL))).toEqual(['level'])
+    expect(kinds(game({ ...quiet, grain: 180 }, FREE_PORT_LEVEL))).toEqual(['port'])
+    const port = {
+      ...helped,
+      port: { foundedOn: 58, sites: { school: built, bank: built, fort: built } },
+    }
+    const full = village({ sites, people: FREE_PORT_PEOPLE, requests: [59], town: port })
+    expect(kinds(game({ ...full, grain: 330 }, FREE_PORT_LEVEL))).toEqual(['done'])
   })
 
   it('is always there, on every day of an island left alone', () => {

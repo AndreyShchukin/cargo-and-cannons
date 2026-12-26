@@ -1,18 +1,16 @@
 import type { ReactNode } from 'react'
 import { NPCS } from '../data/fleet.ts'
 import { GOODS } from '../data/goods.ts'
-import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
-import { PORT_FROM, PORT_IDS, PORTS, type PortId } from '../data/ports.ts'
+import { PORTS, portOf } from '../data/ports.ts'
 import { PORT_STATE } from '../data/states.ts'
 import type { Errand } from '../engine/errands.ts'
 import { standingFor, type Passage } from '../engine/passengers.ts'
-import { distanceBetween } from '../engine/travel.ts'
 import { formatAmount, formatDays, formatPeople } from './format.ts'
 import { Coin } from './GoodIcon.tsx'
 import { CoatOfArms } from './map/CoatOfArms.tsx'
 import { LOSS_TEXT } from './theme.ts'
 import { errandName } from './useGame.ts'
-import { daysLeftText, URGENT_DAYS } from './errandReport.ts'
+import { daysLeftText, nearestPort, URGENT_DAYS } from './errandReport.ts'
 
 /** Rows for the promises the player carries: the magistrate's errands and passengers' fares. */
 
@@ -49,14 +47,6 @@ export const PassageRow = ({ passage, day, isAboard = false, action }: PassageRo
   )
 }
 
-/** The port closest to a point at sea, to tell the player where a pirate cruises. */
-const nearestPort = (at: GeoPoint): PortId =>
-  PORT_IDS.reduce((best, each) =>
-    distanceBetween(PORT_POSITIONS[each], at) < distanceBetween(PORT_POSITIONS[best], at)
-      ? each
-      : best,
-  )
-
 /** What an errand asks for, in a few words. */
 const errandTask = (errand: Errand): string => {
   switch (errand.kind) {
@@ -65,7 +55,7 @@ const errandTask = (errand: Errand): string => {
     case 'hunt': {
       const { name, station } = NPCS[errand.target]
       const type = name.replace(/\s*«.*$/, '')
-      const near = PORT_FROM[nearestPort(station.centre)].replace(/^зі? /, '')
+      const near = portOf(nearestPort(station.centre))
       return `${type.charAt(0).toUpperCase()}${type.slice(1)}, розбити біля ${near}`
     }
     case 'cargo':

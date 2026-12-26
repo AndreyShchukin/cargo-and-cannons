@@ -67,7 +67,7 @@ import { whereabouts } from './treasure/treasureText.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { CommandError } from '../engine/titles.ts'
 import { addSpoiled, hasSpoiled, type Spoiled } from '../engine/spoilage.ts'
-import { PORT_FROM, PORTS, portTo } from '../data/ports.ts'
+import { PORT_FROM, PORTS, portOf, portTo } from '../data/ports.ts'
 import { listGoods } from './island/islandText.ts'
 import { WAREHOUSE_LEVELS, WORKSHOP_IDS, WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
 import type {
@@ -122,7 +122,9 @@ import {
   buyCatch,
   decideBoat,
   buyHospitalChests,
+  foundPort,
   foundTown,
+  moveSavings,
   foundVillage,
   repairInTown,
   loadBarrels,
@@ -135,7 +137,7 @@ import { answerKruk, buyPlunder, payPieter, raidersNow } from '../state/raiders.
 import type { KrukAnswer } from '../engine/raiders.ts'
 import { newsOf } from '../engine/island.ts'
 import { buyFromMerchant, decideLamp, tellTale } from '../state/secrecy.ts'
-import type { Lamp } from '../engine/secrecy.ts'
+import type { Berth, Lamp } from '../engine/secrecy.ts'
 import { OFFICERS, TEAM_BONUS, type OfficerRole } from '../data/crew.ts'
 import type { CannonError, RepairError, ShipyardError } from '../engine/shipyard.ts'
 import { SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
@@ -365,9 +367,9 @@ export const errandName = (errand: Errand): string => {
     case 'cargo':
       return `казенний вантаж ${portTo(errand.to)}`
     case 'supply':
-      return `${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
+      return `${GOODS[errand.goodId].name.toLowerCase()} для ${portOf(errand.from)}`
     case 'contract':
-      return `великий підряд: ${GOODS[errand.goodId].name.toLowerCase()} для ${PORT_FROM[errand.from].replace(/^зі? /, '')}`
+      return `великий підряд: ${GOODS[errand.goodId].name.toLowerCase()} для ${portOf(errand.from)}`
     case 'hunt':
       return `пірат ${NPCS[errand.target].name.replace(/^[^«]*/, '')}`
   }
@@ -2094,6 +2096,13 @@ export const useGame = (initial: GameState) => {
         setGame(foundTown(game))
         setIslandNews([{ kind: 'town', day: game.day, name: village.name }])
       },
+      openPort: () => {
+        const { village } = game.island ?? {}
+        if (!village) return
+        setGame(foundPort(game))
+        setIslandNews([{ kind: 'port', day: game.day, name: village.name }])
+      },
+      moveSavings: (amount: number) => setGame(moveSavings(game, amount), 'Банк на острові'),
       buyChests: () => setGame(buyHospitalChests(game), 'Ліки'),
       repair: () => setGame(repairInTown(game), 'Ремонт'),
       meetRequest: () => {
@@ -2106,7 +2115,7 @@ export const useGame = (initial: GameState) => {
       signSailors: () => setGame(signSailors(game), 'Найм матросів'),
       loadBarrels: () => setGame(loadBarrels(game), 'Провізія'),
       mendHull: () => setGame(mendHull(game)),
-      buyRare: () => setGame(buyFromMerchant(game), 'Чужий купець'),
+      buyRare: (berth: Berth) => setGame(buyFromMerchant(game, berth), 'Чужий купець'),
       buyPlunder: () => setGame(buyPlunder(game), 'Здобич Крука'),
       payPieter: () => {
         setGame(payPieter(game))

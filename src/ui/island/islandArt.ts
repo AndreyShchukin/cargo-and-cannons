@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { BuildingId } from '../../data/island.ts'
 import bell from './art/bell.svg?url'
+import bank from './art/bank.svg?url'
+import fort from './art/fort.svg?url'
 import garden from './art/garden.svg?url'
 import villageUrl from './art/village.svg?url'
 import hospital from './art/hospital.svg?url'
@@ -8,6 +10,8 @@ import lampDark from './art/lamp-dark.svg?url'
 import lampLit from './art/lamp-lit.svg?url'
 import lighthouse from './art/lighthouse.svg?url'
 import market from './art/market.svg?url'
+import portUrl from './art/port.svg?url'
+import school from './art/school.svg?url'
 import shipyard from './art/shipyard.svg?url'
 import store from './art/store.svg?url'
 import tavern from './art/tavern.svg?url'
@@ -27,6 +31,9 @@ export const BUILDING_ART: Record<BuildingId, string> = {
   hospital,
   shipyard,
   lighthouse,
+  school,
+  bank,
+  fort,
 }
 
 /** The bell the people gather at. */
@@ -47,11 +54,15 @@ export const VILLAGE_ART = villageUrl
 /** The small town's harbour, for the same use. */
 export const TOWN_ART = townUrl
 
+/** The port's harbour, likewise. */
+export const PORT_ART = portUrl
+
 /** The harbour in each age the game has so far, as markup: finished buildings can be switched on in it. */
 const HARBOURS = {
   camp: () => import('./art/camp.svg?raw'),
   village: () => import('./art/village.svg?raw'),
   town: () => import('./art/town.svg?raw'),
+  port: () => import('./art/port.svg?raw'),
 } as const
 
 export type Harbour = keyof typeof HARBOURS

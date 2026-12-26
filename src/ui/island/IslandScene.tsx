@@ -1,5 +1,10 @@
 import type { CSSProperties } from 'react'
-import { TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../../data/island.ts'
+import {
+  FREE_PORT_BUILDING_IDS,
+  TOWN_BUILDING_IDS,
+  VILLAGE_BUILDING_IDS,
+} from '../../data/island.ts'
+import type { NpcKind } from '../../data/fleet.ts'
 import type { ShipTypeId } from '../../data/ships.ts'
 import { ageOf, isBuilt, type Island } from '../../engine/island.ts'
 import { Ribbon } from '../PortScene.tsx'
@@ -9,6 +14,7 @@ import { useRevealed } from '../useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
 import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { WideStage } from './WideStage.tsx'
 import { useHarbourArt, type Harbour } from './islandArt.ts'
 
 /** A place in the scene: its ribbon's middle, and the box around what it names, in stage pixels. */
@@ -17,6 +23,8 @@ export type IslandSpot<Id extends string> = {
   label: string
   at: { x: number; y: number }
   box: { x: number; y: number; w: number; h: number }
+  /** Somebody there waits for the captain: a seal hangs on the ribbon. */
+  isCalling?: boolean
 }
 
 type IslandSceneProps<Id extends string> = {
@@ -26,19 +34,24 @@ type IslandSceneProps<Id extends string> = {
   shipType?: ShipTypeId
   /** A strange boat lies at the quay. */
   hasStranger?: boolean
-  /** A foreign merchant lies in the roads. */
-  hasMerchant?: boolean
+  /** Foreign merchants in the roads. */
+  merchants?: number
   /** Kruk's frigate lies in the bay. */
   hasPirates?: boolean
   spots: readonly IslandSpot<Id>[]
   picked?: Id | undefined
   onPick: (id: Id) => void
+  /** Set for a painting that fills the frame this class sizes, and slides where it is too wide. */
+  wideClass?: string
 }
 
-const HARBOUR_OF_AGE: readonly Harbour[] = ['camp', 'village', 'town']
+const HARBOUR_OF_AGE: readonly Harbour[] = ['camp', 'village', 'town', 'port']
 
 /** Half a ribbon's height, in stage pixels. */
 const RIBBON_HALF = 17
+
+/** The part of the quay a narrow screen shows first: the square, the bank and the storehouse. */
+const WIDE_START = 560
 
 /** What is built shows in the picture itself: the drawings keep those parts hidden until told otherwise. */
 const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSProperties =>
@@ -46,7 +59,7 @@ const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSPr
     ...(isHoy && { '--isle-boat': 'inline' }),
     ...(hasStranger && { '--isle-stranger': 'inline' }),
     ...Object.fromEntries(
-      [...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS]
+      [...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS, ...FREE_PORT_BUILDING_IDS]
         .filter((id) => isBuilt(island, id))
         .flatMap((id) => [
           [`--isle-${id}`, 'inline'],
@@ -59,28 +72,66 @@ const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSPr
     ...(isBuilt(island, 'store') && { '--isle-store': 'inline', '--isle-store-ruin': 'none' }),
   }) as CSSProperties
 
-/** The camp's harbour as one painted view; ribbons on it lead further. */
-export const IslandScene = <Id extends string>({
-  island,
-  label,
-  shipType = 'hoy',
-  hasStranger = false,
-  hasMerchant = false,
-  hasPirates = false,
-  spots,
-  picked,
-  onPick,
-}: IslandSceneProps<Id>) => {
-  const art = useHarbourArt(HARBOUR_OF_AGE[ageOf(island)] ?? 'town')
-  const isShown = useRevealed(art)
+type Anchored = { type: ShipTypeId; look: NpcKind; x: number; y: number; scale: number }
+
+const MERCHANT_AT: Anchored = { type: 'nava', look: 'trader', x: 930, y: 500, scale: 2.3 }
+const KRUK_AT: Anchored = { type: 'frigate', look: 'pirate', x: 690, y: 500, scale: 2.7 }
+
+/** In the port the slipway takes the corner where a lone merchant used to lie. */
+const PORT_MERCHANTS_AT: readonly Anchored[] = [
+  { type: 'nava', look: 'trader', x: 628, y: 486, scale: 2.2 },
+  { type: 'fluyt', look: 'trader', x: 762, y: 494, scale: 2.1 },
+]
+const PORT_KRUK_AT: Anchored = { ...KRUK_AT, x: 930, y: 512 }
+
+const shipsAt = (isPort: boolean, merchants: number, hasPirates: boolean): Anchored[] => [
+  ...(isPort ? PORT_MERCHANTS_AT : [MERCHANT_AT]).slice(0, merchants),
+  ...(hasPirates ? [isPort ? PORT_KRUK_AT : KRUK_AT] : []),
+]
+
+/** The island's harbour as one painted view; ribbons on it lead further. */
+export const IslandScene = <Id extends string>({ wideClass, ...stage }: IslandSceneProps<Id>) => {
   const { frame, scale } = useStageScale(SCENE_WIDTH)
-  const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
+  if (wideClass !== undefined)
+    return (
+      <WideStage
+        width={SCENE_WIDTH}
+        height={SCENE_HEIGHT}
+        start={WIDE_START}
+        className={`bg-[#b9c4c0] ${wideClass}`}
+      >
+        {(wide) => <Stage {...stage} scale={wide} />}
+      </WideStage>
+    )
   return (
     <div
       ref={frame}
       className="relative w-full overflow-hidden rounded border-2 border-amber-900/50 bg-[#b9c4c0] shadow-inner"
       style={{ aspectRatio: `${SCENE_WIDTH} / ${SCENE_HEIGHT}` }}
     >
+      <Stage {...stage} scale={scale} />
+    </div>
+  )
+}
+
+const Stage = <Id extends string>({
+  island,
+  label,
+  shipType = 'hoy',
+  hasStranger = false,
+  merchants = 0,
+  hasPirates = false,
+  spots,
+  picked,
+  onPick,
+  scale,
+}: Omit<IslandSceneProps<Id>, 'wideClass'> & { scale: number }) => {
+  const harbour = HARBOUR_OF_AGE[ageOf(island)] ?? 'port'
+  const art = useHarbourArt(harbour)
+  const isShown = useRevealed(art)
+  const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
+  return (
+    <>
       <div
         role="group"
         aria-label={label}
@@ -97,44 +148,29 @@ export const IslandScene = <Id extends string>({
             dangerouslySetInnerHTML={{ __html: art }}
           />
         )}
-        {art && shipType !== 'hoy' && (
+        {art && (
           <svg
             viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
             className="absolute inset-0 h-full w-full"
             aria-hidden="true"
           >
-            <g transform="translate(250 490) scale(2.6)">
-              <ShipFigure type={shipType} look={PLAYER_LOOK} />
-            </g>
+            {shipType !== 'hoy' && (
+              <g transform="translate(250 490) scale(2.6)">
+                <ShipFigure type={shipType} look={PLAYER_LOOK} />
+              </g>
+            )}
+            {shipsAt(harbour === 'port', merchants, hasPirates).map((ship) => (
+              <g key={ship.x} transform={`translate(${ship.x} ${ship.y}) scale(${ship.scale})`}>
+                <ShipFigure type={ship.type} look={NPC_LOOKS[ship.look]} />
+              </g>
+            ))}
           </svg>
         )}
-        {art && hasMerchant && (
-          <svg
-            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
-            className="absolute inset-0 h-full w-full"
-            aria-hidden="true"
-          >
-            <g transform="translate(930 500) scale(2.3)">
-              <ShipFigure type="nava" look={NPC_LOOKS.trader} />
-            </g>
-          </svg>
-        )}
-        {art && hasPirates && (
-          <svg
-            viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`}
-            className="absolute inset-0 h-full w-full"
-            aria-hidden="true"
-          >
-            <g transform="translate(690 500) scale(2.7)">
-              <ShipFigure type="frigate" look={NPC_LOOKS.pirate} />
-            </g>
-          </svg>
-        )}
-        {spots.map(({ id, label: name, at, box }) => (
+        {spots.map(({ id, label: name, at, box, isCalling = false }) => (
           <button
             key={id}
             type="button"
-            aria-label={name}
+            aria-label={isCalling ? `${name}, тебе чекають` : name}
             aria-pressed={picked === undefined ? undefined : picked === id}
             onClick={() => onPick(id)}
             className="tavern-spot absolute rounded outline-none hover:bg-[#fff2cc]/15 focus-visible:ring-4 focus-visible:ring-[#e8c66e]"
@@ -144,6 +180,7 @@ export const IslandScene = <Id extends string>({
               <Ribbon
                 label={name}
                 note={undefined}
+                isCalling={isCalling}
                 style={{
                   left: at.x - box.x,
                   top: at.y - box.y - RIBBON_HALF,
@@ -158,6 +195,6 @@ export const IslandScene = <Id extends string>({
         ))}
       </div>
       <SceneLoader kind="port" isGone={isShown} />
-    </div>
+    </>
   )
 }

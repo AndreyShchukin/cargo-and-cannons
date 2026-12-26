@@ -332,19 +332,6 @@ button.gunport:active {
   overflow: hidden;
   border: 2px solid #5b3a1a;
 }
-.chartlet {
-  display: block;
-  width: 100%;
-  transition: transform 0.25s ease-out;
-}
-.chartlet-name {
-  fill: #2a180c;
-  font-family: var(--font-serif, serif);
-  font-weight: 700;
-  paint-order: stroke;
-  stroke: #f7ecd0;
-  stroke-linejoin: round;
-}
 @media (hover: hover) {
   .shipside-chart-sheet:hover .chartlet {
     transform: scale(1.03);

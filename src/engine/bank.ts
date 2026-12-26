@@ -25,6 +25,7 @@ import {
   type BankPortId,
   type BankSpec,
 } from '../data/bank.ts'
+import { HOME_BANK_RATE } from '../data/freePort.ts'
 import { PORTS } from '../data/ports.ts'
 import { USURER_PER_RANK } from './career.ts'
 import { FRIENDLY_FROM, HOSTILE_BELOW } from './reputation.ts'
@@ -69,6 +70,8 @@ export type Bank = {
   seen: Partial<Record<BankPortId, number>>
   /** Until this day every bank remembers a late loan. */
   lateUntil?: number
+  /** Money in the bank of the free town on the island: it grows daily and is drawn only there. */
+  home?: number
 }
 
 export const createBank = (): Bank => ({ deposit: 0, contracts: [], nextId: 1, seen: {} })
@@ -236,6 +239,7 @@ export const advanceBank = (bank: Bank, day: number): BankDay => {
   return {
     bank: {
       ...safe,
+      ...(bank.home !== undefined && { home: bank.home * (1 + HOME_BANK_RATE / 365) }),
       contracts: kept,
       ...(overdue.length > 0 && { lateUntil: day + LATE_MEMORY_DAYS }),
     },
@@ -371,6 +375,24 @@ export const isInDefault = (bank: Bank, day: number): boolean =>
 
 /** Whole ducats on deposit that can be drawn. */
 export const drawable = (bank: Bank): number => Math.floor(bank.deposit + 1e-9)
+
+/** Whole ducats in the island's own bank. */
+export const homeSavings = ({ home = 0 }: Bank): number => Math.floor(home + 1e-9)
+
+/** Puts money in the island's bank, or draws it: no term, no fee, and it always pays. */
+export const moveHome = (bank: Bank, player: Player, amount: number): BankResult => {
+  if (!Number.isInteger(amount) || amount === 0) return { ok: false, error: 'invalid-amount' }
+  if (amount > player.gold) return { ok: false, error: 'not-enough-gold' }
+  if (-amount > homeSavings(bank)) return { ok: false, error: 'not-enough-deposit' }
+  const left = (bank.home ?? 0) + amount
+  const { home: _before, ...rest } = bank
+  return {
+    ok: true,
+    // Less than a ducat is not worth a page in the book.
+    bank: left >= 1 ? { ...rest, home: left } : rest,
+    player: { ...player, gold: player.gold - amount },
+  }
+}
 
 export const putIn = (
   bank: Bank,

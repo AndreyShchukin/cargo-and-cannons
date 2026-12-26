@@ -7,6 +7,7 @@ import * as crew from '../../data/crew.ts'
 import * as deck from '../../data/deckBattle.ts'
 import * as events from '../../data/events.ts'
 import * as stormGame from '../../data/stormGame.ts'
+import * as freePort from '../../data/freePort.ts'
 import * as island from '../../data/island.ts'
 import * as regatta from '../../data/regatta.ts'
 import * as raiders from '../../data/raiders.ts'
@@ -400,6 +401,14 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     { label: 'Навичка', text: '«Приятель митника» зменшує збори.' },
   ],
   errands: [
+    {
+      label: 'На дошці',
+      text: 'Торкнись паперу, щоб зняти його й прочитати. Не підійде, повісь назад.',
+    },
+    {
+      label: 'У сумці',
+      text: 'Узяті доручення лежать у сумці під дошкою. Папір світиться, коли замовлене вже можна здати.',
+    },
     { label: 'Нове щодня', text: 'У кожному порту на день є одне доручення. Завтра буде інше.' },
     {
       label: 'Строки',
@@ -928,7 +937,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Набіг на острів',
-      text: `Буває після програного бою в гавані, коли Крукові не відповіли або коли острів уже Відомий. Про нього знають за ${formatDays(raiders.RAID_WARNING_DAYS)}. Встигнеш на острів, зможеш вийти в бій або відкупитися. Інакше заберуть половину зерна, риби та матеріалів, а будівництво стане на ${formatDays(raiders.RAID_HALT_DAYS)}. Люди не гинуть. Між бідами минає щонайменше ${formatDays(raiders.RAID_PAUSE_DAYS)}.`,
+      text: `Буває після програного бою в гавані, коли Крукові не відповіли або коли острів уже Відомий. Про нього знають за ${formatDays(raiders.RAID_WARNING_DAYS)}. Встигнеш на острів, зможеш вийти в бій або відкупитися. Інакше заберуть половину зерна, риби та матеріалів (з фортом чверть), а будівництво стане на ${formatDays(raiders.RAID_HALT_DAYS)}. Люди не гинуть. Між бідами минає щонайменше ${formatDays(raiders.RAID_PAUSE_DAYS)}.`,
     },
     {
       label: 'Кривий Пітер',
@@ -941,6 +950,30 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     {
       label: 'Самі знаходять дорогу',
       text: `Раз на ${formatDays(secrecy.NEWCOMERS_DAYS)} приходять ${secrecy.NEWCOMERS.sought} людей, коли острів шукають, і ${secrecy.NEWCOMERS.known}, коли гавань відома. Якщо немає хліба чи вільних хат, не лишається ніхто.`,
+    },
+    {
+      label: 'Коли містечко стає портом',
+      text: `Збудовано лікарню, верф і маяк, у містечку ${town.TOWN_PEOPLE} людей, виконано всі прохання, а капітан має ${freePort.FREE_PORT_LEVEL}-й рівень. Порт проголошують на острові, за це дають ${freePort.FREE_PORT_FOUNDING_XP} досвіду.`,
+    },
+    {
+      label: 'Люди й хліб у порту',
+      text: `Місця стане для ${formatAmount(freePort.FREE_PORT_PEOPLE)} людей, гурти переселенців тепер по ${freePort.FREE_PORT_SETTLERS_SIZE.min}–${freePort.FREE_PORT_SETTLERS_SIZE.max}, а самотужки людей приходить утричі більше. На кожні ${island.CAMP_PEOPLE} людей іде ${formatRatio(island.CAMP_DAILY_GRAIN * freePort.FREE_PORT_GRAIN_SHARE)} од. зерна на день. Склад тримає ${freePort.FREE_PORT_GRAIN_ROOM} од.`,
+    },
+    {
+      label: 'Купці в порту',
+      text: `Стати можуть двоє одразу, на ${formatDays(freePort.FREE_PORT_MERCHANT_STAY_DAYS)}. Заходять частіше, ніж у містечко, і кожен платить за причал ${freePort.MOORING_FEE} дукатів. Гроші чекають, доки зійдеш на берег.`,
+    },
+    {
+      label: 'Банк на острові',
+      text: `Скриня росте на ${share(freePort.HOME_BANK_RATE)} за рік. Покласти й забрати гроші можна будь-якого дня, але лише на острові. Якщо прострочити позику в чужому порту, борг заберуть і з цієї скрині.`,
+    },
+    {
+      label: 'Форт на острові',
+      text: `У бою в гавані стріляє з ${live.FORT_GUNS} гармат раз на ${live.FORT_RELOAD_SECONDS} секунд по найближчому ворогу у своєму колі. Коло видно на воді, тож тримайся біля форту й замани туди Крука. Набіг забирає чверть запасів, а не половину.`,
+    },
+    {
+      label: 'Школа на острові',
+      text: 'Дах для дітей і стіл для журналу міста, яке стояло на острові раніше.',
     },
   ],
   relics: [

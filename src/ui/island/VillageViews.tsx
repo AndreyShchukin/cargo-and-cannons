@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SHIP_TYPES } from '../../data/ships.ts'
 import { BARREL_PRICE, MEDICINE_PRICE } from '../../data/supplies.ts'
+import { FREE_PORT_LEVEL } from '../../data/freePort.ts'
 import { TOWN_LEVEL } from '../../data/town.ts'
 import { SAILOR_HIRE_PRICE } from '../../data/crew.ts'
 import {
@@ -18,6 +19,7 @@ import { medicineCapacity } from '../../data/supplies.ts'
 import { medicineOf } from '../../engine/supplies.ts'
 import { levelOf } from '../../engine/career.ts'
 import type { Island } from '../../engine/island.ts'
+import type { Berth } from '../../engine/secrecy.ts'
 import {
   areGoalsMet,
   CATCH_PRICE,
@@ -156,6 +158,17 @@ export const isTownAhead = (game: GameState): boolean => {
   )
 }
 
+/** Likewise for a small town that could be a port. */
+export const isPortAhead = (game: GameState): boolean => {
+  const village = game.island?.village
+  return (
+    village?.town !== undefined &&
+    !village.town.port &&
+    areGoalsMet(village) &&
+    levelOf(game.career) < FREE_PORT_LEVEL
+  )
+}
+
 /** The village becomes a small town, said aloud under the bell. */
 export const GrowingView = ({ village, onGrow }: { village: Village; onGrow: () => void }) => (
   <Panel
@@ -187,7 +200,11 @@ const GOAL_NAMES: Record<TownGoal['id'], string> = {
 const Goals = ({ village }: { village: Village }) => (
   <div className={RULED}>
     <h3 className="mb-1.5 font-semibold text-stone-900 short:hidden">
-      {village.town ? 'Щоб стати портом' : 'Щоб стати містечком'}
+      {village.town?.port
+        ? 'Щоб стати вільним містом'
+        : village.town
+          ? 'Щоб стати портом'
+          : 'Щоб стати містечком'}
     </h3>
     <ul className="grid gap-1.5">
       {goalsOf(village).map(({ id, have, need }) => (
@@ -202,8 +219,8 @@ const Goals = ({ village }: { village: Village }) => (
               style={{ width: `${Math.min(1, have / need) * 100}%` }}
             />
           </span>
-          <span className="w-20 shrink-0 text-right whitespace-nowrap text-stone-600 tabular-nums">
-            {have} з {need}
+          <span className="w-24 shrink-0 text-right whitespace-nowrap text-stone-600 tabular-nums">
+            {formatAmount(have)} з {formatAmount(need)}
           </span>
         </li>
       ))}
@@ -279,7 +296,7 @@ type MarketViewProps = {
   village: Village
   onSell: (goodId: MarketGoodId) => void
   onBuyCatch: () => void
-  onBuyRare: () => void
+  onBuyRare: (berth: Berth) => void
   onBuyPlunder: () => void
 }
 
@@ -302,7 +319,8 @@ export const MarketView = ({
       <p className={`${TEXT} short:hidden`}>
         Тут купують потроху й за звичайною ціною. За місяць попит повертається.
       </p>
-      <ForeignMerchant game={game} onBuy={onBuyRare} />
+      {/* In a port the strangers have berths of their own. */}
+      {!village.town?.port && <ForeignMerchant game={game} onBuy={onBuyRare} />}
       {plunder && <OfferRow name="Здобич Крука" offer={plunder} onBuy={onBuyPlunder} />}
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {MARKET_GOOD_IDS.map((goodId) => {

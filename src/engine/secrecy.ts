@@ -1,3 +1,8 @@
+import {
+  FREE_PORT_MERCHANT_PAUSE_SHARE,
+  FREE_PORT_MERCHANT_STAY_DAYS,
+  FREE_PORT_NEWCOMERS_FACTOR,
+} from '../data/freePort.ts'
 import { GOODS, type GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
 import {
@@ -59,12 +64,26 @@ export type Secrecy = {
   /** What was decided about the lighthouse, and when; undefined until it is. */
   lamp?: { state: Lamp; since: number }
   merchant?: Merchant
+  /** The second one, at the other berth of a port. */
+  otherMerchant?: Merchant
   /** Days of the last merchant, sighting, newcomers and false tale. */
   merchantOn?: number
   sightedOn?: number
   crowdOn?: number
   rumourOn?: number
 }
+
+/** Where foreign merchants lie; the second berth is a port's alone. */
+export const BERTHS = ['merchant', 'otherMerchant'] as const
+
+export type Berth = (typeof BERTHS)[number]
+
+/** The merchants in the harbour now, each at a berth. */
+export const merchantsOf = (secrecy: Secrecy): { berth: Berth; merchant: Merchant }[] =>
+  BERTHS.flatMap((berth) => {
+    const merchant = secrecy[berth]
+    return merchant ? [{ berth, merchant }] : []
+  })
 
 /** The secret as the small town takes it over from the village. */
 export const createSecrecy = (choice: BoatChoice | undefined): Secrecy => ({
@@ -119,18 +138,27 @@ export const merchantOn = (day: number): Merchant => {
 export const merchantPrice = ({ goodId }: Merchant): number =>
   Math.round(GOODS[goodId].basePrice * MERCHANT_PRICE_SHARE)
 
-const merchantDay = (secrecy: Secrecy, day: number, foundedOn: number): Secrecy => {
-  const { merchant } = secrecy
-  if (merchant) {
-    if (day < merchant.cameOn + MERCHANT_STAY_DAYS) return secrecy
-    const { merchant: _sailed, ...rest } = secrecy
-    return rest
-  }
-  const pause = MERCHANT_DAYS[zoneOf(secrecy)]
-  if (pause === undefined || !isDue(secrecy.merchantOn ?? foundedOn, day, pause)) return secrecy
+/** Merchants whose time is up sail away. */
+const withoutSailed = (secrecy: Secrecy, day: number, stay: number): Secrecy => {
+  const sailed = merchantsOf(secrecy).filter(({ merchant }) => day >= merchant.cameOn + stay)
+  if (sailed.length === 0) return secrecy
+  const next = { ...secrecy }
+  for (const { berth } of sailed) delete next[berth]
+  return next
+}
+
+const merchantDay = (secrecy: Secrecy, { day, foundedOn, isPort }: Today): Secrecy => {
+  const stay = isPort ? FREE_PORT_MERCHANT_STAY_DAYS : MERCHANT_STAY_DAYS
+  const now = withoutSailed(secrecy, day, stay)
+  const berth = (isPort ? BERTHS : BERTHS.slice(0, 1)).find((each) => !now[each])
+  const usual = MERCHANT_DAYS[zoneOf(now)]
+  // The berth is cleared one day and taken another at the soonest.
+  if (now !== secrecy || !berth || usual === undefined) return now
+  const pause = Math.round(usual * (isPort ? FREE_PORT_MERCHANT_PAUSE_SHARE : 1))
+  if (!isDue(now.merchantOn ?? foundedOn, day, pause)) return now
   return {
-    ...withChange(secrecy, { day, reason: 'merchant', change: -MERCHANT_LOSS }),
-    merchant: merchantOn(day),
+    ...withChange(now, { day, reason: 'merchant', change: -MERCHANT_LOSS }),
+    [berth]: merchantOn(day),
     merchantOn: day,
   }
 }
@@ -146,21 +174,21 @@ type Today = {
   foundedOn: number
   /** A foreign ship saw the captain near the island today. */
   isSighted: boolean
+  /** The town is a port: two berths, and more people on the way. */
+  isPort?: boolean
 }
 
 /** A day of keeping the secret: the lamp, the ships that pass, the merchants and people who come. */
-export const advanceSecrecy = (
-  secrecy: Secrecy,
-  { day, foundedOn, isSighted }: Today,
-): SecrecyDay => {
+export const advanceSecrecy = (secrecy: Secrecy, today: Today): SecrecyDay => {
+  const { day, foundedOn, isSighted, isPort } = today
   const kept = {
     ...secrecy,
     log: secrecy.log.filter((entry) => entry.day > day - SECRECY_LOG_DAYS),
   }
   const lamp = lampDay(kept, day)
   const seen = isSighted ? sightedDay(lamp, day) : lamp
-  const traded = merchantDay(seen, day, foundedOn)
-  const newcomers = NEWCOMERS[zoneOf(traded)] ?? 0
+  const traded = merchantDay(seen, today)
+  const newcomers = (NEWCOMERS[zoneOf(traded)] ?? 0) * (isPort ? FREE_PORT_NEWCOMERS_FACTOR : 1)
   if (newcomers === 0 || !isDue(traded.crowdOn ?? foundedOn, day, NEWCOMERS_DAYS))
     return { secrecy: traded, newcomers: 0 }
   return { secrecy: { ...traded, crowdOn: day }, newcomers }

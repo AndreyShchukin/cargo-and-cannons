@@ -1,6 +1,7 @@
 import type { GoodId } from '../data/goods.ts'
 import { BUILDING_XP, LANDING_XP, WINTER_XP, WRECK_WOOD, type BuildingId } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
+import { FREE_PORT_FOUNDING_XP } from '../data/freePort.ts'
 import { TOWN_FOUNDING_XP } from '../data/town.ts'
 import { BOAT_XP, FOUNDING_XP, REQUEST_XP, SETTLER_XP } from '../data/village.ts'
 import { gainXp } from '../engine/career.ts'
@@ -22,7 +23,7 @@ import {
 } from '../engine/island.ts'
 import { settlerCount } from '../engine/settlers.ts'
 import { addToLot, freeHoldSpace, removeFromLot } from '../engine/trade.ts'
-import { canFoundTown, canFoundVillage } from './village.ts'
+import { canFoundPort, canFoundTown, canFoundVillage } from './village.ts'
 import { dockedPort, shipPosition, skilledSpeed, type GameState } from './game.ts'
 
 /** The island as the player deals with it: the landing, the goods brought, the letters. */
@@ -48,6 +49,8 @@ const xpOf = (event: IslandEvent): number => {
       return FOUNDING_XP
     case 'town':
       return TOWN_FOUNDING_XP
+    case 'port':
+      return FREE_PORT_FOUNDING_XP
     case 'request':
       return REQUEST_XP
     case 'boat':
@@ -56,6 +59,7 @@ const xpOf = (event: IslandEvent): number => {
       return event.count * SETTLER_XP
     case 'merchant':
     case 'newcomers':
+    case 'dues':
     case 'lamp':
     case 'kruk':
     case 'answer':
@@ -107,6 +111,20 @@ const withNewcomersTold = (island: Island): Island => {
   return { ...island, village: { ...village, town } }
 }
 
+/** The mooring fees kept for the captain are handed over. */
+const withDuesPaid = (state: GameState): GameState => {
+  const { island, player } = state
+  const port = island?.village?.town?.port
+  if (!island?.village?.town || !port?.dues) return state
+  const { dues, ...rest } = port
+  const town = { ...island.village.town, port: rest }
+  return {
+    ...state,
+    player: { ...player, gold: player.gold + dues },
+    island: { ...island, village: { ...island.village, town } },
+  }
+}
+
 /** The captain goes ashore, hears the news, and is thanked for it. The ship must lie at anchor. */
 export const landOnIsland = (state: GameState): { state: GameState; news: IslandEvent[] } => {
   const { island } = state
@@ -126,7 +144,7 @@ export const landOnIsland = (state: GameState): { state: GameState; news: Island
     state.career,
     news.reduce((sum, event) => sum + xpOf(event), 0),
   )
-  const ashore = withSettlersAshore({ ...state, career, island: landed })
+  const ashore = withDuesPaid(withSettlersAshore({ ...state, career, island: landed }))
   return { state: isBuilt(landed, 'well') ? refreshed(ashore) : ashore, news }
 }
 
@@ -188,7 +206,7 @@ export const takeWreckWood = (state: GameState): GameState => {
   return { ...state, player: { ...player, cargo }, island: { ...island, wreckTaken: true } }
 }
 
-export type IslandLetter = 'summons' | 'winter' | 'name' | 'town'
+export type IslandLetter = 'summons' | 'winter' | 'name' | 'town' | 'port'
 
 /** A letter waiting in this port: from people the captain has never heard of, or from the camp in winter. */
 export const letterHere = (state: GameState): IslandLetter | undefined => {
@@ -197,7 +215,8 @@ export const letterHere = (state: GameState): IslandLetter | undefined => {
   if (!state.island) return 'summons'
   if (isWinterLetterDue(state.island, state.day)) return 'winter'
   if (canFoundVillage(state) && !state.island.nameLetterRead) return 'name'
-  return canFoundTown(state) && !state.island.townLetterRead ? 'town' : undefined
+  if (canFoundTown(state) && !state.island.townLetterRead) return 'town'
+  return canFoundPort(state) && !state.island.portLetterRead ? 'port' : undefined
 }
 
 /** The letter is read: the first one puts the island on the captain's chart. */
@@ -212,6 +231,7 @@ export const readLetter = (state: GameState): GameState => {
       ...(letter === 'winter' && { letterRead: true }),
       ...(letter === 'name' && { nameLetterRead: true }),
       ...(letter === 'town' && { townLetterRead: true }),
+      ...(letter === 'port' && { portLetterRead: true }),
     },
   }
 }

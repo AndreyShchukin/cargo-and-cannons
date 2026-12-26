@@ -3,7 +3,7 @@ import { GOOD_IDS, GOODS, type GoodId } from '../data/goods.ts'
 import type { PortId } from '../data/ports.ts'
 import { CANNON_BUYBACK_SHARE, CANNON_PRICE, SHIP_TYPES, type ShipTypeId } from '../data/ships.ts'
 import { WORKSHOPS, type WorkshopId } from '../data/workshops.ts'
-import { defaultedLoans, depositsOf, lockedIn, loanDue, owedOn, type Bank } from './bank.ts'
+import { defaultedLoans, depositsOf, homeSavings, lockedIn, loanDue, owedOn, type Bank } from './bank.ts'
 import type { Estate } from './production.ts'
 import { createShip, tradeInValue, type OwnedShip } from './shipyard.ts'
 import { removeFromLot, type Cargo, type Player } from './trade.ts'
@@ -46,6 +46,7 @@ const workshopWorth = (workshopId: WorkshopId): number =>
 /** What the player owns besides the purse, as the bank values it. */
 export const assetsWorth = ({ bank, estate, ship, player }: Holdings): number =>
   bank.deposit +
+  homeSavings(bank) +
   lockedIn(bank) +
   shipWorth(ship) +
   estate.workshops.reduce((sum, id) => sum + workshopWorth(id), 0) +
@@ -61,7 +62,7 @@ export const loanLimit = (holdings: Holdings, share = LOAN_SHARE): number =>
 
 /**
  * The bank collects the long overdue loans in the order the player was told:
- * money in safekeeping, deposit contracts broken without interest, the purse, goods in the warehouses and the hold, the
+ * money in safekeeping and in the island's bank, deposit contracts broken without interest, the purse, goods in the warehouses and the hold, the
  * workshops, and last the ship, sold at auction for an old hoy.
  */
 export const collectDebt = (
@@ -80,6 +81,9 @@ export const collectDebt = (
 
   const deposit = Math.min(due, Math.floor(holdings.bank.deposit))
   due -= deposit
+  // The island's bank honours its captain's debts like any other.
+  const home = Math.min(due, homeSavings(holdings.bank))
+  due -= home
   const broken = new Set<number>()
   let contracts = 0
   for (const contract of depositsOf(holdings.bank)) {
@@ -138,7 +142,11 @@ export const collectDebt = (
 
   return {
     holdings: {
-      bank: { ...bank, deposit: holdings.bank.deposit - deposit },
+      bank: {
+        ...bank,
+        deposit: holdings.bank.deposit - deposit,
+        ...(bank.home !== undefined && { home: bank.home - home }),
+      },
       player: {
         ...holdings.player,
         gold: holdings.player.gold - purse + Math.round(change),
@@ -154,7 +162,7 @@ export const collectDebt = (
     },
     seizure: {
       debt,
-      deposit,
+      deposit: deposit + home,
       contracts,
       purse,
       goods,
