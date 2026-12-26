@@ -122,6 +122,7 @@ import {
   buyCatch,
   decideBoat,
   buyHospitalChests,
+  foundCity,
   foundPort,
   foundTown,
   moveSavings,
@@ -137,6 +138,8 @@ import { answerKruk, buyPlunder, payPieter, raidersNow } from '../state/raiders.
 import type { KrukAnswer } from '../engine/raiders.ts'
 import { newsOf } from '../engine/island.ts'
 import type { FalseTrailId, SaldanaAnswer } from '../data/saldana.ts'
+import type { CrownId } from '../data/freeCity.ts'
+import { getSeal, writeToCrown } from '../state/freeCity.ts'
 import { giveQuarterWood, readPage, takeFind, takePage } from '../state/oldQuarter.ts'
 import type { JournalPageId, QuarterPlaceId } from '../data/oldQuarter.ts'
 import { answerSaldana, expelSpy, layFalseTrail } from '../state/saldana.ts'
@@ -2069,6 +2072,8 @@ export const useGame = (initial: GameState) => {
     build: (id: BuildingId) => setGame(giveToBuilding(game, id)),
     takeWood: () => setGame(takeWreckWood(game)),
     readLetter: () => setGame(readLetter(game)),
+    /** The chancery of this port puts its seal under the council's letter. */
+    getSeal: () => setGame(getSeal(game), 'Дарунок до листа ради'),
     village: {
       found: (name: string) => {
         setGame(foundVillage(game, name))
@@ -2086,6 +2091,13 @@ export const useGame = (initial: GameState) => {
         setGame(foundPort(game))
         setIslandNews([{ kind: 'port', day: game.day, name: village.name }])
       },
+      freeCity: () => {
+        const { village } = game.island ?? {}
+        if (!village) return
+        setGame(foundCity(game))
+        setIslandNews([{ kind: 'city', day: game.day, name: village.name }])
+      },
+      writeToCrown: (crown: CrownId) => setGame(writeToCrown(game, crown)),
       moveSavings: (amount: number) => setGame(moveSavings(game, amount), 'Банк на острові'),
       buyChests: () => setGame(buyHospitalChests(game), 'Ліки'),
       repair: () => setGame(repairInTown(game), 'Ремонт'),

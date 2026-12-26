@@ -1,3 +1,4 @@
+import { FREE_CITY_NEWCOMERS_FACTOR } from '../data/freeCity.ts'
 import {
   FREE_PORT_MERCHANT_LOSS,
   FREE_PORT_MERCHANT_PAUSE_SHARE,
@@ -44,6 +45,9 @@ export const SECRECY_REASONS = [
   /** Don Enrique's brig off the island, and the merchant who serves him. */
   'brig',
   'spy',
+  /** The free city's own flag and coin. */
+  'flag',
+  'coin',
 ] as const
 
 export type SecrecyReason = (typeof SECRECY_REASONS)[number]
@@ -184,11 +188,18 @@ type Today = {
   witness?: Witness | undefined
   /** The town is a port: two berths, and more people on the way. */
   isPort?: boolean
+  /** The port is a free city: more people still. */
+  isCity?: boolean
+}
+
+const newcomersFactor = ({ isPort, isCity }: Today): number => {
+  if (isCity) return FREE_CITY_NEWCOMERS_FACTOR
+  return isPort ? FREE_PORT_NEWCOMERS_FACTOR : 1
 }
 
 /** A day of keeping the secret: the lamp, the ships that pass, the merchants and people who come. */
 export const advanceSecrecy = (secrecy: Secrecy, today: Today): SecrecyDay => {
-  const { day, foundedOn, witness, isPort } = today
+  const { day, foundedOn, witness } = today
   const kept = {
     ...secrecy,
     log: secrecy.log.filter((entry) => entry.day > day - SECRECY_LOG_DAYS),
@@ -196,7 +207,7 @@ export const advanceSecrecy = (secrecy: Secrecy, today: Today): SecrecyDay => {
   const lamp = lampDay(kept, day)
   const seen = witness ? sightedDay(lamp, day, witness) : lamp
   const traded = merchantDay(seen, today)
-  const newcomers = (NEWCOMERS[zoneOf(traded)] ?? 0) * (isPort ? FREE_PORT_NEWCOMERS_FACTOR : 1)
+  const newcomers = (NEWCOMERS[zoneOf(traded)] ?? 0) * newcomersFactor(today)
   if (newcomers === 0 || !isDue(traded.crowdOn ?? foundedOn, day, NEWCOMERS_DAYS))
     return { secrecy: traded, newcomers: 0 }
   return { secrecy: { ...traded, crowdOn: day }, newcomers }

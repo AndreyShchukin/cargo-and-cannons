@@ -1,6 +1,7 @@
 import type { GoodId } from '../data/goods.ts'
 import { BUILDING_XP, LANDING_XP, WINTER_XP, WRECK_WOOD, type BuildingId } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
+import { FREE_CITY_FOUNDING_XP } from '../data/freeCity.ts'
 import { FREE_PORT_FOUNDING_XP } from '../data/freePort.ts'
 import { TOWN_FOUNDING_XP } from '../data/town.ts'
 import { BOAT_XP, FOUNDING_XP, REQUEST_XP, SETTLER_XP } from '../data/village.ts'
@@ -24,7 +25,7 @@ import {
 import { settlerCount } from '../engine/settlers.ts'
 import { addToLot, freeHoldSpace, removeFromLot } from '../engine/trade.ts'
 import { isSaldanaLetterDue, withLetterRead } from './saldana.ts'
-import { canFoundPort, canFoundTown, canFoundVillage } from './village.ts'
+import { canFoundCity, canFoundPort, canFoundTown, canFoundVillage } from './village.ts'
 import { dockedPort, shipPosition, skilledSpeed, type GameState } from './game.ts'
 
 /** The island as the player deals with it: the landing, the goods brought, the letters. */
@@ -52,6 +53,8 @@ const xpOf = (event: IslandEvent): number => {
       return TOWN_FOUNDING_XP
     case 'port':
       return FREE_PORT_FOUNDING_XP
+    case 'city':
+      return FREE_CITY_FOUNDING_XP
     case 'request':
       return REQUEST_XP
     case 'boat':
@@ -72,6 +75,7 @@ const xpOf = (event: IslandEvent): number => {
     case 'cleared':
     case 'find':
     case 'page':
+    case 'seal':
       return 0
   }
 }
@@ -212,7 +216,7 @@ export const takeWreckWood = (state: GameState): GameState => {
   return { ...state, player: { ...player, cargo }, island: { ...island, wreckTaken: true } }
 }
 
-export type IslandLetter = 'summons' | 'winter' | 'name' | 'town' | 'port' | 'saldana'
+export type IslandLetter = 'summons' | 'winter' | 'name' | 'town' | 'port' | 'city' | 'saldana'
 
 /** A letter waiting in this port: from people the captain has never heard of, or from the camp in winter. */
 export const letterHere = (state: GameState): IslandLetter | undefined => {
@@ -223,6 +227,7 @@ export const letterHere = (state: GameState): IslandLetter | undefined => {
   if (canFoundVillage(state) && !state.island.nameLetterRead) return 'name'
   if (canFoundTown(state) && !state.island.townLetterRead) return 'town'
   if (canFoundPort(state) && !state.island.portLetterRead) return 'port'
+  if (canFoundCity(state) && !state.island.cityLetterRead) return 'city'
   return isSaldanaLetterDue(state) ? 'saldana' : undefined
 }
 
@@ -240,6 +245,7 @@ export const readLetter = (state: GameState): GameState => {
       ...(letter === 'name' && { nameLetterRead: true }),
       ...(letter === 'town' && { townLetterRead: true }),
       ...(letter === 'port' && { portLetterRead: true }),
+      ...(letter === 'city' && { cityLetterRead: true }),
     },
   }
 }

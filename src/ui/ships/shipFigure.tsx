@@ -1,7 +1,7 @@
 import { memo, useId, type ReactNode } from 'react'
 import { SHIP_TYPES, type ShipTypeId } from '../../data/ships.ts'
 import { BUILDS, type Build, type Mast } from './shipBuilds.ts'
-import type { ShipLook } from './shipLooks.ts'
+import { PLAYER_LOOK, usePlayerLook, type ShipLook } from './shipLooks.ts'
 
 const INK = '#2f1e0f'
 /** Thin rigging lines: drawn in ink, but faint, so they read as rope. */
@@ -675,7 +675,7 @@ const Ensign = ({ b, look }: { b: Build; look: ShipLook }) => {
       <path
         d={`M ${x - 0.2} ${y - 3.75} Q ${x - 2} ${y - 4.4} ${x - 3.8} ${y - 3.45}`}
         fill="none"
-        stroke={look.sail}
+        stroke={look.stripe ?? look.sail}
         strokeWidth="0.35"
       />
     </g>
@@ -708,7 +708,9 @@ type ShipFigureProps = {
   halfMast?: boolean
 }
 
-export const ShipFigure = memo(({ type, look, halfMast = false }: ShipFigureProps) => {
+export const ShipFigure = memo(({ type, look: given, halfMast = false }: ShipFigureProps) => {
+  const own = usePlayerLook()
+  const look = given === PLAYER_LOOK ? own : given
   const b: Build = BUILDS[type]
   const role = SHIP_TYPES[type].role
   const fighting = role === 'war' || role === 'escort' || role === 'corsair'

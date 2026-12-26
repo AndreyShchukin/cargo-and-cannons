@@ -131,18 +131,20 @@ type PanelProps = {
   title: string
   /** The panel has the whole screen: on a computer too the picture stands beside the words. */
   isWide?: boolean
+  /** The picture is there to be touched or looked at, and gets more of a phone held upright. */
+  isTall?: boolean
   children: ReactNode
 }
 
 /** A picture over (on a phone held sideways, beside) what there is to read and do. */
-export const Panel = ({ picture, title, isWide = false, children }: PanelProps) => (
+export const Panel = ({ picture, title, isWide = false, isTall = false, children }: PanelProps) => (
   <article
     className={`flex shrink-0 grow basis-auto flex-col overflow-hidden rounded border border-amber-900/30 bg-[#fbf5e4] short:flex-row ${
       isWide ? 'lg:min-h-[26rem] lg:flex-row short:min-h-0!' : ''
     }`}
   >
     <div
-      className={`h-32 shrink-0 overflow-hidden border-b border-amber-900/30 sm:h-52 short:h-auto! short:w-[34%]! short:border-r short:border-b-0 ${
+      className={`${isTall ? 'h-64' : 'h-32'} shrink-0 overflow-hidden border-b border-amber-900/30 sm:h-52 short:h-auto! short:w-[34%]! short:border-r short:border-b-0 ${
         isWide ? 'lg:h-auto lg:w-[40%] lg:border-r lg:border-b-0' : 'lg:h-48'
       }`}
     >

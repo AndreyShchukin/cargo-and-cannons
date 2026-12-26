@@ -27,7 +27,8 @@ import { xpForLevel } from '../engine/career.ts'
 import { shipSpeedWith, type Crew } from '../engine/crew.ts'
 import { withPlainShipNames, withStrandedShipsInPort } from '../engine/convoys.ts'
 import { captainFromTier } from '../engine/fleetCaptains.ts'
-import { BUILDING_IDS, FREE_PORT_BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
+import { CROWN_IDS } from '../data/freeCity.ts'
+import { BUILDING_IDS, CITY_BUILDING_IDS, FREE_PORT_BUILDING_IDS, TOWN_BUILDING_IDS, VILLAGE_BUILDING_IDS } from '../data/island.ts'
 import { BOAT_CHOICES } from '../data/village.ts'
 import { FULL_SECRECY } from '../data/secrecy.ts'
 import { KRUK_ANSWERS } from '../engine/raiders.ts'
@@ -1089,10 +1090,28 @@ const isOldQuarter = (quarter: unknown): boolean => {
   )
 }
 
+const isFreeCity = (city: unknown): boolean => {
+  if (!isRecord(city) || !Number.isInteger(city.foundedOn)) return false
+  const { sites, letters } = city
+  return (
+    isRecord(sites) &&
+    CITY_BUILDING_IDS.every((id) => isSite(sites[id])) &&
+    isRecord(letters) &&
+    Object.entries(letters).every(
+      ([id, letter]) =>
+        CROWN_IDS.some((crown) => crown === id) &&
+        isRecord(letter) &&
+        Number.isInteger(letter.writtenOn) &&
+        isOptionalDay(letter.sealedOn),
+    )
+  )
+}
+
 const isFreePort = (port: unknown): boolean => {
   if (!isRecord(port) || !Number.isInteger(port.foundedOn) || !isOptionalDay(port.dues)) return false
   if (port.saldana !== undefined && !isSaldana(port.saldana)) return false
   if (port.quarter !== undefined && !isOldQuarter(port.quarter)) return false
+  if (port.city !== undefined && !isFreeCity(port.city)) return false
   const { sites } = port
   return isRecord(sites) && FREE_PORT_BUILDING_IDS.every((id) => isSite(sites[id]))
 }
@@ -1169,6 +1188,12 @@ const withSoundIsland = (state: GameState): GameState => {
   const { village: grown } = state.island
   if (isRecord(grown?.town) && isRecord(grown.town.port)) {
     const { quarter: _buried, ...port } = grown.town.port
+    const kept = { ...state.island, village: { ...grown, town: { ...grown.town, port } } }
+    if (isIsland(kept)) return { ...state, island: kept }
+  }
+  // A free city gone wrong is a port again, ready to be proclaimed anew.
+  if (isRecord(grown?.town) && isRecord(grown.town.port)) {
+    const { city: _fallen, ...port } = grown.town.port
     const kept = { ...state.island, village: { ...grown, town: { ...grown.town, port } } }
     if (isIsland(kept)) return { ...state, island: kept }
   }

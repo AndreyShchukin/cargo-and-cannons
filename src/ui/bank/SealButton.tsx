@@ -7,6 +7,8 @@ type SealButtonProps = {
   /** The bank's short mark pressed into the wax. */
   mark: string
   isDisabled: boolean
+  /** What is being sealed, for those who hear the screen. */
+  label?: string
   /** Progress 0–1 while held, so the quill can write the name along. */
   onProgress: (share: number) => void
   onSealed: () => void
@@ -16,7 +18,13 @@ type SealButtonProps = {
  * The bank's red wax seal: pressed and held (mouse, finger, or Enter/Space)
  * until the ring closes; let go early and nothing is signed.
  */
-export const SealButton = ({ mark, isDisabled, onProgress, onSealed }: SealButtonProps) => {
+export const SealButton = ({
+  mark,
+  isDisabled,
+  label = 'Скріпити договір печаткою: натисни й тримай',
+  onProgress,
+  onSealed,
+}: SealButtonProps) => {
   const [share, setShare] = useState(0)
   const started = useRef<number | undefined>(undefined)
   const frame = useRef<number | undefined>(undefined)
@@ -63,7 +71,7 @@ export const SealButton = ({ mark, isDisabled, onProgress, onSealed }: SealButto
     <button
       type="button"
       disabled={isDisabled}
-      aria-label="Скріпити договір печаткою: натисни й тримай"
+      aria-label={label}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
         start()

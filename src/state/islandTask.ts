@@ -4,6 +4,7 @@ import { CLEARING_NEED, QUARTER_PLACE_IDS, type QuarterPlaceId } from '../data/o
 import { PORT_POSITIONS } from '../data/map.ts'
 import { goodRole, OPEN_PORT_IDS, tradedGoods, type PortId } from '../data/ports.ts'
 import { PIETER_BRANDY } from '../data/raiders.ts'
+import { FREE_CITY_LEVEL, SEALS_NEEDED, type CrownId } from '../data/freeCity.ts'
 import { FREE_PORT_LEVEL } from '../data/freePort.ts'
 import { TOWN_LEVEL } from '../data/town.ts'
 import { REQUESTS_FOR_TOWN, VILLAGE_LEVEL } from '../data/village.ts'
@@ -30,12 +31,13 @@ import {
   requestsOf,
   type Village,
 } from '../engine/village.ts'
+import { cityNow, crownViews, sealsOf } from './freeCity.ts'
 import { shipPosition, type GameState } from './game.ts'
 import { pagesToRead, quarterNow } from './oldQuarter.ts'
 import { isPieterAsking, raidersNow } from './raiders.ts'
 import { isSaldanaWaiting, spyBerth } from './saldana.ts'
 import { isLampUndecided } from './secrecy.ts'
-import { canFoundPort, canFoundTown, canFoundVillage, hasBuilding } from './village.ts'
+import { canFoundCity, canFoundPort, canFoundTown, canFoundVillage, hasBuilding } from './village.ts'
 
 /** What the story asks of the captain today: worked out from the island, never kept in the save. */
 
@@ -73,6 +75,10 @@ export type IslandTask =
   | { kind: 'village' }
   | { kind: 'town' }
   | { kind: 'port' }
+  | { kind: 'city' }
+  /** Letters to the crowns: some still to be written, and those aboard, each with its gift. */
+  | { kind: 'letters'; have: number; need: number }
+  | { kind: 'seal'; crown: CrownId; isWelcome: boolean; loads: Load[] }
   /** All that can be done on the island today is done. */
   | { kind: 'done' }
 
@@ -131,7 +137,8 @@ const isWord = ({ kind }: IslandTask): boolean =>
   kind === 'kruk' ||
   kind === 'spy' ||
   kind === 'town' ||
-  kind === 'port'
+  kind === 'port' ||
+  kind === 'city'
 
 const buildTasks = (state: GameState, island: Island): IslandTask[] => {
   const tasks = buildingsNow(island)
@@ -229,6 +236,28 @@ const raidTasks = (state: GameState): IslandTask[] => {
   return raidOn === undefined ? [] : [{ kind: 'raid', days: Math.max(1, raidOn - state.day) }]
 }
 
+/** The council's letters: the ones aboard first, then those to be written while seals are lacking. */
+const crownTasks = (state: GameState): IslandTask[] => {
+  const city = cityNow(state)
+  if (!city || !hasBuilding(state, 'hall')) return []
+  const have = sealsOf(city).length
+  if (have >= SEALS_NEEDED) return []
+  const aboard = crownViews(state).filter((view) => view.state === 'written')
+  return [
+    ...aboard.map(
+      ({ crown, isWelcome, gift }): IslandTask => ({
+        kind: 'seal',
+        crown,
+        isWelcome,
+        loads: loadsOf(state, [gift]),
+      }),
+    ),
+    ...(have + aboard.length < SEALS_NEEDED
+      ? [{ kind: 'letters', have, need: SEALS_NEEDED } as const]
+      : []),
+  ]
+}
+
 const villageTasks = (state: GameState, village: Village): IslandTask[] => {
   const requests = requestTasks(state, village)
   const isExtra = requests.some((task) => task.kind === 'request' && task.isExtra)
@@ -239,6 +268,7 @@ const villageTasks = (state: GameState, village: Village): IslandTask[] => {
     ...(spyBerth(state) ? [{ kind: 'spy' } as const] : []),
     ...(canFoundTown(state) ? [{ kind: 'town' } as const] : []),
     ...(canFoundPort(state) ? [{ kind: 'port' } as const] : []),
+    ...(canFoundCity(state) ? [{ kind: 'city' } as const] : []),
     ...(isSaldanaWaiting(state) ? [{ kind: 'meeting' } as const] : []),
     ...finderTasks(state),
     ...(isExtra ? [] : requests),
@@ -247,12 +277,14 @@ const villageTasks = (state: GameState, village: Village): IslandTask[] => {
       ? [{ kind: 'pieter', loads: loadsOf(state, [PIETER_NEED]) } as const]
       : []),
     ...(isExtra ? requests : []),
+    ...crownTasks(state),
     ...clearingTasks(state),
   ]
 }
 
 /** The captain's level the next age waits for. */
 const nextLevel = (village: Village | undefined): number => {
+  if (village?.town?.port) return FREE_CITY_LEVEL
   if (village?.town) return FREE_PORT_LEVEL
   return village ? TOWN_LEVEL : VILLAGE_LEVEL
 }
@@ -264,7 +296,7 @@ const waitingTasks = (state: GameState, island: Island): IslandTask[] => {
   const isWinter = !village && !island.winter && end !== undefined
   return [
     ...(isWinter ? [{ kind: 'winter', days: Math.max(1, end - state.day) } as const] : []),
-    ...(village?.town?.port ? [] : levelTasks(state, nextLevel(village))),
+    ...(village?.town?.port?.city ? [] : levelTasks(state, nextLevel(village))),
   ]
 }
 

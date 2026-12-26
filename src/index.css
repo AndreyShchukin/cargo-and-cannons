@@ -3266,3 +3266,33 @@
     height: 21px;
   }
 }
+
+/* The coiner's hammer: struck, it comes down and springs back up. */
+.mint-hammer,
+.mint-hammer-up {
+  transform-box: view-box;
+  transform-origin: 306px 120px;
+}
+.mint-hammer-up {
+  transform: rotate(14deg);
+}
+.mint-hammer {
+  animation: mint-strike 0.34s ease-out forwards;
+}
+@keyframes mint-strike {
+  0% {
+    transform: rotate(14deg);
+  }
+  35% {
+    transform: rotate(-4deg);
+  }
+  100% {
+    transform: rotate(14deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mint-hammer {
+    animation: none;
+    transform: rotate(14deg);
+  }
+}

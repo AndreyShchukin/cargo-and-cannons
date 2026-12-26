@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import type { ShipTypeId } from '../../data/ships.ts'
 import type { NpcKind } from '../../data/fleet.ts'
 
@@ -8,6 +9,8 @@ export type ShipLook = {
   sail: string
   pennant: string
   trim?: string
+  /** The stripe on the ensign, where it is not sailcloth. */
+  stripe?: string
 }
 
 /** The player's colours: walnut hull, gilt trim and a red pennant, so she stands out. */
@@ -18,6 +21,15 @@ export const PLAYER_LOOK: ShipLook = {
   pennant: '#a3271d',
   trim: '#c99a3b',
 }
+
+/** The same ship once the free city has a flag: slate blue with the gold of its bell. */
+export const CITY_LOOK: ShipLook = { ...PLAYER_LOOK, pennant: '#3f5566', stripe: '#dcb45c' }
+
+/** Whether the captain sails under the free city's flag. */
+export const CityFlag = createContext(false)
+
+/** The captain's own colours today. */
+export const usePlayerLook = (): ShipLook => (useContext(CityFlag) ? CITY_LOOK : PLAYER_LOOK)
 
 /** How big each type stands on the map, relative to a mid-sized ship. */
 export const SHIP_SCALE = {

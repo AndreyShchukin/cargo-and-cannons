@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import {
+  CITY_BUILDING_IDS,
   FREE_PORT_BUILDING_IDS,
   TOWN_BUILDING_IDS,
   VILLAGE_BUILDING_IDS,
@@ -13,7 +14,7 @@ import { SceneLoader } from '../SceneLoader.tsx'
 import { useRevealed } from '../useRevealed.ts'
 import { MIN_RIBBON_SCALE, ribbonZoomFor, useStageScale } from '../useStageScale.ts'
 import { ShipFigure } from '../ships/shipFigure.tsx'
-import { NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { CITY_LOOK, NPC_LOOKS, PLAYER_LOOK } from '../ships/shipLooks.ts'
 import { WideStage } from './WideStage.tsx'
 import { useHarbourArt, type Harbour } from './islandArt.ts'
 
@@ -45,7 +46,7 @@ type IslandSceneProps<Id extends string> = {
   wideClass?: string
 }
 
-const HARBOUR_OF_AGE: readonly Harbour[] = ['camp', 'village', 'town', 'port']
+const HARBOUR_OF_AGE: readonly Harbour[] = ['camp', 'village', 'town', 'port', 'city']
 
 /** Half a ribbon's height, in stage pixels. */
 const RIBBON_HALF = 17
@@ -59,7 +60,7 @@ const builtStyle = (island: Island, isHoy: boolean, hasStranger: boolean): CSSPr
     ...(isHoy && { '--isle-boat': 'inline' }),
     ...(hasStranger && { '--isle-stranger': 'inline' }),
     ...Object.fromEntries(
-      [...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS, ...FREE_PORT_BUILDING_IDS]
+      [...VILLAGE_BUILDING_IDS, ...TOWN_BUILDING_IDS, ...FREE_PORT_BUILDING_IDS, ...CITY_BUILDING_IDS]
         .filter((id) => isBuilt(island, id))
         .flatMap((id) => [
           [`--isle-${id}`, 'inline'],
@@ -88,6 +89,9 @@ const shipsAt = (isPort: boolean, merchants: number, hasPirates: boolean): Ancho
   ...(isPort ? PORT_MERCHANTS_AT : [MERCHANT_AT]).slice(0, merchants),
   ...(hasPirates ? [isPort ? PORT_KRUK_AT : KRUK_AT] : []),
 ]
+
+/** Tomé's ship guards the mouth of the city's harbour. */
+const GUARDSHIP_AT = 'translate(88 490) scale(2.3)'
 
 /** The island's harbour as one painted view; ribbons on it lead further. */
 export const IslandScene = <Id extends string>({ wideClass, ...stage }: IslandSceneProps<Id>) => {
@@ -153,12 +157,17 @@ const Stage = <Id extends string>({
             className="absolute inset-0 h-full w-full"
             aria-hidden="true"
           >
+            {isBuilt(island, 'guardship') && (
+              <g transform={GUARDSHIP_AT}>
+                <ShipFigure type="galleon" look={CITY_LOOK} />
+              </g>
+            )}
             {shipType !== 'hoy' && (
               <g transform="translate(250 490) scale(2.6)">
                 <ShipFigure type={shipType} look={PLAYER_LOOK} />
               </g>
             )}
-            {shipsAt(harbour === 'port', merchants, hasPirates).map((ship) => (
+            {shipsAt(harbour === 'port' || harbour === 'city', merchants, hasPirates).map((ship) => (
               <g key={ship.x} transform={`translate(${ship.x} ${ship.y}) scale(${ship.scale})`}>
                 <ShipFigure type={ship.type} look={NPC_LOOKS[ship.look]} />
               </g>

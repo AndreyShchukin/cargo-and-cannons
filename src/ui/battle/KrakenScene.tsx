@@ -28,7 +28,7 @@ import {
   type Broadside,
 } from '../../engine/liveBattle.ts'
 import { formatAmount } from '../format.ts'
-import { PLAYER_LOOK } from '../ships/shipLooks.ts'
+import { usePlayerLook } from '../ships/shipLooks.ts'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import {
   ControlButton,
@@ -164,6 +164,8 @@ const playSounds = (before: KrakenFight, after: KrakenFight): void => {
 
 /** The fight with the Kraken, full screen: our ship from over the stern, its arms about her. */
 export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSceneProps) => {
+  /** The colours the captain came out under; they do not change in a fight. */
+  const lookRef = useRef(usePlayerLook())
   const glRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const sceneRef = useRef<Kraken3D | undefined>(undefined)
@@ -265,7 +267,7 @@ export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSc
           width: gl.clientWidth,
           height: gl.clientHeight,
           ratio: Math.min(1.75, window.devicePixelRatio || 1),
-          look: PLAYER_LOOK,
+          look: lookRef.current,
         })
       }
       if (now - lastHud > HUD_MS) {
