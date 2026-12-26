@@ -1,5 +1,6 @@
 import { guestsAt } from './hiring/guests.ts'
 import type { Post } from './people/cast.ts'
+import { boardAt, findAt, type BoardSpot } from './board/boardSpots.ts'
 import { barGuestsAt, type BarGuestId } from './bar/barGuests.ts'
 import type { ConvoyActions } from './fleet/fleetActions.ts'
 import { FleetRoads } from './fleet/FleetRoads.tsx'
@@ -200,12 +201,16 @@ export const PortScreen = (props: PortScreenProps) => {
   const [talkingTo, setTalkingTo] = useState<Post | undefined>(undefined)
   // The same at the bar.
   const [barGuest, setBarGuest] = useState<BarGuestId | undefined>(undefined)
+  // The same by the notice board: a paper taken down, or a party of travellers.
+  const [boardSpot, setBoardSpot] = useState<BoardSpot | undefined>(undefined)
   const isTalking =
+    (corner === 'board' && findAt(boardAt(game, portId), boardSpot) !== undefined) ||
     (corner === 'hire' && guestsAt(game, portId).some(({ post }) => post === talkingTo)) ||
     (corner === 'bar' && barGuestsAt(game, portId).some(({ id }) => id === barGuest))
   const endTalk = () => {
     setTalkingTo(undefined)
     setBarGuest(undefined)
+    setBoardSpot(undefined)
   }
   // Inside the bank: the place in the hall the player walked up to, if any.
   const [bankSpot, setBankSpot] = useState<BankSpotId | undefined>(undefined)
@@ -237,7 +242,7 @@ export const PortScreen = (props: PortScreenProps) => {
     (view === 'workshops' && yardSpot !== undefined) ||
     isAtStall
   // People fill these views, so a small phone gives them the room of the header and the footer.
-  const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar' || corner === 'enrique')
+  const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar' || corner === 'board' || corner === 'enrique')
   const isRoomy = isHiring || view === 'market' || view === 'fleet' || (isAtStore && yardSpot === 'warehouse')
   const leaveCorner = () => {
     endTalk()
@@ -321,7 +326,7 @@ export const PortScreen = (props: PortScreenProps) => {
               className={`shrink-0 whitespace-nowrap ${INK_BUTTON}`}
             >
               {isTalking ? (
-                corner === 'bar' ? '← Назад' : '← До столу'
+                corner === 'bar' ? '← Назад' : corner === 'board' ? '← До дошки' : '← До столу'
               ) : isAtCorner ? (
                 view === 'workshops' ? '← До двору' : view === 'market' ? '← На площу' : '← До зали'
               ) : (
@@ -334,7 +339,9 @@ export const PortScreen = (props: PortScreenProps) => {
               {view === 'tavern'
                 ? corner
                   ? isTalking
-                    ? 'Розмова'
+                    ? boardSpot?.kind === 'notice' && corner === 'board'
+                      ? 'Доручення'
+                      : 'Розмова'
                     : cornerLabels(portId)[corner]
                   : TAVERN_LOOKS[portId].name
                 : view === 'bank' && hasBank(portId)
@@ -399,6 +406,8 @@ export const PortScreen = (props: PortScreenProps) => {
               onTalk={setTalkingTo}
               barGuest={barGuest}
               onBarTalk={setBarGuest}
+              boardSpot={boardSpot}
+              onBoardSpot={setBoardSpot}
             />
           )}
           {view === 'shipyard' && <ShipyardPanel {...props} />}

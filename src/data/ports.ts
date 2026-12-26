@@ -569,5 +569,8 @@ export const PORT_FROM = {
   acapulco: 'з Акапулько',
 } as const satisfies Record<PortId, string>
 
+/** «Генуї»: the port's name in the genitive, for «до» and «біля». */
+export const portOf = (portId: PortId): string => PORT_FROM[portId].replace(/^(з|зі|із) /, '')
+
 /** «до Генуї»: where travellers are bound. */
-export const portTo = (portId: PortId): string => `до ${PORT_FROM[portId].replace(/^зі? /, '')}`
+export const portTo = (portId: PortId): string => `до ${portOf(portId)}`
