@@ -535,3 +535,66 @@ export const diverLook = (portId: PortId): FigureLook => ({
   isOld: true,
   hasEarring: true,
 })
+
+/** A knotted bundle carried on the back: all a traveller has. */
+const bundle = (cloth: string): string =>
+  '<g transform="translate(20 70)">' +
+  shape('M262 262C268 196 330 168 366 206C396 240 388 318 340 338C296 350 258 318 262 262Z', cloth) +
+  shape('M340 190C392 214 396 312 340 338C312 344 292 338 278 324C344 316 366 250 340 190Z', '#120a06', 'opacity=".3"') +
+  shape('M306 190C290 160 318 150 326 176C344 154 366 172 344 196Z', darker(cloth, 0.15)) +
+  line('M322 196C296 220 282 254 284 300M330 198C348 226 354 262 344 306', darker(cloth, 0.4), 2.4, 'opacity=".6"') +
+  '</g>'
+
+/** The strap that holds it, across the chest. */
+const strap = (): string => line('M292 296L96 500', '#4a2f1a', 15) + line('M290 294L94 498', '#7a5230', 6, 'opacity=".7"')
+
+/** Mixes a number well, so that parties numbered one after another do not look alike. */
+const stirred = (key: number): number => {
+  const once = Math.imul(key ^ (key >>> 15), 0x2c1b3c6d)
+  return (once ^ (once >>> 13)) >>> 0
+}
+
+const TRAVEL_COATS = ['#6a5a42', '#5a6256', '#74503a', '#4f4a52', '#7a6a4c', '#5c4636', '#566068'] as const
+const BUNDLES = ['#b59a6a', '#8f7a58', '#a4684a', '#7f8566', '#c4ad82'] as const
+const TRAVEL_HATS = [
+  broadHat('#4a3a2a', '#2e2218'),
+  coif('#d8ccb0'),
+  bandana('#8a7a5a'),
+  beret('#4a3a34'),
+  knitCap('#6a6248', '#837a5c'),
+  broadHat('#5a5242', '#7a5a34'),
+] as const
+
+/** The `index`-th of a party of travellers met in a port: plain clothes, no sea about them. */
+export const travellerLook = (portId: PortId, party: string, index: number): FigureLook => {
+  const key = stirred(keyOf(`${party}/${index}`))
+  const origin = crowdOf(portId)
+  const isLocal = !isEuropean(origin)
+  // Every other one after the first is a woman in a kerchief.
+  const isWoman = index % 2 === 1
+  const isOld = !isWoman && key % 3 === 0
+  const skin = pick<string>(SKINS[origin], key >>> 3)
+  const hair = isOld ? pick(GREYS, key >>> 5) : pick<string>(HAIRS[origin], key >>> 5)
+  const coat = pick(TRAVEL_COATS, key >>> 7)
+  const common: FigureLook = {
+    skin,
+    hair,
+    coat,
+    browColor: isOld ? darker(hair, 0.25) : hair,
+    iris: isLocal ? pick(DARK_EYES, key >>> 9) : pick(LIGHT_EYES, key >>> 9),
+    wide: isWoman ? -14 : pick([4, -6, 10], key >>> 2),
+    neck: isWoman ? -6 : 0,
+    isOld,
+    browWidth: isWoman ? 4 : 6,
+    collar: isWoman ? scarf(pick(SASHES, key >>> 8)) : flatCollar('#ddd0b2'),
+    front: () => buttons('#8a744c', 5) + (index === 0 ? strap() : ''),
+    ...(index === 0 && { behind: () => bundle(pick(BUNDLES, key >>> 6)) }),
+  }
+  if (isWoman) return { ...common, behind: longHair(hair, -14), top: coif(pick(TURBAN_WRAPS, key >>> 4)) }
+  return {
+    ...common,
+    top: pick(TRAVEL_HATS, key >>> 4),
+    beard: pick([full(-8, -4), mustached(2), full(6, 0)], key >>> 6)(hair),
+    ...(isLocal && { ...localDress(origin, key), beard: localBeard(origin, hair, key >>> 6) }),
+  }
+}

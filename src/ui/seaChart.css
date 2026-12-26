@@ -1,0 +1,15 @@
+/* A small sea chart with a course on it. */
+
+.chartlet {
+  display: block;
+  width: 100%;
+  transition: transform 0.25s ease-out;
+}
+.chartlet-name {
+  fill: #2a180c;
+  font-family: var(--font-serif, serif);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #f7ecd0;
+  stroke-linejoin: round;
+}
