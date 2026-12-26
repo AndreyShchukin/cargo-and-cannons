@@ -24,6 +24,7 @@ import { Arrival } from './story/Arrival.tsx'
 import { letterHere } from '../state/island.ts'
 import { StartScreen } from './StartScreen.tsx'
 import { enterRace, ranked, readBook } from '../state/regattaBook.ts'
+import type { Leader } from './regatta/leader.ts'
 import { RegattaFinish } from './regatta/RegattaFinish.tsx'
 import { RegattaHarbour } from './regatta/RegattaHarbour.tsx'
 import { MAP_CURSOR, PICK_CURSOR } from './map/cursors.ts'
@@ -49,6 +50,11 @@ export const App = () => {
   /** The weekly regatta: its harbour, or a race under way; the captain's own voyage waits. */
   const [isAtRegatta, setAtRegatta] = useState(false)
   const [race, setRace] = useState<GameState | undefined>(undefined)
+  const [leader, setLeader] = useState<Leader | undefined>(undefined)
+  const sailRace = useCallback((next: GameState, ahead?: Leader) => {
+    setRace(next)
+    setLeader(ahead)
+  }, [])
   const toHarbour = useCallback(() => setRace(undefined), [])
   const [begun, setBegun] = useState<GameState | undefined>(undefined)
   const setOut = useCallback(() => setGame(begun), [begun])
@@ -66,7 +72,8 @@ export const App = () => {
         key={`${race.regatta?.week}/${race.regatta?.attempt}`}
         initial={race}
         onLeaveRace={toHarbour}
-        onRaceAgain={setRace}
+        onRaceAgain={sailRace}
+        raceLeader={leader}
       />
     )
   if (isAtRegatta)
@@ -75,7 +82,7 @@ export const App = () => {
         <CabinSound />
         <RegattaHarbour
           names={saved ? { captainName: saved.captain.name, shipName: saved.captain.shipName } : {}}
-          onSail={setRace}
+          onSail={sailRace}
           onBack={() => setAtRegatta(false)}
         />
       </>
@@ -138,11 +145,13 @@ type GameViewProps = {
   initial: GameState
   /** Set in a race: back to the regatta's harbour, and straight into another race. */
   onLeaveRace?: () => void
-  onRaceAgain?: (race: GameState) => void
+  onRaceAgain?: (race: GameState, leader?: Leader) => void
+  /** The first of the shared table when the race began. */
+  raceLeader?: Leader | undefined
 }
 
 /** The whole game on one sea map; the port opens over it. */
-const GameView = ({ initial, onLeaveRace, onRaceAgain }: GameViewProps) => {
+const GameView = ({ initial, onLeaveRace, onRaceAgain, raceLeader }: GameViewProps) => {
   const {
     game,
     saveFailed,
@@ -291,6 +300,7 @@ const GameView = ({ initial, onLeaveRace, onRaceAgain }: GameViewProps) => {
             raceBook &&
             onLeaveRace && {
               best: ranked(raceBook.attempts)[0],
+              leader: raceLeader,
               onLeave: onLeaveRace,
               onFinish: finishRace,
             }

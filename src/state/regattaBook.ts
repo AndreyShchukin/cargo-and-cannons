@@ -1,6 +1,6 @@
 import { RACE_TRIES } from '../data/regatta.ts'
 import { GAME_STATE_VERSION, type GameState } from './game.ts'
-import { wealthOf, type BestDeal } from './regatta.ts'
+import { wealthOf, type BestDeal, type RaceAction } from './regatta.ts'
 import type { SaveStorage } from './save.ts'
 
 /** Kept apart from the game's save: a race never touches the captain's own voyage. */
@@ -14,6 +14,10 @@ export type Attempt = {
   /** Wealth by day, the day of the start first. */
   wealth: readonly number[]
   best?: BestDeal
+  /** Its commands, for the shared table to sail it again. */
+  journal?: readonly RaceAction[]
+  /** The shared table took it, or would not. */
+  sent?: 'taken' | 'refused'
 }
 
 export type RegattaBook = {
@@ -79,8 +83,8 @@ export const readBook = (storage: SaveStorage | undefined, week: number): Regatt
 const attemptOf = (state: GameState): Attempt | undefined => {
   const { regatta } = state
   if (!regatta) return undefined
-  const { attempt, wealth, best } = regatta
-  return { attempt, score: wealthOf(state), wealth, ...(best && { best }) }
+  const { attempt, wealth, best, journal } = regatta
+  return { attempt, score: wealthOf(state), wealth, journal, ...(best && { best }) }
 }
 
 /** The book with this race in it: under way, or among the finished ones once it is over. */
@@ -90,10 +94,11 @@ export const enterRace = (book: RegattaBook, state: GameState): RegattaBook => {
   if (!regatta || !done || regatta.week !== book.week) return book
   if (!regatta.isOver) return { ...book, run: state }
   const { run, ...rest } = book
+  // Entering the same race twice changes nothing.
+  const isKnown = book.attempts.some(({ attempt }) => attempt === done.attempt)
   return {
     ...rest,
-    // Entering the same race twice changes nothing.
-    attempts: [...book.attempts.filter(({ attempt }) => attempt !== done.attempt), done],
+    attempts: isKnown ? book.attempts : [...book.attempts, done],
     ...(run && run.regatta?.attempt !== done.attempt && { run }),
   }
 }
@@ -112,6 +117,39 @@ export const saveRace = (storage: SaveStorage | undefined, state: GameState): bo
     return false
   }
 }
+
+const rewriteAttempts = (
+  storage: SaveStorage | undefined,
+  week: number,
+  rewrite: (attempt: Attempt) => Attempt,
+): void => {
+  const book = load(storage)
+  if (!storage || book?.week !== week) return
+  try {
+    storage.setItem(REGATTA_KEY, JSON.stringify({ ...book, attempts: book.attempts.map(rewrite) }))
+  } catch {
+    // Not noted: a race sent once more changes nothing.
+  }
+}
+
+/** Notes what the shared table said to a race. */
+export const markSent = (
+  storage: SaveStorage | undefined,
+  week: number,
+  attempt: number,
+  sent: 'taken' | 'refused',
+): void =>
+  rewriteAttempts(storage, week, (race) => (race.attempt === attempt ? { ...race, sent } : race))
+
+/** The captain left the table and the races with them; joining again sends them anew. */
+export const forgetSent = (storage: SaveStorage | undefined, week: number): void =>
+  rewriteAttempts(storage, week, ({ sent, ...race }) =>
+    sent === 'refused' ? { ...race, sent } : race,
+  )
+
+/** Finished races the shared table has not heard of yet. */
+export const unsent = ({ attempts }: RegattaBook): Attempt[] =>
+  attempts.filter(({ journal, sent }) => journal !== undefined && sent === undefined)
 
 /** The number of the next try, or undefined when all are used up or one is still under way. */
 export const nextAttempt = ({ attempts, run }: RegattaBook): number | undefined =>

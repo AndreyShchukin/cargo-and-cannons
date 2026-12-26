@@ -28,7 +28,7 @@ import type { GeoPoint } from '../../data/map.ts'
 import { VoyagePanel } from './VoyagePanel.tsx'
 import { ShipHold } from '../hold/ShipHold.tsx'
 import { SkillTreeDialog } from './SkillTreeDialog.tsx'
-import { LedgerCard } from './LedgerCard.tsx'
+import { DeskCard } from '../desk/DeskCard.tsx'
 import { HoldingsCard, type HoldingsTab } from './HoldingsCard.tsx'
 import type { OfficerRole } from '../../data/crew.ts'
 import { PortTooltip } from './PortTooltip.tsx'
@@ -48,7 +48,6 @@ import { AttackPrompt } from './AttackPrompt.tsx'
 import type { NpcId } from '../../data/fleet.ts'
 import { SeaEventCard } from './SeaEventCard.tsx'
 import { SeaEventToast } from './SeaEventToast.tsx'
-import { ErrandsCard } from './ErrandsCard.tsx'
 import { EncounterCard } from './EncounterCard.tsx'
 import { PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { usePrefetchScenes } from '../sceneArt.ts'
@@ -121,12 +120,18 @@ export const MapScreen = ({
   const [hoveredPortId, setHoveredPortId] = useState<PortId | undefined>(undefined)
   const [isHoldOpen, setHoldOpen] = useState(false)
   const [isCaptainOpen, setCaptainOpen] = useState(false)
-  const [isLedgerOpen, setLedgerOpen] = useState(false)
+  /** The captain's table is open, for his accounts or for his errands. */
+  const [desk, setDesk] = useState<'book' | 'bag' | undefined>(undefined)
+  const toggleDesk = (at: 'book' | 'bag') => {
+    setHoldingsTab(undefined)
+    setDesk((open) => (open === at ? undefined : at))
+  }
   const [holdingsTab, setHoldingsTab] = useState<HoldingsTab | undefined>(undefined)
-  const toggleHoldings = (tab: HoldingsTab) =>
+  const toggleHoldings = (tab: HoldingsTab) => {
+    setDesk(undefined)
     setHoldingsTab((open) => (open === tab ? undefined : tab))
+  }
   const [isConvoysOpen, setConvoysOpen] = useState(false)
-  const [isErrandsOpen, setErrandsOpen] = useState(false)
   const [isTasksOpen, setTasksOpen] = useState(false)
   const currentPortId = dockedPort(game)
   // Escape, and the phone's Back button, fold the chart's own papers away.
@@ -135,10 +140,9 @@ export const MapScreen = ({
       if (event.key !== 'Escape' || event.defaultPrevented) return
       // A window over the chart answers for itself, or waits for the captain's choice.
       if (document.querySelector('[aria-modal="true"]')) return
-      if (isLedgerOpen) setLedgerOpen(false)
+      if (desk) setDesk(undefined)
       else if (holdingsTab) setHoldingsTab(undefined)
       else if (isConvoysOpen) setConvoysOpen(false)
-      else if (isErrandsOpen) setErrandsOpen(false)
       else if (isHoldOpen) setHoldOpen(false)
       else if (selected) {
         setSelected(undefined)
@@ -148,7 +152,7 @@ export const MapScreen = ({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isLedgerOpen, holdingsTab, isConvoysOpen, isErrandsOpen, isHoldOpen, selected])
+  }, [desk, holdingsTab, isConvoysOpen, isHoldOpen, selected])
   const { voyage } = game
   // The pictures of the port ahead come in while the ship is still at sea.
   usePrefetchScenes(portOf(voyage?.destination) ?? currentPortId)
@@ -250,6 +254,8 @@ export const MapScreen = ({
     setSelected(undefined)
     sea.steer(destination, midDay)
   }
+  const goTo = (portId: PortId) =>
+    portId === currentPortId ? onEnterPort() : choose(toPort(portId))
 
   return (
     <section className="chart-screen relative h-full w-full">
@@ -264,9 +270,7 @@ export const MapScreen = ({
         mark={game.chase || isIsland(target) || isGalleonTarget(target) ? undefined : seaMarkOf(target)}
         sightRadius={sightRadius}
         ship={{ ...ship, type: game.ship.type }}
-        onSelectPort={(portId) =>
-          portId === currentPortId ? onEnterPort() : choose(toPort(portId))
-        }
+        onSelectPort={goTo}
         onSeaClick={(point) => choose({ kind: 'sea', at: unproject(point) })}
         isIslandSelected={isIsland(target)}
         townName={game.island?.village?.name}
@@ -321,16 +325,16 @@ export const MapScreen = ({
         onToggleHold={() => setHoldOpen((open) => !open)}
         isCaptainOpen={isCaptainOpen}
         onToggleCaptain={() => setCaptainOpen((open) => !open && !game.regatta)}
-        isLedgerOpen={isLedgerOpen}
-        onToggleLedger={() => setLedgerOpen((open) => !open)}
+        isLedgerOpen={desk === 'book'}
+        onToggleLedger={() => toggleDesk('book')}
         isCrewOpen={holdingsTab === 'people'}
         onToggleCrew={() => toggleHoldings('people')}
         isHoldingsOpen={holdingsTab !== undefined}
         onToggleHoldings={() => toggleHoldings('ports')}
         isConvoysOpen={isConvoysOpen}
         onToggleConvoys={() => setConvoysOpen((open) => !open)}
-        isErrandsOpen={isErrandsOpen}
-        onToggleErrands={() => setErrandsOpen((open) => !open)}
+        isErrandsOpen={desk === 'bag'}
+        onToggleErrands={() => toggleDesk('bag')}
         onOpenPort={onEnterPort}
         clock={sea}
         hour={hour}
@@ -344,19 +348,35 @@ export const MapScreen = ({
           onClose={() => setCaptainOpen(false)}
         />
       )}
-      {isLedgerOpen && (
-        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-80">
-          <LedgerCard ledger={game.ledger ?? []} onClose={() => setLedgerOpen(false)} />
+      {desk && (
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-[min(46rem,calc(100%-1.5rem))]">
+          <DeskCard
+            key={desk}
+            game={game}
+            initialSpot={{ kind: desk }}
+            onGoTo={(portId) => {
+              setDesk(undefined)
+              goTo(portId)
+            }}
+            onClose={() => setDesk(undefined)}
+          />
         </div>
       )}
       {holdingsTab && (
-        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
+        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-[min(46rem,calc(100%-1.5rem))]">
           <HoldingsCard
             game={game}
             tab={holdingsTab}
             onTab={setHoldingsTab}
-            isDocked={currentPortId !== undefined}
             onDismissOfficer={onDismissOfficer}
+            onOpenFleet={() => {
+              setHoldingsTab(undefined)
+              setConvoysOpen(true)
+            }}
+            onGoTo={(portId) => {
+              setHoldingsTab(undefined)
+              goTo(portId)
+            }}
             onClose={() => setHoldingsTab(undefined)}
           />
         </div>
@@ -364,11 +384,6 @@ export const MapScreen = ({
       {isConvoysOpen && (
         <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-[min(46rem,calc(100%-1.5rem))]">
           <FleetCard game={game} actions={convoyActions} onClose={() => setConvoysOpen(false)} />
-        </div>
-      )}
-      {isErrandsOpen && (
-        <div className="chart-popup absolute top-[calc(var(--hud-right-bottom,4.5rem)+0.5rem)] right-2 left-2 z-10 sm:right-3 sm:left-auto sm:w-96">
-          <ErrandsCard game={game} onClose={() => setErrandsOpen(false)} />
         </div>
       )}
       {isHoldOpen && (
