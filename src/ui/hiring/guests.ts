@@ -187,6 +187,6 @@ const captainAt = (game: GameState, portId: PortId): Guest[] => {
 /** Everyone at this port's hiring table today, those just hired included. */
 export const guestsAt = (game: GameState, portId: PortId): Guest[] => [
   ...helpersAt(game, portId),
-  ...captainAt(game, portId),
-  ...stewardAt(game, portId),
+  // A race has neither a fleet nor holdings to be looked after.
+  ...(game.regatta ? [] : [...captainAt(game, portId), ...stewardAt(game, portId)]),
 ]

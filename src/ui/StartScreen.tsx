@@ -5,7 +5,13 @@ import { RELICS, type RelicId } from '../data/relics.ts'
 import { SHIP_TYPES, STARTING_SHIP_TYPE } from '../data/ships.ts'
 import { STARTING_GOLD } from '../data/player.ts'
 import { STARTING_PORT, type GameSetup, type GameState } from '../state/game.ts'
-import { formatDucats } from './format.ts'
+import './regatta/regatta.css'
+import { RACE_DAYS } from '../data/regatta.ts'
+import { daysLeftInWeek, weekOf } from '../engine/regatta.ts'
+import { shownDay } from '../state/regatta.ts'
+import { readBook } from '../state/regattaBook.ts'
+import { browserStorage } from '../state/save.ts'
+import { formatDays, formatDucats } from './format.ts'
 import {
   CabinStage,
   Candle,
@@ -31,13 +37,16 @@ type StartScreenProps = {
   saved: GameState | undefined
   onContinue: () => void
   onStart: (setup: GameSetup) => void
+  /** To the harbour of the weekly regatta. */
+  onRegatta: () => void
 }
 
 const CURSORS = { '--cursor-quill': MAP_CURSOR, '--cursor-pick': PICK_CURSOR } as CSSProperties
 
-type Hovered = 'ledger' | 'chart' | 'tome' | undefined
+type Hovered = 'regatta' | 'ledger' | 'chart' | 'tome' | undefined
 
 const CAPTIONS: Record<Exclude<Hovered, undefined>, string> = {
+  regatta: `Регата тижня: ${RACE_DAYS} днів, однаковий старт. Твоє плавання зачекає`,
   ledger: 'Продовжити з того місця, де ти зупинився',
   chart: `Нова гра: ${SHIP_TYPES[STARTING_SHIP_TYPE].name.toLowerCase()} із уламків, ${formatDucats(STARTING_GOLD)} і острів, якого немає на картах`,
   tome: 'Енциклопедія: кораблі, порти, товари й усі правила моря',
@@ -48,7 +57,7 @@ const IDLE_CAPTION = 'Обери річ на столі'
  * The first screen: the merchant's cabin. The ship's log on the desk carries on with the
  * saved game, the sea chart tells the story and sets the first course, the tome opens the encyclopedia.
  */
-export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) => {
+export const StartScreen = ({ saved, onContinue, onStart, onRegatta }: StartScreenProps) => {
   const [step, setStep] = useState<'cabin' | 'story' | 'course'>('cabin')
   const fit = useCabinFit()
   const toCourse = useCallback(() => setStep('course'), [])
@@ -69,10 +78,19 @@ export const StartScreen = ({ saved, onContinue, onStart }: StartScreenProps) =>
           </div>
         </>
       ) : (
-        <Cabin fit={fit} saved={saved} onContinue={onContinue} onNewGame={() => setStep('story')} />
+        <Cabin fit={fit} saved={saved} onContinue={onContinue} onNewGame={() => setStep('story')} onRegatta={onRegatta} />
       )}
     </main>
   )
+}
+
+/** How long the week's race stays open, or that one waits to be sailed on. */
+const regattaNoteNow = (): string => {
+  const now = Date.now()
+  const { run } = readBook(browserStorage(), weekOf(now))
+  if (run) return `Заїзд триває, день ${shownDay(run, run.day)}`
+  const days = daysLeftInWeek(now)
+  return days === 1 ? 'Останній день' : `Ще ${formatDays(days)}`
 }
 
 type CabinProps = {
@@ -80,9 +98,10 @@ type CabinProps = {
   saved: GameState | undefined
   onContinue: () => void
   onNewGame: () => void
+  onRegatta: () => void
 }
 
-const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
+const Cabin = ({ fit, saved, onContinue, onNewGame, onRegatta }: CabinProps) => {
   const [hovered, setHovered] = useState<Hovered>(undefined)
   const [isBookOpen, setBookOpen] = useState(false)
   const relics = saved?.career.relics ?? []
@@ -96,6 +115,7 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
     if (byKeyboard) requestAnimationFrame(() => tome.current?.focus())
   }, [])
   const tagZoom = tagZoomFor(fit)
+  const [regattaNote] = useState(regattaNoteNow)
   /** Only a mouse lifts a thing: a finger would leave it lifted after the tap. */
   const hoverHandlers = (key: Exclude<Hovered, undefined>) => ({
     onPointerEnter: (event: PointerEvent) => {
@@ -110,6 +130,16 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
       <div inert={isBookOpen || openRelic !== undefined}>
         <CabinStage fit={fit}>
           <NamePlank style={positionOf(fit, 'plank')} />
+          <button
+            type="button"
+            onClick={onRegatta}
+            aria-label={`Регата тижня: ${regattaNote}`}
+            className="regatta-window absolute m-0 rounded-t-[210px] border-0 bg-transparent p-0 outline-none"
+            style={{ ...positionOf(fit, 'window'), width: 440, height: 340 }}
+            {...hoverHandlers('regatta')}
+          >
+            <ObjectTag zoom={tagZoom} left="50%" top={64} title="Регата" note={regattaNote} />
+          </button>
           <button
             type="button"
             onClick={onNewGame}
@@ -201,15 +231,17 @@ const Cabin = ({ fit, saved, onContinue, onNewGame }: CabinProps) => {
 type ObjectTagProps = {
   zoom: number
   left: string
+  /** Down from the thing's top, in stage pixels; just above it when left out. */
+  top?: number
   title: string
   note?: string
 }
 
 /** The paper label pinned over a thing on the desk. */
-const ObjectTag = ({ zoom, left, title, note }: ObjectTagProps) => (
+const ObjectTag = ({ zoom, left, top, title, note }: ObjectTagProps) => (
   <span
     className="cabin-tag absolute -top-3.5 flex flex-col items-center gap-0.5 rounded border border-amber-900/50 bg-[#f4e9cc] px-3.5 py-1.5 whitespace-nowrap shadow-[0_1px_3px_rgba(0,0,0,.25)]"
-    style={{ left, zoom }}
+    style={{ left, zoom, ...(top !== undefined && { top: top / zoom }) }}
   >
     <span className="text-lg leading-6 font-semibold text-stone-900">{title}</span>
     {note && <span className="text-[13px] leading-4 text-stone-600 italic">{note}</span>}

@@ -286,6 +286,8 @@ import { PORT_POSITIONS, type GeoPoint } from '../data/map.ts'
 import { findSeaPath, type SeaPath } from '../engine/navigation.ts'
 import { patrol, type SeaBattle } from '../engine/patrol.ts'
 import { distanceBetween, travelDays } from '../engine/travel.ts'
+import { marketSeed, weatherSeed } from '../engine/regatta.ts'
+import type { Race } from './regatta.ts'
 import { applySeaEvent, rollSeaEvent, runAfter, type SeaEvent } from '../engine/events.ts'
 import { carryLetters, isDutchmanNear, watchForDutchman } from '../engine/dutchman.ts'
 import { watchForWhale } from '../engine/whale.ts'
@@ -300,6 +302,7 @@ import {
   kindOf,
   stowSpoils,
   pursuePlayer,
+  type PursuitOutcome,
   settleBattle,
   startBattle,
   type Spoils,
@@ -473,6 +476,8 @@ export type GameState = {
   island?: Island
   /** What the captain has done towards the achievements, and those earned; absent until the first deed. */
   deeds?: Deeds
+  /** Set in a race of the weekly regatta: the world then runs by the week's shared calendar. */
+  regatta?: Race
   rngState: RngState
 }
 
@@ -805,12 +810,15 @@ export const passDay = (state: GameState): DayOutcome => {
   const day = state.day + 1
   const grown = advanceTowns(state.towns, state.market, day)
   const { towns } = grown
-  const [recovered, afterMarket] = withRng(state.rngState, (rng) =>
+  const { regatta } = state
+  // In a race the prices of the day are the same for every captain, whatever each has done.
+  const marketStream = regatta ? marketSeed(regatta.week, day) : state.rngState
+  const [recovered, afterMarket] = withRng(marketStream, (rng) =>
     advanceMarketDay(state.market, rng, (portId, goodId) =>
       marketTarget(towns, portId, goodId, day),
     ),
   )
-  const [{ fleet, seaBattles, yards }, rngState] = withRng(afterMarket, (rng) => ({
+  const [{ fleet, seaBattles, yards }, rngState] = withRng(regatta ? state.rngState : afterMarket, (rng) => ({
     ...patrolled(advanceFleet(state.fleet, rng, day), rng),
     yards: advanceYards(state.yards, day, rng),
   }))
@@ -1811,10 +1819,7 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
     daysAtSea: passed.state.daysAtSea + 1,
   }
   const [{ event, after, pursuit, escorts, isAmbushed }, rngState] = withRng(sailed.rngState, (rng) => {
-    const event = treated(
-      seasoned(state.career, rollSeaEvent({ ...sailed, at }, rng, seaLuckOf(state.career))),
-      sailed,
-    )
+    const event = treated(seasoned(state.career, weatherAt(sailed, at, rng)), sailed)
     const waits = stormWaits && event?.kind === 'storm'
     const after = event && !waits
       ? { ...applySeaEvent(sailed, event), stores: storesAfter(sailed.stores, event) }
@@ -1834,7 +1839,10 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
       dread: dreadOf(state.career),
       hostileTo: arrestingCrowns(sailed),
     }
-    const pursuit = pursuePlayer(sailed.fleet, quarry, rng)
+    // Nobody hunts a ship in a race.
+    const pursuit: PursuitOutcome = sailed.regatta
+      ? { fleet: sailed.fleet }
+      : pursuePlayer(sailed.fleet, quarry, rng)
     const caught = pursuit.caught
     // A squadron sent to detain her comes in full; a warship after an outlaw brings one or both escorts.
     const escorts: readonly Escort[] = !caught
@@ -1885,6 +1893,13 @@ const sailDayAlone = (state: GameState, stormWaits: boolean): SailDayOutcome => 
     ...(passed.convoyDeliveries && { convoyDeliveries: passed.convoyDeliveries }),
     ...(passed.banking && { banking: passed.banking }),
   }
+}
+
+/** What the sea does to the ship today; in a race, the same to every ship in these waters. */
+const weatherAt = (sailed: GameState, at: GeoPoint, rng: Rng): SeaEvent | undefined => {
+  const roll = (own: Rng) => rollSeaEvent({ ...sailed, at }, own, seaLuckOf(sailed.career))
+  if (!sailed.regatta) return roll(rng)
+  return withRng(weatherSeed(sailed.regatta.week, sailed.day, at), roll)[0]
 }
 
 /** The crew eats a day's rations at sea; with the barrels empty, hunger takes some of them. */
@@ -2128,7 +2143,11 @@ export const sailDay = (
 ): SailDayOutcome => {
   const state = before.storm ? weatherStorm(before, before.storm.event) : before
   const alone = sailDayAlone(state, stormWaits)
-  const outcome = withWonders(state, withWrecks(state, followChase(alone)))
+  const followed = followChase(alone)
+  // Wreckage and wonders are luck a race leaves out.
+  const outcome = state.regatta
+    ? followed
+    : withWonders(state, withWrecks(state, followed))
   const sailed = noteSightings(withNewMast(outcome.state))
   const run = tallied(sailed.deeds, 'miles', milesMade(state))
   return { ...outcome, state: { ...sailed, deeds: noteSailed(run, outcome) } }

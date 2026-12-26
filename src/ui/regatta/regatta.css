@@ -1,0 +1,44 @@
+/* The weekly regatta: the harbour with the racing ships, and the chart of a race. */
+.regatta-boat {
+  animation: regatta-bob 3.4s ease-in-out infinite;
+}
+.regatta-boat:nth-of-type(2n) {
+  animation-delay: -1.3s;
+}
+.regatta-boat:nth-of-type(3n) {
+  animation-delay: -2.2s;
+}
+@keyframes regatta-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.8deg);
+  }
+  50% {
+    transform: translateY(3px) rotate(0.8deg);
+  }
+}
+.regatta-shore > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* The captain's own ship is out on the water with the others, not at the quay. */
+.regatta-shore .pa-b-harbour {
+  display: none;
+}
+.regatta-boats {
+  transition: filter 0.2s ease;
+}
+.regatta-window:hover,
+.regatta-window:focus-visible {
+  background: radial-gradient(ellipse at 50% 80%, rgb(255 214 140 / 0.28), transparent 70%);
+}
+.regatta-window:hover .cabin-tag,
+.regatta-window:focus-visible .cabin-tag {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .regatta-boat {
+    animation: none;
+  }
+}

@@ -278,19 +278,31 @@ export const captainOf = (game: GameState): Captain => {
       title: `Капітан ${captain.name}`,
       rows: [
         { label: 'Корабель', value: `${typeName.toLowerCase()} «${captain.shipName}»` },
-        { label: 'Рівень', value: String(level) },
-        { label: 'Звання', value: title },
+        ...(game.regatta
+          ? []
+          : [
+              { label: 'Рівень', value: String(level) },
+              { label: 'Звання', value: title },
+            ]),
         ...(nickname ? [{ label: 'Прізвисько', value: nickname }] : []),
-        {
-          label: 'Досвід',
-          value: isTop ? `${formatAmount(career.xp)}, найвищий рівень` : `${formatAmount(career.xp)} з ${formatAmount(to)}`,
-        },
+        ...(game.regatta
+          ? []
+          : [
+              {
+                label: 'Досвід',
+                value: isTop
+                  ? `${formatAmount(career.xp)}, найвищий рівень`
+                  : `${formatAmount(career.xp)} з ${formatAmount(to)}`,
+              },
+            ]),
         ...(points > 0 ? [{ label: 'Вільних очок', value: String(points), tone: 'gain' as const }] : []),
         ...(rewardsWaiting > 0
           ? [{ label: 'Нагород за досягнення', value: String(rewardsWaiting), tone: 'gain' as const }]
           : []),
       ],
-      note: 'Натисни: рівень, навички й досягнення',
+      note: game.regatta
+        ? 'У регаті всі капітани рівні: без навичок і реліквій'
+        : 'Натисни: рівень, навички й досягнення',
     },
   }
 }

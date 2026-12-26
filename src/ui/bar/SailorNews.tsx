@@ -4,6 +4,7 @@ import { PORTS, type PortId } from '../../data/ports.ts'
 import { tradeTips, type TradeTip } from '../../engine/rumours.ts'
 import { daysTo, loadToHeard, type Load } from '../../state/bar.ts'
 import { termsIn, type GameState } from '../../state/game.ts'
+import { shownDay } from '../../state/regatta.ts'
 import { tavernVoyage } from '../../state/tavern.ts'
 import {
   formatAmount,
@@ -30,7 +31,7 @@ export const SailorNews = ({ game, portId, about }: SailorNewsProps) => {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-[13px] text-stone-600">
-        {knownSince(game.day, sighting?.day)}
+        {knownSince(game, sighting?.day)}
         {!voyage && days !== undefined && ` · ${formatDays(days)} ходу звідси`}
       </p>
       {voyage && <OpeningPassage voyage={voyage} heard={isFresh} />}
@@ -120,12 +121,12 @@ const OpeningPassage = ({ voyage, heard }: PassageProps) => {
   )
 }
 
-const knownSince = (today: number, day: number | undefined): string => {
+const knownSince = (game: GameState, day: number | undefined): string => {
   if (day === undefined) return 'Ціни там тобі ще невідомі'
-  const daysAgo = today - day
+  const daysAgo = game.day - day
   return daysAgo === 0
     ? 'Почув ціни сьогодні'
-    : `Ціни відомі з дня ${day}, ${formatDays(daysAgo)} тому`
+    : `Ціни відомі з дня ${shownDay(game, day)}, ${formatDays(daysAgo)} тому`
 }
 
 type TipsProps = { about: PortId; first: boolean; toThere: TradeTip[]; fromThere: TradeTip[] }
