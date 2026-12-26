@@ -1,39 +1,15 @@
 import type { ReactNode } from 'react'
-import { GOOD_IDS, GOODS } from '../../data/goods.ts'
-import { PORT_IDS, PORTS, type PortId } from '../../data/ports.ts'
-import { MANORS, manorYield } from '../../data/realEstate.ts'
+import { PORT_IDS, type PortId } from '../../data/ports.ts'
 import type { OfficerRole } from '../../data/crew.ts'
-import { WORKSHOPS } from '../../data/workshops.ts'
 import { daysToDue, drawable, homeSavings, loanDue } from '../../engine/bank.ts'
-import {
-  dailyBudget,
-  portsWithHoldings,
-  workshopsOwnedIn,
-  type BudgetLine,
-} from '../../engine/budget.ts'
-import {
-  dailyOutput,
-  freeWarehouseSpace,
-  daysOfInputLeft,
-  missingInputs,
-  openedIn,
-  ownedWorkshop,
-  rebuildDoneDay,
-  warehouseCapacityIn,
-  warehouseIn,
-  warehouseLevelIn,
-  workshopLevelOf,
-} from '../../engine/production.ts'
-import { holdingIn, rentIn } from '../../engine/realEstate.ts'
-import { emptyCargo, totalUnits, type Cargo } from '../../engine/trade.ts'
+import { dailyBudget, type BudgetLine } from '../../engine/budget.ts'
+import { holdingIn } from '../../engine/realEstate.ts'
 import type { GameState } from '../../state/game.ts'
-import { formatAmount, formatDays, formatDucats, formatSignedDucats } from '../format.ts'
-import { GoodIcon } from '../GoodIcon.tsx'
-import { Stars } from '../StewardSection.tsx'
-import { GAIN_TEXT, LOSS_TEXT, PARCHMENT_CARD } from '../theme.ts'
-import { WorkshopIcon } from '../WorkshopIcon.tsx'
-import { CaskIcon, ChestIcon, CoinIcon, SailorIcon } from './HudIcons.tsx'
 import { CrewDeck } from '../deck/CrewDeck.tsx'
+import { formatDays, formatDucats, formatSignedDucats } from '../format.ts'
+import { PortsView } from '../holdings/PortsView.tsx'
+import { GAIN_TEXT, LOSS_TEXT, PARCHMENT_CARD } from '../theme.ts'
+import { ChestIcon, CoinIcon, SailorIcon } from './HudIcons.tsx'
 
 const HOLDINGS_TABS = ['ports', 'people', 'money'] as const
 
@@ -51,6 +27,8 @@ type HoldingsCardProps = {
   onTab: (tab: HoldingsTab) => void
   onDismissOfficer: (role: OfficerRole) => void
   onOpenFleet: () => void
+  /** Goes to a port with the player's property. */
+  onGoTo: (portId: PortId) => void
   onClose: () => void
 }
 
@@ -64,6 +42,7 @@ export const HoldingsCard = ({
   onTab,
   onDismissOfficer,
   onOpenFleet,
+  onGoTo,
   onClose,
 }: HoldingsCardProps) => (
   <div
@@ -103,173 +82,18 @@ export const HoldingsCard = ({
         )
       })}
     </div>
-    {tab === 'people' ? (
-      <div role="tabpanel" className="flex min-h-0 flex-col">
+    <div role="tabpanel" className="flex min-h-0 flex-col">
+      {tab === 'ports' && <PortsView game={game} onGoTo={onGoTo} />}
+      {tab === 'people' && (
         <CrewDeck game={game} onDismissOfficer={onDismissOfficer} onOpenFleet={onOpenFleet} />
-      </div>
-    ) : (
-      <div role="tabpanel" className="-mx-1 flex flex-col gap-3 overflow-y-auto px-1 pb-1">
-        {tab === 'ports' && <PortsTab game={game} />}
-        {tab === 'money' && <MoneyTab game={game} />}
-      </div>
-    )}
+      )}
+      {tab === 'money' && (
+        <div className="-mx-1 overflow-y-auto px-1 pb-1">
+          <MoneyTab game={game} />
+        </div>
+      )}
+    </div>
   </div>
-)
-
-const PortsTab = ({ game }: { game: GameState }) => {
-  const ports = portsWithHoldings(game.estate)
-  if (ports.length === 0)
-    return (
-      <p className="font-sans text-sm text-stone-500">
-        Поки нічого. Склад, майстерню, будинки чи землю купують у Господарстві порту, а
-        управителя наймають у таверні.
-      </p>
-    )
-  return (
-    <>
-      <ul className="flex flex-col gap-2">
-        {ports.map((portId) => (
-          <PortEntry key={portId} game={game} portId={portId} />
-        ))}
-      </ul>
-      <p className="font-sans text-xs text-stone-500">
-        Купувати, розширювати й давати накази можна в Господарстві порту.
-      </p>
-    </>
-  )
-}
-
-const ENTRY = 'rounded-md border border-amber-900/25 bg-[#fbf5e4]/70 px-3 py-2 font-sans text-sm'
-
-const PortEntry = ({ game, portId }: { game: GameState; portId: PortId }) => {
-  const { estate, day } = game
-  const holding = holdingIn(estate, portId)
-  const warehouse = warehouseIn(estate, portId)
-  const steward = estate.stewards?.[portId]
-  return (
-    <li className={ENTRY}>
-      <p className="flex items-baseline justify-between gap-2">
-        <span className="font-serif font-semibold text-stone-900">{PORTS[portId].name}</span>
-        {holding.till > 0 && (
-          <span className="text-xs whitespace-nowrap text-stone-600 tabular-nums">
-            у касі <span className={GAIN_TEXT}>{formatDucats(holding.till)}</span>
-          </span>
-        )}
-      </p>
-      <ul className="mt-1 flex flex-col gap-1.5">
-        {warehouse && (
-          <Line icon={<CaskIcon className="h-5 w-5" />}>
-            <span className="font-medium">Склад</span>, рівень {warehouseLevelIn(estate, portId)}:{' '}
-            <span className="tabular-nums">
-              {formatAmount(totalUnits(warehouse))}/
-              {formatAmount(warehouseCapacityIn(estate, portId))}
-            </span>
-            <StoredGoods cargo={warehouse} />
-          </Line>
-        )}
-        {workshopsOwnedIn(estate, portId).map((workshopId) => {
-          const workshop = ownedWorkshop(estate, workshopId)
-          const stock = warehouse ?? EMPTY_CARGO
-          const opened = openedIn(estate, workshopId)
-          const room = freeWarehouseSpace(stock, warehouseCapacityIn(estate, portId))
-          const made = dailyOutput(workshop, stock, opened, room)
-          const missing = missingInputs(workshop, stock, opened)
-          const doneDay = rebuildDoneDay(estate, workshopId)
-          return (
-            <Line key={workshopId} icon={<WorkshopIcon workshopId={workshopId} className="h-5 w-5" />}>
-              <span className="font-medium">{WORKSHOPS[workshopId].name}</span>, рівень{' '}
-              {workshopLevelOf(estate, workshopId)}:{' '}
-              {made > 0 ? (
-                <>
-                  {GOODS[workshop.output].name.toLowerCase()}, {formatAmount(made)} на день, сировини на {formatDays(daysOfInputLeft(workshop, stock, opened))}
-                </>
-              ) : (
-                <span className={LOSS_TEXT}>
-                  {missing.length > 0
-                    ? `стоїть, бракує: ${missing.map((goodId) => GOODS[goodId].name.toLowerCase()).join(', ')}`
-                    : 'стоїть, склад повний'}
-                </span>
-              )}
-              {doneDay !== undefined && (
-                <span className="block text-xs text-stone-500">
-                  Перебудова до дня {doneDay} (ще {formatDays(Math.max(0, doneDay - day))})
-                </span>
-              )}
-            </Line>
-          )
-        })}
-        {holding.houses > 0 && (
-          <Line icon={<HouseIcon />}>
-            <span className="font-medium">Будинки</span>: {holding.houses}, рента{' '}
-            <span className="tabular-nums">
-              {formatDucats(holding.houses * rentIn(estate, portId, game.towns))}
-            </span>{' '}
-            на день
-          </Line>
-        )}
-        {holding.hasManor && (
-          <Line icon={<GoodIcon goodId={MANORS[portId].good} className="h-5 w-5" />}>
-            <span className="font-medium">{MANORS[portId].name}</span>: +{manorYield(portId)}{' '}
-            {GOODS[MANORS[portId].good].name.toLowerCase()} на день у склад
-          </Line>
-        )}
-        {steward && (
-          <Line icon={<SailorIcon className="h-5 w-5" />}>
-            <span className="font-medium">Управитель</span> {steward.name}{' '}
-            <Stars skill={steward.skill} />
-          </Line>
-        )}
-      </ul>
-    </li>
-  )
-}
-
-const EMPTY_CARGO = emptyCargo()
-
-/** The goods in a warehouse, as small icons with counts, biggest lots first. */
-const StoredGoods = ({ cargo }: { cargo: Cargo }) => {
-  const lots = GOOD_IDS.flatMap((goodId) => {
-    const quantity = cargo[goodId].quantity
-    return quantity > 0 ? [{ goodId, quantity }] : []
-  }).sort((a, b) => b.quantity - a.quantity)
-  if (lots.length === 0) return <span className="block text-xs text-stone-500">порожній</span>
-  return (
-    <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
-      {lots.map(({ goodId, quantity }) => (
-        <span
-          key={goodId}
-          title={GOODS[goodId].name}
-          className="flex items-center gap-0.5 text-xs text-stone-700 tabular-nums"
-        >
-          <GoodIcon goodId={goodId} className="h-4 w-4" />
-          {formatAmount(quantity)}
-        </span>
-      ))}
-    </span>
-  )
-}
-
-const Line = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
-  <li className="flex items-start gap-2">
-    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
-    <span className="min-w-0 flex-1 text-stone-800">{children}</span>
-  </li>
-)
-
-/** A gabled town house. */
-const HouseIcon = () => (
-  <svg
-    viewBox="-10 -10 20 20"
-    className="h-5 w-5 shrink-0"
-    fill="none"
-    stroke="#5a3c20"
-    strokeWidth="1.4"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M-7 8 V-1 L0 -8 L7 -1 V8 Z" fill="#efe1bd" />
-    <path d="M-2 8 V3 H2 V8" />
-  </svg>
 )
 
 const MoneyTab = ({ game }: { game: GameState }) => {

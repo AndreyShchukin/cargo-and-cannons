@@ -7,10 +7,11 @@ import { sickCount } from '../../engine/crew.ts'
 import { dockedPort, type GameState } from '../../state/game.ts'
 import { fleetCaptainWages } from '../fleetCaptainText.ts'
 import { formatAmount, formatDucats } from '../format.ts'
-import { pastOf, quoted } from '../hiring/talkText.ts'
+import { pastOf } from '../hiring/talkText.ts'
 import { Boatswain, Person, Sailor } from '../people/Person.tsx'
 import { Stars } from '../StewardSection.tsx'
 import { INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
+import { Said } from './Said.tsx'
 import { DeckRig, Hammock, PayChest } from './DeckArt.tsx'
 import {
   boatswainWord,
@@ -282,31 +283,6 @@ const Talk = ({ game, spot, onDismissOfficer, onOpenFleet }: TalkProps) => {
     }
   }
 }
-
-type SaidProps = {
-  face: ReactNode
-  name: string
-  about?: ReactNode
-  words: string
-  children?: ReactNode
-}
-
-const Said = ({ face, name, about, words, children }: SaidProps) => (
-  <>
-    <div className="deck-said">
-      <span className="deck-face">{face}</span>
-      <div className="min-w-0 flex-1">
-        <p className="deck-name">
-          <b>{name}</b> {about && <span>{about}</span>}
-        </p>
-        <p className="deck-words" aria-live="polite">
-          {quoted(words)}
-        </p>
-      </div>
-    </div>
-    {children}
-  </>
-)
 
 const QUESTIONS = { duty: 'Що робиш?', past: 'Звідки ти?' } as const
 
