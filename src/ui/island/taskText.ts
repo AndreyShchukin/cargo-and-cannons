@@ -79,7 +79,7 @@ export const taskTitle = (task: IslandTask): string => {
     case 'work':
       return WORK_TITLE[task.building]
     case 'quarter':
-      return `Розчистити ${PLACE_TEXT[task.place].what}`
+      return 'Розчистити старий квартал'
     case 'clearing':
       return `Розчищають ${PLACE_TEXT[task.place].what}`
     case 'explore':
@@ -190,7 +190,7 @@ export const taskReason = (task: IslandTask): string => {
     case 'build':
       return 'Матеріали можна возити частинами.'
     case 'quarter':
-      return 'На схилі над гаванню лежить перше місто. У кожному домі є сторінка журналу й корисна знахідка. Для наступної епохи це не обов’язково.'
+      return 'На схилі над гаванню лежить перше місто. Дерево можна привезти одразу на всі доми. У кожному є сторінка журналу й корисна знахідка. Для наступної епохи це не обов’язково.'
     case 'explore':
       return 'Каміння прибрали, усередині темно. Візьми ліхтар і пошукай сторінку журналу та знахідку.'
     case 'page':

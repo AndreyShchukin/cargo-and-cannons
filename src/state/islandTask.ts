@@ -19,7 +19,7 @@ import {
   winterEnd,
   type Island,
 } from '../engine/island.ts'
-import { clearingNow, isUnexplored, nextToClear, woodLacking } from '../engine/oldQuarter.ts'
+import { clearingNow, isUnexplored, woodLacking } from '../engine/oldQuarter.ts'
 import { settlerCount } from '../engine/settlers.ts'
 import { distanceBetween } from '../engine/travel.ts'
 import {
@@ -60,8 +60,8 @@ export type IslandTask =
   | { kind: 'spy' }
   | { kind: 'build'; building: BuildingId; loads: Load[] }
   | { kind: 'work'; building: BuildingId; days: number }
-  /** The first town: wood for the next house, the work on it, what is left to find there, a page to read. */
-  | { kind: 'quarter'; place: QuarterPlaceId; loads: Load[] }
+  /** The first town: wood for its houses, the work on one, what is left to find there, a page to read. */
+  | { kind: 'quarter'; loads: Load[] }
   | { kind: 'clearing'; place: QuarterPlaceId; days: number }
   | { kind: 'explore'; place: QuarterPlaceId }
   | { kind: 'page' }
@@ -194,15 +194,19 @@ const finderTasks = (state: GameState): IslandTask[] => {
   ]
 }
 
-/** The next house of the first town: wood to bring for it, or days left until it is cleared. */
+/** The first town: wood still to bring for all its houses, and days left until the next one is cleared. */
 const clearingTasks = (state: GameState): IslandTask[] => {
   const quarter = quarterNow(state)
   if (!quarter) return []
   const busy = clearingNow(quarter)
-  if (busy) return [{ kind: 'clearing', place: busy, days: quarter.sites[busy].daysLeft ?? 0 }]
-  const place = nextToClear(quarter)
-  const need = place && { goodId: CLEARING_NEED.goodId, units: woodLacking(quarter, place) }
-  return place && need ? [{ kind: 'quarter', place, loads: loadsOf(state, [need]) }] : []
+  const units = QUARTER_PLACE_IDS.reduce((sum, place) => sum + woodLacking(quarter, place), 0)
+  const need = { goodId: CLEARING_NEED.goodId, units }
+  return [
+    ...(units > 0 ? [{ kind: 'quarter', loads: loadsOf(state, [need]) } as const] : []),
+    ...(busy
+      ? [{ kind: 'clearing', place: busy, days: quarter.sites[busy].daysLeft ?? 0 } as const]
+      : []),
+  ]
 }
 
 const breadTask = (state: GameState, island: Island): IslandTask => ({

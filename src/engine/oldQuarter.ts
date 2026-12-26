@@ -51,7 +51,29 @@ export const woodLacking = ({ sites }: OldQuarter, place: QuarterPlaceId): numbe
     : CLEARING_NEED.units - (given[CLEARING_NEED.goodId] ?? 0)
 }
 
-/** Puts wood by a house; with all of it there the work starts. */
+/** The first house in line: all its wood is there, and the people are busy with another. */
+export const nextInLine = (quarter: OldQuarter): QuarterPlaceId | undefined =>
+  QUARTER_PLACE_IDS.find((place) => isInLine(quarter, place))
+
+export const isInLine = (quarter: OldQuarter, place: QuarterPlaceId): boolean =>
+  !isCleared(quarter, place) &&
+  quarter.sites[place].daysLeft === undefined &&
+  woodLacking(quarter, place) === 0
+
+const withSite = (quarter: OldQuarter, place: QuarterPlaceId, site: Site): OldQuarter => ({
+  ...quarter,
+  sites: { ...quarter.sites, [place]: site },
+})
+
+/** The people take on the next house in line, unless they are busy. */
+const withNextStarted = (quarter: OldQuarter): OldQuarter => {
+  const place = clearingNow(quarter) ? undefined : nextInLine(quarter)
+  return place
+    ? withSite(quarter, place, { ...quarter.sites[place], daysLeft: CLEARING_DAYS })
+    : quarter
+}
+
+/** Puts wood by a house; with all of it there the house waits its turn, or the work starts. */
 export const giveWoodTo = (
   quarter: OldQuarter,
   place: QuarterPlaceId,
@@ -59,15 +81,14 @@ export const giveWoodTo = (
 ): OldQuarter => {
   const lacking = woodLacking(quarter, place) - units
   const given = { [CLEARING_NEED.goodId]: CLEARING_NEED.units - lacking }
-  const site: Site = lacking > 0 ? { given } : { given, daysLeft: CLEARING_DAYS }
-  return { ...quarter, sites: { ...quarter.sites, [place]: site } }
+  return withNextStarted(withSite(quarter, place, { given }))
 }
 
 /** A day's work among the stones. */
 export const workQuarter = (quarter: OldQuarter, day: number): OldQuarter => {
   const place = clearingNow(quarter)
   return place
-    ? { ...quarter, sites: { ...quarter.sites, [place]: workDay(quarter.sites[place], day) } }
+    ? withNextStarted(withSite(quarter, place, workDay(quarter.sites[place], day)))
     : quarter
 }
 

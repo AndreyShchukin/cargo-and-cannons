@@ -6,7 +6,7 @@ import {
   type QuarterPlaceId,
 } from '../data/oldQuarter.ts'
 import { gainXp } from '../engine/career.ts'
-import { clearingNow, giveWoodTo, isCleared, woodLacking, type OldQuarter } from '../engine/oldQuarter.ts'
+import { giveWoodTo, isCleared, woodLacking, type OldQuarter } from '../engine/oldQuarter.ts'
 import { daysToPage } from '../engine/saldana.ts'
 import { quarterOf, saldanaOf, withQuarter } from '../engine/village.ts'
 import type { GameState } from './game.ts'
@@ -23,12 +23,10 @@ const changed = (state: GameState, quarter: OldQuarter): GameState => {
   return village ? withVillage(state, withQuarter(village, quarter)) : state
 }
 
-/** Wood aboard that can go to this house now: none while the people are busy with another. */
+/** Wood aboard that can go to this house now. */
 export const woodToGive = (state: GameState, place: QuarterPlaceId): number => {
   const quarter = quarterNow(state)
-  return quarter && !clearingNow(quarter)
-    ? Math.min(woodLacking(quarter, place), state.player.cargo.wood.quantity)
-    : 0
+  return quarter ? Math.min(woodLacking(quarter, place), state.player.cargo.wood.quantity) : 0
 }
 
 export const giveQuarterWood = (state: GameState, place: QuarterPlaceId): GameState => {

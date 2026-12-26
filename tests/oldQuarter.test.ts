@@ -18,6 +18,7 @@ import {
   clearingNow,
   createOldQuarter,
   isCleared,
+  isInLine,
   isUnexplored,
   nextToClear,
   type OldQuarter,
@@ -38,7 +39,6 @@ import {
   readPage,
   takeFind,
   takePage,
-  woodToGive,
 } from '../src/state/oldQuarter.ts'
 import { loadGame, saveGame } from '../src/state/save.ts'
 import { yardShare } from '../src/state/village.ts'
@@ -143,10 +143,25 @@ describe('clearing the old quarter', () => {
     expect(clearingNow(quarterIn(full))).toBe('dock')
   })
 
-  it('goes one house at a time', () => {
-    const busy = giveQuarterWood(withPort(), 'belfry')
-    expect(woodToGive(busy, 'bakery')).toBe(0)
-    expect(giveQuarterWood(busy, 'bakery')).toBe(busy)
+  it('lets wood lie ready by other houses, and clears them one after another', () => {
+    const both = giveQuarterWood(giveQuarterWood(withPort(), 'bakery'), 'belfry')
+    expect(both.player.cargo.wood.quantity).toBe(100 - 2 * CLEARING_NEED.units)
+    expect(clearingNow(quarterIn(both))).toBe('bakery')
+    expect(isInLine(quarterIn(both), 'belfry')).toBe(true)
+    const next = quarterIn(afterDays(both, CLEARING_DAYS))
+    expect(isCleared(next, 'bakery')).toBe(true)
+    expect(clearingNow(next)).toBe('belfry')
+    const last = quarterIn(afterDays(both, 2 * CLEARING_DAYS))
+    expect(isCleared(last, 'belfry')).toBe(true)
+    expect(clearingNow(last)).toBeUndefined()
+  })
+
+  it('asks for the wood of all the houses that lack it', () => {
+    const busy = giveQuarterWood(withPort(undefined, 40), 'belfry')
+    const tasks = islandTasks(busy)
+    const task = tasks.find(({ kind }) => kind === 'quarter')
+    expect(task && 'loads' in task && task.loads[0]?.units).toBe(4 * CLEARING_NEED.units)
+    expect(tasks.map(({ kind }) => kind)).toContain('clearing')
   })
 
   it('opens the house after ten days', () => {

@@ -964,7 +964,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Купці в порту',
-      text: `Стати можуть двоє одразу, на ${formatDays(freePort.FREE_PORT_MERCHANT_STAY_DAYS)}. Заходять частіше, ніж у містечко, і кожен платить за причал ${freePort.MOORING_FEE} дукатів. Гроші чекають, доки зійдеш на берег.`,
+      text: `Стати можуть двоє одразу, на ${formatDays(freePort.FREE_PORT_MERCHANT_STAY_DAYS)}. Заходять частіше, ніж у містечко, але таємниці кожен забирає лише ${freePort.FREE_PORT_MERCHANT_LOSS}. За причал платять ${freePort.MOORING_FEE} дукатів. Гроші чекають, доки зійдеш на берег.`,
     },
     {
       label: 'Банк на острові',
@@ -980,7 +980,7 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
     },
     {
       label: 'Старий квартал',
-      text: `П’ять домів першого міста над гаванню порту. На кожен треба ${quarter.CLEARING_NEED.units} дерева й ${formatDays(quarter.CLEARING_DAYS)} роботи, розчищають по одному. Далі зайди з ліхтарем: веди його мишею або пальцем і торкайся того, що він освітить. У кожному домі є сторінка журналу й корисна знахідка.`,
+      text: `П’ять домів першого міста над гаванню порту. На кожен треба ${quarter.CLEARING_NEED.units} дерева й ${formatDays(quarter.CLEARING_DAYS)} роботи. Дерево можна привезти на всі доми одразу, розчищають по одному. Далі зайди з ліхтарем: веди його мишею або пальцем і торкайся того, що він освітить. У кожному домі є сторінка журналу й корисна знахідка.`,
     },
     {
       label: 'Знахідки старого кварталу',

@@ -8,7 +8,7 @@ import { CLEARING_NEED, QUARTER_PLACE_IDS } from '../src/data/oldQuarter.ts'
 import { TOWN_PEOPLE, TOWN_REQUESTS } from '../src/data/town.ts'
 import { MARKET_GOOD_IDS, REQUESTS } from '../src/data/village.ts'
 import { levelOf, xpForLevel } from '../src/engine/career.ts'
-import { clearingNow, nextToClear, woodLacking } from '../src/engine/oldQuarter.ts'
+import { woodLacking } from '../src/engine/oldQuarter.ts'
 import {
   createIsland,
   dailyGrain,
@@ -138,23 +138,21 @@ const finishedTown = (day: number): Island => ({
 
 const villageOf = (state: GameState): Village | undefined => state.island?.village
 
-/** Wood for the next house of the first town, once the last one is cleared by the time of landing. */
+/** Wood for all the houses of the first town that still lack it. */
 const woodForQuarter = (state: GameState): { goodId: GoodId; units: number }[] => {
   const quarter = quarterNow(state)
-  const busy = quarter && clearingNow(quarter)
-  if (!quarter || (busy && (quarter.sites[busy].daysLeft ?? 0) > 3)) return []
-  const place = nextToClear(quarter)
-  return place ? [{ goodId: CLEARING_NEED.goodId, units: woodLacking(quarter, place) }] : []
+  if (!quarter) return []
+  const units = QUARTER_PLACE_IDS.reduce((sum, place) => sum + woodLacking(quarter, place), 0)
+  return units > 0 ? [{ goodId: CLEARING_NEED.goodId, units }] : []
 }
 
-/** Goes through the first town: takes what lies there, reads it at school, and has the next house cleared. */
+/** Goes through the first town: takes what lies there, reads it at school, and brings wood for the next houses. */
 const explore = (start: GameState): GameState => {
   let state = start
   for (const place of QUARTER_PLACE_IDS) state = takeFind(takePage(state, place), place)
   for (const page of pagesToRead(state)) state = readPage(state, page)
-  const quarter = quarterNow(state)
-  const next = quarter && nextToClear(quarter)
-  return next ? giveQuarterWood(state, next) : state
+  for (const place of QUARTER_PLACE_IDS) state = giveQuarterWood(state, place)
+  return state
 }
 
 /** What the island needs by the time the ship gets there, most pressing first, as far as it fits. */

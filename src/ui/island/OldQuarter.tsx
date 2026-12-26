@@ -8,6 +8,7 @@ import {
 import {
   clearingNow,
   isCleared,
+  isInLine,
   isUnexplored,
   nextToClear,
   woodLacking,
@@ -157,7 +158,7 @@ const PlaceNote = ({ game, quarter, place, onGive, onEnter }: PlaceNoteProps) =>
         {name}
       </h2>
       <Quote line={{ text: about.text, who: RESIDENTS[about.who] }} />
-      {lacking > 0 && !busy && (
+      {lacking > 0 && (
         <SupplyBar
           goodId={CLEARING_NEED.goodId}
           have={given[CLEARING_NEED.goodId] ?? 0}
@@ -165,9 +166,9 @@ const PlaceNote = ({ game, quarter, place, onGive, onEnter }: PlaceNoteProps) =>
           aboard={game.player.cargo.wood.quantity}
         />
       )}
-      {lacking > 0 && busy && (
+      {busy && isInLine(quarter, place) && (
         <p className={TEXT}>
-          Розчищають по одному дому. Зараз це {PLACE_TEXT[busy].name}, ще{' '}
+          Дерево вже тут. Розчищають по одному дому, зараз це {PLACE_TEXT[busy].name}, ще{' '}
           {formatDays(quarter.sites[busy].daysLeft ?? 0)}.
         </p>
       )}
@@ -195,7 +196,7 @@ const PlaceNote = ({ game, quarter, place, onGive, onEnter }: PlaceNoteProps) =>
             : `${find.name} і сторінка журналу знайдені. ${find.gives}`}
         </p>
       )}
-      {lacking > 0 && !busy && (
+      {lacking > 0 && (
         <button
           type="button"
           onClick={onGive}
