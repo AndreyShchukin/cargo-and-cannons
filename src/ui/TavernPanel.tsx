@@ -1,4 +1,4 @@
-import type { ConvoyActions } from './ConvoyPanel.tsx'
+import type { ConvoyActions } from './fleet/fleetActions.ts'
 import { useState } from 'react'
 import { OFFICER_ROLES, type OfficerRole } from '../data/crew.ts'
 import { SHIP_TYPES } from '../data/ships.ts'

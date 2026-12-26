@@ -1,7 +1,8 @@
 import { guestsAt } from './hiring/guests.ts'
 import type { Post } from './people/cast.ts'
 import { barGuestsAt, type BarGuestId } from './bar/barGuests.ts'
-import { FleetList, type ConvoyActions } from './ConvoyPanel.tsx'
+import type { ConvoyActions } from './fleet/fleetActions.ts'
+import { FleetRoads } from './fleet/FleetRoads.tsx'
 import { convoysOf } from '../engine/convoys.ts'
 import { FleetIcon } from './map/HudIcons.tsx'
 import type { RelicId } from '../data/relics.ts'
@@ -235,7 +236,7 @@ export const PortScreen = (props: PortScreenProps) => {
     isAtStall
   // People fill these views, so a small phone gives them the room of the header and the footer.
   const isHiring = view === 'tavern' && (corner === 'hire' || corner === 'tables' || corner === 'bar')
-  const isRoomy = isHiring || view === 'market' || (isAtStore && yardSpot === 'warehouse')
+  const isRoomy = isHiring || view === 'market' || view === 'fleet' || (isAtStore && yardSpot === 'warehouse')
   const leaveCorner = () => {
     endTalk()
     setCorner(undefined)
@@ -399,7 +400,7 @@ export const PortScreen = (props: PortScreenProps) => {
             />
           )}
           {view === 'shipyard' && <ShipyardPanel {...props} />}
-          {view === 'fleet' && <FleetList game={game} actions={props.convoyActions} />}
+          {view === 'fleet' && <FleetRoads game={game} actions={props.convoyActions} />}
           {view === 'bank' && hasBank(portId) && (
             <BankPanel {...props} portId={portId} spot={bankSpot} onSpot={setBankSpot} />
           )}
