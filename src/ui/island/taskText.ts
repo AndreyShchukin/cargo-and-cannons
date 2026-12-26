@@ -5,6 +5,7 @@ import { REQUESTS, type ResidentId } from '../../data/village.ts'
 import { TOWN_REQUESTS } from '../../data/town.ts'
 import { isAboard, isComing, type IslandTask, type Load } from '../../state/islandTask.ts'
 import { formatDays } from '../format.ts'
+import { PLACE_TEXT } from './oldQuarterText.ts'
 import { listGoods } from './islandText.ts'
 
 /** What the island asks of the captain, said in a few words: they stand on the map all the time. */
@@ -77,6 +78,14 @@ export const taskTitle = (task: IslandTask): string => {
       return BUILD_TITLE[task.building]
     case 'work':
       return WORK_TITLE[task.building]
+    case 'quarter':
+      return `Розчистити ${PLACE_TEXT[task.place].what}`
+    case 'clearing':
+      return `Розчищають ${PLACE_TEXT[task.place].what}`
+    case 'explore':
+      return `Оглянути ${PLACE_TEXT[task.place].what}`
+    case 'page':
+      return 'Прочитати сторінку журналу'
     case 'people':
       return 'Привезти переселенців'
     case 'request':
@@ -116,6 +125,7 @@ export const taskNote = (task: IslandTask): string => {
     case 'build':
     case 'request':
     case 'pieter':
+    case 'quarter':
       return loadNote(task)
     case 'bread':
       if (isAboard(task) || isComing(task)) return loadNote(task)
@@ -134,7 +144,12 @@ export const taskNote = (task: IslandTask): string => {
       return `Чекає ще ${formatDays(task.days)}`
     case 'raid':
       return `Набіг через ${formatDays(task.days)}`
+    case 'explore':
+      return 'Старий квартал на острові'
+    case 'page':
+      return 'Беатріс чекає в школі'
     case 'work':
+    case 'clearing':
       return `Ще ${formatDays(task.days)}`
     case 'people':
       return task.aboard > 0
@@ -174,7 +189,14 @@ export const taskReason = (task: IslandTask): string => {
       return 'Один із чужих купців міряє гавань для дона Енріке. Вишли його, поки не відплив: інакше таємниця втратить 3.'
     case 'build':
       return 'Матеріали можна возити частинами.'
+    case 'quarter':
+      return 'На схилі над гаванню лежить перше місто. У кожному домі є сторінка журналу й корисна знахідка. Для наступної епохи це не обов’язково.'
+    case 'explore':
+      return 'Каміння прибрали, усередині темно. Візьми ліхтар і пошукай сторінку журналу та знахідку.'
+    case 'page':
+      return 'Беатріс прочитає її вголос. За кожну сторінку дають досвід.'
     case 'work':
+    case 'clearing':
       return 'Роботи йдуть, поки є хліб.'
     case 'people':
       return `Шукай у тавернах портів, у кутку «Доручення». Зараз на острові ${task.have} людей, треба ${task.need}.`

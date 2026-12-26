@@ -83,17 +83,26 @@ const harbourDay = (raiders: Raiders, since: number, day: number): Raiders =>
     ? { ...raiders, plunder: plunderOn(day) }
     : raiders
 
-type Today = { day: number; foundedOn: number; secrecy: Secrecy }
+type Today = {
+  day: number
+  foundedOn: number
+  secrecy: Secrecy
+  /** How long before a raid the town hears of it. */
+  warning?: number
+}
 
 /** Kruk's day: he comes, comes again when the peace runs out, tires of waiting, or plans a raid. */
-export const advanceRaiders = (raiders: Raiders, { day, foundedOn, secrecy }: Today): Raiders => {
+export const advanceRaiders = (
+  raiders: Raiders,
+  { day, foundedOn, secrecy, warning = RAID_WARNING_DAYS }: Today,
+): Raiders => {
   if (raiders.cameOn === undefined)
     return secrecy.level < KRUK_SECRECY || day >= foundedOn + KRUK_DAYS
       ? { ...raiders, cameOn: day, isWaiting: true, calmUntil: day + PARLEY_DAYS }
       : raiders
   // Nobody answered him in time.
   if (raiders.isWaiting && raiders.raidOn === undefined && day >= raiders.calmUntil)
-    return { ...without(raiders, 'isWaiting'), raidOn: day + RAID_WARNING_DAYS }
+    return { ...without(raiders, 'isWaiting'), raidOn: day + warning }
   const { answer } = raiders
   if (answer?.choice === 'harbour') return harbourDay(raiders, answer.day, day)
   if (answer?.choice === 'tribute')
@@ -101,7 +110,7 @@ export const advanceRaiders = (raiders: Raiders, { day, foundedOn, secrecy }: To
       ? raiders
       : { ...without(raiders, 'answer'), isWaiting: true, calmUntil: day + PARLEY_DAYS }
   return raiders.raidOn === undefined && day >= raiders.calmUntil && zoneOf(secrecy) === 'known'
-    ? { ...raiders, raidOn: day + RAID_WARNING_DAYS }
+    ? { ...raiders, raidOn: day + warning }
     : raiders
 }
 
@@ -160,7 +169,12 @@ export const withXebecBeaten = (raiders: Raiders, day: number): Raiders => ({
 })
 
 /** After the battle in the harbour: held, or lost and a raid to come. Pieter leaves if his debt was not paid. */
-export const withBattle = (raiders: Raiders, day: number, isHeld: boolean): Raiders => {
+export const withBattle = (
+  raiders: Raiders,
+  day: number,
+  isHeld: boolean,
+  warning: number = RAID_WARNING_DAYS,
+): Raiders => {
   const met: Raiders = {
     ...without(raiders, 'isWaiting', 'plunder'),
     answer: { choice: 'refused', day },
@@ -168,7 +182,7 @@ export const withBattle = (raiders: Raiders, day: number, isHeld: boolean): Raid
   }
   return isHeld
     ? { ...without(met, 'raidOn'), heldOn: day, calmUntil: day + RAID_PAUSE_DAYS }
-    : { ...met, raidOn: day + RAID_WARNING_DAYS }
+    : { ...met, raidOn: day + warning }
 }
 
 /** How likely the xebec is to come upon the captain near the island today; 0 when she is not about. */

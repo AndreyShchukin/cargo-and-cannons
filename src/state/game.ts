@@ -24,7 +24,15 @@ import {
 import { isBlameDay, prowlChance, withBattle, withXebecBeaten } from '../engine/raiders.ts'
 import { brigAt, isLieFoundOut } from '../engine/saldana.ts'
 import type { Witness } from '../engine/secrecy.ts'
-import { raidersOf, saldanaOf, secrecyOf, withClueLeft, withRaiders } from '../engine/village.ts'
+import {
+  hasFind,
+  raidersOf,
+  raidWarningOf,
+  saldanaOf,
+  secrecyOf,
+  withClueLeft,
+  withRaiders,
+} from '../engine/village.ts'
 import { isOpenOcean } from '../engine/openSea.ts'
 import { addSpoiled, hasSpoiled, spoilCargo, type Spoiled } from '../engine/spoilage.ts'
 import {
@@ -1712,14 +1720,18 @@ export const daysToGo = (state: GameState): number =>
       )
     : 0
 
-/** The lit lighthouse shows the way in: the last miles to the island go faster. */
+/** The lit lighthouse, or the old pilot's chart, shows the way in: the last miles to the island go faster. */
 const lightFactor = (state: GameState, destination: Location | undefined): number =>
   destination?.kind === 'sea' &&
   isIslandPoint(destination.at) &&
-  state.island?.village?.town?.secrecy?.lamp?.state === 'lit' &&
+  isWayKnown(state) &&
   distanceBetween(shipPosition(state), ISLAND_POSITION) <= LIGHT_RANGE
     ? LIGHT_SPEED
     : 1
+
+const isWayKnown = ({ island }: GameState): boolean =>
+  island?.village !== undefined &&
+  (island.village.town?.secrecy?.lamp?.state === 'lit' || hasFind(island.village, 'pilot'))
 
 /** Don Enrique's brig near the island today, if she is there. */
 export const brigNow = ({ island, day }: GameState, dayFraction = 0): GeoPoint | undefined => {
@@ -2771,7 +2783,7 @@ const withKrukSettled = (state: GameState, encounter: Encounter): GameState => {
       : state
   const isHeld = isTaken || end === 'withdrew'
   const isXebecLost = escortFates?.some((fate) => XEBEC_LOST.includes(fate)) ?? false
-  const fought = withBattle(raiders, day, isHeld)
+  const fought = withBattle(raiders, day, isHeld, raidWarningOf(village))
   const settled: Island = {
     ...island,
     village: withRaiders(village, isXebecLost ? withXebecBeaten(fought, day) : fought),

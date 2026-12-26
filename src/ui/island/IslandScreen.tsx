@@ -13,6 +13,12 @@ import {
   type TownBuildingId,
   type VillageBuildingId,
 } from '../../data/island.ts'
+import {
+  JOURNAL_PAGE_IDS,
+  QUARTER_PLACE_IDS,
+  type JournalPageId,
+  type QuarterPlaceId,
+} from '../../data/oldQuarter.ts'
 import type { FalseTrailId } from '../../data/saldana.ts'
 import { type BoatChoice, type MarketGoodId } from '../../data/village.ts'
 import {
@@ -32,6 +38,7 @@ import {
   type Island,
   type IslandEvent,
 } from '../../engine/island.ts'
+import { isUnexplored } from '../../engine/oldQuarter.ts'
 import { areGoalsMet, goalsMet, goalsOf, homesOf } from '../../engine/village.ts'
 import { freeHoldSpace } from '../../engine/trade.ts'
 import type { GameState } from '../../state/game.ts'
@@ -39,6 +46,7 @@ import { goodsToGive, grainToGive } from '../../state/island.ts'
 import { NO_RAIDERS, type KrukAnswer } from '../../engine/raiders.ts'
 import { merchantsOf, type Berth, type Lamp } from '../../engine/secrecy.ts'
 import { isPieterAsking, raidersNow } from '../../state/raiders.ts'
+import { hasPage, pagesToRead, quarterNow } from '../../state/oldQuarter.ts'
 import { saldanaNow, spyBerth } from '../../state/saldana.ts'
 import { isLampUndecided, secrecyNow } from '../../state/secrecy.ts'
 import {
@@ -71,14 +79,10 @@ import {
   WorkshopView,
 } from './VillageViews.tsx'
 import { BellMark, Chip, EpochTrack, Panel, Quote, SupplyBar, TentMark } from './IslandParts.tsx'
-import {
-  BankView,
-  FortView,
-  MerchantsView,
-  PortAhead,
-  PortFoundingView,
-  SchoolView,
-} from './PortViews.tsx'
+import { BankView, FortView, MerchantsView, PortAhead, PortFoundingView } from './PortViews.tsx'
+import { LanternRoom } from './LanternRoom.tsx'
+import { QuarterView } from './OldQuarter.tsx'
+import { SchoolView } from './SchoolView.tsx'
 import { SaldanaLetters } from './SaldanaLetters.tsx'
 import { SaldanaMap } from './SaldanaMap.tsx'
 import { KrukView } from './RaiderViews.tsx'
@@ -106,6 +110,7 @@ type PlaceId =
   | 'council'
   | 'kruk'
   | 'merchants'
+  | 'quarter'
   | QuayBuildingId
 
 type View =
@@ -123,6 +128,7 @@ type View =
   | 'merchants'
   | 'map'
   | 'letters'
+  | 'quarter'
   | QuayBuildingId
 
 type IslandScreenProps = {
@@ -159,6 +165,10 @@ export type VillageActions = {
   answerKruk: (choice: KrukAnswer) => void
   layFalseTrail: (id: FalseTrailId) => void
   expelSpy: () => void
+  clearHouse: (place: QuarterPlaceId) => void
+  takePage: (place: QuarterPlaceId) => void
+  takeFind: (place: QuarterPlaceId) => void
+  readPage: (page: JournalPageId) => void
 }
 
 type Place = IslandSpot<PlaceId> & { note: string }
@@ -326,6 +336,13 @@ const PORT_PLACES: readonly Place[] = [
     box: { x: 804, y: 272, w: 62, h: 154 },
   },
   {
+    id: 'quarter',
+    label: 'Старий квартал',
+    note: 'Перше місто',
+    at: { x: 862, y: 172 },
+    box: { x: 804, y: 188, w: 114, h: 82 },
+  },
+  {
     id: 'fort',
     label: 'Форт',
     note: 'Гармати',
@@ -404,7 +421,15 @@ const callingPlaces = (game: GameState): readonly PlaceId[] => [
   ...(isPieterAsking(game) ? (['tavern'] as const) : []),
   ...(raidersNow(game)?.isWaiting ? (['kruk'] as const) : []),
   ...(spyBerth(game) ? (['merchants'] as const) : []),
+  ...(hasUnexplored(game) ? (['quarter'] as const) : []),
+  ...(pagesToRead(game).length > 0 ? (['school'] as const) : []),
 ]
+
+/** A house of the first town stands open, and something in it has not been found. */
+const hasUnexplored = (game: GameState): boolean => {
+  const quarter = quarterNow(game)
+  return quarter !== undefined && QUARTER_PLACE_IDS.some((place) => isUnexplored(quarter, place))
+}
 
 const portPlaces = (game: GameState, island: Island): readonly Place[] => {
   const calling = callingPlaces(game)
@@ -511,6 +536,9 @@ export const IslandScreen = ({
 }: IslandScreenProps) => {
   const [view, setView] = useState<View>('harbour')
   const [readNews, setReadNews] = useState<readonly IslandEvent[]>()
+  /** The house of the first town the captain is in, and the one looked at last. */
+  const [room, setRoom] = useState<QuarterPlaceId>()
+  const [lastRoom, setLastRoom] = useState<QuarterPlaceId>()
   const [building, setBuilding] = useState<BuildingId>(() => firstOpen(island))
   /** The story from before the game, told again from the journal. */
   const [isRetelling, setRetelling] = useState(false)
@@ -522,16 +550,21 @@ export const IslandScreen = ({
       if (event.key !== 'Escape' || event.defaultPrevented || isRetelling) return
       event.preventDefault()
       if (view === 'harbour') onLeave()
+      else if (room) setRoom(undefined)
       else setView('harbour')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, onLeave, isRetelling])
+  }, [view, room, onLeave, isRetelling])
 
   const { village } = island
   const secrecy = secrecyNow(game)
   const raiders = raidersNow(game) ?? NO_RAIDERS
   const saldana = saldanaNow(game)
+  const quarter = quarterNow(game)
+  const isInside = view === 'quarter' && room !== undefined
+  const goBack = () => (isInside ? setRoom(undefined) : setView('harbour'))
+  const backLabel = isInside ? 'До кварталу' : 'До гавані'
   const canFound = canFoundVillage(game)
   const canGrow = canFoundTown(game)
   const canOpen = canFoundPort(game)
@@ -543,7 +576,10 @@ export const IslandScreen = ({
     else if (isQuayBuilding(place) && !isBuilt(island, place)) {
       setBuilding(place)
       setView('build')
-    } else setView(place === 'houses' ? 'build' : place)
+    } else {
+      setRoom(undefined)
+      setView(place === 'houses' ? 'build' : place)
+    }
   }
 
   const harbourButtons = (
@@ -609,40 +645,46 @@ export const IslandScreen = ({
               view === 'harbour' && isPort ? 'short:[&>li:first-child]:hidden' : ''
             }`}
           >
-            <Chip>
-              <b>{peopleOf(island)}</b> {humanName(peopleOf(island))}
-            </Chip>
-            <Chip>
-              <b className={grainDays(island) < 5 ? LOSS_TEXT : ''}>
-                {grainDays(island) === 0
-                  ? 'Хліба немає'
-                  : `Їжі на ${formatDays(grainDays(island))}`}
-              </b>
-            </Chip>
-            {secrecy ? (
-              <SecrecyChip
-                secrecy={secrecy}
-                isOpen={view === 'secrecy'}
-                onOpen={() => setView('secrecy')}
-              />
+            {quarter && view === 'quarter' ? (
+              <QuarterChips game={game} />
             ) : (
-              <Chip>
-                {village ? 'До містечка' : 'До села'}:{' '}
-                <b>
-                  {village
-                    ? `${goalsMet(village)} з ${goalsOf(village).length}`
-                    : `${builtCount(island)} з ${BUILDING_IDS.length}`}
-                </b>
-              </Chip>
+              <>
+                <Chip>
+                  <b>{peopleOf(island)}</b> {humanName(peopleOf(island))}
+                </Chip>
+                <Chip>
+                  <b className={grainDays(island) < 5 ? LOSS_TEXT : ''}>
+                    {grainDays(island) === 0
+                      ? 'Хліба немає'
+                      : `Їжі на ${formatDays(grainDays(island))}`}
+                  </b>
+                </Chip>
+                {secrecy ? (
+                  <SecrecyChip
+                    secrecy={secrecy}
+                    isOpen={view === 'secrecy'}
+                    onOpen={() => setView('secrecy')}
+                  />
+                ) : (
+                  <Chip>
+                    {village ? 'До містечка' : 'До села'}:{' '}
+                    <b>
+                      {village
+                        ? `${goalsMet(village)} з ${goalsOf(village).length}`
+                        : `${builtCount(island)} з ${BUILDING_IDS.length}`}
+                    </b>
+                  </Chip>
+                )}
+              </>
             )}
           </ul>
           {view !== 'harbour' && (
             <button
               type="button"
-              onClick={() => setView('harbour')}
+              onClick={goBack}
               className={`${INK_BUTTON} hidden min-h-11 whitespace-nowrap font-sans short:block`}
             >
-              До гавані
+              {backLabel}
             </button>
           )}
           {view === 'harbour' && isPort && (
@@ -724,7 +766,33 @@ export const IslandScreen = ({
           {saldana && view === 'letters' && (
             <SaldanaLetters saldana={saldana} onBack={() => setView('map')} />
           )}
-          {view === 'school' && <SchoolView saldana={saldana} day={game.day} />}
+          {quarter && view === 'quarter' && !room && (
+            <QuarterView
+              game={game}
+              quarter={quarter}
+              from={lastRoom}
+              onGive={actions.clearHouse}
+              onEnter={(place) => {
+                setRoom(place)
+                setLastRoom(place)
+              }}
+            />
+          )}
+          {quarter && view === 'quarter' && room && (
+            <LanternRoom
+              place={room}
+              quarter={quarter}
+              onTakePage={() => actions.takePage(room)}
+              onTakeFind={() => actions.takeFind(room)}
+            />
+          )}
+          {view === 'school' && (
+            <SchoolView
+              game={game}
+              onRead={actions.readPage}
+              onQuarter={() => setView('quarter')}
+            />
+          )}
           {view === 'bank' && <BankView game={game} onMove={actions.moveSavings} />}
           {view === 'fort' && <FortView />}
           {view === 'merchants' && (
@@ -792,10 +860,10 @@ export const IslandScreen = ({
           ) : (
             <button
               type="button"
-              onClick={() => setView('harbour')}
+              onClick={goBack}
               className={`${INK_BUTTON} min-h-11 flex-1 px-5! sm:flex-none`}
             >
-              {view === 'kruk' && raiders.isWaiting ? 'Відповісти пізніше' : 'До гавані'}
+              {view === 'kruk' && raiders.isWaiting ? 'Відповісти пізніше' : backLabel}
             </button>
           )}
         </footer>
@@ -805,6 +873,24 @@ export const IslandScreen = ({
     </div>
   )
 }
+
+/** In the first town the head of the screen counts what has been found there. */
+const QuarterChips = ({ game }: { game: GameState }) => (
+  <>
+    <Chip>
+      Сторінок{' '}
+      <b>
+        {JOURNAL_PAGE_IDS.filter((page) => hasPage(game, page)).length} з {JOURNAL_PAGE_IDS.length}
+      </b>
+    </Chip>
+    <Chip>
+      Знахідок{' '}
+      <b>
+        {Object.keys(quarterNow(game)?.finds ?? {}).length} з {QUARTER_PLACE_IDS.length}
+      </b>
+    </Chip>
+  </>
+)
 
 /** The button by the journal, by what it leads to. */
 const NEXT_LABEL = {

@@ -26,6 +26,13 @@ import {
   type VillageBuildingId,
 } from '../data/island.ts'
 import type { GeoPoint } from '../data/map.ts'
+import {
+  JOURNAL_PAGE_IDS,
+  OVEN_SAVING,
+  QUARTER_PLACE_IDS,
+  type JournalPageId,
+  type QuarterPlaceId,
+} from '../data/oldQuarter.ts'
 import { TOWN_GRAIN_ROOM, TOWN_GRAIN_SHARE } from '../data/town.ts'
 import { MARKET_GRAIN_ROOM, VILLAGE_GRAIN_SHARE, type BoatChoice } from '../data/village.ts'
 import { RAID_SHARE } from '../data/raiders.ts'
@@ -33,7 +40,14 @@ import { isRaidDay, sacked, withRaid, type KrukAnswer } from './raiders.ts'
 import { merchantsOf, type Lamp, type Witness } from './secrecy.ts'
 import type { SaldanaAnswer } from '../data/saldana.ts'
 import { distanceBetween } from './travel.ts'
-import { advanceVillage, raidersOf, saldanaOf, withRaiders, type Village } from './village.ts'
+import {
+  advanceVillage,
+  hasFind,
+  raidersOf,
+  saldanaOf,
+  withRaiders,
+  type Village,
+} from './village.ts'
 
 /** One building's site: goods brought so far, then the days of work left, then the day it was done. */
 export type Site = {
@@ -171,8 +185,12 @@ const grainShare = (island: Island): number => {
   return isBuilt(island, 'garden') ? GARDEN_GRAIN_SHARE : 1
 }
 
+/** The first town's ovens, once they are lit again, bake more bread of the same flour. */
+const ovenShare = ({ village }: Island): number =>
+  village && hasFind(village, 'bakery') ? 1 - OVEN_SAVING : 1
+
 export const dailyGrain = (island: Island): number =>
-  ((CAMP_DAILY_GRAIN * peopleOf(island)) / CAMP_PEOPLE) * grainShare(island)
+  ((CAMP_DAILY_GRAIN * peopleOf(island)) / CAMP_PEOPLE) * grainShare(island) * ovenShare(island)
 
 /** Whole days the grain will last. */
 export const grainDays = (island: Island): number => Math.floor(island.grain / dailyGrain(island))
@@ -344,6 +362,10 @@ export type IslandEvent = { day: number } & (
   /** A new pin in don Enrique's map, counted from 0, and what he was told at the table. */
   | { kind: 'trace'; index: number }
   | { kind: 'deal'; answer: SaldanaAnswer }
+  /** The first town: a house cleared, something useful found in it, a page read at school. */
+  | { kind: 'cleared'; place: QuarterPlaceId }
+  | { kind: 'find'; place: QuarterPlaceId }
+  | { kind: 'page'; page: JournalPageId }
 )
 
 const raidersJournal = (village: Village): IslandEvent[] => {
@@ -367,6 +389,26 @@ const saldanaJournal = (village: Village): IslandEvent[] => {
   ]
 }
 
+const quarterJournal = ({ town }: Village): IslandEvent[] => {
+  const quarter = town?.port?.quarter
+  if (!quarter) return []
+  const { sites, finds, read } = quarter
+  return [
+    ...QUARTER_PLACE_IDS.flatMap((place): IslandEvent[] => {
+      const cleared = sites[place].builtOn
+      const found = finds[place]
+      return [
+        ...(cleared === undefined ? [] : [{ kind: 'cleared', day: cleared, place } as const]),
+        ...(found === undefined ? [] : [{ kind: 'find', day: found, place } as const]),
+      ]
+    }),
+    ...JOURNAL_PAGE_IDS.flatMap((page): IslandEvent[] => {
+      const day = read[page]
+      return day === undefined ? [] : [{ kind: 'page', day, page }]
+    }),
+  ]
+}
+
 const villageJournal = (village: Village): IslandEvent[] => {
   const { foundedOn, name, requests, boat, town } = village
   return [
@@ -377,6 +419,7 @@ const villageJournal = (village: Village): IslandEvent[] => {
     ...(boat ? [{ kind: 'boat', day: boat.day, choice: boat.choice } as const] : []),
     ...raidersJournal(village),
     ...saldanaJournal(village),
+    ...quarterJournal(village),
   ]
 }
 

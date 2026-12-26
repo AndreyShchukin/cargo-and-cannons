@@ -129,7 +129,6 @@ const Stage = <Id extends string>({
   const harbour = HARBOUR_OF_AGE[ageOf(island)] ?? 'port'
   const art = useHarbourArt(harbour)
   const isShown = useRevealed(art)
-  const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
   return (
     <>
       <div
@@ -166,35 +165,57 @@ const Stage = <Id extends string>({
             ))}
           </svg>
         )}
-        {spots.map(({ id, label: name, at, box, isCalling = false }) => (
-          <button
-            key={id}
-            type="button"
-            aria-label={isCalling ? `${name}, тебе чекають` : name}
-            aria-pressed={picked === undefined ? undefined : picked === id}
-            onClick={() => onPick(id)}
-            className="tavern-spot absolute rounded outline-none hover:bg-[#fff2cc]/15 focus-visible:ring-4 focus-visible:ring-[#e8c66e]"
-            style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-          >
-            {zoom !== undefined && (
-              <Ribbon
-                label={name}
-                note={undefined}
-                isCalling={isCalling}
-                style={{
-                  left: at.x - box.x,
-                  top: at.y - box.y - RIBBON_HALF,
-                  ...({ '--tag-zoom': zoom } as CSSProperties),
-                  ...(picked === id && {
-                    filter: 'drop-shadow(0 0 2px #5a3a20) drop-shadow(0 0 9px #f2cf7a)',
-                  }),
-                }}
-              />
-            )}
-          </button>
-        ))}
+        <SceneSpots spots={spots} picked={picked} scale={scale} onPick={onPick} />
       </div>
       <SceneLoader kind="port" isGone={isShown} />
+    </>
+  )
+}
+
+type SceneSpotsProps<Id extends string> = {
+  spots: readonly IslandSpot<Id>[]
+  picked: Id | undefined
+  scale: number
+  onPick: (id: Id) => void
+}
+
+/** The places of a painting, each to touch, under ribbons that stay readable at any scale. */
+export const SceneSpots = <Id extends string>({
+  spots,
+  picked,
+  scale,
+  onPick,
+}: SceneSpotsProps<Id>) => {
+  const zoom = scale >= MIN_RIBBON_SCALE ? ribbonZoomFor(scale) : undefined
+  return (
+    <>
+      {spots.map(({ id, label: name, at, box, isCalling = false }) => (
+        <button
+          key={id}
+          type="button"
+          aria-label={isCalling ? `${name}, тебе чекають` : name}
+          aria-pressed={picked === undefined ? undefined : picked === id}
+          onClick={() => onPick(id)}
+          className="tavern-spot absolute rounded outline-none hover:bg-[#fff2cc]/15 focus-visible:ring-4 focus-visible:ring-[#e8c66e]"
+          style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+        >
+          {zoom !== undefined && (
+            <Ribbon
+              label={name}
+              note={undefined}
+              isCalling={isCalling}
+              style={{
+                left: at.x - box.x,
+                top: at.y - box.y - RIBBON_HALF,
+                ...({ '--tag-zoom': zoom } as CSSProperties),
+                ...(picked === id && {
+                  filter: 'drop-shadow(0 0 2px #5a3a20) drop-shadow(0 0 9px #f2cf7a)',
+                }),
+              }}
+            />
+          )}
+        </button>
+      ))}
     </>
   )
 }

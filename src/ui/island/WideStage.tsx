@@ -7,6 +7,8 @@ type WideStageProps = {
   /** The stage column shown in the middle at first, where the painting is wider than the frame. */
   start: number
   className: string
+  /** Keeps the arrows down on the floor, where they cover nothing to touch. */
+  hasLowArrows?: boolean
   /** The painting at the scale that fills the frame. */
   children: (scale: number) => ReactNode
 }
@@ -18,7 +20,14 @@ const STEP = 0.7
  * A painting that always fills its frame: where the frame is narrow (a phone) it is drawn
  * at the frame's height and slides sideways, by finger or by the arrows at its sides.
  */
-export const WideStage = ({ width, height, start, className, children }: WideStageProps) => {
+export const WideStage = ({
+  width,
+  height,
+  start,
+  className,
+  hasLowArrows = false,
+  children,
+}: WideStageProps) => {
   const frame = useRef<HTMLDivElement>(null)
   const slider = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -35,17 +44,24 @@ export const WideStage = ({ width, height, start, className, children }: WideSta
   const scale = Math.max(size.w / width, size.h / height)
   const reach = Math.max(0, width * scale - size.w)
   const isReady = size.w > 0
-  // The view starts, and after a turn of the phone starts again, at the middle of the quay.
+  // The view opens at the start, and when the frame changes stays where the captain was looking.
+  const looked = useRef<number>(undefined)
   useLayoutEffect(() => {
-    if (isReady && slider.current) slider.current.scrollLeft = start * scale - size.w / 2
+    if (isReady && slider.current)
+      slider.current.scrollLeft = (looked.current ?? start) * scale - size.w / 2
   }, [isReady, start, scale, size.w])
+  const follow = (left: number) => {
+    setAt(left)
+    if (reach > 0) looked.current = (left + size.w / 2) / scale
+  }
   const slide = (way: 1 | -1) =>
     slider.current?.scrollBy({ left: way * size.w * STEP, behavior: 'smooth' })
   return (
     <div ref={frame} className={`relative overflow-hidden ${className}`}>
       <div
         ref={slider}
-        onScroll={(event) => setAt(event.currentTarget.scrollLeft)}
+        data-slider
+        onScroll={(event) => follow(event.currentTarget.scrollLeft)}
         className="absolute inset-0 [scrollbar-width:none] overflow-x-auto overflow-y-hidden overscroll-x-contain [&::-webkit-scrollbar]:hidden"
       >
         {/* The sky is what a low frame leaves out, never the quay. */}
@@ -58,18 +74,20 @@ export const WideStage = ({ width, height, start, className, children }: WideSta
           </div>
         </div>
       </div>
-      {at > 8 && <Arrow way={-1} onPress={slide} />}
-      {at < reach - 8 && <Arrow way={1} onPress={slide} />}
+      {at > 8 && <Arrow way={-1} isLow={hasLowArrows} onPress={slide} />}
+      {at < reach - 8 && <Arrow way={1} isLow={hasLowArrows} onPress={slide} />}
     </div>
   )
 }
 
-const Arrow = ({ way, onPress }: { way: 1 | -1; onPress: (way: 1 | -1) => void }) => (
+type ArrowProps = { way: 1 | -1; isLow: boolean; onPress: (way: 1 | -1) => void }
+
+const Arrow = ({ way, isLow, onPress }: ArrowProps) => (
   <button
     type="button"
     onClick={() => onPress(way)}
     aria-label={way === 1 ? 'Далі праворуч' : 'Далі ліворуч'}
-    className={`absolute top-[62%] flex h-11 w-11 items-center justify-center rounded-full border border-[#8a6440] bg-[#f6ecd6]/90 text-[#3f2c1a] shadow-md active:scale-95 ${
+    className={`absolute flex h-11 w-11 items-center justify-center rounded-full border border-[#8a6440] bg-[#f6ecd6]/90 text-[#3f2c1a] shadow-md active:scale-95 ${isLow ? 'bottom-3' : 'top-[62%]'} ${
       way === 1 ? 'right-1.5' : 'left-1.5'
     }`}
   >

@@ -1,0 +1,49 @@
+/* The lantern in the first town: it burns unevenly, and things glint where its light just misses them. */
+.lantern-dark {
+  transition: opacity 700ms ease;
+}
+
+.lantern-glow {
+  animation: lantern-burn 3.4s ease-in-out infinite;
+}
+
+.lantern-glint {
+  animation: lantern-glint 2.6s ease-in-out infinite;
+}
+
+@keyframes lantern-burn {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 0.82;
+  }
+  52% {
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.78;
+  }
+}
+
+@keyframes lantern-glint {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lantern-dark {
+    transition: none;
+  }
+
+  .lantern-glow,
+  .lantern-glint {
+    animation: none;
+  }
+}

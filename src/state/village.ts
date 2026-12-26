@@ -26,6 +26,7 @@ import {
   type Request,
 } from '../data/village.ts'
 import { BOAT_LOSS } from '../data/secrecy.ts'
+import { DRAUGHT_REPAIR_SHARE } from '../data/oldQuarter.ts'
 import type { BuildingId } from '../data/island.ts'
 import { moveHome } from '../engine/bank.ts'
 import { gainXp, levelOf, profitXp, repairFactorOf } from '../engine/career.ts'
@@ -43,6 +44,7 @@ import {
   createFreePort,
   createTown,
   createVillage,
+  hasFind,
   homesFree,
   isBoatWaiting,
   requestNow,
@@ -335,8 +337,12 @@ export const moveSavings = (state: GameState, amount: number): GameState => {
 
 export type YardWork = { points: number; cost: number }
 
-const yardRepair = ({ player, ship, career }: GameState) =>
-  repairShip(player, ship, repairFactorOf(career) * TOWN_REPAIR_SHARE)
+/** What the island's yard asks of the usual price: less with the old dock's draughts to go by. */
+export const yardShare = ({ island }: GameState): number =>
+  island?.village && hasFind(island.village, 'dock') ? DRAUGHT_REPAIR_SHARE : TOWN_REPAIR_SHARE
+
+const yardRepair = (state: GameState) =>
+  repairShip(state.player, state.ship, repairFactorOf(state.career) * yardShare(state))
 
 /** What the town's shipyard would mend for gold: the whole hull, or as much as the purse allows. */
 export const yardWork = (state: GameState): YardWork => {
