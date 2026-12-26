@@ -6,6 +6,7 @@ import { formatAmount, formatDays, formatDucats } from '../format.ts'
 import { INK_BUTTON, LOSS_TEXT, PARCHMENT_CARD, SEAL_BUTTON } from '../theme.ts'
 import { CloseButton, Overlay } from '../treasure/Overlay.tsx'
 import { BestVoyage } from './RegattaHarbour.tsx'
+import type { Leader } from './leader.ts'
 import { WealthChart } from './RegattaParts.tsx'
 import { dealText } from './regattaText.ts'
 
@@ -13,6 +14,8 @@ import { dealText } from './regattaText.ts'
 export type RaceView = {
   /** The captain's best finished race this week, to measure against. */
   best: Attempt | undefined
+  /** The first of the shared table, if there is one and it is somebody else. */
+  leader?: Leader | undefined
   /** Back to the harbour of the week; the race waits. */
   onLeave: () => void
   /** Ends the race now, with what the captain has. */
@@ -23,7 +26,7 @@ type RacePlaqueProps = { game: GameState; race: Race; view: RaceView; onOpen: ()
 
 /** On the map: the days left, the captain's wealth, and what the best race had by this day. */
 export const RacePlaque = ({ game, race, view, onOpen }: RacePlaqueProps) => {
-  const rival = view.best?.wealth[game.day - race.startDay]
+  const rival = (view.leader ?? view.best)?.wealth[game.day - race.startDay]
   const wealth = wealthOf(game)
   return (
     <button
@@ -40,7 +43,7 @@ export const RacePlaque = ({ game, race, view, onOpen }: RacePlaqueProps) => {
         <strong className="block truncate">Статки {formatAmount(wealth)}</strong>
         {rival !== undefined && (
           <small className={`block truncate ${rival > wealth ? LOSS_TEXT : 'text-stone-700'}`}>
-            Найкраща цього дня: {formatAmount(rival)}
+            {view.leader ? 'Лідер цього дня мав' : 'Найкраща цього дня:'} {formatAmount(rival)}
           </small>
         )}
       </span>
@@ -63,7 +66,10 @@ type RaceDialogProps = { game: GameState; race: Race; view: RaceView; onClose: (
 /** The race so far, and the two ways out of it: to come back later, or to end it here. */
 export const RaceDialog = ({ game, race, view, onClose }: RaceDialogProps) => {
   const [isAsking, setAsking] = useState(false)
-  const { best } = view
+  const { best, leader } = view
+  const other = leader
+    ? { wealth: leader.wealth, label: 'лідер' }
+    : best && { wealth: best.wealth, label: 'найкраща' }
   return (
     <Overlay titleId="race-title" onClose={onClose} className="max-w-lg gap-3">
       <header className="flex items-start justify-between gap-3">
@@ -78,11 +84,11 @@ export const RaceDialog = ({ game, race, view, onClose }: RaceDialogProps) => {
         </div>
         <CloseButton onClose={onClose} />
       </header>
-      {(race.wealth.length > 1 || best) && (
+      {(race.wealth.length > 1 || other) && (
         <WealthChart
           wealth={race.wealth}
           label="ця"
-          other={best && { wealth: best.wealth, label: 'найкраща' }}
+          other={other}
         />
       )}
       {race.best && <BestVoyage>{dealText(race.best)}</BestVoyage>}

@@ -10,6 +10,7 @@ import * as stormGame from '../../data/stormGame.ts'
 import * as freePort from '../../data/freePort.ts'
 import * as island from '../../data/island.ts'
 import * as regatta from '../../data/regatta.ts'
+import { regattaClient } from '../../net/regattaClient.ts'
 import * as raiders from '../../data/raiders.ts'
 import * as saldana from '../../data/saldana.ts'
 import { TRAIL_NAME } from '../island/saldanaText.ts'
@@ -1262,6 +1263,15 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       label: 'Твоє плавання',
       text: 'Регата нічого не змінює в основній грі: ні грошей, ні днів, ні досвіду. Вийти можна будь-коли, заїзд чекатиме до кінця тижня.',
     },
+    // Told only where the game is built with a shared table.
+    ...(regattaClient
+      ? [
+          {
+            label: 'Спільна таблиця',
+            text: 'Запишися під будь-яким ім’ям, і твої заїзди стануть поруч із чужими. Кожен заїзд повторює сервер, тож рахунок не підробити. Без зв’язку заїзд чекає й надсилається пізніше, до кінця тижня. Табличка на карті тоді порівнює тебе з лідером. Вийти з таблиці можна будь-коли: ім’я й заїзди зникнуть.',
+          },
+        ]
+      : []),
     {
       label: 'Табличка на карті',
       text: `Показує, скільки днів лишилося, твої статки й скільки мала цього дня твоя найкраща спроба. Після ${regatta.RACE_DAYS}-го дня заїзд закінчується сам, де б не був корабель.`,

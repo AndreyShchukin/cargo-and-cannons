@@ -13,13 +13,17 @@ import { Coin, GoodIcon } from '../GoodIcon.tsx'
 import { GAIN_TEXT, INK_BUTTON, SEAL_BUTTON } from '../theme.ts'
 import { Medal, RegattaFrame, RegattaHead, WealthChart } from './RegattaParts.tsx'
 import { RegattaScene, type Boat } from './RegattaScene.tsx'
+import { SharedTablePanel } from './SharedTablePanel.tsx'
+import { leaderOf, type Leader } from './leader.ts'
+import { useSharedTable } from './useSharedTable.ts'
 import { dealText, newsText, triesText } from './regattaText.ts'
 import { useIsWide } from './useIsWide.ts'
 
 type RegattaHarbourProps = {
   /** The names from the captain's own voyage, if there is one. */
   names: RaceCaptain
-  onSail: (race: GameState) => void
+  /** `leader` is the first of the shared table, to measure against on the way. */
+  onSail: (race: GameState, leader?: Leader) => void
   onBack: () => void
 }
 
@@ -36,8 +40,22 @@ export const RegattaHarbour = ({ names, onSail, onBack }: RegattaHarbourProps) =
   const shown = places.find(({ attempt }) => attempt === chosen)
   const { run } = book
   const next = nextAttempt(book)
-  const boats: Boat[] =
-    places.length > 0
+  const shared = useSharedTable(week)
+  const [isOwnShown, setOwnShown] = useState(shared === undefined)
+  const rows = isOwnShown ? undefined : shared?.table?.rows
+  const mine = rows?.find(({ isMine }) => isMine)
+  const ownName = names.shipName ? `«${names.shipName}»` : 'Твій корабель'
+  const boats: Boat[] = rows
+    ? [
+        // The captain's own ship lies nearest, the leaders behind her.
+        mine
+          ? { id: 'own', name: 'Ти', place: mine.place, score: mine.score, isOwn: true }
+          : { id: 'own', name: ownName, isOwn: true },
+        ...rows
+          .filter(({ place, isMine }) => place <= 3 && !isMine)
+          .map(({ place, name, score }) => ({ id: `place-${place}`, name, place, score, isOwn: false })),
+      ]
+    : places.length > 0
       ? places.map(({ attempt, score }, i) => ({
           id: String(attempt),
           name: `Спроба ${attempt}`,
@@ -45,7 +63,7 @@ export const RegattaHarbour = ({ names, onSail, onBack }: RegattaHarbourProps) =
           score,
           isOwn: false,
         }))
-      : [{ id: 'own', name: names.shipName ? `«${names.shipName}»` : 'Твій корабель', isOwn: true }]
+      : [{ id: 'own', name: ownName, isOwn: true }]
   const days = daysLeftInWeek(now)
   const record = Math.max(0, ...book.past.map(({ score }) => score))
   return (
@@ -56,8 +74,8 @@ export const RegattaHarbour = ({ names, onSail, onBack }: RegattaHarbourProps) =
           portId={terms.startPort}
           shipType={terms.ship}
           boats={boats}
-          chosen={places.length > 0 ? String(chosen) : undefined}
-          {...(places.length > 0 && { onChoose: (id: string) => setChosen(Number(id)) })}
+          chosen={!rows && places.length > 0 ? String(chosen) : undefined}
+          {...(!rows && places.length > 0 && { onChoose: (id: string) => setChosen(Number(id)) })}
           coveredRight={coveredRight}
         />
       )}
@@ -78,8 +96,9 @@ export const RegattaHarbour = ({ names, onSail, onBack }: RegattaHarbourProps) =
               type="button"
               disabled={!run && next === undefined}
               onClick={() => {
-                if (run) onSail(run)
-                else if (next !== undefined) onSail(createRace(week, next, names))
+                const leader = leaderOf(shared?.table)
+                if (run) onSail(run, leader)
+                else if (next !== undefined) onSail(createRace(week, next, names), leader)
               }}
               className={`${SEAL_BUTTON} min-h-11 flex-1 px-2! text-lg`}
             >
@@ -105,11 +124,30 @@ export const RegattaHarbour = ({ names, onSail, onBack }: RegattaHarbourProps) =
           <b>Новина тижня.</b> {newsText(terms)}
         </span>
       </p>
-      <Tries places={places} chosen={chosen} onChoose={setChosen} />
-      {shown ? (
+      {shared && (
+        <div role="tablist" aria-label="Таблиця" className="grid shrink-0 grid-cols-2 gap-1 rounded bg-[#e6d5ab] p-1">
+          <TableTab isOn={!isOwnShown} onClick={() => setOwnShown(false)}>
+            Усі капітани{shared.table ? `, ${formatAmount(shared.table.total)}` : ''}
+          </TableTab>
+          <TableTab isOn={isOwnShown} onClick={() => setOwnShown(true)}>
+            Мої спроби
+          </TableTab>
+        </div>
+      )}
+      {shared && !isOwnShown ? (
+        <SharedTablePanel view={shared} wantedName={names.captainName ?? ''} />
+      ) : (
+        <Tries places={places} chosen={chosen} onChoose={setChosen} />
+      )}
+      {shared && !isOwnShown ? null : shown ? (
         <>
           <WealthChart wealth={shown.wealth} label={`спроба ${shown.attempt}`} />
           {shown.best && <BestVoyage>{dealText(shown.best)}</BestVoyage>}
+          {shown.sent === 'refused' && (
+            <p className="text-[15px] leading-5 text-stone-600 italic">
+              Цей заїзд не потрапив до спільної таблиці: правила гри встигли оновитися.
+            </p>
+          )}
         </>
       ) : (
         <p className="text-[15px] leading-5 text-stone-600 italic">
@@ -125,6 +163,20 @@ export const RegattaHarbour = ({ names, onSail, onBack }: RegattaHarbourProps) =
     </RegattaFrame>
   )
 }
+
+type TableTabProps = { isOn: boolean; onClick: () => void; children: ReactNode }
+
+const TableTab = ({ isOn, onClick, children }: TableTabProps) => (
+  <button
+    type="button"
+    role="tab"
+    aria-selected={isOn}
+    onClick={onClick}
+    className={`min-h-10 rounded-sm px-2 text-[15px] ${isOn ? 'bg-[#fbf3dc] font-bold shadow-sm' : 'text-stone-700'}`}
+  >
+    {children}
+  </button>
+)
 
 export const BestVoyage = ({ children }: { children: ReactNode }) => (
   <p className="text-[15px] leading-5">
