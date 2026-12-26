@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PORTS, type PortId } from '../data/ports.ts'
 import { ROLE_NAME, SHIP_TYPES, type ShipType, type ShipTypeId } from '../data/ships.ts'
 import { levelOf, upkeepFactorOf } from '../engine/career.ts'
@@ -70,6 +70,8 @@ type ShipCatalogProps = {
   game: GameState
   portId: PortId
   offers: CatalogOffer[]
+  /** The kind of ship to open the book at. */
+  startAt?: ShipTypeId
   onClose: () => void
 }
 
@@ -78,9 +80,17 @@ type ShipCatalogProps = {
  * swipe, arrows or the dots below. It closes once the player buys or orders,
  * so the yard's notice and the new ship show at once.
  */
-export const ShipCatalog = ({ game, portId, offers, onClose }: ShipCatalogProps) => {
+export const ShipCatalog = ({ game, portId, offers, startAt, onClose }: ShipCatalogProps) => {
   const track = useRef<HTMLDivElement>(null)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() =>
+    Math.max(0, offers.findIndex(({ type }) => type === startAt)),
+  )
+  const first = useRef(index)
+  // Opened at her page at once, without sliding past the others.
+  useLayoutEffect(() => {
+    const node = track.current
+    if (node) node.scrollLeft = first.current * node.clientWidth
+  }, [])
   const shown = Math.min(index, Math.max(0, offers.length - 1))
 
   const goTo = (next: number) => {

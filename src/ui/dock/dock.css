@@ -1,0 +1,334 @@
+/* The dry dock: the player's own ship out of the water, and the stocks beside her. */
+
+.drydock,
+.stocks {
+  container-type: inline-size;
+  flex-shrink: 0;
+  /* Clip and not hidden: the view stays in sight beside a long row of ports. */
+  overflow: clip;
+  border: 2px solid #5b3a1a;
+  border-radius: 6px;
+  background: #6b4526;
+  color: #f7ecd0;
+}
+.drydock-view {
+  position: relative;
+  height: 330px;
+  overflow: hidden;
+}
+.drydock-view > .roads-sky {
+  height: 170px;
+}
+.drydock-floor {
+  position: absolute;
+  inset: 170px 0 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 78px, rgb(29 15 6 / 0.35) 78px 80px),
+    repeating-linear-gradient(0deg, #9a6b3c 0 26px, #7a5230 26px 28px);
+  box-shadow: inset 0 14px 18px -8px rgb(29 15 6 / 0.7);
+}
+.drydock-ship {
+  position: absolute;
+  top: 22px;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+}
+.docked {
+  display: block;
+  width: min(100%, 300px);
+  filter: drop-shadow(0 8px 6px rgb(29 15 6 / 0.45));
+}
+.drydock-name {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  border: 1px solid #1d0f06;
+  border-radius: 3px;
+  background: #33291f;
+  padding: 3px 10px 4px;
+  font-family: var(--font-serif, serif);
+  font-size: 17px;
+  font-weight: 700;
+  font-style: italic;
+}
+.drydock-name small {
+  color: #e0cfa8;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 13px;
+  font-weight: 400;
+  font-style: normal;
+}
+.drydock-master {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  display: flex;
+  min-height: 78px;
+  align-items: flex-end;
+  padding: 0 10px 8px 104px;
+  text-align: left;
+  color: #2a180c;
+}
+.drydock-figure {
+  position: absolute;
+  bottom: -66px;
+  left: -12px;
+  width: 128px;
+}
+/* The floor runs on under a view shorter than the work beside it. */
+.drydock-body {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 78px, rgb(29 15 6 / 0.35) 78px 80px),
+    repeating-linear-gradient(0deg, #9a6b3c 0 26px, #7a5230 26px 28px);
+}
+.drydock-side {
+  display: flex;
+  flex-direction: column;
+  border-top: 5px solid #5b3a1a;
+  background: repeating-linear-gradient(0deg, #7a4a22 0 25px, #3d2410 25px 27px);
+}
+.drydock-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 12px;
+}
+.drydock-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  align-self: flex-start;
+  border: 1px solid #1d0f06;
+  border-radius: 3px;
+  background: #33291f;
+  padding: 2px 10px 4px;
+}
+.drydock-words > b {
+  font-family: var(--font-serif, serif);
+  font-size: 18px;
+}
+.strakes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  border: 2px solid #1d0f06;
+  background: #1d0f06;
+}
+.strake {
+  display: grid;
+  height: 48px;
+  place-items: center;
+  background:
+    radial-gradient(circle at 6px 6px, #3d2410 1.6px, transparent 2px),
+    radial-gradient(circle at calc(100% - 6px) calc(100% - 6px), #3d2410 1.6px, transparent 2px),
+    repeating-linear-gradient(0deg, #b98247 0 11px, #a8743e 11px 23px, #6b4526 23px 24px);
+  animation: strake-set 0.3s ease-out;
+}
+.strake > svg {
+  height: 40px;
+}
+.strake.is-holed {
+  animation: none;
+  background: repeating-linear-gradient(0deg, #8a5f34 0 11px, #7a5230 11px 23px, #4a2f1a 23px 24px);
+}
+.strake.is-holed:not(:disabled) > svg {
+  filter: drop-shadow(0 0 4px rgb(255 214 130 / 0.8));
+}
+.strake.is-holed:not(:disabled):active > svg {
+  transform: scale(0.88);
+}
+@keyframes strake-set {
+  from {
+    transform: scale(1.12);
+    filter: brightness(1.5);
+  }
+}
+.drydock-all {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-color: #c9a46a;
+  white-space: nowrap;
+}
+.drydock-sound {
+  display: grid;
+  height: 44px;
+  place-items: center;
+}
+.drydock-sound,
+.drydock-sale > p {
+  font-size: 13px;
+  border-radius: 3px;
+  background: rgb(51 41 31 / 0.85);
+}
+.docked-hole {
+  cursor: pointer;
+}
+.gunport[aria-pressed='true'] {
+  background: #e8c66e;
+}
+.drydock-sale {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.drydock-sale > p {
+  padding: 4px 10px;
+}
+.drydock-board {
+  margin-top: auto;
+  border-top: 5px solid #c08a54;
+  background: #33291f;
+  padding: 8px 10px 10px;
+  font-size: 13px;
+}
+.drydock-board > dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  text-align: center;
+}
+.drydock-board dl > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.drydock-board dd {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.drydock-board dt {
+  color: #e0cfa8;
+}
+.drydock-board .is-short {
+  color: #f0a184;
+}
+.drydock-board > p {
+  margin-top: 6px;
+  color: #e0cfa8;
+}
+.drydock button:focus-visible {
+  outline: 3px solid #e8c66e;
+  outline-offset: 1px;
+}
+
+/* ---- Beside her ---- */
+
+.yard-quay {
+  min-height: 90px;
+}
+.yard-bare {
+  padding: 8px;
+  color: #f7ecd0;
+}
+.yard-book {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.stocks-view {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 78px, rgb(29 15 6 / 0.3) 78px 80px),
+    linear-gradient(#d9c494 0 70%, #9a6b3c 70%);
+  padding-top: 8px;
+}
+.stocks-view > .docked {
+  width: 230px;
+}
+.stocks-view > .roads-plate {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  color: #2a180c;
+}
+.stocks-words {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #fbf5e4;
+  padding: 10px 12px 12px;
+  color: #2a180c;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+@container (min-width: 620px) {
+  .drydock-body {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+  }
+  .drydock-view {
+    position: sticky;
+    /* The page's own padding would otherwise leave a gap above her. */
+    top: -16px;
+    height: 480px;
+    border-bottom: 5px solid #5b3a1a;
+    align-self: start;
+  }
+  .drydock-ship {
+    top: 40px;
+  }
+  .docked {
+    width: min(100%, 390px);
+  }
+  .drydock-view > .roads-sky {
+    height: 225px;
+  }
+  .drydock-floor {
+    top: 225px;
+  }
+  .drydock-side {
+    border-top: 0;
+    border-left: 5px solid #5b3a1a;
+  }
+}
+/* A phone on its side shows some 200 px of the page. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .drydock-view {
+    height: 200px;
+  }
+  .drydock-view > .roads-sky {
+    height: 100px;
+  }
+  .drydock-floor {
+    top: 100px;
+  }
+  .drydock-ship {
+    top: 0;
+    left: 90px;
+  }
+  .drydock-ship > .docked {
+    width: 210px;
+  }
+  .drydock-master {
+    min-height: 0;
+    padding: 0 6px 5px 78px;
+    font-size: 13px;
+  }
+  .drydock-figure {
+    bottom: -52px;
+    width: 96px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .strake {
+    animation: none;
+  }
+}

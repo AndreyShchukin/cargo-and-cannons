@@ -1185,18 +1185,13 @@ export const useGame = (initial: GameState) => {
     setNotice({ tone: 'info', text: success(outcome.state) })
   }
 
-  const applyRefit = <E extends CannonError | RepairError>(
+  const workInDock = <E extends CannonError | RepairError>(
     outcome: RefitOutcome<E>,
-    success: (state: GameState) => string,
     label = 'Верф',
-  ) => {
-    if (!outcome.ok) {
-      setNotice({ tone: 'error', text: REFIT_ERROR_TEXT[outcome.error] })
-      return
-    }
-    setGame(outcome.state, label)
-    setNotice({ tone: 'info', text: success(outcome.state) })
-  }
+  ) =>
+    outcome.ok
+      ? setGame(outcome.state, label)
+      : setNotice({ tone: 'error', text: REFIT_ERROR_TEXT[outcome.error] })
 
   const applyStores = (outcome: StoresOutcome) => {
     if (!outcome.ok) {
@@ -1222,26 +1217,11 @@ export const useGame = (initial: GameState) => {
   }
 
   const shipyard = {
-    buyCannons: (quantity: number) =>
-      applyRefit(
-        buyCannonsHere(game, quantity),
-        (state) => `Гармат на борту: ${state.ship.cannons}.`,
-      ),
+    // The gun in its port and the new plank are the receipt: a notice would shift them.
+    buyCannons: (quantity: number) => workInDock(buyCannonsHere(game, quantity)),
     sellCannons: (quantity: number) =>
-      applyRefit(
-        sellCannonsHere(game, quantity),
-        (state) => `Гармати продано. На борту: ${state.ship.cannons}.`,
-        'Верф: продаж гармат',
-      ),
-    repair: () =>
-      applyRefit(
-        repairHere(game),
-        (state) =>
-          state.ship.hull === SHIP_TYPES[state.ship.type].hull
-            ? 'Корпус як новий.'
-            : 'Залатали скільки вистачило грошей.',
-        'Верф: ремонт',
-      ),
+      workInDock(sellCannonsHere(game, quantity), 'Верф: продаж гармат'),
+    repair: (points?: number) => workInDock(repairHere(game, points), 'Верф: ремонт'),
     buy: (type: ShipTypeId) =>
       applyShipyard(
         buyShipHere(game, type),

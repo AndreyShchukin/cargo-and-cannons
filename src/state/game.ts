@@ -1494,9 +1494,11 @@ export const tributeFor = (state: GameState): number =>
 /** Sell cannons back to this port's yard. */
 export const sellCannonsHere = refit<CannonError>(sellCannons)
 
-/** Mend the hull at this port's yard, as far as the purse allows. */
-export const repairHere = (state: GameState): RefitOutcome<RepairError> =>
-  refit<RepairError>((player, ship) => repairShip(player, ship, repairFactorOf(state.career)))(
+/** Mend the hull at this port's yard, up to `most` points, as far as the purse allows. */
+export const repairHere = (state: GameState, most?: number): RefitOutcome<RepairError> =>
+  refit<RepairError>((player, ship) =>
+    repairShip(player, ship, repairFactorOf(state.career), most),
+  )(
     state,
     1,
   )

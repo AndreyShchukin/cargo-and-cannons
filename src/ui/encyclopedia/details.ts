@@ -21,7 +21,7 @@ import * as prizes from '../../data/prizes.ts'
 import { BIG_MARKETS, OPEN_PORT_IDS, PORTS, TARGET_STOCK_FACTOR } from '../../data/ports.ts'
 import { FAR_PRICE } from '../../data/regions.ts'
 import { MAX_HOUSES_PER_PORT } from '../../data/realEstate.ts'
-import { CANNON_BUYBACK_SHARE, CANNON_PRICE } from '../../data/ships.ts'
+import { CANNON_BUYBACK_SHARE, CANNON_PRICE, FULL_REPAIR_SHARE } from '../../data/ships.ts'
 import { STEWARD_BANK_FEE, STEWARD_HEAP_DAYS } from '../../data/stewards.ts'
 import * as galleon from '../../data/galleon.ts'
 import * as kraken from '../../data/kraken.ts'
@@ -1135,12 +1135,16 @@ export const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
       text: `${live.REPAIR_SECONDS} секунд, корпус +${share(battle.REPAIR_HULL_SHARE)}, вітрила +${share(battle.REPAIR_RIGGING)}. За бій ${battle.REPAIR_LIMIT} рази.`,
     },
     {
+      label: 'Ремонт на верфі',
+      text: `Корабель стоїть у доку. Торкнись пробоїни, і майстер поставить одну дошку, десяту частину корпусу. Увесь корпус коштує ${share(FULL_REPAIR_SHARE)} ціни корабля.`,
+    },
+    {
       label: 'Хто як воює',
       text: 'Пірат лізе впритул, військовий б’є здалеку, торговець тікає. Побиті пірати й торговці виходять з бою, військові ніколи.',
     },
     {
       label: 'Гармати',
-      text: `Купують на верфі, трюму не займають. Верф викупить назад за ${share(CANNON_BUYBACK_SHARE)} від ${CANNON_PRICE} дукатів.`,
+      text: `На верфі торкнись порожнього порту в борту, і гармата стане на місце. Трюму не займає. Торкнись гармати, і верф викупить її за ${share(CANNON_BUYBACK_SHARE)} від ${CANNON_PRICE} дукатів.`,
     },
     {
       label: 'Кінець бою',

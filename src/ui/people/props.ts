@@ -212,3 +212,16 @@ export const spyglass: Held = (coat, skin) =>
   `<g transform="translate(300 392) rotate(-52)"><rect x="-20" y="-15" width="72" height="30" rx="3" fill="#6b4022"/><rect x="52" y="-12" width="54" height="24" fill="${BRASS}"/><rect x="106" y="-9" width="40" height="18" fill="#c99a40"/><rect x="142" y="-12" width="9" height="24" rx="2" fill="${BRASS_DARK}"/><rect x="-28" y="-18" width="12" height="36" rx="3" fill="${BRASS}"/><rect x="48" y="-16" width="9" height="32" rx="2" fill="${BRASS_DARK}"/><path d="M-28 4H146V9H106V12H52V15H-16V18H-28Z" fill="#1a0c04" opacity=".35"/></g>` +
   arm([384, 565], [316, 376], darker(coat, 0.18), darker(skin, 0.08), { flip: -1, rot: -18 }) +
   arm([20, 560], [96, 470], coat, skin, { rot: 46 })
+
+/** The shipwright: a caulker's mallet on the shoulder, a plank under the other arm. */
+export const malletAndPlank: Held = (coat, skin) =>
+  shape('M214 452L396 372L400 404L222 488Z', '#c9965a') +
+  shape('M222 476L400 394L400 404L222 488Z', '#5a3a1c', 'opacity=".5"') +
+  line('M250 452L370 398M262 462L380 410', '#8a5f34', 2) +
+  line('M96 430L60 226', '#5a3a20', 15) +
+  line('M94 430L58 226', '#a8743e', 8) +
+  shape('M14 196L108 178L116 222L22 240Z', '#8a5a34') +
+  shape('M18 220L112 202L116 222L22 240Z', '#2e180a', 'opacity=".4"') +
+  line('M32 193L40 236M92 182L100 225', '#4a2f1a', 6) +
+  arm([28, 565], [88, 372], coat, skin, { rot: 8, isBare: true }) +
+  arm([378, 565], [312, 432], darker(coat, 0.18), darker(skin, 0.08), { flip: -1, rot: -34, isBare: true })
