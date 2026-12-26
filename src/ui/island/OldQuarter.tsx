@@ -191,7 +191,7 @@ const PlaceNote = ({ game, quarter, place, onGive, onEnter }: PlaceNoteProps) =>
       {isOpen && (
         <p className={TEXT}>
           {isUnexplored(quarter, place)
-            ? 'Каміння прибрали. Усередині темно, і щось там є.'
+            ? 'Каміння прибрали. Усередині темно, але щось блищить.'
             : `${find.name} і сторінка журналу знайдені. ${find.gives}`}
         </p>
       )}
