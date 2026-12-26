@@ -48,7 +48,11 @@ const promotionOf = (from: number, to: number) => {
  */
 export const LevelUpDialog = ({ game, levelsGained, onOpenSkills, onClose }: LevelUpDialogProps) => {
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      onClose()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
@@ -74,7 +78,7 @@ export const LevelUpDialog = ({ game, levelsGained, onOpenSkills, onClose }: Lev
           style={{ left: `${spark.left}%`, top: `${spark.top}%`, animationDelay: `${spark.delay}s` }}
         />
       ))}
-      <div className="relative flex h-full flex-col items-center justify-[safe_center] gap-[min(1.5vh,12px)] overflow-y-auto px-3 py-3">
+      <div className="relative flex h-full flex-col items-center justify-[safe_center] gap-[min(1.5vh,12px)] overflow-y-auto safe-p-3">
         <LaurelSeal level={progress.level} />
         <div className="relative flex h-[clamp(40px,9vh,70px)] w-[min(460px,92vw)] shrink-0 items-center justify-center">
           <Ribbon />

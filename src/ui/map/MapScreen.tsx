@@ -128,6 +128,26 @@ export const MapScreen = ({
   const [isErrandsOpen, setErrandsOpen] = useState(false)
   const [isTasksOpen, setTasksOpen] = useState(false)
   const currentPortId = dockedPort(game)
+  // Escape, and the phone's Back button, fold the chart's own papers away.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      // A window over the chart answers for itself, or waits for the captain's choice.
+      if (document.querySelector('[aria-modal="true"]')) return
+      if (isLedgerOpen) setLedgerOpen(false)
+      else if (holdingsTab) setHoldingsTab(undefined)
+      else if (isConvoysOpen) setConvoysOpen(false)
+      else if (isErrandsOpen) setErrandsOpen(false)
+      else if (isHoldOpen) setHoldOpen(false)
+      else if (selected) {
+        setSelected(undefined)
+        setHoveredPortId(undefined)
+      } else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isLedgerOpen, holdingsTab, isConvoysOpen, isErrandsOpen, isHoldOpen, selected])
   const { voyage } = game
   // The pictures of the port ahead come in while the ship is still at sea.
   usePrefetchScenes(portOf(voyage?.destination) ?? currentPortId)

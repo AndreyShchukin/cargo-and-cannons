@@ -35,7 +35,7 @@ export const AchievementToast = ({ game, id, onClaim, onClose }: AchievementToas
   }, [id])
   const bar = claimBar(game, reward)
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[146px] z-[35] flex justify-center pr-16 pl-3 sm:top-[88px] sm:px-3 short:top-[70px]">
+    <div className="pointer-events-none absolute inset-x-0 top-[calc(146px+env(safe-area-inset-top))] z-[35] flex justify-center pr-16 pl-3 sm:top-[calc(88px+env(safe-area-inset-top))] sm:px-3 short:top-[calc(70px+env(safe-area-inset-top))]">
       <button
         type="button"
         role="status"

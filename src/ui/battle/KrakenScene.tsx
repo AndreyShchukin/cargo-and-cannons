@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { onAwayChange } from '../../platform/app.ts'
+import { isBackPress } from '../../platform/back.ts'
 import { ARMS } from '../../data/kraken.ts'
 import { SAIL_LEVELS } from '../../data/liveBattle.ts'
 import { ourBroadside } from '../../audio/battleSounds.ts'
@@ -194,6 +196,9 @@ export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSc
     setPaused(value)
   }, [])
 
+  // In the phone app a fight waits for the captain to come back.
+  useEffect(() => onAwayChange((away) => away && setPause(true)), [setPause])
+
   useEffect(() => {
     let cancelled = false
     let made: Kraken3D | undefined
@@ -302,6 +307,8 @@ export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSc
       else if (KEYS_STARBOARD.includes(key)) helm.fire = 'starboard'
       else if (KEYS_SHOT[key]) load(KEYS_SHOT[key])
       else if (key === 'Escape' || key === ' ') {
+        // The phone's Back button stops a fight but never starts it.
+        if (isBackPress(event) && pausedRef.current) return
         if (!event.repeat) {
           setStarted(true)
           setPause(!pausedRef.current)
@@ -369,7 +376,7 @@ export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSc
       <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(20,24,24,0.55))]" />
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 safe-p-2 pb-2!">
         <ShipPanel
           title="Твій корабель"
           hull={hud.hull}
@@ -400,7 +407,7 @@ export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSc
         <Banner hud={hud} />
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 safe-p-2 pt-2!">
         <div className="flex flex-col items-center gap-2">
           <SailControl level={hud.sails} onChange={changeSails} />
           <div className="flex gap-2">
@@ -444,7 +451,7 @@ export const KrakenScene = ({ setup, opening, onFinish, onCannotShow }: KrakenSc
       )}
 
       {paused && (
-        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/40 p-3 sm:p-4">
+        <div className="absolute inset-0 flex items-center justify-center bg-stone-900/40 safe-p-3 sm:safe-p-4">
           <section
             className={`${PARCHMENT_CARD} flex max-h-full w-full max-w-md flex-col gap-3 px-4 py-4 text-center`}
           >

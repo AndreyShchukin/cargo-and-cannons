@@ -43,7 +43,7 @@ import { createGame, GAME_STATE_VERSION, type GameState } from './game.ts'
 
 /** Where the game keeps its one save in the browser. */
 export const SAVE_KEY = 'cargo-and-cannons/save'
-const BACKUP_KEY = SAVE_KEY + '/previous'
+export const BACKUP_KEY = SAVE_KEY + '/previous'
 
 /** The part of the browser's storage the save needs; tests hand in a plain object. */
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -1254,8 +1254,17 @@ export const deleteSave = (storage: SaveStorage | undefined): void => {
   }
 }
 
+/** In the phone app, the phone's own storage: the system may clear a web view's. */
+let ownStorage: { storage: SaveStorage | undefined } | undefined
+
+/** Keeps the saves in `storage` from now on; undefined when the phone's storage would not open. */
+export const setOwnStorage = (storage: SaveStorage | undefined): void => {
+  ownStorage = { storage }
+}
+
 /** The browser's storage, or undefined where there is none (tests, locked-down browsers). */
 export const browserStorage = (): SaveStorage | undefined => {
+  if (ownStorage) return ownStorage.storage
   try {
     return typeof localStorage === 'undefined' ? undefined : localStorage
   } catch {

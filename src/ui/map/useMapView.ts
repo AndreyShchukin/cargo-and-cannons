@@ -59,6 +59,9 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
   const moved = useRef(false)
   const justDragged = useRef(false)
   const focusRef = useRef(focus)
+  useLayoutEffect(() => {
+    focusRef.current = focus
+  })
   const pinch = useRef<{ view: MapView; start: [Pixel, Pixel] } | undefined>(undefined)
   /** Set while the chart glides to the next zoom stage, and briefly after. */
   const stepping = useRef(false)
@@ -108,7 +111,7 @@ export const useMapView = (viewportRef: RefObject<HTMLDivElement | null>, focus:
       if (previous.width === width && previous.height === height) return
       setBoxWidth(width)
       const fresh = previous.width
-        ? resizeCamera(painted.current, latest.current, previous.width, rect)
+        ? resizeCamera(painted.current, latest.current, previous.width, rect, focusRef.current)
         : bufferedCamera(openingStage(width / height, focusRef.current, width), width)
       latest.current = fresh.view
       painted.current = fresh

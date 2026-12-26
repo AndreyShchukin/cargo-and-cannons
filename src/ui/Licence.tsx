@@ -107,7 +107,13 @@ const TradeWindow = ({ title, art, children, onCancel }: WindowProps) => {
     <dialog
       ref={ref}
       aria-labelledby={heading}
-      onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation() }}
+      onKeyDown={event => {
+        if (event.key !== 'Escape') return
+        // Answered here for the phone's Back button, which no dialog hears by itself.
+        event.stopPropagation()
+        event.preventDefault()
+        onCancel()
+      }}
       onCancel={onCancel}
       onClick={event => { if (event.target === event.currentTarget) onCancel() }}
       className="fixed inset-0 m-auto max-h-[94dvh] w-[min(29rem,94vw)] max-w-none overflow-y-auto overscroll-contain rounded-xl border border-[#e2b76a] bg-[#fbf1d8] p-0 text-[#352314] shadow-2xl ring-2 ring-[#3f2a17] backdrop:bg-[#100e0c]/70 backdrop:backdrop-blur-[2px] short:w-[min(44rem,96vw)]!"

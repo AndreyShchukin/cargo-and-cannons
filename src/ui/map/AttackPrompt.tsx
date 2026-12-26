@@ -1,3 +1,4 @@
+import { useEscape } from '../useEscape.ts'
 import { SHIP_ARMS, WANTED_DAYS } from '../../data/battle.ts'
 import { LADEN_LOAD, NPCS, type NpcId } from '../../data/fleet.ts'
 import { GOODS } from '../../data/goods.ts'
@@ -27,6 +28,7 @@ const KIND_COLUMN = { trader: 'Купець', pirate: 'Пірати', navy: 'В�
 
 /** Before giving chase: who she is, how she is armed, and what attacking her will cost. */
 export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptProps) => {
+  useEscape(onCancel)
   const spec = NPCS[target]
   const arms = SHIP_ARMS[target]
   const isCrime = spec.kind !== 'pirate'
@@ -38,7 +40,7 @@ export const AttackPrompt = ({ game, target, onAttack, onCancel }: AttackPromptP
       ? loadSeen(ship.load)
       : undefined
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/40 p-3">
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/40 safe-p-3">
       <article
         role="dialog"
         aria-modal="true"

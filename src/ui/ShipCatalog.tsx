@@ -109,6 +109,7 @@ export const ShipCatalog = ({ game, portId, offers, startAt, onClose }: ShipCata
       else return
       // The port behind listens for Escape too: this window answers first and alone.
       event.stopPropagation()
+      event.preventDefault()
     }
     window.addEventListener('keydown', onKey, { capture: true })
     return () => window.removeEventListener('keydown', onKey, { capture: true })
@@ -132,7 +133,7 @@ export const ShipCatalog = ({ game, portId, offers, startAt, onClose }: ShipCata
       role="dialog"
       aria-modal="true"
       aria-label={`Кораблі верфі, ${PORTS[portId].name}`}
-      className="absolute inset-0 z-40 flex flex-col bg-[#f4e9cc] font-sans text-stone-800 sm:rounded-md"
+      className="absolute inset-0 z-40 flex flex-col bg-[#f4e9cc] safe-p-0 font-sans text-stone-800 sm:rounded-md sm:p-0"
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-amber-900/30 px-3 py-2 sm:px-5 short:py-1">
         <button

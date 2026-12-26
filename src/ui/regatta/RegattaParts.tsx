@@ -66,7 +66,7 @@ const PAPER_WIDTH = 432
  * picture on a big screen.
  */
 export const RegattaFrame = ({ head, children, foot, scene, isWide }: RegattaFrameProps) => (
-  <main className="themed-cursors fixed inset-0 flex flex-col overflow-hidden bg-[#1f3f4b] pt-[env(safe-area-inset-top)] font-serif select-none short:flex-row lg:block!">
+  <main className="themed-cursors fixed inset-0 flex flex-col overflow-hidden bg-[#1f3f4b] safe-px-0 pt-[env(safe-area-inset-top)] font-serif select-none short:flex-row lg:block!">
     <div className="relative h-[42%] shrink-0 short:h-full short:w-[48%] lg:absolute! lg:inset-0 lg:h-full! lg:w-full!">
       {scene(isWide ? PAPER_WIDTH : 0)}
     </div>

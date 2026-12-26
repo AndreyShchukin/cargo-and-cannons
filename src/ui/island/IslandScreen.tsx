@@ -511,6 +511,7 @@ export const IslandScreen = ({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || isRetelling) return
+      event.preventDefault()
       if (view === 'harbour') onLeave()
       else setView('harbour')
     }
@@ -555,16 +556,16 @@ export const IslandScreen = ({
   )
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 backdrop-blur-[1px] sm:p-3 short:p-0!">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-stone-950/55 backdrop-blur-[1px] sm:safe-p-3 short:p-0!">
       <div
         ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="island-title"
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-6xl flex-col border-amber-900/70 bg-[#f4e9cc] font-serif text-stone-800 shadow-2xl shadow-black/60 outline-none sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double short:h-full! short:max-w-none! short:rounded-none! short:border-0!"
+        className="relative flex h-full w-full max-w-6xl flex-col border-amber-900/70 bg-[#f4e9cc] safe-px-0 font-serif text-stone-800 shadow-2xl shadow-black/60 outline-none short:safe-p-0! sm:h-auto sm:max-h-full sm:rounded-md sm:border-4 sm:border-double short:h-full! short:max-w-none! short:rounded-none! short:border-0!"
       >
-        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-900/30 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-5 short:py-1.5!">
+        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-900/30 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-5 sm:pt-2.5 short:py-1.5!">
           {village ? (
             <BellMark className="h-11 w-10 shrink-0 short:h-8 short:w-7" />
           ) : (

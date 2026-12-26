@@ -27,4 +27,8 @@ const pageOf = () => {
   return <App />
 }
 
-createRoot(rootElement).render(<StrictMode>{pageOf()}</StrictMode>)
+const show = () => createRoot(rootElement).render(<StrictMode>{pageOf()}</StrictMode>)
+
+// Spelled out here, not as IS_APP, so the website's build leaves the phone's code out.
+if (import.meta.env.MODE === 'app') void import('./platform/start.ts').then(({ startApp }) => startApp()).then(show)
+else show()

@@ -41,7 +41,7 @@ export const FillButton = ({
         'Поповнено'
       ) : (
         <span>
-          Поповнити<span className="hidden sm:inline"> все</span>
+          Поповнити<span className="hidden sm:inline short:hidden"> все</span>
         </span>
       )}
       {!isFull && cost > 0 && (
@@ -77,7 +77,7 @@ const QuayFigure = ({
 
 /** On the quay: how long the food lasts, the medicine, and one button to top both up. */
 export const QuayStores = (props: SuppliesProps) => (
-  <div className="flex items-center gap-2 rounded border border-amber-900/30 bg-[#fbf5e4] px-3 py-2 font-sans text-sm">
+  <div className="flex items-center gap-2 rounded border border-amber-900/30 bg-[#fbf5e4] px-3 py-2 font-sans text-sm short:flex-wrap short:gap-1.5 short:px-2">
     <BreadIcon className="h-5 w-5 shrink-0" />
     <QuayFigure
       value={foodDaysOf(props.game)}
@@ -104,7 +104,7 @@ export const QuayStores = (props: SuppliesProps) => (
         />
       </>
     )}
-    <FillButton {...props} className={`ml-auto shrink-0 px-3! py-1.5! ${SEAL_BUTTON}`} />
+    <FillButton {...props} className={`ml-auto shrink-0 px-3! py-1.5! short:w-full ${SEAL_BUTTON}`} />
   </div>
 )
 

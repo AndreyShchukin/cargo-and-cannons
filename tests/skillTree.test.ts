@@ -22,6 +22,7 @@ import {
   gainedPointsText,
   levelProgressOf,
   openSkills,
+  SKILL_STAGE,
   skillFitFor,
   skillStateOf,
   treeSize,
@@ -248,5 +249,14 @@ describe('tree lying on its side', () => {
     expect(upright.top).toBeGreaterThan(nodeBox('haggler', DESK).top)
     const size = treeSize(across)
     expect(size.width).toBeGreaterThan(size.height)
+  })
+})
+
+describe('the skill window on a phone with a camera cut-out', () => {
+  it('shrinks to stay clear of it', () => {
+    const insets = { top: 59, right: 0, bottom: 34, left: 0 }
+    const { layout, scale } = skillFitFor(393, 852, insets)
+    expect(layout).toBe('tall')
+    expect(SKILL_STAGE.tall.height * scale).toBeLessThanOrEqual(852 - 59 - 34)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceClock, settleClock, type ClockTime } from '../src/ui/useSeaClock.ts'
+import { advanceClock, countedStep, settleClock, type ClockTime } from '../src/ui/useSeaClock.ts'
 
 const DAY = 8000
 
@@ -41,5 +41,12 @@ describe('sea clock', () => {
     expect(advanceClock(time, 0.4 * DAY, DAY, 0.5)).toBe(false)
     expect(advanceClock(time, 0.2 * DAY, DAY, 0.5)).toBe(true)
     expect(time.ms).toBe(0)
+  })
+
+  it('counts all the time of a hidden tab, but none of a put-away app', () => {
+    expect(countedStep(120_000, 0, false)).toBe(120_000)
+    expect(countedStep(120_000, 0, true)).toBe(0)
+    expect(countedStep(16, 0, true)).toBe(16)
+    expect(countedStep(500, undefined, true)).toBe(0)
   })
 })

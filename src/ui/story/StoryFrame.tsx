@@ -28,7 +28,7 @@ export const StoryFrame = ({ titleId, picture, corner, onSwipe, children }: Stor
         {corner}
       </div>
     </div>
-    <section className="relative flex max-h-[62dvh] min-h-[19.5rem] shrink-0 flex-col overflow-y-auto border-t-4 border-[#5a3a20] bg-[#f0e3c0] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] font-serif text-lg leading-snug text-[#33241a] sm:min-h-60 sm:text-xl short:max-h-none! short:min-h-0! short:w-[46%] short:border-t-0 short:border-l-4 short:px-4! short:py-3! short:text-base!">
+    <section className="relative flex max-h-[62dvh] min-h-[19.5rem] shrink-0 flex-col overflow-y-auto border-t-4 border-[#5a3a20] bg-[#f0e3c0] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] font-serif text-lg leading-snug text-[#33241a] sm:min-h-60 sm:text-xl short:max-h-none! short:min-h-0! short:w-[46%] short:border-t-0 short:border-l-4 short:safe-p-3! short:text-base!">
       <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3">{children}</div>
     </section>
   </main>

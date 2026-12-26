@@ -1,3 +1,4 @@
+import { useEscape } from './useEscape.ts'
 import { PORT_STATE, STATES } from '../data/states.ts'
 import { FRIEND_DISCOUNT, FRIENDLY_FROM, HOSTILE_BELOW } from '../engine/reputation.ts'
 import type { ErrandReport, SettledErrand, StandingShift } from './errandReport.ts'
@@ -11,6 +12,7 @@ type ErrandReportCardProps = { report: ErrandReport; onClose: () => void }
 
 /** The pop-up once errands are done or failed: what was paid, and how each country now sees the player. */
 export const ErrandReportCard = ({ report, onClose }: ErrandReportCardProps) => {
+  useEscape(onClose)
   const isAllDone = report.settled.every(({ outcome }) => outcome === 'done')
   const isAllFailed = report.settled.every(({ outcome }) => outcome === 'failed')
   const isAllCancelled = report.settled.every(({ outcome }) => outcome === 'cancelled')
@@ -22,7 +24,7 @@ export const ErrandReportCard = ({ report, onClose }: ErrandReportCardProps) => 
         ? 'Доручення знято'
         : 'Доручення'
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-stone-900/30 p-4">
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-stone-900/30 safe-p-4">
       <article
         role="dialog"
         aria-modal="true"

@@ -1,3 +1,4 @@
+import { safeInsets, type Insets } from '../../platform/safeArea.ts'
 import { nextTitle, titleOf } from '../../engine/titles.ts'
 import { useEffect, useState } from 'react'
 import {
@@ -314,15 +315,24 @@ export const SKILL_STAGE: Record<SkillLayout, { width: number; height: number; m
 /** Room left around the window on every side, in screen pixels. */
 const MARGIN = 8
 
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+const fitNow = (): SkillFit =>
+  skillFitFor(window.innerWidth, window.innerHeight, safeInsets())
+
 export type SkillFit = { layout: SkillLayout; scale: number }
 
-export const skillFitFor = (width: number, height: number): SkillFit => {
+export const skillFitFor = (
+  width: number,
+  height: number,
+  insets: Insets = NO_INSETS,
+): SkillFit => {
   const layout: SkillLayout =
     height > width ? 'tall' : height < 560 || width < 900 ? 'wide' : 'desk'
   const stage = SKILL_STAGE[layout]
   const scale = Math.min(
-    (width - MARGIN * 2) / stage.width,
-    (height - MARGIN * 2) / stage.height,
+    (width - insets.left - insets.right - MARGIN * 2) / stage.width,
+    (height - insets.top - insets.bottom - MARGIN * 2) / stage.height,
     stage.maxScale,
   )
   return { layout, scale: Math.max(0.3, scale) }
@@ -330,9 +340,9 @@ export const skillFitFor = (width: number, height: number): SkillFit => {
 
 /** The layout and scale that fit the window now, kept up to date on resize and turning. */
 export const useSkillFit = (): SkillFit => {
-  const [fit, setFit] = useState<SkillFit>(() => skillFitFor(window.innerWidth, window.innerHeight))
+  const [fit, setFit] = useState<SkillFit>(fitNow)
   useEffect(() => {
-    const update = () => setFit(skillFitFor(window.innerWidth, window.innerHeight))
+    const update = () => setFit(fitNow())
     window.addEventListener('resize', update)
     window.addEventListener('orientationchange', update)
     return () => {

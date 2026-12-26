@@ -91,7 +91,10 @@ export const SkillTreeDialog = ({
   // Keys: Esc closes, 1–3 pick a branch, arrows walk the tree, Enter learns.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') return onClose()
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        return onClose()
+      }
       const branch = BRANCH_IDS[Number(event.key) - 1]
       if (branch) return showBranch(branch)
       const step = ARROW_STEPS[event.key]
@@ -125,7 +128,7 @@ export const SkillTreeDialog = ({
 
   return (
     <div
-      className="skill-window fixed inset-0 z-30 flex items-center justify-center bg-[#1f130a]/70"
+      className="skill-window fixed inset-0 z-30 flex items-center justify-center bg-[#1f130a]/70 safe-p-0"
       onClick={onClose}
       role="presentation"
     >

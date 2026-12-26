@@ -3,6 +3,23 @@
 /* A phone held sideways: so little height that the port's frame has to be squeezed. */
 @custom-variant short (@media (orientation: landscape) and (max-height: 500px));
 
+/* Padding that also clears the clock, the camera's cut-out and the system's bars: safe-p-3 is
+   p-3, or more on a side where the phone needs it. On the website it is just p-3. */
+@utility safe-p-* {
+  padding: max(--spacing(--value(integer)), env(safe-area-inset-top))
+    max(--spacing(--value(integer)), env(safe-area-inset-right))
+    max(--spacing(--value(integer)), env(safe-area-inset-bottom))
+    max(--spacing(--value(integer)), env(safe-area-inset-left));
+}
+@utility safe-py-* {
+  padding-top: max(--spacing(--value(integer)), env(safe-area-inset-top));
+  padding-bottom: max(--spacing(--value(integer)), env(safe-area-inset-bottom));
+}
+@utility safe-px-* {
+  padding-right: max(--spacing(--value(integer)), env(safe-area-inset-right));
+  padding-left: max(--spacing(--value(integer)), env(safe-area-inset-left));
+}
+
 /* Map ambience: slow, quiet motion so the sea feels alive. */
 @keyframes map-wave {
   0%,

@@ -48,7 +48,7 @@ export const SeaEventCard = ({
     setSkipped(true);
   };
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/30 p-3 sm:p-4">
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-stone-900/30 safe-p-3 sm:safe-p-4">
       <article
         role="dialog"
         aria-modal="true"

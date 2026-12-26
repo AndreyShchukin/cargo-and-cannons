@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { IS_APP, isAway, onAwayChange } from '../platform/app.ts'
 
 type Progress = { key: unknown; fraction: number }
 
@@ -7,6 +8,19 @@ export type ClockTime = { ms: number }
 
 /** How often a hidden tab checks the clock; browsers stop drawing frames there. */
 export const HIDDEN_TICK_MS = 1000
+
+/** The longest gap between two ticks the phone app counts: a longer one means the phone froze it. */
+const APP_GAP_MS = 1000
+
+/**
+ * Real time since the last tick that counts towards the day. A hidden tab's
+ * time counts in full, a put-away app's not at all.
+ */
+export const countedStep = (now: number, last: number | undefined, isApp: boolean): number => {
+  if (last === undefined) return 0
+  const gap = now - last
+  return isApp && gap > APP_GAP_MS ? 0 : gap
+}
 
 /**
  * Banks `step` real milliseconds and tells whether a day ended. At most one
@@ -41,6 +55,7 @@ const isHidden = () => typeof document !== 'undefined' && document.hidden
  * the ship can glide between one day's position and the next. Keeps going
  * while the tab is hidden: a timer stands in for the frames the browser
  * stops drawing, and days the browser held back are caught up on return.
+ * In the phone app the sea waits instead while the app is put away.
  */
 export const useSeaClock = (
   isRunning: boolean,
@@ -68,7 +83,8 @@ export const useSeaClock = (
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const schedule = () => {
-      if (isHidden()) timer = setTimeout(tick, HIDDEN_TICK_MS)
+      if (IS_APP && (isHidden() || isAway())) last = undefined
+      else if (isHidden()) timer = setTimeout(tick, HIDDEN_TICK_MS)
       else frame = requestAnimationFrame(tick)
     }
     const tick = () => {
@@ -77,7 +93,7 @@ export const useSeaClock = (
       const now = performance.now()
       if (elapsedRef.current.key !== resetKey) elapsedRef.current = { key: resetKey, ms: 0 }
       const current = elapsedRef.current
-      const step = last === undefined ? 0 : now - last
+      const step = countedStep(now, last, IS_APP)
       last = now
       if (advanceClock(current, step, msPerDay, dayEndsAt)) onDayRef.current()
       setProgress({ key: resetKey, fraction: Math.min(1, current.ms / msPerDay) })
@@ -90,9 +106,11 @@ export const useSeaClock = (
       schedule()
     }
     document.addEventListener('visibilitychange', onVisibility)
+    const stopWatching = onAwayChange(onVisibility)
     schedule()
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
+      stopWatching()
       cancelAnimationFrame(frame)
       if (timer !== undefined) clearTimeout(timer)
       settleClock(elapsedRef.current, msPerDay)
